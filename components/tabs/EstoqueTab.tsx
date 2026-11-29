@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VerMais from "@/components/VerMais";
+import DevolucoesACaminho from "@/components/tabs/estoque/DevolucoesACaminho";
 import { explicarFonte } from "@/lib/domain/estado-fonte";
 import { CUSTO_FAIXA_SENTINELA, custoNaData, impostoNaData, rotuloDoMovimento, TIPO_MOVIMENTO_LABEL, type EstoqueMovimento, type MovimentoTipo, type Product } from "@/lib/domain/types";
 import { normalizarSigla } from "@/lib/etiquetas/siglas";
@@ -481,6 +482,9 @@ export default function EstoqueTab({ uid, data }: { uid: string; data: UserData 
 
       {/* Antes da lista de produtos: e decisao de COMPRA, e vem antes de
           qualquer ajuste fino de cadastro. */}
+      {/* Trava de devolução: o que está a caminho não fica à venda (lib/ml/trava-devolucao.ts). */}
+      <DevolucoesACaminho podeEditar={canEdit} onMudou={() => void carregarEstoque()} />
+
       <VerMais titulo="Envios agendados pro Full" sub={(() => { const n = [...reservas.values()].reduce((s, r) => s + r.reservado, 0); return n ? `${n} un reservadas` : undefined; })()}>
         <EnviosAgendadosPainel produtos={data.products} reservas={reservas} podeEditar={canEdit} emCasaDe={emCasaDe} />
       </VerMais>

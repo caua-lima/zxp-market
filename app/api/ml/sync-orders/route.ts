@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getMlAccessToken } from "../token";
+import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 import { requireAccess } from "@/lib/api-auth";
 import { currentMonthRangeBR, syncOrdersRange } from "@/lib/ml/sync";
 
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
     }
 
     const saved = await syncOrdersRange(accessToken, currentMonthRangeBR());
+    await rodarTravaDeDevolucao({ respeitarIntervalo: true }).catch((e) => console.error("trava-devolucao", e));
     return NextResponse.json({ ok: true, saved });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

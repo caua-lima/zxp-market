@@ -194,6 +194,18 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "Basta ligar a vigia de novo na aba Full com o número do envio.",
   },
   {
+    colecao: "trava_estoque",
+    classe: "efemero",
+    conteudo: "Trava de devolução: última quantidade lida de cada anúncio de agência e aumentos ainda sem explicação.",
+    perda: "A próxima rodada grava as quantidades de novo; só se perde a atribuição de um aumento ainda sem dono.",
+  },
+  {
+    colecao: "devolucoes_a_caminho",
+    classe: "efemero",
+    conteudo: "Devoluções a caminho: unidades, quanto o ML repôs, quanto a trava tirou e quanto o dono confirmou que chegou.",
+    perda: "A lista se refaz a partir dos pedidos de depois de uma nova ativação; confirmações antigas se perdem (o auditLog guarda as mudanças no anúncio).",
+  },
+  {
     colecao: "full_envios_ml",
     classe: "efemero",
     conteudo: "Envios pro Full como o painel do ML mostra (agenda, prazo de editar, recebido, custo da coleta), lidos pela extensão.",

@@ -1,0 +1,331 @@
+import "server-only";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { fetchML } from "@/lib/ml/fetch-ml";
+import { getValidMlAccessToken } from "@/lib/ml/getToken";
+import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
+import { buildPayload } from "@/lib/ml/notificar-venda";
+import {
+  atribuirAumentos, aumentoSemExplicacao, dentroDaJanela, ehRetornoACaminho, faltaAjustar,
+  movimentoDesde, planejarRetirada, registrarChegada, type Devolucao, type PedidoDaTrava, type Sobra,
+} from "@/lib/domain/trava-devolucao";
+
+/**
+ * O lado do servidor da trava de devolução — regras em lib/domain/trava-devolucao.ts.
+ *
+ * Roda depois de cada aviso de pedido do ML, na sincronização de pedidos, quando
+ * a extensão manda os envios do Full (a cada ~20 min) e quando a aba Estoque
+ * abre. Cada rodada: registra as devoluções novas, lê a quantidade dos anúncios
+ * de agência, atribui o que subiu sem explicação e TIRA o que subiu por
+ * devolução que ainda não chegou. Subir, só no "Chegou" (chegouDevolucao).
+ *
+ * Na primeira rodada de um anúncio só grava a quantidade (não mexe em nada), e
+ * só entram cancelamentos de depois da ativação.
+ */
+export const COLECAO_TRAVA = "trava_estoque";
+export const COLECAO_DEVOLUCOES = "devolucoes_a_caminho";
+const DOC_CONFIG = "_config";
+const DOC_TRAVA = "_lock";
+const ML_API = "https://api.mercadolibre.com";
+const INTERVALO_MINIMO_MS = 60_000;
+const DURACAO_DO_LOCK_MS = 55_000;
+
+export type DevolucaoGravada = Devolucao & { productId: string; produto: string; historico: string[] };
+
+const normMlb = (s: unknown) => {
+  const up = String(s ?? "").trim().toUpperCase();
+  return up ? (up.startsWith("MLB") ? up : `MLB${up}`) : "";
+};
+const quandoBR = (ms: number) => new Date(ms - 3 * 3600000).toISOString().slice(5, 16).replace("T", " ");
+
+type Anuncio = { mlb: string; quantidade: number; pool: string; variacoes: boolean; titulo: string };
+
+async function cabecalhos() {
+  const token = await getValidMlAccessToken();
+  return { Authorization: `Bearer ${token}`, Accept: "application/json" };
+}
+
+/** Quantidade atual dos anúncios. Anúncio do Full fica de fora. Quem não vier, não entra (não vira zero). */
+async function lerAnuncios(mlbs: string[]): Promise<Map<string, Anuncio>> {
+  const headers = await cabecalhos();
+  const out = new Map<string, Anuncio>();
+  const um = (b: Record<string, unknown>) => {
+    const mlb = String(b.id ?? "").toUpperCase();
+    if (!mlb || b.available_quantity == null) return;
+    if ((b.shipping as { logistic_type?: string } | undefined)?.logistic_type === "fulfillment") return;
+    const rel = Array.isArray(b.item_relations) ? (b.item_relations as { id?: string }[]).map((r) => String(r?.id ?? "").toUpperCase()).filter(Boolean) : [];
+    out.set(mlb, {
+      mlb, quantidade: Number(b.available_quantity), pool: rel.length ? [mlb, ...rel].sort().join("+") : mlb,
+      variacoes: Array.isArray(b.variations) && b.variations.length > 0, titulo: String(b.title ?? ""),
+    });
+  };
+  for (let i = 0; i < mlbs.length; i += 20) {
+    const r = await fetchML(`${ML_API}/items?ids=${mlbs.slice(i, i + 20).join(",")}&attributes=id,title,available_quantity,shipping,item_relations,variations`, { headers, cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
+    if (!r?.ok) continue;
+    for (const row of (await r.json()) as { code?: number; body?: Record<string, unknown> }[]) if (row?.body && (row.code ?? 200) === 200) um(row.body);
+  }
+  return out;
+}
+
+/** Grava a quantidade no anúncio e RELÊ pra conferir (o ML pode responder 200 sem mudar nada). */
+async function gravarQuantidade(a: Anuncio, novo: number, motivo: string): Promise<{ ok: boolean; texto: string }> {
+  if (a.variacoes) return { ok: false, texto: "anúncio com variações — ajuste à mão no ML" };
+  const headers = await cabecalhos();
+  const put = await fetchML(`${ML_API}/items/${a.mlb}`, {
+    method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ available_quantity: novo }), cache: "no-store",
+  }, { maxTentativas: 1 }).catch(() => null);
+  if (put && !put.ok) return { ok: false, texto: `o ML recusou ${a.quantidade} → ${novo} (HTTP ${put.status})` };
+  const relido = (await lerAnuncios([a.mlb]).catch(() => null))?.get(a.mlb);
+  /**
+   * Errar pra "não mudou" quando mudou faria a próxima rodada mudar DE NOVO
+   * (tirar em dobro). Então:
+   *  · releu a quantidade antiga → não aplicou;
+   *  · PUT sem resposta e sem confirmação → não sabemos: não conta;
+   *  · PUT 200 e releitura indisponível ou já diferente (venda no meio) → aplicou.
+   */
+  if (relido && relido.quantidade === a.quantidade) return { ok: false, texto: `o ML não mudou a quantidade (continua ${a.quantidade}, esperado ${novo})` };
+  if (!put && relido?.quantidade !== novo) return { ok: false, texto: `o ML não respondeu ao mudar ${a.quantidade} → ${novo}` };
+  await getAdminDb().collection("auditLog").doc(`audit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).set({
+    acao: "editar", entidade: "anuncio", entidadeId: a.mlb, entidadeLabel: a.titulo.slice(0, 80),
+    detalhe: `estoque no ML: ${a.quantidade} → ${novo} (${motivo})`, por: "trava-devolucao", em: Date.now(),
+  }).catch(() => {});
+  return { ok: true, texto: `${a.quantidade} → ${novo}` };
+}
+
+async function avisar(chave: string, titulo: string, corpo: string, orderId: string, produto: string) {
+  const dedupeKey = `trava:${chave}`;
+  const payload = buildPayload(dedupeKey, "sync_warning", titulo, corpo, { orderId, productName: produto, tag: dedupeKey });
+  await criarEventoEPublicar({
+    type: "sync_warning", severity: "warning", entityType: "order", entityId: orderId, dedupeKey,
+    title: titulo, body: corpo, orderId, orderExternalId: orderId, productName: produto,
+    financialState: "unavailable", deepLink: "/?tab=estoque",
+  }, especDoPush(dedupeKey, "sync_warning", payload, false, { origem: "trava-devolucao" }));
+}
+
+/** Uma rodada de cada vez: webhook e cron chegam juntos, e duas retiradas em paralelo tirariam em dobro. */
+async function comTrava<T>(fn: () => Promise<T>, opcoes: { respeitarIntervalo?: boolean } = {}): Promise<T | null> {
+  const db = getAdminDb();
+  const ref = db.collection(COLECAO_TRAVA).doc(DOC_TRAVA);
+  const dono = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const pegou = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    const agora = Date.now();
+    if (Number(s.get("ate") ?? 0) > agora) return false;
+    if (opcoes.respeitarIntervalo && agora - Number(s.get("ultima") ?? 0) < INTERVALO_MINIMO_MS) return false;
+    tx.set(ref, { ate: agora + DURACAO_DO_LOCK_MS, dono, ultima: agora }, { merge: true });
+    return true;
+  });
+  if (!pegou) return null;
+  try {
+    return await fn();
+  } finally {
+    await ref.set({ ate: 0 }, { merge: true }).catch(() => {});
+  }
+}
+
+function paraTrava(id: string, d: FirebaseFirestore.DocumentData): PedidoDaTrava {
+  return {
+    orderId: id,
+    status: d.status ?? null,
+    motivoCancelamento: d.motivo_cancelamento ?? null,
+    shippingStatus: d.shipping_status ?? null,
+    logisticType: d.logistic_type ?? null,
+    criadoEm: String(d.date_created_ml ?? d.date_created ?? ""),
+    canceladoEm: d.cancelado_em ?? (String(d.status) === "cancelled" ? (d.last_updated ?? null) : null),
+    daSeparacao: d.pedido_da_separacao === true,
+    itens: (Array.isArray(d.items) ? d.items : []).map((i: { item_id?: unknown; quantity?: unknown }) => ({ mlb: normMlb(i?.item_id), quantidade: Number(i?.quantity ?? 0) })),
+  };
+}
+
+export type ResultadoDaTrava = { rodou: boolean; novas: number; retiradas: string[]; falhas: string[]; anuncios: number };
+
+export async function rodarTravaDeDevolucao(opcoes: { respeitarIntervalo?: boolean } = {}): Promise<ResultadoDaTrava> {
+  const vazio: ResultadoDaTrava = { rodou: false, novas: 0, retiradas: [], falhas: [], anuncios: 0 };
+  return (await comTrava(() => rodar(), opcoes)) ?? vazio;
+}
+
+async function rodar(): Promise<ResultadoDaTrava> {
+  const db = getAdminDb();
+  const agora = Date.now();
+  const cfgRef = db.collection(COLECAO_TRAVA).doc(DOC_CONFIG);
+  const cfg = await cfgRef.get();
+  const desde = Number(cfg.get("desde") ?? 0) || agora;
+  if (!cfg.exists) await cfgRef.set({ desde });
+
+  // Anúncios de agência do Estoque.
+  const prodSnap = await db.collection("estoque").get();
+  const produtoDoMlb = new Map<string, { id: string; name: string }>();
+  for (const doc of prodSnap.docs) {
+    const p = doc.data();
+    if (p.ativo === false) continue;
+    const lista: unknown[] = Array.isArray(p.mlbs) && p.mlbs.length ? p.mlbs : p.mlb ? [p.mlb] : [];
+    for (const m of lista) { const n = normMlb(m); if (n && !produtoDoMlb.has(n)) produtoDoMlb.set(n, { id: String(p.id ?? doc.id), name: String(p.name ?? "") }); }
+  }
+
+  // A hora da leitura fecha a janela: pedido criado depois dela conta na próxima.
+  const anuncios = await lerAnuncios([...produtoDoMlb.keys()]);
+  const lidaEm = Date.now();
+
+  /**
+   * SÓ O QUE MUDOU desde a última rodada (`updatedAt`, gravado em toda escrita
+   * de pedido): venda nova, cancelamento e mudança de envio caem aí. Ler os
+   * pedidos de 45 dias a cada aviso do ML estouraria a cota de leitura do
+   * Firestore. A folga de 10 min cobre pedido gravado durante a rodada anterior;
+   * o teto de 3 dias, um anúncio que ficou sem ser lido.
+   */
+  const estadoSnap = await db.collection(COLECAO_TRAVA).get();
+  const leituras = estadoSnap.docs.filter((d) => !d.id.startsWith("_")).map((d) => Number(d.get("lidaEm") ?? 0)).filter((t) => t > 0);
+  const ultimaRodada = Number(cfg.get("ultimaRodada") ?? 0) || desde;
+  const aPartirDe = Math.max(Math.min(ultimaRodada, ...(leituras.length ? leituras : [ultimaRodada])), agora - 3 * 86400000) - 10 * 60000;
+  const desdeDia = new Date(desde - 86400000).toISOString().slice(0, 10);
+  const [ordSnap, retSnap, devSnap] = await Promise.all([
+    db.collection("ml_orders").where("updatedAt", ">=", new Date(aPartirDe).toISOString()).get(),
+    db.collection("ml_returns").where("date_created", ">=", desdeDia).get(),
+    db.collection(COLECAO_DEVOLUCOES).get(),
+  ]);
+  const comDevolucao = new Set(retSnap.docs.filter((d) => String(d.get("tipo") ?? "") === "devolucao").map((d) => d.id));
+  const porId = new Map(ordSnap.docs.map((d) => [d.id, paraTrava(d.id, d.data())]));
+  // Devolução aberta numa venda que não mudou agora: busca o pedido pelo id.
+  const jaRegistrados = new Set(devSnap.docs.map((d) => String(d.get("orderId") ?? "")));
+  const buscar = [...comDevolucao].filter((id) => !porId.has(id) && !jaRegistrados.has(id)).slice(0, 30);
+  if (buscar.length) {
+    for (const d of await db.getAll(...buscar.map((id) => db.collection("ml_orders").doc(id)))) if (d.exists) porId.set(d.id, paraTrava(d.id, d.data()!));
+  }
+  const pedidos = [...porId.values()];
+
+  // 1) Devoluções novas (só de depois da ativação, só anúncio de agência).
+  const devolucoes = new Map<string, DevolucaoGravada>(devSnap.docs.map((d) => [d.id, d.data() as DevolucaoGravada]));
+  let novas = 0;
+  for (const p of pedidos) {
+    const devolucaoAberta = comDevolucao.has(p.orderId);
+    if (!ehRetornoACaminho(p, devolucaoAberta)) continue;
+    const quando = Date.parse(String(p.canceladoEm ?? "")) || (devolucaoAberta ? Date.parse(String(retSnap.docs.find((d) => d.id === p.orderId)?.get("date_created") ?? "")) : NaN);
+    if (!Number.isFinite(quando) || quando < desde) continue;
+    for (const item of p.itens) {
+      const anuncio = anuncios.get(item.mlb);
+      const produto = produtoDoMlb.get(item.mlb);
+      if (!anuncio || !produto || item.quantidade <= 0) continue;
+      const id = `${p.orderId}_${item.mlb}`;
+      if (devolucoes.has(id)) continue;
+      const nova: DevolucaoGravada = {
+        id, orderId: p.orderId, mlb: item.mlb, productId: produto.id, produto: produto.name, unidades: item.quantidade,
+        repostoPeloML: 0, tirado: 0, posto: 0, chegaram: 0, canceladaEm: quando, criadaEm: agora,
+        historico: [`${quandoBR(agora)} · venda ${devolucaoAberta ? "com devolução" : "cancelada depois de enviada"}: ${item.quantidade} un a caminho`],
+      };
+      devolucoes.set(id, nova);
+      await db.collection(COLECAO_DEVOLUCOES).doc(id).set(nova);
+      novas += 1;
+    }
+  }
+
+  // 2) Por estoque (um anúncio, ou o grupo de anúncios sincronizados).
+  const pools = new Map<string, Anuncio[]>();
+  for (const a of anuncios.values()) pools.set(a.pool, [...(pools.get(a.pool) ?? []), a]);
+  const estados = new Map(estadoSnap.docs.filter((d) => !d.id.startsWith("_")).map((d) => [d.id, d.data() as { quantidade: number; lidaEm: number; sobras?: Sobra[] }]));
+  const retiradas: string[] = [];
+  const falhas: string[] = [];
+
+  for (const [pool, lista] of pools) {
+    const ref = db.collection(COLECAO_TRAVA).doc(pool);
+    const atual = lista[0].quantidade;
+    const base = estados.get(pool);
+    if (!base) { await ref.set({ quantidade: atual, lidaEm, sobras: [] }); continue; }
+
+    const mlbs = new Set(pool.split("+"));
+    const mov = movimentoDesde(pedidos, mlbs, base.lidaEm, lidaEm);
+    const aumento = aumentoSemExplicacao({ antes: base.quantidade, agora: atual, ...mov });
+    const doPool = [...devolucoes.values()].filter((d) => mlbs.has(d.mlb) && dentroDaJanela(d, agora));
+    const r = atribuirAumentos(doPool, base.sobras ?? [], aumento, agora);
+    const atribuidas = r.devolucoes as DevolucaoGravada[];
+    for (const d of atribuidas) {
+      const antes = devolucoes.get(d.id)!;
+      if (d.repostoPeloML !== antes.repostoPeloML) {
+        d.historico = [...antes.historico, `${quandoBR(agora)} · o ML repôs ${d.repostoPeloML - antes.repostoPeloML} un no anúncio sozinho`];
+      }
+    }
+
+    let quantidadeFinal = atual;
+    const plano = planejarRetirada(atribuidas, atual);
+    if (plano.tirar > 0) {
+      const alvo = lista[0];
+      const quem = atribuidas.filter((d) => plano.porDevolucao[d.id]);
+      const gravado = await gravarQuantidade(alvo, plano.novo, `devolução a caminho: ${quem.map((d) => `${d.orderId} (${plano.porDevolucao[d.id]} un)`).join(", ")}`);
+      if (gravado.ok) {
+        quantidadeFinal = plano.novo;
+        for (const d of quem) {
+          d.tirado += plano.porDevolucao[d.id];
+          d.historico = [...d.historico, `${quandoBR(agora)} · trava tirou ${plano.porDevolucao[d.id]} un do anúncio (${gravado.texto})`];
+        }
+        retiradas.push(`${quem[0].produto}: ${gravado.texto}`);
+        await avisar(`tirou:${pool}:${agora}`, `Estoque travado: ${quem[0].produto}`, `O ML repôs ${plano.tirar} un que ainda não chegaram. Anúncio ${gravado.texto}. Quando chegar, toque em "Chegou" no Estoque.`, quem[0].orderId, quem[0].produto).catch(() => {});
+      } else {
+        falhas.push(`${quem[0].produto}: ${gravado.texto}`);
+        await avisar(`falhou:${pool}:${new Date(agora).toISOString().slice(0, 13)}`, `Atenção: ajuste o estoque de ${quem[0].produto}`, `O ML repôs unidades que não chegaram e não consegui tirar: ${gravado.texto}`, quem[0].orderId, quem[0].produto).catch(() => {});
+      }
+    }
+    for (const d of atribuidas) {
+      if (JSON.stringify(d) !== JSON.stringify(devolucoes.get(d.id))) {
+        devolucoes.set(d.id, d);
+        await db.collection(COLECAO_DEVOLUCOES).doc(d.id).set(d);
+      }
+    }
+    await ref.set({ quantidade: quantidadeFinal, lidaEm, sobras: r.sobras });
+  }
+
+  await cfgRef.set({ ultimaRodada: Date.now(), anuncios: anuncios.size, falhas }, { merge: true });
+  return { rodou: true, novas, retiradas, falhas, anuncios: anuncios.size };
+}
+
+export type RespostaDaChegada = { ok: boolean; texto: string };
+
+/** "Chegou N": só aqui o estoque SOBE. Roda a trava antes, pra decidir com a quantidade de agora. */
+export async function chegouDevolucao(id: string, quantidade: number, por: string): Promise<RespostaDaChegada> {
+  const r = await comTrava(async (): Promise<RespostaDaChegada> => {
+    await rodar();
+    const db = getAdminDb();
+    const ref = db.collection(COLECAO_DEVOLUCOES).doc(id);
+    const s = await ref.get();
+    if (!s.exists) return { ok: false, texto: "Devolução não encontrada." };
+    const antes = s.data() as DevolucaoGravada;
+    let d: DevolucaoGravada;
+    try { d = registrarChegada(antes, quantidade) as DevolucaoGravada; }
+    catch (e) { return { ok: false, texto: e instanceof Error ? e.message : String(e) }; }
+    const delta = faltaAjustar(d);
+    let texto = "Chegada registrada. O anúncio já estava certo.";
+    if (delta !== 0) {
+      const anuncio = (await lerAnuncios([d.mlb])).get(d.mlb);
+      if (!anuncio) return { ok: false, texto: "Não consegui ler o anúncio no ML. Nada foi mudado; tente de novo." };
+      const novo = Math.max(anuncio.quantidade + delta, 0);
+      const g = await gravarQuantidade(anuncio, novo, `chegou ${quantidade} un da devolução ${d.orderId} (${por})`);
+      if (!g.ok) return { ok: false, texto: `Não mudei o anúncio: ${g.texto}` };
+      const mudou = novo - anuncio.quantidade;
+      if (mudou > 0) d.posto += mudou; else d.tirado += -mudou;
+      await db.collection(COLECAO_TRAVA).doc(anuncio.pool).set({ quantidade: novo, lidaEm: Date.now() }, { merge: true });
+      texto = `Anúncio no ML: ${g.texto}.`;
+    }
+    d.historico = [...antes.historico, `${quandoBR(Date.now())} · ${por} confirmou: chegaram ${quantidade} un. ${texto}`];
+    await ref.set(d);
+    return { ok: true, texto };
+  });
+  return r ?? { ok: false, texto: "A trava está rodando agora. Tente de novo em um minuto." };
+}
+
+/** "Não vai chegar": sai da lista; a trava continua tirando se o ML repuser. */
+export async function encerrarDevolucao(id: string, por: string): Promise<RespostaDaChegada> {
+  const ref = getAdminDb().collection(COLECAO_DEVOLUCOES).doc(id);
+  const s = await ref.get();
+  if (!s.exists) return { ok: false, texto: "Devolução não encontrada." };
+  const d = s.data() as DevolucaoGravada;
+  await ref.set({ ...d, encerrada: true, historico: [...d.historico, `${quandoBR(Date.now())} · ${por}: não vai chegar`] });
+  return { ok: true, texto: "Tirei da lista. O estoque continua travado pra essas unidades." };
+}
+
+export async function listarDevolucoes(): Promise<{ devolucoes: DevolucaoGravada[]; ultimaRodada: number; anuncios: number; desde: number; falhas: string[] }> {
+  const db = getAdminDb();
+  const [snap, cfg] = await Promise.all([db.collection(COLECAO_DEVOLUCOES).get(), db.collection(COLECAO_TRAVA).doc(DOC_CONFIG).get()]);
+  return {
+    devolucoes: snap.docs.map((d) => d.data() as DevolucaoGravada).sort((a, b) => b.criadaEm - a.criadaEm),
+    ultimaRodada: Number(cfg.get("ultimaRodada") ?? 0), anuncios: Number(cfg.get("anuncios") ?? 0), desde: Number(cfg.get("desde") ?? 0),
+    falhas: (cfg.get("falhas") as string[] | undefined) ?? [],
+  };
+}

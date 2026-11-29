@@ -50,6 +50,8 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   vendas_presenciais: { destino: "tenant", motivo: "vendas do PDV (presencial, fora do ML)" },
   full_agenda_vigias: { destino: "tenant", motivo: "envios do Full vigiados até o ML abrir data" },
   senhas_cofre: { destino: "tenant", motivo: "cópia cifrada das senhas de acesso pro \"Ver senha\" (só o servidor lê)" },
+  trava_estoque: { destino: "tenant", motivo: "trava de devolução: última quantidade lida de cada anúncio de agência (só o servidor)" },
+  devolucoes_a_caminho: { destino: "tenant", motivo: "devoluções a caminho e o que a trava tirou/pôs no anúncio (só o servidor)" },
   full_envios_ml: { destino: "tenant", motivo: "envios do Full lidos do painel do ML (agenda, recebido, custo)" },
   fin_contas: { destino: "tenant", motivo: "Financeiro privado do owner: contas (MP, banco, caixa)" },
   fin_movimentos: { destino: "tenant", motivo: "Financeiro privado do owner: entradas, saídas e transferências" },

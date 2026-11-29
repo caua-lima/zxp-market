@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { comTenant } from "@/lib/firebase/contexto-tenant";
 import { acessoDoWidget } from "@/lib/widget-acesso";
 import { idsParaDetalhar, sincronizarEnvios } from "@/lib/ml/envios-full-sync";
+import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 
 export const maxDuration = 60;
 
@@ -36,7 +37,12 @@ export async function POST(req: Request) {
   const detalhes = Array.isArray(corpo?.detalhes) ? corpo.detalhes : [];
   if (!lista.length && !detalhes.length) return NextResponse.json({ error: "vazio" }, { status: 400 });
   try {
-    const r = await naEmpresa(dono.tenantId, () => sincronizarEnvios({ lista, detalhes, versao: String(corpo?.versao ?? "") }));
+    const r = await naEmpresa(dono.tenantId, async () => {
+      const envios = await sincronizarEnvios({ lista, detalhes, versao: String(corpo?.versao ?? "") });
+      // Carona da trava de devolução: a extensão passa aqui a cada ~20 min.
+      await rodarTravaDeDevolucao({ respeitarIntervalo: true }).catch((e) => console.error("trava-devolucao", e));
+      return envios;
+    });
     return NextResponse.json({ ok: true, ...r }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return NextResponse.json({ error: "falhou", details: String(err).slice(0, 300) }, { status: 500 });

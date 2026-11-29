@@ -12,6 +12,7 @@ import { instanteDaConfirmacao } from "@/lib/domain/confirmacao-de-venda";
 import { estadoDoPedido, mapOrderItems } from "@/lib/domain/estado-do-pedido";
 import { canceladoPorSeparacao, nasceuDeSeparacao } from "@/lib/domain/separacao-pacote";
 import { herdarDatasDaSeparacao } from "@/lib/ml/separacao-datas";
+import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 import { buildCancelContent, buildOrderDeepLink } from "@/lib/domain/notifications";
 import {
   APAGAR,
@@ -278,6 +279,14 @@ export async function processarNotificacaoDePedido(orderId: string, sellerId: st
       deepLink: buildOrderDeepLink(orderId),
     }, especDoPush(dedupeKey, "sale_cancelled", payload, false, { origem: "webhook:cancelamento" }));
   }
+
+  /**
+   * Trava de devolução (lib/ml/trava-devolucao.ts): cada aviso de pedido é a
+   * hora de reler os anúncios. Cancelamento roda na hora; o resto respeita o
+   * intervalo de 1 minuto. Nunca derruba o processamento do aviso.
+   */
+  await rodarTravaDeDevolucao({ respeitarIntervalo: status !== "cancelled" })
+    .catch((e) => console.error("trava-devolucao", e));
 
   await registrarChamada({
     orderId, topic: "orders_v2", status,

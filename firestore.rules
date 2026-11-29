@@ -386,6 +386,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Trava de devolução (lib/ml/trava-devolucao.ts): só o servidor grava e lê.
+    match /trava_estoque/{docId} {
+      allow read, write: if false;
+    }
+
+    match /devolucoes_a_caminho/{docId} {
+      allow read, write: if false;
+    }
+
     // Cópia CIFRADA das senhas de acesso, pro "Ver senha" (lib/senhas-cofre.ts).
     // Ninguém lê pelo cliente: só o servidor, que confere quem pode ver.
     match /senhas_cofre/{docId} {
@@ -889,6 +898,12 @@ service cloud.firestore {
       match /full_envios_ml/{docId} {
         allow read: if veOperacaoT();
         allow write: if escritaLiberadaT() && (false);
+      }
+      match /trava_estoque/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /devolucoes_a_caminho/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /senhas_cofre/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);

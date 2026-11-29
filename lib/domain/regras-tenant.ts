@@ -30,6 +30,8 @@ export const BLOCOS_DO_TENANT = [
   "/full_envios_agendados/{docId}",
   "/full_agenda_vigias/{docId}",
   "/full_envios_ml/{docId}",
+  "/trava_estoque/{docId}",
+  "/devolucoes_a_caminho/{docId}",
   "/senhas_cofre/{docId}",
   "/vendas_presenciais/{docId}",
   "/fin_contas/{docId}",
