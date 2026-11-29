@@ -29,6 +29,8 @@ type ItemPedido = {
   cmv: number;
   envio: number;
   taxaML: number;
+  /** Cupom cobrado de você (Mercado Pago). */
+  cupom?: number;
   imposto: number;
   lucro: number;
   vinculado: boolean;
@@ -47,6 +49,8 @@ type Pedido = {
   cmv: number;
   envio: number;
   taxaML: number;
+  /** Cupom cobrado de você (Mercado Pago). */
+  cupom?: number;
   imposto: number;
   lucro: number;
   margem: number;
@@ -74,6 +78,8 @@ type Pedido = {
   freteComprador?: number | null;
   /** Repasse REAL do Mercado Pago quando existe — sem isso, `retorno` acima é a nossa estimativa. */
   netReceived?: number | null;
+  /** O ML ainda não informou o frete deste pedido. */
+  freteDesconhecido?: boolean;
   moneyReleaseDate?: string | null;
   linkAnuncio?: string | null;
 };
@@ -200,9 +206,10 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
           * app — e foi exatamente essa a dúvida que originou estas linhas.
           */}
         {linha("Taxa do Mercado Livre", p.taxaML, { sinal: "menos", nota: "líquida — no ML aparece a bruta, com o estorno à parte" })}
+        {!!p.cupom && linha("Cupom cobrado de você", p.cupom, { sinal: "menos", nota: "desconto dado ao comprador que o Mercado Pago tira do seu repasse" })}
         {linha("Frete", p.envio, {
           sinal: "menos",
-          nota: p.freteComprador
+          nota: p.freteDesconhecido ? "o Mercado Livre ainda não informou: o lucro abaixo está sem ele" : p.freteComprador
             ? `sua parte · no ML, "Envios" mostra ${fmtBRL(p.freteComprador)}`
             : "custo de envio do pedido — sua parte",
         })}
@@ -251,7 +258,7 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
                   <div style={{ fontSize: ".75rem", color: "var(--warning)" }}>sem cadastro no Estoque — custo entra como zero, margem real é menor</div>
                 )}
                 <div style={{ fontSize: ".75rem", color: "var(--muted)" }}>
-                  venda {fmtBRL(it.valor)} · taxa {fmtBRL(it.taxaML)} · frete {fmtBRL(it.envio)} ·
+                  venda {fmtBRL(it.valor)} · taxa {fmtBRL(it.taxaML)} · frete {fmtBRL(it.envio)} ·{it.cupom ? ` cupom ${fmtBRL(it.cupom)} ·` : ""}
                   custo {fmtBRL(it.cmv)} · imposto {fmtBRL(it.imposto)}
                 </div>
               </div>
@@ -313,7 +320,10 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "5px 0", borderTop: "1px solid var(--border)" }}>
           <span style={{ fontSize: ".8rem", color: "var(--muted)" }}>
-            Repasse do Mercado Pago
+            {p.netReceived ? "Líquido no pagamento do produto" : "Repasse do Mercado Pago"}
+            {!!p.netReceived && Math.abs(p.netReceived - p.retorno) > 0.05 && (
+              <span style={{ display: "block", fontSize: ".75rem" }}>difere do retorno quando o frete (a parte do comprador) é acertado em outra cobrança</span>
+            )}
             <span
               style={{
                 display: "block", marginTop: 2, fontSize: ".75rem", fontWeight: 700,
@@ -536,7 +546,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
       const itens: ItemPedido[] = p.itens?.length
         ? p.itens
         : [{ produto: p.produto || "—", mlb: "", qtd: p.qtd, valor: p.valor, retorno: p.retorno,
-             cmv: p.cmv, envio: p.envio, taxaML: p.taxaML, imposto: p.imposto, lucro: p.lucro,
+             cmv: p.cmv, envio: p.envio, taxaML: p.taxaML, cupom: p.cupom, imposto: p.imposto, lucro: p.lucro,
              vinculado: p.vinculado }];
       for (const it of itens) {
         const chave = it.mlb || it.produto || "—";
@@ -548,7 +558,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
         cur.qtd += it.qtd;
         cur.valor += it.valor;
         cur.retorno += it.retorno;
-        cur.custos += it.cmv + it.envio + it.taxaML + it.imposto;
+        cur.custos += it.cmv + it.envio + it.taxaML + (it.cupom ?? 0) + it.imposto;
         cur.lucro += it.lucro;
         if (!it.vinculado) cur.semCadastro = true;
         map.set(chave, cur);
@@ -753,7 +763,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
           {modo === "produto"
             ? <><b>Vendas</b> = nº de pedidos · <b>Un</b> = unidades vendidas · um pedido com 3 unidades conta como 1 venda e 3 unidades</>
             : <>
-                <b>Retorno</b> = Valor − Taxa ML − Frete · <b>Custos</b> = CMV + Frete + Taxa + Imposto ·{" "}
+                <b>Retorno</b> = Valor − Taxa ML − Frete − Cupom · <b>Custos</b> = CMV + Frete + Taxa + Cupom + Imposto ·{" "}
                 <b>Lucro</b> = Valor − Custos · <b>Margem</b> = Lucro ÷ Valor ·{" "}
                 {/* Sem este aviso, a soma das margens daqui nunca fecha com a do
                     Dashboard, e parece erro de cálculo quando é diferença de
@@ -845,7 +855,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
           {/* Celular: cartões (clicáveis pra abrir o detalhe) */}
           <div className="ped-cards">
             {pedidosNaTela.map((p) => {
-              const custos = p.cmv + p.envio + p.taxaML + p.imposto;
+              const custos = p.cmv + p.envio + p.taxaML + (p.cupom ?? 0) + p.imposto;
               return (
                 <div key={p.order_id} className={`ped-card ${p.lucro >= 0 ? "pos" : "neg"}`} onClick={() => setDetalhe(p.order_id)}>
                   <div className="ped-card-top">
@@ -890,7 +900,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
               </thead>
               <tbody>
                 {pedidosNaTela.map((p) => {
-                  const custos = p.cmv + p.envio + p.taxaML + p.imposto;
+                  const custos = p.cmv + p.envio + p.taxaML + (p.cupom ?? 0) + p.imposto;
                   const prej = p.lucro < 0;
                   return (
                     <tr
@@ -913,6 +923,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                             {p.itens?.length} PRODUTOS
                           </span>
                         )}
+                        {p.freteDesconhecido && <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--warning)", background: "var(--warning-soft)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>FRETE A CONFIRMAR</span>}
                         <CancelDevolBadge pedido={p} />
                         <span style={{ display: "block", fontSize: ".75rem", color: "var(--muted)" }}>#{p.order_id}</span>
                       </td>

@@ -34,6 +34,8 @@ type Metrics = {
   totalEnvio: number;
   totalImposto: number;
   totalTaxasML: number;
+  /** Parte de totalTaxasML que é cupom cobrado do vendedor. */
+  totalCupons?: number;
   custosOperacionais: number;
   custosDre: number;
   custosDreDetalhe: CustoDre[];
@@ -462,7 +464,8 @@ export default function DreTab() {
       { rotulo: "Receita bruta de vendas", valor: receitaBruta },
       { rotulo: "Cancelamentos e devoluções", valor: canceladas, ded: true },
       { rotulo: "Receita líquida", valor: receitaLiquida },
-      { rotulo: "Taxas do Mercado Livre", valor: metrics.totalTaxasML, ded: true },
+      { rotulo: "Taxas do Mercado Livre", valor: metrics.totalTaxasML - (metrics.totalCupons ?? 0), ded: true },
+      { rotulo: "Cupons cobrados de você", valor: metrics.totalCupons ?? 0, ded: true },
       { rotulo: "Frete", valor: metrics.totalEnvio, ded: true },
       { rotulo: "Receita operacional líquida", valor: receitaOperacional },
       { rotulo: "Custo da mercadoria vendida", valor: metrics.totalCMV, ded: true },
@@ -652,7 +655,8 @@ export default function DreTab() {
         />
 
         <GrupoDre>Custos de venda no Mercado Livre</GrupoDre>
-        <Linha rotulo="Taxas do Mercado Livre" valor={m.totalTaxasML} tipo="deducao" base={base} />
+        <Linha rotulo="Taxas do Mercado Livre" valor={m.totalTaxasML - (m.totalCupons ?? 0)} tipo="deducao" base={base} />
+        <Linha rotulo="Cupons cobrados de você" valor={m.totalCupons ?? 0} tipo="deducao" base={base} tooltip="Cupom dado ao comprador que o Mercado Pago desconta do seu repasse." />
         <Linha rotulo="Frete" valor={m.totalEnvio} tipo="deducao" base={base} />
         <Linha
           rotulo="Receita operacional líquida"

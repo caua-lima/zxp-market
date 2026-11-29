@@ -23,7 +23,8 @@ function statusLabel(campaignId: string, campaignStatus: string): "ativo" | "pau
   return "config_indisponivel";
 }
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
-import { fetchOrdersLive, loadOrders, readShippingCosts, menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { cupomDoItem } from "@/lib/domain/cupom-vendedor";
+import { fetchOrdersLive, loadOrders, lerCustosGravados, menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { classificarVenda, detectarPedidosSubstituidos } from "@/lib/domain/venda-status";
 import { diaBRDe } from "@/lib/domain/periodo-br";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
@@ -160,6 +161,7 @@ function vendasPorItem(
     const items = (o.items as OrderItem[]) ?? [];
     const totalUnits = items.reduce((s, it) => s + Number(it.quantity ?? 1), 0);
     const envioPerUnit = totalUnits > 0 ? (rateio.porPedido.get(oid) ?? 0) / totalUnits : 0;
+    const brutoDoPedido = items.reduce((s, it) => s + Number(it.unit_price ?? 0) * Number(it.quantity ?? 1), 0);
     for (const it of items) {
       const id = String(it.item_id ?? "").trim().toUpperCase();
       if (!id) continue;
@@ -169,7 +171,9 @@ function vendasPorItem(
       const cur = map.get(id) ?? { receita: 0, unidades: 0, cmv: 0, imposto: 0, taxaML: 0, envio: 0, semCusto: false };
       cur.receita += receita;
       cur.unidades += qty;
-      cur.taxaML += Number(it.sale_fee ?? 0) * qty;
+      // Tarifa de venda + a fatia do cupom cobrado do vendedor.
+      const taxaDoItem = Number(it.sale_fee ?? 0) * qty + cupomDoItem(Number(o.cupom_vendedor ?? 0), receita, brutoDoPedido);
+      cur.taxaML += taxaDoItem;
       cur.envio += envioPerUnit * qty;
       // Receita, taxa e frete são conhecidos mesmo sem vínculo — o que falta é
       // o CUSTO. Somar zero no lugar dele não é estimar, é inventar pra cima.
@@ -189,7 +193,7 @@ function vendasPorItem(
           ?? { receita: 0, unidades: 0, cmv: 0, imposto: 0, taxaML: 0, envio: 0, semCusto: false };
         acc.receita += receita;
         acc.unidades += qty;
-        acc.taxaML += Number(it.sale_fee ?? 0) * qty;
+        acc.taxaML += taxaDoItem;
         acc.envio += envioPerUnit * qty;
         acc.cmv += custoNaData(prod, diaPedido) * qty;
         acc.imposto += receita * (impostoNaData(prod, diaPedido) / 100);
@@ -298,7 +302,8 @@ export async function GET(req: Request) {
 
     // enriquece frete do cache do Firestore
     const ids = orders.map((o) => String(o.order_id ?? "")).filter(Boolean);
-    const shipMap = await readShippingCosts(db, ids);
+    const { frete: shipMap, cupom: cupomMap } = await lerCustosGravados(db, ids);
+    for (const o of orders) if (o.cupom_vendedor == null) { const c = cupomMap.get(String(o.order_id)); if (c != null) o.cupom_vendedor = c; }
     for (const o of orders) if (o.shipping_cost == null) o.shipping_cost = shipMap.get(String(o.order_id)) ?? 0;
 
     // ── Devoluções + cancelamentos (excluídos do lucro, igual ao dashboard) ──

@@ -90,6 +90,8 @@ export function estimateOrderFinance(
   shippingCost: number | null,
   dataVendaISO: string,
   metaMargem: number | null,
+  /** Cupom cobrado do vendedor nesta venda (lib/domain/cupom-vendedor). */
+  cupomDoVendedor = 0,
 ): OrderFinanceEstimate {
   let grossAmount = 0;
   let cmv = 0;
@@ -133,7 +135,7 @@ export function estimateOrderFinance(
   }
 
   const frete = shippingCost;
-  const estimatedProfit = grossAmount - cmv - taxaML - imposto - frete;
+  const estimatedProfit = grossAmount - cmv - taxaML - imposto - frete - cupomDoVendedor;
   const estimatedMargin = grossAmount > 0 ? (estimatedProfit / grossAmount) * 100 : 0;
 
   return {

@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import { cupomDoItem } from "@/lib/domain/cupom-vendedor";
+import { ratearFretePorPedido } from "@/lib/domain/frete-pacote";
+import { getValidMlAccessToken } from "@/lib/ml/getToken";
+import { completarCustosEmLote } from "@/lib/ml/custos-do-pedido";
 import { menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { registrarSkus } from "@/lib/domain/indice-sku";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -98,6 +102,25 @@ export async function GET(req: Request) {
     );
     for (const id of substituidos) ordersMap.delete(id);
 
+    /**
+     * Venda recém-chegada sem frete ou sem cupom gravado: busca agora (poucas,
+     * as mais novas primeiro) em vez de mostrar custo zero.
+     */
+    const semCusto = [...ordersMap.entries()]
+      .filter(([, o]) => !ehStatusNaoVenda(o.status) && ((o.shipping_cost == null && String(o.shipping_id ?? "").trim()) || typeof o.cupom_vendedor !== "number"))
+      .sort((a, b) => String(b[1].date_created ?? "").localeCompare(String(a[1].date_created ?? "")))
+      .map(([id]) => id)
+      .slice(0, 20);
+    if (semCusto.length) {
+      const token = await getValidMlAccessToken().catch(() => null);
+      if (token) {
+        const { gravados } = await completarCustosEmLote(token, semCusto, 8_000);
+        for (const [id, g] of gravados) Object.assign(ordersMap.get(id) ?? {}, g);
+      }
+    }
+    // Frete que continua desconhecido não é frete zero: a linha avisa.
+    const semFrete = (o: FirebaseFirestore.DocumentData) => o.shipping_cost == null && !!String(o.shipping_id ?? "").trim() && !ehStatusNaoVenda(o.status);
+
     const porPacote = new Map<string, FirebaseFirestore.DocumentData[]>();
     for (const d of ordersMap.values()) {
       // Separação de pacote: os envios novos ganham pack_id novo, mas a compra é a do
@@ -117,9 +140,11 @@ export async function GET(req: Request) {
       const netTotal = grupo.reduce((s, o) => s + Number(o.net_received ?? 0), 0);
       const releaseMax = grupo.reduce((s, o) => (String(o.money_release_date ?? "") > s ? String(o.money_release_date ?? "") : s), "");
 
+      const freteDesconhecido = grupo.some(semFrete);
+
       if (grupo.length === 1) {
         return {
-          ...grupo[0], cancelado: algumCancelado, devolvido: algumDevolvido,
+          ...grupo[0], freteDesconhecido, cancelado: algumCancelado, devolvido: algumDevolvido,
           net_received: netTotal, money_release_date: releaseMax,
         } as FirebaseFirestore.DocumentData;
       }
@@ -133,9 +158,16 @@ export async function GET(req: Request) {
         ...base,
         status: (valido ?? base).status,
         order_id: String(base.pack_id ?? base.order_id ?? ""),
-        // O frete é do pacote inteiro; somar o de cada pedido contaria duplicado
-        // quando o ML repete o valor. Usamos o maior informado no grupo.
-        shipping_cost: grupo.reduce((s, o) => Math.max(s, Number(o.shipping_cost ?? 0)), 0),
+        // O frete é do ENVIO: cada envio entra uma vez, e compra dividida em
+        // dois envios soma os dois (lib/domain/frete-pacote, a do Dashboard).
+        shipping_cost: ratearFretePorPedido((valido ? grupo.filter((o) => !ehStatusNaoVenda(o.status)) : grupo).map((o) => ({
+          orderId: String(o.order_id ?? ""), packId: o.pack_id as string | null | undefined,
+          shippingId: o.shipping_id as string | null | undefined, shippingCost: Number(o.shipping_cost ?? 0),
+          unidades: ((o.items as OrderItem[]) ?? []).reduce((s, it) => s + Number(it.quantity ?? 1), 0),
+        }))).total,
+        // Cada pedido tem o seu pagamento, e o seu cupom.
+        cupom_vendedor: (valido ? grupo.filter((o) => !ehStatusNaoVenda(o.status)) : grupo).reduce((s, o) => s + Number(o.cupom_vendedor ?? 0), 0),
+        freteDesconhecido,
         total_amount: grupo.reduce((s, o) => s + Number(o.total_amount ?? 0), 0),
         items: grupo.flatMap((o) => (o.items ?? []) as Record<string, unknown>[]),
         pedidosNoPacote: grupo.length,
@@ -184,7 +216,9 @@ export async function GET(req: Request) {
       const orderShipping = Number(o.shipping_cost ?? 0);
       const envioPerUnit = totalUnits > 0 ? orderShipping / totalUnits : 0;
 
-      let bruto = 0, cmv = 0, envio = 0, taxaML = 0, imposto = 0;
+      let bruto = 0, cmv = 0, envio = 0, taxaML = 0, imposto = 0, cupom = 0;
+      const cupomDoPedido = Number(o.cupom_vendedor ?? 0);
+      const brutoDoPedido = items.reduce((s, it) => s + Number(it.unit_price ?? 0) * Number(it.quantity ?? 1), 0);
       let vinculado = true;
       const nomes: string[] = [];
       // Detalhe por item: um pedido pode ter mais de um produto. Sem isto, o
@@ -192,7 +226,7 @@ export async function GET(req: Request) {
       const itens: {
         produto: string; mlb: string; qtd: number;
         valor: number; retorno: number; cmv: number; envio: number;
-        taxaML: number; imposto: number; lucro: number; vinculado: boolean;
+        taxaML: number; cupom: number; imposto: number; lucro: number; vinculado: boolean;
       }[] = [];
 
       for (const item of items) {
@@ -202,6 +236,8 @@ export async function GET(req: Request) {
         const ret = Number(item.unit_price ?? 0) * qty;
         const itTaxa = Number(item.sale_fee ?? 0) * qty;
         const itEnvio = envioPerUnit * qty;
+        const itCupom = cupomDoItem(cupomDoPedido, ret, brutoDoPedido);
+        cupom += itCupom;
         bruto += ret;
         taxaML += itTaxa;
         envio += itEnvio;
@@ -219,7 +255,7 @@ export async function GET(req: Request) {
         nomes.push(nome);
 
         // Mesma fórmula do pedido, aplicada ao item.
-        const itRetorno = ret - itTaxa - itEnvio;
+        const itRetorno = ret - itTaxa - itEnvio - itCupom;
         itens.push({
           produto: nome,
           mlb: itemId.toUpperCase(),
@@ -229,6 +265,7 @@ export async function GET(req: Request) {
           cmv: itCmv,
           envio: itEnvio,
           taxaML: itTaxa,
+          cupom: itCupom,
           imposto: itImposto,
           lucro: itRetorno - itCmv - itImposto,
           vinculado: Boolean(prod),
@@ -247,7 +284,7 @@ export async function GET(req: Request) {
        *
        * A margem também é a mesma nos dois lugares: lucro ÷ VALOR BRUTO.
        */
-      const retorno = bruto - taxaML - envio;
+      const retorno = bruto - taxaML - envio - cupom;
       const lucro = retorno - cmv - imposto;
       const margem = bruto > 0 ? (lucro / bruto) * 100 : 0;
 
@@ -271,7 +308,8 @@ export async function GET(req: Request) {
         produto: Array.from(new Set(nomes)).join(", "),
         qtd: totalUnits,
         valor: Number(o.total_amount ?? 0),
-        bruto, retorno, cmv, envio, taxaML, imposto,
+        bruto, retorno, cmv, envio, taxaML, cupom, imposto,
+        freteDesconhecido: Boolean(o.freteDesconhecido),
         lucro, margem, vinculado, itens,
         pedidosNoPacote: Number(o.pedidosNoPacote ?? 1),
         // Cancelamento/devolução (ver ml_returns acima).

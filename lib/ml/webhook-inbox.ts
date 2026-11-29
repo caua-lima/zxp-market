@@ -12,6 +12,7 @@ import { instanteDaConfirmacao } from "@/lib/domain/confirmacao-de-venda";
 import { estadoDoPedido, mapOrderItems } from "@/lib/domain/estado-do-pedido";
 import { canceladoPorSeparacao, nasceuDeSeparacao } from "@/lib/domain/separacao-pacote";
 import { herdarDatasDaSeparacao } from "@/lib/ml/separacao-datas";
+import { completarCustosDoPedido } from "@/lib/ml/custos-do-pedido";
 import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 import { buildCancelContent, buildOrderDeepLink } from "@/lib/domain/notifications";
 import {
@@ -222,6 +223,12 @@ export async function processarNotificacaoDePedido(orderId: string, sellerId: st
    * em si NÃO se usa este sinal: ver vendaRecente() em lib/ml/notificar-venda.
    */
   const jaConheciaComoPago = antes?.status === "paid";
+
+  // Frete do vendedor e cupom não vêm no pedido: busca já, antes do aviso e da
+  // tela (lib/ml/custos-do-pedido.ts). Falha aqui fica pra sincronização.
+  if (status === "paid") {
+    await completarCustosDoPedido(token, orderId, order).catch((e) => console.error("custos-do-pedido", e));
+  }
 
   // ── Venda confirmada ─────────────────────────────────────────
   // Toda a regra (idade, classificacao, dedupe, agrupamento, push) vive em

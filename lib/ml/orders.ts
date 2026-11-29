@@ -148,6 +148,27 @@ async function pedidosComDataHerdada(): Promise<FirebaseFirestore.DocumentData[]
   }
 }
 
+/** Frete e cupom gravados, numa leitura só (a busca ao vivo do ML não traz nenhum dos dois). */
+export async function lerCustosGravados(
+  db: FirebaseFirestore.Firestore,
+  ids: string[],
+): Promise<{ frete: Map<string, number>; cupom: Map<string, number> }> {
+  const frete = new Map<string, number>();
+  const cupom = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const refs = ids.slice(i, i + 300).filter(Boolean).map((id) => db.collection("ml_orders").doc(id));
+    if (refs.length === 0) continue;
+    for (const snap of await db.getAll(...refs)) {
+      if (!snap.exists) continue;
+      const f = snap.get("shipping_cost");
+      if (typeof f === "number") frete.set(snap.id, f);
+      const c = snap.get("cupom_vendedor");
+      if (typeof c === "number") cupom.set(snap.id, c);
+    }
+  }
+  return { frete, cupom };
+}
+
 /** Lê shipping_cost já sincronizado do Firestore para os pedidos informados. */
 export async function readShippingCosts(
   db: FirebaseFirestore.Firestore,

@@ -179,6 +179,15 @@ export type PedidoParaNotificar = {
   shippingCost?: number | null;
 };
 
+/** O cupom que o webhook/sync já gravou. Sem leitura, o aviso sai sem ele. */
+async function cupomGravado(db: FirebaseFirestore.Firestore, orderId: string): Promise<number> {
+  try {
+    return Number((await db.collection("ml_orders").doc(orderId).get()).get("cupom_vendedor") ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Frete do vendedor que cabe A ESTE pedido.
  *
@@ -270,6 +279,7 @@ export async function notificarVendaConfirmada(
     pedido.items, porMlb, porSku, await apurarFrete(pedido),
     pedido.dateCreated || new Date().toISOString(),
     metaMargem,
+    await cupomGravado(db, pedido.orderId),
   );
   const { type } = classifySale(finance);
   const content = buildSaleContent({ ...finance, type, itemCount: finance.itemCount, semCadastro: finance.semCadastro, freteDesconhecido: finance.freteDesconhecido });

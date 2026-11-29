@@ -42,7 +42,6 @@ import DateRangePicker from "./DateRangePicker";
 import AvisoRemessasFull from "./AvisoRemessasFull";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { getGaugeStatus, selectActiveGoal } from "@/lib/domain/gauge";
-import ActionCenter from "./ActionCenter";
 import ExecutiveKpis, { Delta } from "./ExecutiveKpis";
 import RevenueLineChart from "./RevenueLineChart";
 import DayDetailModal from "./DayDetailModal";
@@ -674,7 +673,7 @@ function VendasDoDiaHero({ hoje, ontem, rotulo, rotuloAnterior }: {
       hint: "CMV + frete + taxas + imposto, dividido pelos pedidos. Não inclui ADS. É o piso pra pensar preço.",
     },
     { label: "Frete/Full", value: h.totalEnvio, color: "var(--red-text)", anterior: dOntem?.totalEnvio, subirEhRuim: true },
-    { label: "Taxas ML", value: h.totalTaxasML, color: "var(--red-text)", anterior: dOntem?.totalTaxasML, subirEhRuim: true },
+    { label: "Taxas ML + cupons", value: h.totalTaxasML, color: "var(--red-text)", anterior: dOntem?.totalTaxasML, subirEhRuim: true },
     { label: "Imposto", value: h.totalImposto, color: "var(--red-text)", anterior: dOntem?.totalImposto, subirEhRuim: true },
     { label: "Gasto com ADS", value: h.totalAds, color: "var(--red-text)", anterior: dOntem?.totalAds, subirEhRuim: true },
     {
@@ -1617,7 +1616,6 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   // "média mais forte" balançava muito; 30 dias fixos garante ~4 semanas
   // completas sempre, não importa que dia do mês seja hoje.
   const [melhoresDiasMetrics, setMelhoresDiasMetrics] = useState<MlMetrics | null>(null);
-  const [estoqueForecast, setEstoqueForecast] = useState<{ vendas: Record<string, number>; dias: number; diasAtivos?: Record<string, number> } | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   // Atrasadas do card: as do time todo pro dono; as suas pro resto (a regra só deixa ler essas).
   useEffect(() => (meuEmail ? watchTasks(setTasks, { email: meuEmail, todas: isOwner }) : undefined), [meuEmail, isOwner]);
@@ -1819,24 +1817,6 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
       .catch(() => {});
   }, []);
 
-  // Cobertura real de estoque pro "Produtos em risco" (Fase 5) — mesma rota
-  // que a aba Estoque já usa (cache de 60s no servidor, não pesa duas vezes).
-  useEffect(() => {
-    authedFetch("/api/ml/estoque-forecast?dias=30", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!mountedRef.current || !j) return;
-        /**
-         * `diasAtivos` era DESCARTADO aqui — lia-se só vendas e dias. Com
-         * isso "Produtos em risco" dividia pela janela cheia enquanto a aba
-         * Estoque dividia pelos dias em que o anúncio esteve no ar: ritmo
-         * menor, cobertura maior, risco subestimado na tela inicial.
-         */
-        setEstoqueForecast({ vendas: j.vendas ?? {}, dias: j.dias ?? 30, diasAtivos: j.diasAtivos ?? {} });
-      })
-      .catch(() => {});
-  }, []);
-
   // Sincronização automática ao abrir (mantém "hoje" e o mês sempre atualizados)
   useEffect(() => {
     if (Date.now() - lastAutoSync < 5 * 60 * 1000) return;
@@ -1910,7 +1890,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   }, [isMesAtual, mlMetrics, mes]);
 
   // Meta ativa do mês (1, 2 ou 3) — única fonte, usada pelo resumo executivo,
-  // pelo gauge de metas e pela Central de Atenção.
+  // e pelo gauge de metas.
   const { activeMeta, metaIndex } = selectActiveGoal(fatLiquido, goals?.meta1 ?? 0, goals?.meta2 ?? null, goals?.meta3 ?? null);
 
   // ── Meta diária DINÂMICA ──────────────────────────────────────
@@ -1941,7 +1921,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   const custoRows: { label: string; value: number; prevValue: number | null; color: string; indisponivel?: boolean }[] = [
     { label: "CMV (custo do produto)", value: mlMetrics?.totalCMV ?? 0, prevValue: prevMetrics?.totalCMV ?? null, color: COST_COLORS.cmv },
     { label: "Frete (envio)", value: mlMetrics?.totalEnvio ?? 0, prevValue: prevMetrics?.totalEnvio ?? null, color: COST_COLORS.full },
-    { label: "Taxas ML (comissão)", value: mlMetrics?.totalTaxasML ?? 0, prevValue: prevMetrics?.totalTaxasML ?? null, color: COST_COLORS.taxa },
+    { label: "Taxas ML + cupons", value: mlMetrics?.totalTaxasML ?? 0, prevValue: prevMetrics?.totalTaxasML ?? null, color: COST_COLORS.taxa },
     { label: "Imposto sobre venda", value: mlMetrics?.totalImposto ?? 0, prevValue: prevMetrics?.totalImposto ?? null, color: COST_COLORS.imp },
     { label: "ADS (publicidade)", value: mlMetrics?.totalAds ?? 0, prevValue: adsFalhou ? null : (prevMetrics?.totalAds ?? null), color: COST_COLORS.ads, indisponivel: adsFalhou },
     { label: "Custos operacionais", value: mlMetrics?.custosOperacionais ?? 0, prevValue: prevMetrics?.custosOperacionais ?? null, color: COST_COLORS.op },
@@ -2198,29 +2178,6 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           <ConferenciaMP reconc={mlMetrics?.reconc} total={mlMetrics?.ordersCount} />
             </div>
           </details>
-
-          {/* Central de Atenção — abaixo dos KPIs, acima das tabelas secundárias */}
-          {mlMetrics && (
-            <ActionCenter
-              anuncios={mlMetrics.anuncios ?? []}
-              margemAtual={margemDoPeriodo}
-              metaMargem={goals?.metaMargem ?? 10}
-              totalAds={mlMetrics.totalAds ?? 0}
-              adsFalhou={adsFalhou}
-              vendasCanceladas={mlMetrics.vendasCanceladas ?? 0}
-              vendasDevolvidas={mlMetrics.vendasDevolvidas ?? 0}
-              faturamentoBruto={fatBruto}
-              projecao={projecao}
-              activeMeta={activeMeta}
-              metaIndex={metaIndex}
-              faturamentoHoje={mlMetrics.faturamentoHoje ?? 0}
-              metaDiariaAtiva={metaDiariaAtiva}
-              pedidosHoje={mlMetrics.pedidosHoje ?? 0}
-              produtos={data.products}
-              estoqueForecast={estoqueForecast}
-              onNavigate={onNavigate}
-            />
-          )}
 
           {tarefasVencidas.length > 0 && (
             <div className="panel" style={{ borderLeft: "3px solid var(--danger,var(--red))" }}>

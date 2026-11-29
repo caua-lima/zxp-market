@@ -1,6 +1,7 @@
 import "server-only";
 import { etapaOk, etapaParcial, type ResultadoEtapa } from "@/lib/domain/sync-resultado";
 import { escolherLote, precisaReconferir } from "@/lib/domain/reconciliacao";
+import { cupomDoPagamento, type EncargoDoPagamento } from "@/lib/domain/cupom-vendedor";
 import { custoDoVendedor } from "@/lib/domain/frete-vendedor";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -283,19 +284,31 @@ async function idsComCampo(db: FirebaseFirestore.Firestore, orderIds: string[], 
   return set;
 }
 
+/** Como idsComCampo, mas zero conta: o campo numérico existe. */
+async function idsComNumero(db: FirebaseFirestore.Firestore, orderIds: string[], field: string): Promise<Set<string>> {
+  const set = new Set<string>();
+  for (let i = 0; i < orderIds.length; i += 300) {
+    const refs = orderIds.slice(i, i + 300).map((id) => db.collection("ml_orders").doc(id));
+    if (refs.length === 0) continue;
+    for (const snap of await db.getAll(...refs)) if (typeof snap.get(field) === "number") set.add(snap.id);
+  }
+  return set;
+}
+
 /**
  * Detalhe do pagamento no Mercado Pago: líquido REAL (net_received_amount) e a
  * data de liberação. Usa o mesmo token do ML. Retorna null se não autorizado.
  */
-async function fetchPaymentInfo(accessToken: string, paymentId: string): Promise<{ net: number; release: string } | null> {
+async function fetchPaymentInfo(accessToken: string, paymentId: string): Promise<{ net: number; release: string; cupom: number } | null> {
   try {
     const r = await fetchML(`${MP_API}/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
       cache: "no-store",
     });
     if (!r.ok) return null;
-    const j = (await r.json()) as { money_release_date?: string; transaction_details?: { net_received_amount?: number } };
-    return { net: Number(j.transaction_details?.net_received_amount ?? 0), release: String(j.money_release_date ?? "") };
+    const j = (await r.json()) as { status?: string; money_release_date?: string; transaction_details?: { net_received_amount?: number }; charges_details?: EncargoDoPagamento[] };
+    const recusado = j.status === "rejected" || j.status === "cancelled";
+    return { net: Number(j.transaction_details?.net_received_amount ?? 0), release: String(j.money_release_date ?? ""), cupom: recusado ? 0 : cupomDoPagamento(j.charges_details) };
   } catch {
     return null;
   }
@@ -399,7 +412,11 @@ export async function syncOrdersRange(
     const rel = payments.map((p) => String(p.money_release_date ?? "")).filter(Boolean).sort().pop() ?? "";
     if (rel) releaseFromSearch.set(id, rel);
   }
-  const jaTemNet = await idsComCampo(db, orderIds, "net_received");
+  const cupomByOrder = new Map<string, number>();
+  const comNet = await idsComCampo(db, orderIds, "net_received");
+  // Zero é um cupom lido; falta é o campo não existir.
+  const comCupom = await idsComNumero(db, orderIds, "cupom_vendedor");
+  const jaTemNet = new Set([...comNet].filter((id) => comCupom.has(id)));
   /**
    * O teto continua — ele protege a quota da API. O que mudou é que a fila
    * GIRA.
@@ -421,13 +438,17 @@ export async function syncOrdersRange(
   await mapPool(buscarMP, 8, async (id) => {
     let net = 0;
     let release = "";
+    let cupom = 0;
+    let leuTodos = (paymentsByOrder.get(id) ?? []).length > 0;
     for (const pid of paymentsByOrder.get(id) ?? []) {
       const info = await fetchPaymentInfo(accessToken, pid);
-      if (!info) continue;
+      if (!info) { leuTodos = false; continue; }
+      cupom += info.cupom;
       net += info.net;
       if (info.release > release) release = info.release; // libera na data mais tardia
     }
     if (net > 0) netByOrder.set(id, net);
+    if (leuTodos) cupomByOrder.set(id, Math.round(cupom * 100) / 100);
     if (release) releaseByOrder.set(id, release);
     // Tentado — mesmo sem resultado. E o carimbo que faz a fila GIRAR: sem
     // ele, um pedido que falha sempre seguraria a vaga pra sempre e os demais
@@ -450,6 +471,8 @@ export async function syncOrdersRange(
     };
     if (moneyRelease) complemento.money_release_date = moneyRelease;
     if (typeof netReceived === "number" && netReceived > 0) complemento.net_received = netReceived;
+    const cupom = cupomByOrder.get(orderId);
+    if (cupom != null) complemento.cupom_vendedor = cupom;
     const info = infoByOrder.get(orderId);
     if (info) {
       // Quando reconferimos — é o que faz a janela de ajuste girar em vez de

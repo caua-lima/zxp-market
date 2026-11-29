@@ -561,7 +561,7 @@ export type Task = {
   status: TaskStatus;
   priority?: TaskPriority; // sem valor = "media" na leitura (roleLabel-like default)
   origem?: TaskOrigem;
-  /** Chave do alerta que virou esta tarefa (ver lib/domain/alerts.ts) — só quando origem != "manual". */
+  /** Chave do alerta que virou esta tarefa — só quando origem != "manual". */
   origemRef?: string;
   // E-mail (+ nome, como snapshot pra não depender de outra leitura) de quem
   // deve executar a tarefa — é o que permite "eu peço pro meu sócio e vice-versa".

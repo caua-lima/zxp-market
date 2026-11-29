@@ -9,7 +9,8 @@ import { devolucaoConcluida } from "@/lib/domain/devolucao-estado";
 import { contribuicaoNoPeriodo } from "@/lib/domain/vigencia-custo";
 import { lerPeriodo } from "@/lib/domain/periodo";
 import { getAdsGastoEDireto, getAdsSpendByItem, probeAds } from "@/lib/ml/ads";
-import { completarFretesFaltantes, fetchOrdersLive, loadOrders, readShippingCosts, menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { cupomDoItem } from "@/lib/domain/cupom-vendedor";
+import { completarFretesFaltantes, fetchOrdersLive, loadOrders, lerCustosGravados, menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { getMlAccessToken } from "../token";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
 import { diaBRDe, recortarPorDiaBR } from "@/lib/domain/periodo-br";
@@ -87,6 +88,8 @@ type Aggregates = {
   totalEnvio: number;
   totalImposto: number;
   totalTaxasML: number;
+  /** Parte de `totalTaxasML` que é cupom cobrado do vendedor. */
+  totalCupons: number;
   totalAds: number;
   adsNaoVinculado: number;
   anuncios: AnuncioResult[];
@@ -177,6 +180,7 @@ function computeAggregates(
   let totalEnvio = 0;
   let totalImposto = 0;
   let totalTaxasML = 0;
+  let totalCupons = 0;
   let pedidosSemVinculo = 0;
   let unidadesVendidas = 0;
   let canceladasCount = 0;
@@ -336,11 +340,13 @@ function computeAggregates(
     if (net > 0) {
       const saleFeeOrder = items.reduce((s, it) => s + Number(it.sale_fee ?? 0) * Number(it.quantity ?? 1), 0);
       reconcCount += 1;
-      reconcNosso += totalAmt - saleFeeOrder - orderShipping;
+      reconcNosso += totalAmt - saleFeeOrder - orderShipping - Number(o.cupom_vendedor ?? 0);
       reconcReal += net;
     }
 
     let vinculado = false;
+    const cupomDoPedido = Number(o.cupom_vendedor ?? 0);
+    const brutoDoPedido = items.reduce((s, it) => s + Number(it.unit_price ?? 0) * Number(it.quantity ?? 1), 0);
 
     for (const item of items) {
       const qty = Number(item.quantity ?? 1);
@@ -348,7 +354,10 @@ function computeAggregates(
       const itemId = String(item.item_id ?? "").trim();
       const title = String(item.title ?? skuRaw);
       const retorno = Number(item.unit_price ?? 0) * qty;
-      const taxaML = Number(item.sale_fee ?? 0) * qty; // sale_fee é por unidade
+      // sale_fee é por unidade. O cupom cobrado do vendedor é outro custo do ML,
+      // rateado pelo valor do item (lib/domain/cupom-vendedor.ts).
+      const cupom = cupomDoItem(cupomDoPedido, retorno, brutoDoPedido);
+      const taxaML = Number(item.sale_fee ?? 0) * qty + cupom;
       const envio = envioPerUnit * qty;
 
       const mlbNumPedido = normalizeItemId(itemId);
@@ -363,6 +372,7 @@ function computeAggregates(
         totalEnvio += envio;
         totalImposto += imposto;
         totalTaxasML += taxaML;
+        totalCupons += cupom;
 
         const chave = mlbNumPedido || skuRaw;
         const setPedidos = pedidosPorAnuncio.get(chave) ?? new Set<string>();
@@ -444,6 +454,7 @@ function computeAggregates(
     totalEnvio,
     totalImposto,
     totalTaxasML,
+    totalCupons,
     totalAds: totalAdsFull,
     adsNaoVinculado,
     anuncios,
@@ -693,7 +704,8 @@ export async function GET(req: Request) {
 
     // enriquece o frete (shipping_cost) a partir do cache do Firestore
     const allIds = [...orders, ...ordersHoje].map((o) => String(o.order_id ?? "")).filter(Boolean);
-    const shipMap = await readShippingCosts(db, allIds);
+    const { frete: shipMap, cupom: cupomMap } = await lerCustosGravados(db, allIds);
+    for (const o of [...orders, ...ordersHoje]) if (o.cupom_vendedor == null) { const c = cupomMap.get(String(o.order_id)); if (c != null) o.cupom_vendedor = c; }
     /**
      * "Não sei" NÃO pode virar "zero".
      *
@@ -925,6 +937,7 @@ export async function GET(req: Request) {
       totalEnvio: agg.totalEnvio,
       totalImposto: agg.totalImposto,
       totalTaxasML: agg.totalTaxasML,
+      totalCupons: agg.totalCupons,
       custosOperacionais: custosOp,
       // Só a DRE usa: o Dashboard ignora para não mudar o número do dia a dia.
       custosDre,
@@ -949,6 +962,7 @@ export async function GET(req: Request) {
         totalAds: aggHoje.totalAds,
         totalEnvio: aggHoje.totalEnvio,
         totalTaxasML: aggHoje.totalTaxasML,
+        totalCupons: aggHoje.totalCupons,
         totalImposto: aggHoje.totalImposto,
         lucroLiquido: lucroLiquidoHoje,
         /**
