@@ -608,7 +608,8 @@ export function agregarPorCampanha(
     .sort((a, b) => {
       const chave = (c: CampanhaAgregada) => ({
         nome: metricasReais?.get(c.campaignId)?.nomeBruto || c.campaignName,
-        semCampanha: !c.campaignId || c.campaignId === CAMPANHA_SEM_ID,
+        // Sem campanha, ou excluída/fora da lista (o painel nem mostra): vão pro fim.
+        semCampanha: !c.campaignId || c.campaignId === CAMPANHA_SEM_ID || c.campaignName.startsWith("excluída ou fora da lista"),
       });
       return ordemDoPainel(chave(a), chave(b));
     });
