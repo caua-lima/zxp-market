@@ -160,7 +160,7 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
         fontSize: ".84rem", whiteSpace: "nowrap", fontWeight: opts.forte ? 800 : 600,
         color: opts.cor ?? (opts.sinal === "menos" ? "var(--red)" : "var(--text)"),
       }}>
-        {opts.sinal === "menos" ? "−" : ""}{fmtBRL(Math.abs(valor))}
+        {opts.sinal === "menos" || valor < -0.004 ? "−" : ""}{fmtBRL(Math.abs(valor))}
       </span>
     </div>
   );
