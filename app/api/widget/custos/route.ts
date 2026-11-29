@@ -4,6 +4,7 @@ import { comTenant } from "@/lib/firebase/contexto-tenant";
 import { acessoDoWidget } from "@/lib/widget-acesso";
 import { requireAccess } from "@/lib/api-auth";
 import { metaMargemAtual } from "@/lib/ml/notificar-venda";
+import { codigosDeFamilia } from "@/lib/ml/codigos-de-familia";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
 
 /**
@@ -62,6 +63,9 @@ export async function GET(req: Request) {
         };
       }
     }
+    // Linha agrupada de variações na página de promoções mostra o código da família, não o MLB.
+    const familias = await codigosDeFamilia(Object.keys(itens));
+    for (const [mlb, familia] of Object.entries(familias)) if (itens[mlb] && !itens[familia]) itens[familia] = itens[mlb];
     return { itens, metaMargem: meta ?? 10, em: Date.now() };
   });
   return NextResponse.json(corpo, { headers: { "Cache-Control": "no-store" } });
