@@ -102,10 +102,12 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
    * vezes quantos anúncios a campanha tiver — e com os dois no mesmo scroll,
    * nada impede alguém de fazer essa soma de cabeça.
    *
-   * Decisões é o padrão: é o que se faz com a informação, e não a
-   * informação.
+   * A vista "Decisões" saiu (pedido do dono, 27/11/2026); Campanhas é o
+   * padrão. NÃO deixar um bloco `vista === "x" && ({comentário})` no lugar:
+   * parênteses em volta de só um comentário viram um objeto vazio e a aba
+   * inteira quebra (React #31, 29/11/2026).
    */
-  const [vista, setVista] = useState<"decisoes" | "campanhas" | "anuncios">("decisoes");
+  const [vista, setVista] = useState<"campanhas" | "anuncios">("campanhas");
   const [modo, setModo] = useState<Modo>("pub");
   const [items, setItems] = useState<AdItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -500,12 +502,6 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
               {!loading && items.length > 0 && (
                 <div className="seg" style={{ margin: "14px 0 4px" }}>
                   <button
-                    type="button" className={`seg-btn ${vista === "decisoes" ? "active" : ""}`}
-                    onClick={() => setVista("decisoes")}
-                  >
-                    Decisões
-                  </button>
-                  <button
                     type="button" className={`seg-btn ${vista === "campanhas" ? "active" : ""}`}
                     onClick={() => setVista("campanhas")}
                     title="Orçamento, investimento, receita atribuída, ROAS e meta — por campanha"
@@ -526,8 +522,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
                 <>
                   {/*
                     CTR, CPC, impressões e funil moram na vista de CAMPANHAS.
-                    São leitura de campanha, não de anúncio, e na vista de
-                    decisões eram quatro blocos entre a pessoa e a resposta.
+                    São leitura de campanha, não de anúncio, e juntos eram quatro blocos entre a pessoa e a resposta.
                   */}
                   {vista === "campanhas" && (
                     <>
@@ -556,9 +551,6 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
                     </>
                   )}
 
-                  {vista === "decisoes" && (
-                    {/* "Decisões de Ads" saiu (pedido do dono, 27/11/2026). */}
-                  )}
 
                   {/* Flutuante (position:fixed), então a posição no JSX não
                       afeta o layout — fica aqui só pra receber as MESMAS
