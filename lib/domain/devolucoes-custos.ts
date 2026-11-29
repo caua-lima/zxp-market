@@ -73,10 +73,21 @@ export function somarDinheiro(pagamentos: readonly Pagamento[]): Dinheiro {
     // Pagamento recusado/cancelado nunca foi dinheiro.
     if (["rejected", "cancelled", "pending", "in_process"].includes(p.status)) continue;
     d.vendido += p.valor;
+    /**
+     * O reembolso inclui o FRETE QUE O COMPRADOR PAGOU por fora da sua venda
+     * (envio por conta do comprador): venda de R$ 76,19 reembolsada em
+     * R$ 83,18. Esse excedente nunca foi seu — o que sai de você é no máximo o
+     * valor do pagamento.
+     */
+    let deVoce = 0;
+    let doMl = 0;
     for (const r of p.reembolsos) {
-      if (r.detalhe === "bpp_covered") d.cobertoPeloML += r.valor;
-      else d.reembolsadoDeVoce += r.valor;
+      if (r.detalhe === "bpp_covered") doMl += r.valor;
+      else deVoce += r.valor;
     }
+    deVoce = Math.min(deVoce, p.valor);
+    d.reembolsadoDeVoce += deVoce;
+    d.cobertoPeloML += Math.min(doMl, p.valor);
     for (const e of p.encargos) {
       const retido = Math.max(e.valor - e.devolvido, 0);
       d.encargosRetidos += retido;
@@ -142,6 +153,11 @@ export type Resultado = {
    */
   ajusteNoDre: number;
 };
+
+/** Dinheiro já gravado antes da regra do frete do comprador: aplica o mesmo teto na leitura. */
+export function limitarAoVendido(d: Dinheiro): Dinheiro {
+  return d.reembolsadoDeVoce > d.vendido ? { ...d, reembolsadoDeVoce: d.vendido } : d;
+}
 
 export function resultadoDoCaso(e: {
   categoria: Categoria; dinheiro: Dinheiro; freteDeVolta: number; cmv: number; avariado: boolean; vendaContadaNoDre: boolean;

@@ -6,7 +6,7 @@ import { sellerIdAtual } from "@/lib/ml/vendedor";
 import { diaBRDe } from "@/lib/domain/periodo-br";
 import { custoNaData, type CustoFaixa } from "@/lib/domain/types";
 import {
-  classificar, resultadoDoCaso, resumir, somarDinheiro,
+  classificar, limitarAoVendido, resultadoDoCaso, resumir, somarDinheiro,
   type Categoria, type Dinheiro, type Pagamento, type Resumo,
 } from "@/lib/domain/devolucoes-custos";
 
@@ -238,7 +238,7 @@ export async function relatorioDeDevolucoes(from: string, to: string): Promise<R
     pedidosDoPeriodo(from, to),
     db.collection(COLECAO_CASOS).doc(`_sync_${from}_${to}`).get(),
   ]);
-  const casos: CasoComResultado[] = snap.docs.map((x) => x.data() as Caso).map((c) => ({
+  const casos: CasoComResultado[] = snap.docs.map((x) => x.data() as Caso).map((c) => ({ ...c, dinheiro: limitarAoVendido(c.dinheiro) })).map((c) => ({
     ...c,
     ...resultadoDoCaso({ categoria: c.categoria, dinheiro: c.dinheiro, freteDeVolta: c.freteDeVolta, cmv: c.cmv, avariado: c.avariado, vendaContadaNoDre: c.vendaContadaNoDre }),
     reembolsadoDeVoce: c.dinheiro.reembolsadoDeVoce,

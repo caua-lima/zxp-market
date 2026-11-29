@@ -43,6 +43,18 @@ describe("casos reais", () => {
   });
 });
 
+describe("frete pago pelo comprador no reembolso", () => {
+  // Pedido 2000019864107586 (29/11): venda 76,19, reembolso 83,18 (6,99 era frete do comprador); tarifas todas devolvidas.
+  const p: Pagamento = { status: "refunded", valor: 76.19, reembolsos: [{ valor: 83.18, detalhe: "bpp_refunded" }],
+    encargos: [enc("shp_cross_docking", 16.14, 16.14), enc("mp_processing_fee", 0.03, 0.03), enc("ml_sale_fee", 3.79, 3.79)] };
+  it("o excedente não é perda: cancelamento fica 0 a 0", () => {
+    const d = somarDinheiro([{ status: "cancelled", valor: 76.19, encargos: [], reembolsos: [] }, p]);
+    expect(d.reembolsadoDeVoce).toBe(76.19);
+    expect(resultadoDoCaso({ categoria: "cancelamento", dinheiro: d, freteDeVolta: 0, cmv: 47.78, avariado: false, vendaContadaNoDre: false }))
+      .toEqual({ custoDeFreteETarifa: 0, custoDoProduto: 0, ajusteNoDre: 0 });
+  });
+});
+
 describe("separações", () => {
   const zero = somarDinheiro([]);
   it("separação de pacote NÃO é cancelamento nem devolução", () => {
