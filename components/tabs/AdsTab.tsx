@@ -142,7 +142,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
   const [semGastoNoPeriodo, setSemGastoNoPeriodo] = useState(0);
   const [campanhasTotal, setCampanhasTotal] = useState(0);
   const [campanhasResumo, setCampanhasResumo] = useState<{
-    id: string; name: string; status: string; gasto: number; totalAds: number;
+    id: string; name: string; nomeBruto?: string; status: string; gasto: number; totalAds: number;
     /** "N anúncios patrocinados" do painel — inclui quem não gastou no período. */
     anunciosCadastrados?: number;
     dailyBudget?: number;
@@ -167,7 +167,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
     for (const c of campanhasResumo) {
       if (c.id && c.real) {
         m.set(String(c.id), {
-          ...c.real, nome: c.name, anunciosCadastrados: c.anunciosCadastrados,
+          ...c.real, nome: c.name, nomeBruto: c.nomeBruto, anunciosCadastrados: c.anunciosCadastrados,
           dailyBudget: c.dailyBudget, roasTarget: c.roasTarget,
         });
       }

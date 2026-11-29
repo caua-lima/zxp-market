@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  rotuloCampanha, agregarPorCampanha, CAMPANHA_SEM_ID, type ItemParaCampanha } from "./ads-campaigns";
+import { rotuloCampanha, agregarPorCampanha, CAMPANHA_SEM_ID, type ItemParaCampanha, ordemDoPainel } from "./ads-campaigns";
 
 function item(over: Partial<ItemParaCampanha> = {}): ItemParaCampanha {
   return {
@@ -28,12 +27,12 @@ describe("agregarPorCampanha", () => {
     expect(r[0].receita).toBe(800);
   });
 
-  it("separa campanhas diferentes e ordena pelo maior investimento", () => {
+  it("separa campanhas diferentes e ordena como o painel (por nome, não por gasto)", () => {
     const r = agregarPorCampanha([
-      item({ campaignId: "pequena", cost: 10 }),
-      item({ campaignId: "grande", cost: 900 }),
+      item({ campaignId: "z", campaignName: "Varal", cost: 900 }),
+      item({ campaignId: "a", campaignName: "Açaí", cost: 10 }),
     ], "geral");
-    expect(r.map((c) => c.campaignId)).toEqual(["grande", "pequena"]);
+    expect(r.map((c) => c.campaignId)).toEqual(["a", "z"]);
   });
 
   it("modo pub usa venda direta; modo geral usa venda total", () => {
@@ -658,5 +657,24 @@ describe("atraso de minutos entre as APIs não é rateio", () => {
     ]);
     const r = agregarPorCampanha([a], "geral", reaisAB);
     expect(r.find((x) => x.campaignId === "A")!.atribuicaoIncerta).toBe(true);
+  });
+});
+
+describe("ordem das campanhas = a do painel do Mercado Ads (29/11/2026)", () => {
+  // A lista exata que o painel devolveu, na ordem dele (o " MS, LC, TT" começa com espaço no ML).
+  const doPainel = [
+    " MS, LC, TT - Agências", "Abacaxi & Hortelã - Agências", "Açaí - Agências", "Boldo & Menta - Agências", "Boldo & Menta - Full",
+    "Limão Caipira - Full", "Menta & Cereja - Agências", "Menta & Cereja - Full", "Menta Limão - Agências", "Menta Limão - Full",
+    "Menta Stronger - Full", "Pura Folha - Agências", "Pura Folha - Full", "Sertanejo", "Varal - Agências",
+  ];
+  const embaralhada = [...doPainel].sort((a, b) => b.length - a.length || a.localeCompare(b)).reverse();
+
+  it("reproduz a ordem do painel", () => {
+    const r = embaralhada.map((nome) => ({ nome })).sort(ordemDoPainel).map((x) => x.nome);
+    expect(r).toEqual(doPainel);
+  });
+  it("sem campanha vai pro fim", () => {
+    const r = [{ nome: "Sem campanha identificada", semCampanha: true }, { nome: "Varal - Agências" }, { nome: "Açaí - Agências" }].sort(ordemDoPainel);
+    expect(r.map((x) => x.nome)).toEqual(["Açaí - Agências", "Varal - Agências", "Sem campanha identificada"]);
   });
 });

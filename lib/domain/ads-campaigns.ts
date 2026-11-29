@@ -29,6 +29,23 @@ export function rotuloCampanha(nome: string | null | undefined): string {
   return /^campanha\b/i.test(n) ? n : `Campanha ${n}`;
 }
 
+/**
+ * A ORDEM DO PAINEL DO MERCADO ADS (pedido do dono, 29/11/2026: "pra ir
+ * batendo uma por uma"). O painel não ordena por gasto: é alfabética pelo nome
+ * da campanha (medido em 29/11 nas 15 campanhas, via a consulta da própria
+ * tela). Duas sutilezas que importam:
+ *  · o nome vem SEM cortar: " MS, LC, TT - Agências" começa com espaço no ML,
+ *    e por isso aparece PRIMEIRO;
+ *  · acento e "&" seguem o alfabeto pt-BR (Abacaxi < Açaí; "Menta & Cereja"
+ *    < "Menta Limão").
+ * "Sem campanha" vai pro fim.
+ */
+const COLADOR_PAINEL = new Intl.Collator("pt-BR", { numeric: false });
+export function ordemDoPainel(a: { nome: string; semCampanha?: boolean }, b: { nome: string; semCampanha?: boolean }): number {
+  if (!!a.semCampanha !== !!b.semCampanha) return a.semCampanha ? 1 : -1;
+  return COLADOR_PAINEL.compare(a.nome, b.nome);
+}
+
 /** Fatia do investimento de um anúncio dentro de UMA campanha. */
 export type FatiaCampanha = {
   campaignId: string;
@@ -239,6 +256,8 @@ export type MetricasReais = {
   vendasDiretas?: number | null;
   /** Nome no ML — lista a campanha mesmo sem nenhum anúncio com gasto. */
   nome?: string;
+  /** Nome sem cortar espaços, como o ML manda — define a ordem (ordemDoPainel). */
+  nomeBruto?: string;
   /** "N anúncios patrocinados" do painel. */
   anunciosCadastrados?: number;
   /** Orçamento diário e ROAS objetivo da campanha, da lista do ML. */
@@ -584,6 +603,13 @@ export function agregarPorCampanha(
         roasEquilibrio,
       };
     })
-    // Maior investimento primeiro: é onde uma decisão errada custa mais caro.
-    .sort((a, b) => b.cost - a.cost);
+    // A MESMA ordem do painel do Mercado Ads (ordemDoPainel). O nome sem corte
+    // vem das métricas da campanha; sem ele, o nome da tela.
+    .sort((a, b) => {
+      const chave = (c: CampanhaAgregada) => ({
+        nome: metricasReais?.get(c.campaignId)?.nomeBruto || c.campaignName,
+        semCampanha: !c.campaignId || c.campaignId === CAMPANHA_SEM_ID,
+      });
+      return ordemDoPainel(chave(a), chave(b));
+    });
 }

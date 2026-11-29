@@ -597,6 +597,8 @@ export type AdSettings = {
   itemId: string;
   campaignId: string;    // "" quando não achamos a campanha do anúncio
   campaignName: string;
+  /** Nome como o ML manda, SEM cortar espaços — só pra ordenar igual ao painel (ordemDoPainel). */
+  nomeBruto?: string;
   dailyBudget: number;   // orçamento diário da campanha (R$); 0 = não informado
   acosTarget: number;    // meta de ACOS (%); 0 = não informado
   roasTarget: number;    // meta de ROAS (direta do ML ou derivada de ACOS); 0 = não informado
@@ -626,6 +628,7 @@ function campanhaDe(id: string, c: Record<string, unknown>): AdSettings {
   return {
     itemId: "", campaignId: id,
     campaignName: texto(primeiro(c, ["name", "campaign_name"])),
+    nomeBruto: String(primeiro(c, ["name", "campaign_name"]) ?? ""),
     dailyBudget: numTolerante(primeiro(c, ["budget", "daily_budget", "budget_amount", "daily_budget_amount"])),
     acosTarget: acos > 0 ? acos : (roasDireto > 0 ? 100 / roasDireto : 0),
     roasTarget: roasDireto > 0 ? roasDireto : (acos > 0 ? 100 / acos : 0),
@@ -990,6 +993,7 @@ export async function getAdsSettingsByItem(
   const campanhasResumo = Array.from(campanhas.values())
     .map((c) => ({
       id: c.campaignId, name: c.campaignName || c.campaignId,
+      nomeBruto: c.nomeBruto,
       /**
        * Config da campanha direto da lista do ML. Antes só chegava à tela via
        * anúncio com gasto — campanha que não gastou no período aparecia
