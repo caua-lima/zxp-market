@@ -45,7 +45,7 @@ async function cabecalhos() {
 }
 
 /** Quantidade atual dos anúncios. Anúncio do Full fica de fora. Quem não vier, não entra (não vira zero). */
-async function lerAnuncios(mlbs: string[]): Promise<Map<string, Anuncio>> {
+async function lerAnuncios(mlbs: string[], semLeitura?: string[]): Promise<Map<string, Anuncio>> {
   const headers = await cabecalhos();
   const out = new Map<string, Anuncio>();
   const um = (b: Record<string, unknown>) => {
@@ -58,11 +58,28 @@ async function lerAnuncios(mlbs: string[]): Promise<Map<string, Anuncio>> {
       variacoes: Array.isArray(b.variations) && b.variations.length > 0, titulo: String(b.title ?? ""),
     });
   };
-  for (let i = 0; i < mlbs.length; i += 20) {
-    const r = await fetchML(`${ML_API}/items?ids=${mlbs.slice(i, i + 20).join(",")}&attributes=id,title,available_quantity,shipping,item_relations,variations`, { headers, cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
-    if (!r?.ok) continue;
-    for (const row of (await r.json()) as { code?: number; body?: Record<string, unknown> }[]) if (row?.body && (row.code ?? 200) === 200) um(row.body);
+  /**
+   * NENHUM BLOCO SOME CALADO (mesma regra de /api/ml/estoque-ml): bloco que
+   * falha é refeito em metades até o anúncio sozinho. Em 29/11, na primeira
+   * rodada, um bloco perdido deixou a trava vigiando 6 de 20 anúncios.
+   */
+  async function bloco(ids: string[]): Promise<void> {
+    const r = await fetchML(`${ML_API}/items?ids=${ids.join(",")}&attributes=id,title,available_quantity,shipping,item_relations,variations`, { headers, cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
+    const vieram = new Set<string>();
+    if (r?.ok) {
+      const linhas = (await r.json().catch(() => [])) as { code?: number; body?: Record<string, unknown> }[];
+      for (const row of Array.isArray(linhas) ? linhas : []) {
+        if (row?.body?.id && (row.code ?? 200) === 200) { um(row.body); vieram.add(String(row.body.id).toUpperCase()); }
+      }
+    }
+    const resto = ids.filter((id) => !vieram.has(id));
+    if (!resto.length) return;
+    if (ids.length === 1) { semLeitura?.push(ids[0]); return; }
+    const meio = Math.ceil(resto.length / 2);
+    await bloco(resto.slice(0, meio));
+    if (resto.length > meio) await bloco(resto.slice(meio));
   }
+  for (let i = 0; i < mlbs.length; i += 20) await bloco(mlbs.slice(i, i + 20));
   return out;
 }
 
@@ -163,7 +180,8 @@ async function rodar(): Promise<ResultadoDaTrava> {
   }
 
   // A hora da leitura fecha a janela: pedido criado depois dela conta na próxima.
-  const anuncios = await lerAnuncios([...produtoDoMlb.keys()]);
+  const semLeitura: string[] = [];
+  const anuncios = await lerAnuncios([...produtoDoMlb.keys()], semLeitura);
   const lidaEm = Date.now();
 
   /**
@@ -223,7 +241,8 @@ async function rodar(): Promise<ResultadoDaTrava> {
   for (const a of anuncios.values()) pools.set(a.pool, [...(pools.get(a.pool) ?? []), a]);
   const estados = new Map(estadoSnap.docs.filter((d) => !d.id.startsWith("_")).map((d) => [d.id, d.data() as { quantidade: number; lidaEm: number; sobras?: Sobra[] }]));
   const retiradas: string[] = [];
-  const falhas: string[] = [];
+  // Anúncio que o ML não devolveu fica com a leitura anterior (não vira zero) e aparece na tela.
+  const falhas: string[] = semLeitura.length ? [`o ML não devolveu ${semLeitura.length} anúncio(s) nesta rodada: ${semLeitura.slice(0, 6).join(", ")}`] : [];
 
   for (const [pool, lista] of pools) {
     const ref = db.collection(COLECAO_TRAVA).doc(pool);
