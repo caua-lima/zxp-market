@@ -70,6 +70,65 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
     const dosPedidos = linhas.filter((l) => { const t = JSON.stringify(l); return alvos.some((a) => t.includes(a)); }).slice(0, 40);
     return { corpo: { status: ultimo, lidas: linhas.length, tipos, dosPedidos } };
   }
+  /**
+   * ?conferir=id1,id2 (pedido OU pacote): o que o ML e o Mercado Pago dizem de
+   * cada venda (preço, tarifa, frete do vendedor, cada encargo e o líquido),
+   * pra bater com a aba Pedidos. Sem dado do comprador.
+   */
+  const conferir = (url.searchParams.get("conferir") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean).slice(0, 10);
+  if (conferir.length) {
+    type Pedido = {
+      status?: string; total_amount?: number; shipping?: { id?: number }; payments?: { id?: number; status?: string }[];
+      order_items?: { item?: { id?: string }; quantity?: number; unit_price?: number; sale_fee?: number }[];
+    };
+    type Encargo = { name?: string; type?: string; accounts?: { from?: string; to?: string }; amounts?: { original?: number; refunded?: number } };
+    const saida = [];
+    for (const id of conferir) {
+      let ids = [id];
+      const direto = await pegar(`${ML_API}/orders/${id}`);
+      if (direto.status !== 200) {
+        const pacote = (await pegar(`${ML_API}/packs/${id}`)).body as { orders?: { id?: number | string }[] } | null;
+        ids = (pacote?.orders ?? []).map((o) => String(o.id));
+      }
+      const pedidos = [];
+      const envios = new Map<string, unknown>();
+      for (const oid of ids.slice(0, 8)) {
+        const o = (ids.length === 1 && oid === id ? direto.body : (await pegar(`${ML_API}/orders/${oid}`)).body) as Pedido | null;
+        const pags = [];
+        for (const p of (o?.payments ?? []).filter((x) => x.status === "approved").slice(0, 3)) {
+          const b = ((await pegar(`https://api.mercadopago.com/v1/payments/${p.id}`)).body ?? {}) as {
+            transaction_amount?: number; shipping_amount?: number; coupon_amount?: number; charges_details?: Encargo[];
+            transaction_details?: { net_received_amount?: number };
+          };
+          pags.push({
+            valor: b.transaction_amount, freteDoComprador: b.shipping_amount, cupom: b.coupon_amount,
+            liquido: b.transaction_details?.net_received_amount,
+            encargos: (b.charges_details ?? []).map((c) => ({
+              nome: c.name, tipo: c.type, de: c.accounts?.from, para: c.accounts?.to,
+              valor: Math.round((Number(c.amounts?.original ?? 0) - Number(c.amounts?.refunded ?? 0)) * 100) / 100,
+            })),
+          });
+        }
+        const sid = String(o?.shipping?.id ?? "");
+        if (sid && !envios.has(sid)) {
+          const c = (await pegar(`${ML_API}/shipments/${sid}/costs`)).body as {
+            gross_amount?: number; senders?: { cost?: number; save?: number; compensation?: number }[]; receiver?: { cost?: number };
+          } | null;
+          envios.set(sid, {
+            id: sid, tarifaCheia: c?.gross_amount, comprador: c?.receiver?.cost,
+            vendedor: (c?.senders ?? []).reduce((s, x) => s + Number(x?.cost ?? 0), 0),
+          });
+        }
+        pedidos.push({
+          id: oid, status: o?.status, total: o?.total_amount, envio: sid,
+          itens: (o?.order_items ?? []).map((i) => ({ mlb: i.item?.id, qtd: i.quantity, preco: i.unit_price, tarifaUn: i.sale_fee })),
+          pagamentos: pags,
+        });
+      }
+      saida.push({ id, pedidos, envios: [...envios.values()] });
+    }
+    return { corpo: { saida } };
+  }
   // ?publico=MLB…,MLB…: dados PÚBLICOS de anúncio/produto de catálogo pela API oficial (ficha técnica).
   const publico = (url.searchParams.get("publico") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^MLBU?\d+$/.test(x)).slice(0, 6);
   if (publico.length) {
