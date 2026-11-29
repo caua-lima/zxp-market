@@ -12,6 +12,7 @@ import { podarWebhookLog } from "@/lib/webhook-log-prune";
 import { registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { podarInbox, varrerInbox } from "@/lib/ml/webhook-inbox";
+import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { porEmpresa } from "@/lib/empresas";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { tenantAtual } from "@/lib/firebase/contexto-tenant";
@@ -204,6 +205,7 @@ async function getDaEmpresa(req: Request) {
      * de entrar já baixaram o estoque no ML, então a leitura aqui é a mais
      * recente possível. Best-effort — nunca derruba o cron.
      */
+    await verificarEntradaNoFull().catch((err) => log.error("cron", { mensagem: "entrada no Full falhou", erro: err }));
     const estoqueBaixo = await verificarEstoqueBaixo().catch((err) => {
       log.error("cron", { mensagem: "alerta de estoque falhou", erro: err });
       return null;

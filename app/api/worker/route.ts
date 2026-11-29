@@ -4,6 +4,7 @@ import { motivoRecusaDoCron } from "@/lib/api-auth";
 import { registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
 import { varrerInbox } from "@/lib/ml/webhook-inbox";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
+import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { porEmpresa } from "@/lib/empresas";
 
 export const maxDuration = 60;
@@ -41,6 +42,8 @@ async function tratar(req: Request) {
   if (recusa) return NextResponse.json({ error: "unauthorized", motivo: recusa }, { status: 401 });
 
   const inicio = Date.now();
+  // Antes do outbox: o aviso criado aqui já sai na varredura desta chamada.
+  await verificarEntradaNoFull().catch((err) => log.error("worker", { mensagem: "entrada no Full falhou", erro: err }));
   // Inbox primeiro: o push que sair do processamento de uma notificação vai
   // pro outbox e é entregue na varredura seguinte, na mesma chamada.
   const inbox = await varrerInbox({ limite: 50, orcamentoMs: 20_000 }).catch((err) => {

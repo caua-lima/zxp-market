@@ -212,6 +212,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "A lista se refaz a partir dos pedidos de depois de uma nova ativação; confirmações antigas se perdem (o auditLog guarda as mudanças no anúncio).",
   },
   {
+    colecao: "full_entrada_avisos",
+    classe: "efemero",
+    conteudo: "O que já foi avisado sobre a entrada de cada envio no Full e a foto do estoque antes dela.",
+    perda: "O envio em andamento pode avisar o início de novo; envios já terminados ficam calados.",
+  },
+  {
     colecao: "full_envios_ml",
     classe: "efemero",
     conteudo: "Envios pro Full como o painel do ML mostra (agenda, prazo de editar, recebido, custo da coleta), lidos pela extensão.",

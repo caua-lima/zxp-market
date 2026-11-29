@@ -92,6 +92,8 @@ export const CRITICAL_NOTIFICATION_TYPES: ReadonlySet<NotificationEventType> = n
   "return_completed",
   // A data some em minutos: o aviso de agenda liberada fura o horário silencioso.
   "full_agenda",
+  // Pedido do dono (29/11/2026): saber na hora que o estoque começa a entrar, pra religar as promoções.
+  "full_entrada",
 ]);
 
 const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | null> = {
@@ -112,6 +114,8 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   stock_low: "stock_low",
   // Pedido explícito de quem ligou a vigia (aba Full): não há toggle que o esconda.
   full_agenda: null,
+  // Pedido explícito do dono: sem toggle que o esconda.
+  full_entrada: null,
   // O sinal de vida da vigia: sem toggle (desliga na extensão), mas NÃO fura o horário silencioso.
   full_agenda_status: null,
   milestone: "milestone",

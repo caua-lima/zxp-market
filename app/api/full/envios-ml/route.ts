@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { COLECAO_AVISOS_ENTRADA } from "@/lib/ml/entrada-full";
 import { COLECAO_ENVIOS_ML, DOC_DA_SYNC, mapaDeProdutosDoEstoque, sincronizarEnvios } from "@/lib/ml/envios-full-sync";
 
 /**
@@ -33,11 +34,15 @@ export async function GET(req: Request) {
   const gate = await requireAccess(req, { capacidade: "ver_operacao" });
   if (gate instanceof NextResponse) return gate;
   const db = getAdminDb();
-  const [snap, mapa] = await Promise.all([db.collection(COLECAO_ENVIOS_ML).get(), mapaDeProdutosDoEstoque()]);
+  const [snap, mapa, avisos] = await Promise.all([
+    db.collection(COLECAO_ENVIOS_ML).get(), mapaDeProdutosDoEstoque(), db.collection(COLECAO_AVISOS_ENTRADA).get(),
+  ]);
+  // Quando o aviso de entrada no Full conferiu cada envio, e o que já saiu.
+  const entrada = Object.fromEntries(avisos.docs.filter((d) => !d.id.startsWith("_")).map((d) => [d.id, d.data()]));
   const sync = snap.docs.find((d) => d.id === DOC_DA_SYNC)?.data() ?? null;
   const envios = snap.docs.filter((d) => d.id !== DOC_DA_SYNC).map((d) => d.data());
   return NextResponse.json(
-    { envios, sync, produtoPorMlb: Object.fromEntries(mapa) },
+    { envios, sync, entrada, produtoPorMlb: Object.fromEntries(mapa) },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

@@ -386,6 +386,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Aviso de entrada no Full (lib/ml/entrada-full.ts): só o servidor.
+    match /full_entrada_avisos/{docId} {
+      allow read, write: if false;
+    }
+
     // Aba Devoluções (lib/ml/devolucoes.ts): dado financeiro, só pelo servidor.
     match /devolucoes_ml/{docId} {
       allow read, write: if false;
@@ -903,6 +908,9 @@ service cloud.firestore {
       match /full_envios_ml/{docId} {
         allow read: if veOperacaoT();
         allow write: if escritaLiberadaT() && (false);
+      }
+      match /full_entrada_avisos/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /devolucoes_ml/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);

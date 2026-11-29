@@ -5,6 +5,7 @@ import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { rotuloDaRecusa, validarNotificacao } from "@/lib/domain/webhook-ml";
 import { idDoItem } from "@/lib/domain/webhook-inbox";
 import { processarItem, receberNotificacao, varrerInbox } from "@/lib/ml/webhook-inbox";
+import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { vendedorLegado } from "@/lib/ml/vendedor";
 import { lerModoDeDados } from "@/lib/firebase/caminhos";
 import { comTenant } from "@/lib/firebase/contexto-tenant";
@@ -16,6 +17,37 @@ import { comTenant } from "@/lib/firebase/contexto-tenant";
 const LIMITE_CORPO = 16 * 1024;
 
 export const maxDuration = 30;
+
+/**
+ * Tópicos que o app não grava, mas que contam que algo se mexeu no estoque ou
+ * num envio: servem de relógio pro aviso de entrada no Full, o dia todo e sem
+ * depender de computador ligado. O aviso da própria rota não prova origem;
+ * o pior que uma chamada falsa faz é antecipar uma conferência, que tem
+ * intervalo mínimo no banco (e um na memória, pra nem chegar nele).
+ */
+const TOPICOS_DE_ESTOQUE = new Set(["stock-locations", "fbm_stock_operations", "shipments", "items"]);
+let ultimaCarona = 0;
+
+function caronaDaEntradaNoFull(body: Record<string, unknown> | null) {
+  const vendedor = String(body?.user_id ?? "");
+  if (!TOPICOS_DE_ESTOQUE.has(String(body?.topic ?? "")) || !/^\d{3,20}$/.test(vendedor)) return;
+  const agora = Date.now();
+  if (agora - ultimaCarona < 60_000) return;
+  ultimaCarona = agora;
+  after(async () => {
+    try {
+      if (lerModoDeDados() === "tenant") {
+        const tenant = String((await getAdminDb().doc(`vendedores/${vendedor}`).get()).data()?.tenantId ?? "").trim();
+        if (tenant) await comTenant(tenant, () => verificarEntradaNoFull());
+      } else if (vendedor === vendedorLegado()) {
+        await verificarEntradaNoFull();
+        await varrerEntregasPendentes({ limite: 30, orcamentoMs: 10_000 });
+      }
+    } catch (e) {
+      console.error("entrada-full", e);
+    }
+  });
+}
 
 /**
  * Trilha de TODA chamada recebida do Mercado Livre.
@@ -154,6 +186,7 @@ export async function POST(req: Request) {
   const naEmpresa = <T,>(fn: () => Promise<T>): Promise<T> => (tenantId ? comTenant(tenantId, fn) : fn());
 
   if (!veredito.ok) {
+    caronaDaEntradaNoFull(body);
     // Contagem por dia, com o motivo: separa "nao configurado" de "configurado
     // no topico errado" de "chamada vinda de fora".
     await contarTopicoIgnorado(rotuloDaRecusa(veredito), new Intl.DateTimeFormat("en-CA", {

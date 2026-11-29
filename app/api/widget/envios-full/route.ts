@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { comTenant } from "@/lib/firebase/contexto-tenant";
 import { acessoDoWidget } from "@/lib/widget-acesso";
 import { idsParaDetalhar, sincronizarEnvios } from "@/lib/ml/envios-full-sync";
+import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 
 export const maxDuration = 60;
@@ -41,6 +42,8 @@ export async function POST(req: Request) {
       const envios = await sincronizarEnvios({ lista, detalhes, versao: String(corpo?.versao ?? "") });
       // Carona da trava de devolução: a extensão passa aqui a cada ~20 min.
       await rodarTravaDeDevolucao({ respeitarIntervalo: true }).catch((e) => console.error("trava-devolucao", e));
+      // Leitura nova do painel: confere na hora se algo começou a dar entrada.
+      await verificarEntradaNoFull({ intervaloMin: 1 }).catch((e) => console.error("entrada-full", e));
       return envios;
     });
     return NextResponse.json({ ok: true, ...r }, { headers: { "Cache-Control": "no-store" } });
