@@ -186,6 +186,17 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
     const campanhas = await pegar(`${ML_API}/seller-promotions/users/${seller}?app_version=v2`);
     return { corpo: { saida, campanhas: { status: campanhas.status, body: campanhas.body } } };
   }
+  // ?campanha=C-MLB…: o que o ML informa de uma campanha de cupom do vendedor.
+  const campanha = (url.searchParams.get("campanha") ?? "").replace(/[^A-Z0-9-]/gi, "");
+  if (campanha) {
+    const q = `promotion_type=SELLER_COUPON_CAMPAIGN&app_version=v2`;
+    return {
+      corpo: {
+        detalhe: await pegar(`${ML_API}/seller-promotions/promotions/${campanha}?${q}`),
+        itens: await pegar(`${ML_API}/seller-promotions/promotions/${campanha}/items?${q}&limit=50`),
+      },
+    };
+  }
   // ?publico=MLB…,MLB…: dados PÚBLICOS de anúncio/produto de catálogo pela API oficial (ficha técnica).
   const publico = (url.searchParams.get("publico") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^MLBU?\d+$/.test(x)).slice(0, 6);
   if (publico.length) {
