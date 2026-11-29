@@ -194,6 +194,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "Basta ligar a vigia de novo na aba Full com o número do envio.",
   },
   {
+    colecao: "devolucoes_ml",
+    classe: "efemero",
+    conteudo: "Casos da aba Devoluções: categoria, dinheiro do Mercado Pago, frete de volta, custo do produto e a marca de avariado.",
+    perda: "A aba relê o ML e o Mercado Pago no próximo \"Atualizar\"; só a marca manual de avariado se perde.",
+  },
+  {
     colecao: "trava_estoque",
     classe: "efemero",
     conteudo: "Trava de devolução: última quantidade lida de cada anúncio de agência e aumentos ainda sem explicação.",

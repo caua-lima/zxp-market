@@ -211,12 +211,15 @@ export default function DreTab() {
   const [resp, setResp] = useState<{ periodo: Periodo; m: Metrics | null } | null>(null);
   const [respPrev, setRespPrev] = useState<{ periodo: Periodo; m: Metrics | null } | null>(null);
   const [respColeta, setRespColeta] = useState<{ periodo: Periodo; c: CustoColetaFull | null } | null>(null);
+  /** Devoluções e reembolsos com o dinheiro real (aba Devoluções). null = ainda sem leitura do ML. */
+  const [respDevol, setRespDevol] = useState<{ periodo: Periodo; d: { ajuste: number; casos: number; pendentes: number } | null } | null>(null);
 
   const daVez = resp && mesmoPeriodo(resp.periodo, range) ? resp : null;
   const loading = daVez === null;
   const m = daVez?.m ?? null;
   const mPrev = respPrev && mesmoPeriodo(respPrev.periodo, range) ? respPrev.m : null;
   const coletaFull = respColeta && mesmoPeriodo(respColeta.periodo, range) ? respColeta.c : null;
+  const devolucoesDre = respDevol && mesmoPeriodo(respDevol.periodo, range) ? respDevol.d : null;
   const [apresentando, setApresentando] = useState(false);
   /**
    * Cadastro de custo sem sair da DRE. É onde a falta de uma despesa aparece
@@ -255,6 +258,14 @@ export default function DreTab() {
       setRespColeta({ periodo: pedido, c: await carregarColetaFull(pedido, { hoje: todayStr(), forcar }) });
     } catch {
       setRespColeta({ periodo: pedido, c: null });
+    }
+    // Devoluções: o que já foi lido na aba Devoluções (não consulta o ML daqui). Nunca trava a DRE.
+    try {
+      const rd = await authedFetch(`/api/devolucoes?from=${pedido.from}&to=${pedido.to}`, { cache: "no-store" });
+      const j = rd.ok ? ((await rd.json()) as { resumo: { ajusteNoDre: number }; casos: unknown[]; sync: { pendentes: number } | null }) : null;
+      setRespDevol({ periodo: pedido, d: j && j.sync ? { ajuste: j.resumo.ajusteNoDre, casos: j.casos.length, pendentes: j.sync.pendentes } : null });
+    } catch {
+      setRespDevol({ periodo: pedido, d: null });
     }
     // Período anterior equivalente — mesma lógica do Dashboard (mês cheio vs
     // mês anterior; mês em andamento vs mesmo dia do mês anterior). Falha
@@ -332,7 +343,9 @@ export default function DreTab() {
    * tratamento que já é dado a pró-labore/contador (custosDre).
    */
   const custoColetaFull = coletaFull ? coletaFull.total : 0;
-  const resultadoLiquido = resultadoOperacional - m.custosDre - custoColetaFull;
+  // Devoluções e reembolsos entram aqui embaixo, como a coleta: o Dashboard não os conhece.
+  const ajusteDevolucoes = devolucoesDre ? devolucoesDre.ajuste : 0;
+  const resultadoLiquido = resultadoOperacional - m.custosDre - custoColetaFull + ajusteDevolucoes;
   // Os custos do Full cadastrados (armazenagem, armazenamento prolongado, retirada…) — categoria "full".
   // Já estão dentro de custosDre; aqui só ganham linha própria pra não sumir no meio do pró-labore.
   const custosFullCadastrados = m.custosDreDetalhe.filter((c) => c.categoria === "full").reduce((s, c) => s + c.valor, 0);
@@ -460,6 +473,7 @@ export default function DreTab() {
       { rotulo: "Resultado operacional", valor: resultadoOperacional },
       ...metrics.custosDreDetalhe.map((c) => ({ rotulo: `Despesa da empresa: ${c.nome}`, valor: c.valor, ded: true })),
       { rotulo: "Coleta pro Full (taxa de envio ao centro)", valor: custoColetaFull, ded: true },
+      { rotulo: devolucoesDre ? "Devoluções e reembolsos (frete, tarifa e produto perdido)" : "Devoluções e reembolsos (NÃO LIDOS)", valor: -ajusteDevolucoes, ded: true },
       { rotulo: "Resultado líquido", valor: resultadoLiquido },
     ];
     const header = ["Linha", "Valor (R$)", "% receita líquida"];
@@ -687,6 +701,16 @@ export default function DreTab() {
             />
           );
         })()}
+        <Linha
+          rotulo="Devoluções e reembolsos"
+          valor={-ajusteDevolucoes}
+          tipo="deducao"
+          base={base}
+          indisponivel={!devolucoesDre}
+          nota={!devolucoesDre
+            ? "ainda não lido: abra a aba Devoluções neste período (o resultado abaixo não considera)"
+            : `${devolucoesDre.casos} caso(s): frete e tarifa que não voltaram, produto perdido e dinheiro coberto pelo ML${devolucoesDre.pendentes ? ` · INCOMPLETO, faltam ${devolucoesDre.pendentes}` : ""}`}
+        />
         {/* Preencher o custo aqui mesmo. A API publica do ML nao expoe a taxa
             da coleta (a doc de Fulfillment e explicita: so estoque e
             operacoes), e sem esse numero o Resultado liquido fica otimista —

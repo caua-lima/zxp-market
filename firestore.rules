@@ -386,6 +386,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Aba Devoluções (lib/ml/devolucoes.ts): dado financeiro, só pelo servidor.
+    match /devolucoes_ml/{docId} {
+      allow read, write: if false;
+    }
+
     // Trava de devolução (lib/ml/trava-devolucao.ts): só o servidor grava e lê.
     match /trava_estoque/{docId} {
       allow read, write: if false;
@@ -898,6 +903,9 @@ service cloud.firestore {
       match /full_envios_ml/{docId} {
         allow read: if veOperacaoT();
         allow write: if escritaLiberadaT() && (false);
+      }
+      match /devolucoes_ml/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /trava_estoque/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);

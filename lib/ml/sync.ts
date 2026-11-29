@@ -609,7 +609,8 @@ export async function syncClaimsRange(accessToken: string, range: SyncRange): Pr
   const claims: Record<string, unknown>[] = [];
   let offset = 0;
   while (offset <= 500) {
-    const res = await fetchML(`${ML_API}/post-purchase/v1/claims/search?sort=date_created,desc&limit=50&offset=${offset}`, {
+    // Sem um filtro o ML responde 400 ("atLeastOneFilterProvided", 29/11/2026) e nenhuma devolução entrava.
+    const res = await fetchML(`${ML_API}/post-purchase/v1/claims/search?player_role=respondent&player_user_id=${await sellerIdAtual()}&sort=date_created:desc&limit=50&offset=${offset}`, {
       headers,
       cache: "no-store",
     });

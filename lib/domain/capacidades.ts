@@ -120,6 +120,6 @@ export function capacidadeDaAba(aba: string): Capacidade {
   if (aba === "etiquetas") return "usar_etiquetas";
   if (aba === "dashboard") return "ver_resumo";
   // PDV mostra custo e lucro de cada venda.
-  if (aba === "dre" || aba === "custos" || aba === "preco" || aba === "pdv") return "ver_financeiro";
+  if (aba === "dre" || aba === "devolucoes" || aba === "custos" || aba === "preco" || aba === "pdv") return "ver_financeiro";
   return "ver_operacao";
 }
