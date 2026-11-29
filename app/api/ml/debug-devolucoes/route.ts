@@ -159,6 +159,33 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
     }
     return { corpo: { saida } };
   }
+  /**
+   * ?cupom=pedido1,pedido2: de onde veio o cupom cobrado do vendedor (descontos
+   * do pedido, cobranças do pagamento) e as campanhas de promoção da conta.
+   * Sem dado do comprador.
+   */
+  const doCupom = (url.searchParams.get("cupom") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean).slice(0, 4);
+  if (doCupom.length) {
+    const saida = [];
+    for (const id of doCupom) {
+      const o = (await pegar(`${ML_API}/orders/${id}`)).body as { coupon?: unknown; context?: unknown; payments?: { id?: number; status?: string; coupon_id?: unknown; coupon_amount?: number }[] } | null;
+      const descontos = await pegar(`${ML_API}/orders/${id}/discounts`);
+      const pags = [];
+      for (const p of (o?.payments ?? []).filter((x) => x.status === "approved").slice(0, 2)) {
+        const b = ((await pegar(`https://api.mercadopago.com/v1/payments/${p.id}`)).body ?? {}) as Record<string, unknown> & { charges_details?: Record<string, unknown>[] };
+        pags.push({
+          coupon_amount: b.coupon_amount, coupon_id: p.coupon_id, campaign_id: b.campaign_id,
+          encargos: (b.charges_details ?? []).filter((c) => c.type === "coupon").map((c) => ({
+            name: c.name, accounts: c.accounts, amounts: c.amounts, metadata: c.metadata, reference_id: c.reference_id, date_created: c.date_created,
+          })),
+        });
+      }
+      saida.push({ pedido: id, cupomDoPedido: o?.coupon, contexto: o?.context, descontos: { status: descontos.status, body: descontos.body }, pagamentos: pags });
+    }
+    const seller = await sellerIdAtual();
+    const campanhas = await pegar(`${ML_API}/seller-promotions/users/${seller}?app_version=v2`);
+    return { corpo: { saida, campanhas: { status: campanhas.status, body: campanhas.body } } };
+  }
   // ?publico=MLB…,MLB…: dados PÚBLICOS de anúncio/produto de catálogo pela API oficial (ficha técnica).
   const publico = (url.searchParams.get("publico") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^MLBU?\d+$/.test(x)).slice(0, 6);
   if (publico.length) {
