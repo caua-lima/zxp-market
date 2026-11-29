@@ -23,6 +23,53 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
 
   const claim = (url.searchParams.get("claim") ?? "").replace(/\D/g, "");
   const envio = (url.searchParams.get("envio") ?? "").replace(/\D/g, "");
+  /**
+   * ?pagamentos=id1,id2 (pedidos): o que de fato aconteceu com o dinheiro de
+   * cada um no Mercado Pago (líquido, reembolsado, encargos).
+   * ?faturas=AAAA-MM-01&pedidos=id1,id2: as linhas da fatura do ML desses
+   * pedidos e os TIPOS de cobrança do período (pra achar a de devolução).
+   */
+  const pagamentos = (url.searchParams.get("pagamentos") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean).slice(0, 12);
+  if (pagamentos.length) {
+    const saida = [];
+    for (const id of pagamentos) {
+      const ped = await pegar(`${ML_API}/orders/${id}`);
+      const o = ped.body as { status?: string; total_amount?: number; payments?: { id?: number }[]; shipping?: { id?: number }; tags?: string[] } | null;
+      const pags = [];
+      for (const p of (o?.payments ?? []).slice(0, 3)) {
+        const r = await pegar(`https://api.mercadopago.com/v1/payments/${p.id}`);
+        const b = (r.body ?? {}) as Record<string, unknown>;
+        pags.push({
+          http: r.status, status: b.status, detalhe: b.status_detail, valor: b.transaction_amount, reembolsado: b.transaction_amount_refunded,
+          freteDoComprador: b.shipping_amount, liquido: (b.transaction_details as Record<string, unknown> | undefined)?.net_received_amount,
+          encargos: b.charges_details, reembolsos: b.refunds,
+        });
+      }
+      saida.push({ pedido: id, http: ped.status, status: o?.status, total: o?.total_amount, envio: o?.shipping?.id, tags: o?.tags, pagamentos: pags });
+    }
+    return { corpo: { saida } };
+  }
+  const faturas = (url.searchParams.get("faturas") ?? "").replace(/[^0-9-]/g, "");
+  if (faturas) {
+    const alvos = (url.searchParams.get("pedidos") ?? "").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+    const linhas: Record<string, unknown>[] = [];
+    let ultimo = 0;
+    for (let offset = 0; offset < 12000; offset += 1000) {
+      const r = await pegar(`${ML_API}/billing/integration/periods/key/${faturas}/group/ML/details?document_type=BILL&limit=1000&offset=${offset}`);
+      ultimo = r.status;
+      const res = (r.body as { results?: Record<string, unknown>[] } | null)?.results ?? [];
+      linhas.push(...res);
+      if (res.length < 1000) break;
+    }
+    const tipos: Record<string, { n: number; soma: number }> = {};
+    for (const l of linhas) {
+      const c = (l.charge_info ?? {}) as Record<string, unknown>;
+      const k = `${c.detail_type} · ${c.detail_sub_type} · ${c.transaction_detail}`;
+      tipos[k] = { n: (tipos[k]?.n ?? 0) + 1, soma: Math.round(((tipos[k]?.soma ?? 0) + Number(c.detail_amount ?? 0)) * 100) / 100 };
+    }
+    const dosPedidos = linhas.filter((l) => { const t = JSON.stringify(l); return alvos.some((a) => t.includes(a)); }).slice(0, 40);
+    return { corpo: { status: ultimo, lidas: linhas.length, tipos, dosPedidos } };
+  }
   if (envio) {
     return { corpo: { envio: await pegar(`${ML_API}/shipments/${envio}`), custos: await pegar(`${ML_API}/shipments/${envio}/costs`) } };
   }
