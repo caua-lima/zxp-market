@@ -3,6 +3,7 @@ import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getMlAccessToken } from "../token";
+import { explicarMudancaNoAnuncio } from "@/lib/ml/trava-devolucao";
 
 const ML_API = "https://api.mercadolibre.com";
 export const maxDuration = 60;
@@ -70,6 +71,8 @@ export async function POST(req: Request) {
     }
     const depois = await ler(it.mlb);
     const ok = depois != null && Number(depois.available_quantity) === it.quantidade;
+    // A trava de devolução precisa saber que este aumento foi feito aqui.
+    if (ok) await explicarMudancaNoAnuncio(it.mlb, it.quantidade - base.antes).catch((e) => console.error("trava-devolucao", e));
     resultado.push({ ...base, acao: "alterar", resultado: ok ? "ok" : "erro", ...(ok ? {} : { erro: `o ML aceitou, mas o anúncio mostra ${depois?.available_quantity ?? "?"}` }) });
     await getAdminDb().collection("auditLog").doc(`audit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).set({
       acao: "editar", entidade: "anuncio", entidadeId: it.mlb, entidadeLabel: base.titulo.slice(0, 80),

@@ -348,3 +348,22 @@ export async function listarDevolucoes(): Promise<{ devolucoes: DevolucaoGravada
     falhas: (cfg.get("falhas") as string[] | undefined) ?? [],
   };
 }
+
+/**
+ * Mudança que o PRÓPRIO DASH fez no anúncio (ex.: somar uma compra pela rota
+ * estoque-anuncio): entra na quantidade de referência. Sem isto a trava veria
+ * um aumento "sem explicação" e poderia entregá-lo a uma devolução, tirando
+ * mercadoria boa do anúncio.
+ */
+export async function explicarMudancaNoAnuncio(mlb: string, delta: number): Promise<void> {
+  if (!delta) return;
+  const db = getAdminDb();
+  const alvo = normMlb(mlb);
+  const estados = await db.collection(COLECAO_TRAVA).get();
+  const doc = estados.docs.find((d) => !d.id.startsWith("_") && d.id.split("+").includes(alvo));
+  if (!doc) return; // anúncio ainda sem leitura: a primeira rodada só registra
+  await db.runTransaction(async (tx) => {
+    const s = await tx.get(doc.ref);
+    tx.set(doc.ref, { quantidade: Math.max(Number(s.get("quantidade") ?? 0) + delta, 0) }, { merge: true });
+  });
+}
