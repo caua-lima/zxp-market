@@ -39,7 +39,9 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
   }
   const seller = await sellerIdAtual();
   const base = `${ML_API}/post-purchase/v1/claims/search`;
-  const testes = [
+  // ?q=<filtros> testa outra combinação (SELLER vira o id da própria conta).
+  const q = (url.searchParams.get("q") ?? "").replace(/[^A-Za-z0-9_=&.,:\-]/g, "").replace(/SELLER/g, seller);
+  const testes = q ? [`${base}?${q}`] : [
     `${base}?status=opened&limit=50`,
     `${base}?status=closed&limit=50&sort=date_created,desc`,
     `${base}?players.role=respondent&players.user_id=${seller}&limit=50&sort=date_created,desc`,
