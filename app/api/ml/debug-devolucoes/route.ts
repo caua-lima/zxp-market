@@ -1,6 +1,7 @@
 import { rotaDeDiagnostico } from "@/lib/diagnostico";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getMlAccessToken } from "../token";
+import { getAdminDb } from "@/lib/firebase/admin";
 import { sellerIdAtual } from "@/lib/ml/vendedor";
 
 const ML_API = "https://api.mercadolibre.com";
@@ -90,6 +91,22 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
         const pacote = (await pegar(`${ML_API}/packs/${id}`)).body as { orders?: { id?: number | string }[] } | null;
         ids = (pacote?.orders ?? []).map((o) => String(o.id));
       }
+      // O que o Dash tem gravado: acha os pedidos que a linha junta (pacote e separação de pacote).
+      const col = getAdminDb().collection("ml_orders");
+      const achados = await Promise.all([col.where("pack_id", "==", id).get(), col.where("pack_original", "==", id).get(), col.doc(id).get()]);
+      const docs = new Map<string, FirebaseFirestore.DocumentData>();
+      for (const d of [...achados[0].docs, ...achados[1].docs]) docs.set(d.id, d.data());
+      if (achados[2].exists) docs.set(id, achados[2].data()!);
+      for (const d of [...docs.values()]) {
+        const original = String(d.pack_original ?? "");
+        if (original) for (const x of (await col.where("pack_original", "==", original).get()).docs) docs.set(x.id, x.data());
+      }
+      const gravado = [...docs.entries()].map(([k, d]) => ({
+        id: k, status: d.status, total: d.total_amount, envio: d.shipping_id, frete: d.shipping_cost ?? null,
+        freteComprador: d.shipping_cost_comprador ?? null, pacote: d.pack_id ?? null, pacoteOriginal: d.pack_original ?? null,
+        liquido: d.net_received ?? null,
+      }));
+      if (docs.size) ids = [...new Set([...ids.filter((x) => x !== id || direto.status === 200), ...docs.keys()])];
       const pedidos = [];
       const envios = new Map<string, unknown>();
       for (const oid of ids.slice(0, 8)) {
@@ -114,8 +131,21 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
           const c = (await pegar(`${ML_API}/shipments/${sid}/costs`)).body as {
             gross_amount?: number; senders?: { cost?: number; save?: number; compensation?: number }[]; receiver?: { cost?: number };
           } | null;
+          // Os pagamentos DO ENVIO (a parte do comprador pode vir separada do pagamento do produto).
+          const doEnvio = (await pegar(`${ML_API}/shipments/${sid}/payments`)).body as { payment_id?: number; amount?: number; status?: string }[] | null;
+          const pagamentosDoEnvio = [];
+          for (const sp of (Array.isArray(doEnvio) ? doEnvio : []).slice(0, 3)) {
+            const b = ((await pegar(`https://api.mercadopago.com/v1/payments/${sp.payment_id}`)).body ?? {}) as {
+              status?: string; operation_type?: string; transaction_amount?: number; shipping_amount?: number; charges_details?: Encargo[];
+              transaction_details?: { net_received_amount?: number };
+            };
+            pagamentosDoEnvio.push({
+              valorNoEnvio: sp.amount, status: b.status ?? sp.status, tipo: b.operation_type, valor: b.transaction_amount, liquido: b.transaction_details?.net_received_amount,
+              encargos: (b.charges_details ?? []).map((e) => ({ nome: e.name, de: e.accounts?.from, para: /^\d+$/.test(String(e.accounts?.to)) ? "conta" : e.accounts?.to, valor: e.amounts?.original })),
+            });
+          }
           envios.set(sid, {
-            id: sid, tarifaCheia: c?.gross_amount, comprador: c?.receiver?.cost,
+            id: sid, pagamentosDoEnvio, tarifaCheia: c?.gross_amount, comprador: c?.receiver?.cost,
             vendedor: (c?.senders ?? []).reduce((s, x) => s + Number(x?.cost ?? 0), 0),
           });
         }
@@ -125,7 +155,7 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
           pagamentos: pags,
         });
       }
-      saida.push({ id, pedidos, envios: [...envios.values()] });
+      saida.push({ id, pedidos, gravado, envios: [...envios.values()] });
     }
     return { corpo: { saida } };
   }
