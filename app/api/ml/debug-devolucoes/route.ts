@@ -70,6 +70,20 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
     const dosPedidos = linhas.filter((l) => { const t = JSON.stringify(l); return alvos.some((a) => t.includes(a)); }).slice(0, 40);
     return { corpo: { status: ultimo, lidas: linhas.length, tipos, dosPedidos } };
   }
+  // ?publico=MLB…,MLB…: dados PÚBLICOS de anúncio/produto de catálogo pela API oficial (ficha técnica).
+  const publico = (url.searchParams.get("publico") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^MLBU?\d+$/.test(x)).slice(0, 6);
+  if (publico.length) {
+    const saida = [];
+    for (const id of publico) {
+      saida.push({
+        id,
+        item: await pegar(`${ML_API}/items/${id}`),
+        descricao: await pegar(`${ML_API}/items/${id}/description`),
+        produto: await pegar(`${ML_API}/products/${id}`),
+      });
+    }
+    return { corpo: { saida } };
+  }
   if (envio) {
     return { corpo: { envio: await pegar(`${ML_API}/shipments/${envio}`), custos: await pegar(`${ML_API}/shipments/${envio}/costs`) } };
   }
