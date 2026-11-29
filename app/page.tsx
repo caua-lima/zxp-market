@@ -48,7 +48,7 @@ const FullTab = dynamic(() => import("@/components/tabs/FullTab"), { loading: ao
 const AccessControlTab = dynamic(() => import("@/components/tabs/AccessControlTab"), { loading: aoCarregar });
 const DreTab = dynamic(() => import("@/components/tabs/DreTab"), { loading: aoCarregar });
 const FinanceiroTab = dynamic(() => import("@/components/tabs/FinanceiroTab"), { loading: aoCarregar });
-const EtiquetasTab = dynamic(() => import("@/components/tabs/EtiquetasTab"), { loading: aoCarregar });
+const EtiquetasHub = dynamic(() => import("@/components/tabs/EtiquetasHub"), { loading: aoCarregar });
 const PdvTab = dynamic(() => import("@/components/tabs/PdvTab"), { loading: aoCarregar });
 const TarefasTab = dynamic(() => import("@/components/tabs/TarefasTab"), { loading: aoCarregar });
 
@@ -787,7 +787,7 @@ function AppShell() {
                 {activeTab === "full" && <FullTab products={data.products} />}
                 {activeTab === "dre" && <DreTab />}
                 {activeTab === "financeiro" && <FinanceiroTab />}
-                {activeTab === "etiquetas" && <EtiquetasTab />}
+                {activeTab === "etiquetas" && <EtiquetasHub />}
                 {activeTab === "tarefas" && <TarefasTab openTaskId={openTaskId} chaveDeNavegacao={navKey} />}
                 {activeTab === "acesso" && isOwner && <AccessControlTab uid={user.uid} data={data} />}
               </>

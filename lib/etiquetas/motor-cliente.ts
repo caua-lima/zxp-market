@@ -36,13 +36,17 @@ function oWorker(): Worker {
   return w;
 }
 
-/** PNG (base64, sem o prefixo data:) da etiqueta, 813×1220 px (4×6 pol. a 203 dpi). */
-export function renderizarEtiqueta(zpl: string): Promise<string> {
+/**
+ * PNG (base64, sem o prefixo data:) da etiqueta a 203 dpi. Sem tamanho, a de
+ * envio (4×6 pol., 813×1220 px); com tamanho, a de produto do Full (40×25 mm,
+ * 320×200 px).
+ */
+export function renderizarEtiqueta(zpl: string, tamanho?: { larguraMm: number; alturaMm: number }): Promise<string> {
   const id = ++seq;
   return new Promise<string>((resolve, reject) => {
     pendentes.set(id, { resolve, reject });
     try {
-      oWorker().postMessage({ id, zpl });
+      oWorker().postMessage({ id, zpl, ...tamanho });
     } catch (e) {
       pendentes.delete(id);
       reject(e instanceof Error ? e : new Error(String(e)));

@@ -7,7 +7,7 @@
 import { init, zplToBase64Async } from "zpl-renderer-js/external";
 import { ALTURA_MM, DPMM, LARGURA_MM, URL_DO_MOTOR, normalizarParaRender } from "./render";
 
-type Pedido = { id: number; zpl: string };
+type Pedido = { id: number; zpl: string; larguraMm?: number; alturaMm?: number };
 type Resposta = { id: number; png: string } | { id: number; erro: string };
 
 let motor: Promise<unknown> | null = null;
@@ -24,12 +24,12 @@ function carregarMotor(): Promise<unknown> {
 }
 
 self.onmessage = (ev: MessageEvent<Pedido>) => {
-  const { id, zpl } = ev.data;
+  const { id, zpl, larguraMm = LARGURA_MM, alturaMm = ALTURA_MM } = ev.data;
   fila = fila.then(async () => {
     let r: Resposta;
     try {
       await carregarMotor();
-      const png = await zplToBase64Async(normalizarParaRender(zpl), LARGURA_MM, ALTURA_MM, DPMM);
+      const png = await zplToBase64Async(normalizarParaRender(zpl), larguraMm, alturaMm, DPMM);
       r = { id, png };
     } catch (e) {
       r = { id, erro: e instanceof Error ? e.message : String(e) };

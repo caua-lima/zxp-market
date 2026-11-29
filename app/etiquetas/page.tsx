@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/firebase/auth-context";
 import LoginCard from "@/components/LoginCard";
 import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
-import EtiquetasTab from "@/components/tabs/EtiquetasTab";
+import EtiquetasHub from "@/components/tabs/EtiquetasHub";
 
 /**
  * /etiquetas — o conversor pra quem não entra no painel.
@@ -46,7 +46,7 @@ function TelaDeEtiquetas() {
       </header>
       <main style={{ maxWidth: 1400, margin: "0 auto", padding: "12px 16px 48px" }}>
         {podeVer("etiquetas")
-          ? <EtiquetasTab />
+          ? <EtiquetasHub />
           : <div className="empty-state" style={{ marginTop: 40 }}>Este acesso não inclui etiquetas. <Link href="/">Voltar</Link></div>}
       </main>
     </div>

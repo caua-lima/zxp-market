@@ -27,6 +27,60 @@ export async function pdfDasEtiquetas(pngs: readonly Uint8Array[]): Promise<Uint
   return doc.save();
 }
 
+const PT_POR_MM = PT_POR_POL / 25.4;
+
+export type PaginaDoRolo = {
+  larguraMm: number;
+  alturaMm: number;
+  /** x (mm) de cada coluna. */
+  colunasMm: readonly number[];
+  /** Medidas da etiqueta (mm). */
+  etiquetaL: number;
+  etiquetaA: number;
+};
+
+/**
+ * ETIQUETAS DE PRODUTO (Full): uma página = UMA LINHA do rolo, na medida
+ * exata (largura total × altura da etiqueta), com cada imagem na sua coluna.
+ * `null` na coluna deixa vazio (última linha com sobra).
+ */
+export async function pdfDoRoloDeProdutos(linhas: readonly (Uint8Array | null)[][], pg: PaginaDoRolo): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle("Etiquetas de produto Full");
+  doc.setCreator("ZXP Market");
+  const w = pg.larguraMm * PT_POR_MM;
+  const h = pg.alturaMm * PT_POR_MM;
+  const cache = new Map<Uint8Array, Awaited<ReturnType<typeof doc.embedPng>>>();
+  for (const linha of linhas) {
+    const page = doc.addPage([w, h]);
+    for (let i = 0; i < linha.length && i < pg.colunasMm.length; i++) {
+      const png = linha[i];
+      if (!png) continue;
+      let img = cache.get(png);
+      if (!img) { img = await doc.embedPng(png); cache.set(png, img); }
+      page.drawImage(img, { x: pg.colunasMm[i] * PT_POR_MM, y: 0, width: pg.etiquetaL * PT_POR_MM, height: pg.etiquetaA * PT_POR_MM });
+    }
+  }
+  return doc.save();
+}
+
+/** Uma linha de teste: contorno de cada etiqueta, pra conferir o alinhamento no rolo antes de gastar tudo. */
+export async function pdfDeTesteDoRolo(pg: PaginaDoRolo): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.setTitle("Teste de alinhamento do rolo");
+  const fonte = await doc.embedFont(StandardFonts.HelveticaBold);
+  const page = doc.addPage([pg.larguraMm * PT_POR_MM, pg.alturaMm * PT_POR_MM]);
+  pg.colunasMm.forEach((x, i) => {
+    page.drawRectangle({
+      x: (x + 0.5) * PT_POR_MM, y: 0.5 * PT_POR_MM,
+      width: (pg.etiquetaL - 1) * PT_POR_MM, height: (pg.etiquetaA - 1) * PT_POR_MM,
+      borderColor: rgb(0, 0, 0), borderWidth: 1,
+    });
+    page.drawText(`TESTE col. ${i + 1}`, { x: (x + 6) * PT_POR_MM, y: 11 * PT_POR_MM, size: 9, font: fonte });
+  });
+  return doc.save();
+}
+
 export type ItemDaLista = { titulo: string; quantidade: number; sku?: string | null };
 export type LinhaDaLista = {
   /** Posição da etiqueta no arquivo, a partir de 1 (a ordem em que sai da impressora). */
