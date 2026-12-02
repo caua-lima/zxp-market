@@ -78,9 +78,10 @@
       } else {
         const r = M.margemDaPromocao({ recebe, precoFinal, custo: item.custo, impostoPct: item.impostoPct });
         if (!r) {
-          el.textContent = "ZXP: produto sem custo no Estoque";
+          const estranho = M.custoSuspeito(item.custo);
+          el.textContent = estranho ? `ZXP: custo ${M.reais(item.custo)} parece errado` : "ZXP: produto sem custo no Estoque";
           el.style.cssText += "background:#f0f0f0;color:#666;";
-          el.title = `${item.nome}: cadastre o custo no Estoque do Dash pra ver a margem.`;
+          el.title = `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`;
         } else {
           const meta = Number(dados.metaMargem) || 10;
           const st = M.statusDaMargem(r.margem, meta);
@@ -316,14 +317,48 @@
   nav.style.display = "none";
   document.documentElement.appendChild(nav);
 
-  function irPara(i) {
+  /**
+   * As promoções "oferecidas" ficam numa seção RECOLHIDA da linha ("Conferir
+   * mais promoções"): com `display:none` a caixa não tem tamanho e rolar até
+   * ela não faz nada — era por isso que o "Ir aos anúncios" parecia morto
+   * (30/11/2026). Abre a linha antes de rolar.
+   */
+  const caixaVisivel = (box) => box.isConnected && box.getClientRects().length > 0 && box.offsetHeight > 0;
+  async function abrirLinha(box) {
+    if (caixaVisivel(box)) return;
+    const linha = box.closest(".sc-list-row");
+    const raiz = linha && linha.querySelector(".sc-list-collapsible-row");
+    const gatilho = linha && linha.querySelector(".sc-list-collapsible-row__trigger");
+    // Só abre quando está fechada: clicar numa já aberta fecharia.
+    if (gatilho && (!raiz || raiz.className.includes("children-container--close"))) gatilho.click();
+    for (let t = 0; t < 15 && !caixaVisivel(box); t++) await new Promise((r) => setTimeout(r, 120));
+  }
+
+  let navToken = 0;
+  async function irPara(i) {
+    const token = ++navToken;
     document.querySelectorAll(".zxp-oportunidade-atual").forEach((b) => b.classList.remove("zxp-oportunidade-atual"));
     if (i >= oportunidades.length) { navIdx = -1; atualizarNav(true); return; }
     navIdx = i;
-    const o = oportunidades[i];
-    o.box.classList.add("zxp-oportunidade-atual");
-    o.box.scrollIntoView({ behavior: "smooth", block: "center" });
     atualizarNav();
+    let o = oportunidades[i];
+    await abrirLinha(o.box);
+    // O ML pode refazer a lista ao abrir a linha: pega a caixa atual desta oportunidade.
+    await new Promise((r) => setTimeout(r, 350));
+    if (token !== navToken) return;
+    o = oportunidades[Math.min(i, oportunidades.length - 1)] || o;
+    if (!caixaVisivel(o.box)) await abrirLinha(o.box);
+    if (token !== navToken) return;
+    document.querySelectorAll(".zxp-oportunidade-atual").forEach((b) => b.classList.remove("zxp-oportunidade-atual"));
+    o.box.classList.add("zxp-oportunidade-atual");
+    /**
+     * Rolagem direta, e de novo logo depois: a lista carrega imagens e abre
+     * linhas no caminho, o que empurra a caixa pra fora do centro. A rolagem
+     * "smooth" nem chegava em saltos longos (medido: caixa a 3.000 px da tela).
+     */
+    o.box.scrollIntoView({ block: "center" });
+    await new Promise((r) => setTimeout(r, 450));
+    if (token === navToken && o.box.isConnected) o.box.scrollIntoView({ block: "center" });
   }
 
   function atualizarNav(acabou = false) {
@@ -372,14 +407,24 @@
    * em outra — o que liga um ao outro é estar na MESMA ALTURA da tela. Ler por
    * posição não depende das classes do ML, que mudam.
    */
-  function naMesmaLinha(raiz, rotulo, filtro) {
+  function naMesmaLinha(raiz, rotulo, filtro, soOsMaisAlinhados = false) {
     const r = meio(rotulo);
-    return folhas(raiz).concat([...raiz.querySelectorAll("input")])
+    let achados = folhas(raiz).concat([...raiz.querySelectorAll("input")])
       .filter((el) => el !== rotulo && filtro(el))
-      .map((el) => ({ el, m: meio(el) }))
-      .filter(({ m }) => m.w > 0 && m.x > r.x + r.w - 1 && Math.abs(m.y - r.y) <= Math.max(r.h, m.h, 24))
-      .sort((a, b) => a.m.x - b.m.x)
-      .map((x) => x.el);
+      .map((el) => ({ el, m: meio(el), dy: 0 }))
+      .filter(({ m }) => m.w > 0 && m.x > r.x + r.w - 1 && Math.abs(m.y - r.y) <= Math.max(r.h, m.h, 24));
+    achados.forEach((x) => { x.dy = Math.abs(x.m.y - r.y); });
+    /**
+     * Valores de verdade ficam na MESMA linha do rótulo; texto que só está
+     * por perto (a frase "Inclui redução de R$ 0,30…", embaixo do "Você
+     * recebe") fica uns pixels abaixo. Fica só quem está mais alinhado (até
+     * 6 px a mais que o melhor) — sem depender de classes ou de um limite fixo.
+     */
+    if (soOsMaisAlinhados && achados.length) {
+      const melhor = Math.min(...achados.map((x) => x.dy));
+      achados = achados.filter((x) => x.dy <= melhor + 6);
+    }
+    return achados.sort((a, b) => a.m.x - b.m.x).map((x) => x.el);
   }
 
   function janelaDaPromocao() {
@@ -398,7 +443,7 @@
     const rotRecebe = fs.find((el) => /^Você recebe$/i.test(el.textContent.trim()));
     const rotPreco = fs.find((el) => /^Preço final$/i.test(el.textContent.trim()));
     if (!rotRecebe || !rotPreco) return;
-    const campoPreco = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT" ? /\d/.test(el.value) && !el.disabled : M.lerReais(el.textContent) != null)[0];
+    const campoPreco = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT" ? /\d/.test(el.value) && !el.disabled : M.soReais(el.textContent) != null, true)[0];
     if (!campoPreco) return;
     /**
      * A janela tem DUAS colunas (Promoção e "Exclusivo meli+"). O "Você recebe"
@@ -408,15 +453,16 @@
      */
     const camposDaLinha = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT");
     const centro = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
-    const valRecebe = naMesmaLinha(dlg, rotRecebe, (el) => el.tagName !== "INPUT" && M.lerReais(el.textContent) != null)
+    // Só o valor puro: a frase "Inclui redução de R$ 0,30…" fica na mesma altura e já foi lida como "Você recebe".
+    const valRecebe = naMesmaLinha(dlg, rotRecebe, (el) => el.tagName !== "INPUT" && M.soReais(el.textContent) != null, true)
       .find((v) => {
         const cx = centro(v);
         const maisPerto = camposDaLinha.reduce((a, b) => (Math.abs(centro(b) - cx) < Math.abs(centro(a) - cx) ? b : a), camposDaLinha[0] || campoPreco);
         return maisPerto === campoPreco;
       });
     if (!valRecebe) { dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => e.remove()); assinaturaModal = ""; return; }
-    const recebe = M.lerReais(valRecebe.textContent);
-    const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.lerReais(campoPreco.textContent);
+    const recebe = M.soReais(valRecebe.textContent);
+    const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.soReais(campoPreco.textContent);
 
     let mlb = mlbDoUltimoClique;
     if (!mlb) {
@@ -438,7 +484,7 @@
     const r = item && preco > 0 && recebe != null ? M.margemDaPromocao({ recebe, precoFinal: preco, custo: item.custo, impostoPct: item.impostoPct }) : null;
     if (!dados || dados.erro) { el.textContent = dados ? `ZXP · ${dados.erro}` : "ZXP · carregando custos…"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
     else if (!item) { el.textContent = "ZXP · anúncio sem cadastro no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
-    else if (!r) { el.textContent = "ZXP · produto sem custo no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
+    else if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
     else {
       const meta = Number(dados.metaMargem) || 10;
       const st = M.statusDaMargem(r.margem, meta);

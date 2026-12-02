@@ -56,7 +56,7 @@
     const i = fs.findIndex((el) => el.textContent.trim().toLowerCase() === rotulo.toLowerCase());
     if (i < 0) return null;
     for (let j = i + 1; j < Math.min(fs.length, i + 12); j++) {
-      const v = M.lerReais(fs[j].textContent);
+      const v = M.soReais(fs[j].textContent);
       if (v != null) return { el: fs[j], valor: v };
     }
     return null;
@@ -118,7 +118,11 @@
       else if (!(r.preco > 0)) cinza("ZXP · não achei o preço nesta tela");
       else {
         const m = M.margemDaPromocao({ recebe: r.recebe, precoFinal: r.preco, custo: item.custo, impostoPct: item.impostoPct });
-        if (!m) cinza("ZXP · produto sem custo no Estoque", `${item.nome}: cadastre o custo no Estoque do Dash pra ver a margem.`);
+        if (!m) {
+          const estranho = M.custoSuspeito(item.custo);
+          cinza(estranho ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque",
+            `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`);
+        }
         else {
           const meta = Number(dados.metaMargem) || 10;
           const st = M.statusDaMargem(m.margem, meta);

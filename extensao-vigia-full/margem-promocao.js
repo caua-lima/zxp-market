@@ -30,6 +30,30 @@ export function lerReais(texto) {
   return (m[1] || m[2]) ? -n : n;
 }
 
+/**
+ * Só aceita um texto que SEJA um valor em reais ("R$ 19,07", "R$ 23,47/u",
+ * "-R$ 2,40"), nunca uma frase com um valor dentro. `lerReais` pega o primeiro
+ * R$ de qualquer texto, e na janela da promoção isso leu "Inclui redução de
+ * R$ 0,30 nas suas tarifas" como o "Você recebe" (30/11/2026: margem −56,6%
+ * onde a real era 21,8%).
+ */
+export function soReais(texto) {
+  const t = String(texto || "").replace(/\s+/g, " ").trim();
+  if (!/^-?\s*R\$\s*-?[\d.]+(?:,\d{1,2})?(?:\s*\/\s*u)?\*?$/i.test(t)) return null;
+  return lerReais(t);
+}
+
+/**
+ * Custo que não pode ser verdadeiro: R$ 0,01 é o que sobra de um cadastro
+ * sem custo (Erva Chimarrão Nativa, 30/11/2026) e dá margem de ~100%. Melhor
+ * dizer que o custo está estranho do que mostrar uma margem inventada.
+ */
+export const CUSTO_MINIMO = 0.1;
+export function custoSuspeito(custo) {
+  const c = Number(custo);
+  return Number.isFinite(c) && c > 0 && c < CUSTO_MINIMO;
+}
+
 /** "#4662183905" no texto da linha → "MLB4662183905". */
 export function mlbDaLinha(texto) {
   const m = String(texto || "").match(/#(\d{6,})/);
@@ -44,7 +68,7 @@ export function margemDaPromocao(e) {
   const recebe = Number(e.recebe);
   const preco = Number(e.precoFinal);
   const custo = Number(e.custo);
-  if (!(preco > 0) || !Number.isFinite(recebe) || !(custo > 0)) return null;
+  if (!(preco > 0) || !Number.isFinite(recebe) || !(custo >= CUSTO_MINIMO)) return null;
   const imposto = preco * (Math.max(Number(e.impostoPct) || 0, 0) / 100);
   const lucro = recebe - custo - imposto;
   return { lucro, margem: (lucro / preco) * 100, imposto };

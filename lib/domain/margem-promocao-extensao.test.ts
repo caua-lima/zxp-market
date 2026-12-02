@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerReais, margemDaPromocao, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
+import { custoSuspeito, lerReais, margemDaPromocao, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
 import { simularPreco } from "./preco-simulacao";
 
 describe("leitura dos números da página de promoções", () => {
@@ -100,5 +100,40 @@ describe("oportunidade de margem (outra promoção, preço parecido, lucro maior
     expect(situacaoDaPromocao("Oferta relâmpago 27/nov PROGRAMADA", "Alterar")).toBe("programada");
     expect(situacaoDaPromocao("Nova proposta! Black Friday", "Participar")).toBe("oferecida");
     expect(situacaoDaPromocao("Oferta relâmpago", "Deixar de participar")).toBe("outra");
+  });
+});
+
+
+describe("valor puro: só aceita texto que É um valor em reais", () => {
+  it("aceita os formatos da tela", () => {
+    expect(soReais("R$ 19,07")).toBe(19.07);
+    expect(soReais(" R$ 23,47/u ")).toBe(23.47);
+    expect(soReais("R$ 1.234,56")).toBe(1234.56);
+    expect(soReais("-R$ 2,40")).toBe(-2.4);
+    expect(soReais("R$ 40")).toBe(40);
+  });
+
+  it("recusa frase com valor dentro — era o erro da janela da promoção", () => {
+    // 30/11/2026: lido como "Você recebe", dava lucro −R$ 13,54 (−56,6%) num anúncio de +R$ 5,22.
+    expect(soReais("Inclui redução de R$ 0,30 nas suas tarifas de venda.")).toBeNull();
+    expect(soReais("Reduzimos R$ 0,30 nas suas tarifas por cada venda")).toBeNull();
+    expect(soReais("R$ 18,27 Preço*Preço original R$ 39,90")).toBeNull();
+    expect(soReais("Sugerido: 14%")).toBeNull();
+    expect(soReais("")).toBeNull();
+  });
+
+  it("a conta da janela da Pura Folha fecha com o valor certo", () => {
+    const r = margemDaPromocao({ recebe: soReais("R$ 19,07")!, precoFinal: soReais("R$ 23,92")!, custo: 12.8874, impostoPct: 4 })!;
+    expect(r.lucro).toBeCloseTo(5.2258, 3);
+    expect(r.margem).toBeCloseTo(21.85, 1);
+  });
+});
+
+describe("custo que não pode ser verdade", () => {
+  it("R$ 0,01 não vira margem de 100%", () => {
+    expect(custoSuspeito(0.01)).toBe(true);
+    expect(custoSuspeito(3)).toBe(false);
+    expect(custoSuspeito(0)).toBe(false); // zero é "sem custo", outra mensagem
+    expect(margemDaPromocao({ recebe: 15, precoFinal: 20, custo: 0.01, impostoPct: 4 })).toBeNull();
   });
 });
