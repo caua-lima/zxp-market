@@ -600,6 +600,17 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
    Ações secundárias de uma linha. Vai num portal com position:fixed — a
    tabela tem overflow e cortaria um popover absoluto. A ação destrutiva
    vem por último, depois de um separador, com cor de perigo. */
+/* Tabela do Estoque cabe sem rolagem lateral em 1440px: a .tbl-modern não
+   quebra linha em célula nenhuma, e as notas de "Em casa" (reserva pro Full,
+   livres p/ agências) e os chips de anúncio esticavam tudo até 1.633px.
+   Só no desktop — no celular a tabela vira cartões (.tbl-cards). */
+@media(min-width:721px){
+  .tbl-estoque thead th{white-space:normal;line-height:1.25}
+  .tbl-estoque thead th,.tbl-estoque tbody td{padding-left:9px;padding-right:9px}
+  .tbl-estoque tbody td:first-child{white-space:normal;min-width:240px;max-width:330px}
+  .tbl-estoque tbody td[data-label="Em casa"]{white-space:normal;min-width:110px;max-width:150px}
+  .tbl-estoque tbody td[data-label="Full (ML)"]{white-space:normal;max-width:120px}
+}
 .menu-acoes-fundo{position:fixed;inset:0;z-index:69;background:transparent}
 .menu-acoes{position:fixed;z-index:70;min-width:200px;max-width:min(300px,calc(100vw - 16px));
   padding:6px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--tp-line-strong);
