@@ -608,8 +608,9 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
   .tbl-estoque thead th{white-space:normal;line-height:1.25}
   .tbl-estoque thead th,.tbl-estoque tbody td{padding-left:9px;padding-right:9px}
   .tbl-estoque tbody td:first-child{white-space:normal;min-width:240px;max-width:330px}
-  .tbl-estoque tbody td[data-label="Em casa"]{white-space:normal;min-width:110px;max-width:150px}
-  .tbl-estoque tbody td[data-label="Full (ML)"]{white-space:normal;max-width:120px}
+  /* !important: estas duas células têm whiteSpace:nowrap inline (EstoqueTab), que venceria a regra. */
+  .tbl-estoque tbody td[data-label="Em casa"]{white-space:normal!important;min-width:110px;max-width:150px}
+  .tbl-estoque tbody td[data-label="Full (ML)"]{white-space:normal!important;max-width:120px}
 }
 .menu-acoes-fundo{position:fixed;inset:0;z-index:69;background:transparent}
 .menu-acoes{position:fixed;z-index:70;min-width:200px;max-width:min(300px,calc(100vw - 16px));
