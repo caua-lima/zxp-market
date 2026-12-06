@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { gravarPedidos } from "@/lib/ml/gravar-pedido";
+import { pedirReavaliacaoDeMarcos } from "@/lib/marcos-gatilho";
 import { buildPayload, notificarVendaConfirmada } from "@/lib/ml/notificar-venda";
 import { publicarSinalAoVivo } from "@/lib/ml/ao-vivo-tempo-real";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
@@ -194,6 +195,9 @@ export async function processarNotificacaoDePedido(orderId: string, sellerId: st
   const estado = estadoDoPedido(order);
   const [gravacao] = await gravarPedidos(db, [{ orderId, estado }]);
   const antes = gravacao.antes;
+  // N02: o faturamento pode ter mudado — anota pro worker avaliar os marcos,
+  // sem calcular nada aqui (o ACK do webhook não espera soma do mês).
+  if (gravacao.gravouEstado) await pedirReavaliacaoDeMarcos();
   /**
    * Separação de pacote: o pedido novo herda a data da compra
    * (lib/ml/separacao-datas.ts). Roda tanto no pedido novo quanto no

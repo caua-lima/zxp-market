@@ -84,6 +84,7 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   notification_feed: { destino: "tenant", motivo: "avisos pessoais (feed por pessoa, com subcoleção itens)" },
   notification_outbox: { destino: "tenant", motivo: "pushes agendados" },
   notification_entregas: { destino: "tenant", motivo: "estado de entrega por aparelho" },
+  notification_push_lapides: { destino: "tenant", motivo: "memória de push já entregue e limpo (N01)" },
   notification_janelas: { destino: "tenant", motivo: "janelas de rajada de vendas" },
   // ── da pessoa ou do sistema ──
   usuarios: { destino: "global", motivo: "preferências da PESSOA, não da empresa" },

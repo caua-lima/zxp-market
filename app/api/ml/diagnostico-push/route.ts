@@ -103,16 +103,23 @@ export async function GET(req: Request) {
    */
   const ultimoWorker = await lerUltimaExecucaoDoCron("worker");
   const workerHa = ultimoWorker ? agora - ultimoWorker.em : null;
+  // N07: carimbo novo separa tentativa de sucesso; o antigo só tinha `em`.
+  const sucessoWorker = ultimoWorker ? (ultimoWorker.sucessoEm ?? (ultimoWorker.estado ? null : ultimoWorker.em)) : null;
+  const sucessoHa = sucessoWorker != null ? agora - sucessoWorker : null;
   const worker = {
     jaRodou: ultimoWorker != null,
     ultimaEm: ultimoWorker ? new Date(ultimoWorker.em).toISOString() : null,
+    ultimoEstado: ultimoWorker?.estado ?? null,
+    ultimoSucessoEm: sucessoWorker != null ? new Date(sucessoWorker).toISOString() : null,
     minutosAtras: workerHa != null ? Math.round(workerHa / 60000) : null,
-    saudavel: workerHa != null && workerHa < 30 * 60 * 1000,
+    saudavel: sucessoHa != null && sucessoHa < 30 * 60 * 1000,
     diagnostico: ultimoWorker == null
       ? "O worker NUNCA registrou execução. Causa mais provável: o segredo CRON_SECRET não foi cadastrado no GitHub (Settings → Secrets → Actions) — o workflow chama /api/worker com ele e recebe 401 sem."
       : workerHa != null && workerHa >= 30 * 60 * 1000
         ? "O worker rodou, mas não nos últimos 30 min — deveria rodar a cada 5. Veja a aba Actions do repositório (o GitHub desliga agendamentos de repositório sem commit há 60 dias)."
-        : null,
+        : sucessoHa == null || sucessoHa >= 30 * 60 * 1000
+          ? "O worker está sendo chamado, mas as execuções recentes terminaram com falha. Veja `ultimoResumo` e os logs da Vercel da rota /api/worker."
+          : null,
     ultimoResumo: ultimoWorker?.resumo ?? null,
   };
 

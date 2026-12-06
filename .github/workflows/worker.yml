@@ -11,7 +11,12 @@
 # troca o endereço de produção.
 #
 # O repositório é PÚBLICO e os logs do Actions também: nada da resposta é
-# impresso — as contagens diriam o volume de vendas. Só o status HTTP.
+# impresso — as contagens diriam o volume de vendas. Só o status HTTP e o
+# estado semântico (ok|parcial|falha), lido do cabeçalho x-worker-estado.
+#
+# N06: segredo ausente FALHA o job (antes era aviso e saída 0 — o worker ficava
+# parado dias com o Actions verde). Estado "falha" também falha o job; "parcial"
+# vira aviso, porque a próxima chamada costuma completar o que faltou.
 
 name: worker
 
@@ -37,10 +42,18 @@ jobs:
           APP_URL: ${{ vars.APP_URL || 'https://briefing-master.vercel.app' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
-            echo "::warning::CRON_SECRET não cadastrado nos segredos do Actions — worker não chamado."
-            exit 0
+            echo "::error::CRON_SECRET não cadastrado nos segredos do Actions — worker não chamado."
+            exit 1
           fi
-          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 90 \
-            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/worker")
-          echo "HTTP $status"
-          test "$status" = "200"
+          cabecalhos=$(mktemp)
+          status=$(curl -sS -o /dev/null -D "$cabecalhos" -w "%{http_code}" --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/worker" || echo "000")
+          estado=$(grep -i '^x-worker-estado:' "$cabecalhos" | tail -n1 | cut -d: -f2 | tr -d ' \r' | tr '[:upper:]' '[:lower:]')
+          rm -f "$cabecalhos"
+          echo "HTTP $status — estado ${estado:-desconhecido}"
+          if [ "$status" != "200" ]; then exit 1; fi
+          case "$estado" in
+            ok) ;;
+            parcial) echo "::warning::worker terminou parcial — veja /api/ml/diagnostico-push" ;;
+            *) echo "::error::worker terminou com estado '${estado:-desconhecido}'"; exit 1 ;;
+          esac

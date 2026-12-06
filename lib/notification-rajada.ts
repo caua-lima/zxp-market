@@ -6,9 +6,11 @@ import {
   LIMIAR_AGRUPAMENTO,
   idsDoResumo,
   minutosDaJanela,
+  resumosQueFaltam,
+  VALIDADE_FECHAMENTO_MS,
   type DecisaoNaJanela,
 } from "@/lib/domain/janela-de-vendas";
-import { lerJanela, registrarVendaNaJanela } from "@/lib/notification-janelas";
+import { janelasRecentes, lerJanela, registrarVendaNaJanela } from "@/lib/notification-janelas";
 import { COLECAO_OUTBOX, publicarEEntregar, type Dependencias, type EspecPush } from "@/lib/notification-outbox";
 
 /**
@@ -66,6 +68,7 @@ async function publicarResumosDaRajada(
   deps: Dependencias,
   d: DecisaoNaJanela,
   montarBase: (pushId: string, titulo: string, corpo: string, tag: string) => SalePushPayload,
+  quais: { abertura: boolean; fechamento: boolean } = { abertura: true, fechamento: true },
 ): Promise<number> {
   const ids = idsDoResumo(d.janelaId);
   const texto = buildGroupedSalesContent(d.totalNaJanela, d.grossNaJanela, minutosDaJanela({ inicio: d.fim - JANELA_MS, fim: d.fim }));
@@ -76,18 +79,21 @@ async function publicarResumosDaRajada(
   });
   const conteudo = { tipo: "resumo_janela", janelaId: d.janelaId } as const;
 
-  const abertura = await publicarEEntregar(deps, {
-    pushId: ids.abertura, eventId: ids.abertura, type: "sale_paid", payload: base(ids.abertura), isSummary: true,
-    rajada: "resumo", atualizaEvento: false, origem: "venda:resumo-abertura", conteudo,
-  });
-  let aceitas = abertura.aceitas;
+  let aceitas = 0;
+  if (quais.abertura) {
+    const abertura = await publicarEEntregar(deps, {
+      pushId: ids.abertura, eventId: ids.abertura, type: "sale_paid", payload: base(ids.abertura), isSummary: true,
+      rajada: "resumo", atualizaEvento: false, origem: "venda:resumo-abertura", conteudo,
+    });
+    aceitas += abertura.aceitas;
+  }
 
-  if (d.precisaDeFechamento) {
+  if (d.precisaDeFechamento && quais.fechamento) {
     const fechamento = await publicarEEntregar(deps, {
       pushId: ids.fechamento, eventId: ids.fechamento, type: "sale_paid", payload: base(ids.fechamento), isSummary: true,
       rajada: "resumo", atualizaEvento: false, origem: "venda:resumo-fechamento", conteudo,
       // Só sai quando a janela fecha; se o varredor demorar demais, expira em vez de chegar tarde.
-      entregarApos: d.fim, validadeMs: 10 * 60_000,
+      entregarApos: d.fim, validadeMs: VALIDADE_FECHAMENTO_MS,
     });
     aceitas += fechamento.aceitas;
   }
@@ -150,4 +156,31 @@ export async function publicarVendaComRajada(
   if (decisao && agrupada) aceitas += await publicarResumosDaRajada(deps, decisao, venda.montarResumo);
 
   return { aceitas, decisao, agrupada };
+}
+
+/**
+ * N11: recria os resumos que faltarem nas janelas recentes (ver
+ * `resumosQueFaltam`). Chamado pelo worker; barato quando não há rajada
+ * (uma consulta por intervalo, e só janelas dos últimos minutos).
+ */
+export async function reconciliarResumosDeRajada(
+  deps: Dependencias,
+  montarBase: (pushId: string, titulo: string, corpo: string, tag: string) => SalePushPayload,
+): Promise<{ janelas: number; recriados: number }> {
+  const agora = deps.agora();
+  const janelas = await janelasRecentes(deps.db, agora - VALIDADE_FECHAMENTO_MS);
+  let recriados = 0;
+  for (const j of janelas) {
+    if (Object.keys(j.membros).length < LIMIAR_AGRUPAMENTO) continue;
+    const ids = idsDoResumo(j.id);
+    const [a, f] = await deps.db.getAll(
+      deps.db.collection(COLECAO_OUTBOX).doc(ids.abertura),
+      deps.db.collection(COLECAO_OUTBOX).doc(ids.fechamento),
+    );
+    const falta = resumosQueFaltam(j, { abertura: a.exists, fechamento: f.exists }, agora);
+    if (!falta.decisao) continue;
+    await publicarResumosDaRajada(deps, falta.decisao, montarBase, falta);
+    recriados += Number(falta.abertura) + Number(falta.fechamento);
+  }
+  return { janelas: janelas.length, recriados };
 }

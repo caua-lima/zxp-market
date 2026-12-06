@@ -69,10 +69,15 @@ export function porEmpresa(
     if (lerModoDeDados() === "raiz" || motivoRecusaDoCron(req) !== null) return handler(req);
     const resultados = await paraCadaEmpresa(async () => {
       const r = await handler(req.clone());
-      return { status: r.status, corpo: (await r.json().catch(() => null)) as unknown };
+      return { status: r.status, estado: r.headers.get("x-worker-estado"), corpo: (await r.json().catch(() => null)) as unknown };
     }, opcoes);
     const ok = resultados.every((x) => !x.erro && (x.resultado?.status ?? 500) < 400);
-    return Response.json({ ok, empresas: resultados }, { status: ok ? 200 : 207 });
+    // Estado semântico (worker, N06): vale o PIOR entre as empresas. Empresa que
+    // lançou conta como falha.
+    const estados = resultados.map((x) => (x.erro ? "falha" : x.resultado?.estado ?? null)).filter((e): e is string => e != null);
+    const headers: Record<string, string> = {};
+    if (estados.length) headers["x-worker-estado"] = estados.includes("falha") ? "falha" : estados.includes("parcial") ? "parcial" : "ok";
+    return Response.json({ ok, empresas: resultados }, { status: ok ? 200 : 207, headers });
   };
 }
 

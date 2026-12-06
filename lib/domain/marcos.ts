@@ -230,3 +230,32 @@ export function diaBR(dia: string): string {
   const m = String(dia).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[3]}/${m[2]}` : dia;
 }
+
+/**
+ * O resultado da consulta de reputação, sem misturar "não tem nível" com "não
+ * deu pra saber" — N04. Antes as duas coisas eram `null`: um token vencido ou
+ * a API fora do ar gravavam "sem nível" por cima do Gold confirmado, e a volta
+ * da API parecia uma PROMOÇÃO.
+ */
+export type LeituraDoNivel =
+  | { estado: "conhecido"; nivel: string | null }
+  | { estado: "desconhecido"; motivo: string };
+
+/**
+ * O que fazer com uma leitura de reputação: avisar? gravar o quê?
+ *
+ * - Leitura desconhecida → nada muda: nem aviso, nem gravação. O último nível
+ *   CONFIRMADO continua sendo a referência.
+ * - Leitura conhecida → compara com o último confirmado (`marcoDeReputacao`) e
+ *   grava o novo como referência.
+ */
+export function avaliarReputacao(
+  leitura: LeituraDoNivel,
+  anterior: { nivel: string | null; conhecido: boolean },
+): { marco: Marco | null; gravar: { nivel: string | null } | null } {
+  if (leitura.estado !== "conhecido") return { marco: null, gravar: null };
+  return {
+    marco: marcoDeReputacao(leitura.nivel, anterior.nivel, anterior.conhecido),
+    gravar: { nivel: leitura.nivel },
+  };
+}

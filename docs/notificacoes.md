@@ -225,3 +225,71 @@ Em ordem — cada linha tem uma causa e uma correção diferentes:
 - **Não coberto por automação:** exibição real no aparelho (Android, iOS PWA,
   navegadores), clique na notificação e comportamento em primeiro/segundo plano.
   Ver o roteiro de validação em aparelho, ao final da entrega.
+
+## Auditoria de dezembro/2026 (N01–N13): o que mudou e como investigar
+
+### "Não chegou"
+
+1. `/api/ml/diagnostico-push` → `worker.ultimoEstado` e `worker.ultimoSucessoEm`.
+   O carimbo agora separa **tentativa** (`em`) de **sucesso** (`sucessoEm`): worker
+   chamado mas falhando aparece como tal, não como "saudável".
+2. Ache a entrega: `notification_entregas/{pushId}__{registro}`.
+   - `suppressed` + `motivo`: decisão (papel, toggle, silêncio, agrupada).
+   - `retry_scheduled` + `motivoAdiado: preferencia_indisponivel`: a preferência
+     não pôde ser lida. **Não** envia com os padrões (N09); adia com espera
+     crescente (60 s → 15 min) até a validade, e então fica `expired`.
+   - `expired`: a validade conta do **fato** (`createdAt` do evento), não da hora
+     em que a fila foi (re)criada.
+3. Sem entrega e sem fila? Veja `notification_push_lapides/{pushId}`: a fila foi
+   limpa depois de entregue; o resumo da entrega fica na lápide.
+4. Conquista que não veio: `marcos_estado/gatilho` (`pendente`, `avaliadoEm`,
+   `ultimaFalhaEm`) e `marcos_estado/periodos`. O webhook só anota; o worker avalia
+   (no máximo ~5–15 min depois, ou pela reconciliação de 20 min).
+5. Resumo de rajada que não veio: o worker recria abertura/fechamento a partir de
+   `notification_janelas` enquanto ainda fizer sentido (até 10 min após o fim).
+
+### "Chegou tarde"
+
+- Marco de faturamento só avisa com push se o cruzamento foi visto dentro de
+  30 min (`FRESCOR_MARCOS_MS`); mais tarde, entra só na Central, com `tempo`
+  dizendo o intervalo em que ocorreu ("Ocorreu entre 14:10 e 14:32").
+- Push só sai dentro da validade contada do fato; o TTL no FCM é o que resta dela.
+
+### "Chegou duas vezes"
+
+- Servidor: fila criada em transação que confere lápide; limpeza e republicação
+  concorrentes não reenviam (teste de emulador N01).
+- Aparelho (N08): cada mensagem leva `eventId`, `revisao` e `expiraEm`. O Service
+  Worker guarda as identidades exibidas (cache `zxp-push-log`, chave
+  `/__push-exibidos`) **depois** de `showNotification` dar certo. Repetida ou
+  vencida mostra o mínimo e fecha (o WebKit exige notificação visível). Resumo
+  atualizado é revisão nova, não duplicata.
+- Correlacione pela mesma identidade: `notification_events/{eventId}` →
+  `notification_outbox/{pushId}` → `notification_entregas/{pushId}__*` →
+  lápide → log do aparelho (diagnóstico local).
+
+### Ativação (migração)
+
+Nada de backfill e nada de envio retroativo:
+
+- **Lápides**: nascem na próxima limpeza. Evento antigo sem lápide também não é
+  reenviado, porque a validade conta do fato.
+- **Marcos por período**: sem estado, a 1ª avaliação **semeia sem push**.
+- **Reputação**: nível salvo sem `confirmado: true` é tratado como desconhecido;
+  a próxima leitura confirmada só grava.
+- **Dry-run** antes e depois do deploy (só leitura):
+  `node --env-file=.env.producao scripts/notificacoes-inventario.mjs`
+- **Workflow**: `CRON_SECRET` ausente agora **falha** o job; estado `falha` falha,
+  `parcial` vira aviso. Confira o segredo em Settings → Secrets → Actions.
+- **Rollback**: reverter o código não apaga lápides nem entregas. A lápide só
+  impede recriar fila; a versão antiga a ignora, mas a validade antiga voltaria a
+  contar da recriação. Prefira corrigir à frente.
+
+### Roteiro curto em aparelho real
+
+1. Testar push no diagnóstico; dispensar; reenviar o mesmo teste → não reaparece
+   (teste sem identidade aparece sempre, por desenho).
+2. Painel fechado: venda que cruza um degrau → conquista em ≤ 15 min, botão "Ver
+   resultado" abre o Dashboard.
+3. Central: aba Conquistas; filtro sem resultado com histórico por carregar diz
+   "entre as N carregadas".

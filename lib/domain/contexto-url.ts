@@ -1,3 +1,4 @@
+import { ABAS_LEGADAS } from "./destino-notificacao";
 /**
  * O que a URL precisa carregar pra que voltar, avançar e recarregar funcionem.
  *
@@ -64,7 +65,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function lerContexto(query: string | URLSearchParams, abasValidas: readonly string[]): ContextoUrl {
   const p = typeof query === "string" ? new URLSearchParams(query.startsWith("?") ? query.slice(1) : query) : query;
 
-  const aba = p.get("tab");
+  const abaBruta = p.get("tab");
+  // Link antigo (push/Central já entregues) com aba que mudou de nome: leva pra onde o conteúdo está hoje.
+  const aba = abaBruta ? (ABAS_LEGADAS[abaBruta] ?? abaBruta) : abaBruta;
   const de = p.get("de");
   const ate = p.get("ate");
 

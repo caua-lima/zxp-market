@@ -52,9 +52,16 @@ export const TIPOS_DA_EQUIPE: ReadonlySet<NotificationEventType> = new Set<Notif
  */
 export type ContextoDeRajada = "individual_agrupada" | "resumo";
 
-/** Quantas vezes se adia esperando a preferência voltar a ser legível antes de seguir com a versão SEGURA. */
+/** Adiamentos com espera curta (60 s) antes de a espera começar a crescer. */
 export const MAX_ADIAMENTOS_POR_PREFERENCIA = 3;
 const ESPERA_PREFERENCIA_MS = 60_000;
+const ESPERA_PREFERENCIA_MAX_MS = 15 * 60_000;
+
+/** 60 s nas primeiras tentativas; depois dobra até 15 min. A validade do push é quem encerra. */
+export function esperaPorPreferencia(adiamentos: number): number {
+  if (adiamentos < MAX_ADIAMENTOS_POR_PREFERENCIA) return ESPERA_PREFERENCIA_MS;
+  return Math.min(ESPERA_PREFERENCIA_MS * 2 ** (adiamentos - MAX_ADIAMENTOS_POR_PREFERENCIA + 1), ESPERA_PREFERENCIA_MAX_MS);
+}
 
 export function decidirDestinatario(p: {
   type: NotificationEventType;
@@ -73,11 +80,20 @@ export function decidirDestinatario(p: {
   // Funcionário: só tarefa. Nem venda sem valor — o resultado da loja não é dele.
   if (p.acesso.papel === "equipe" && !TIPOS_DA_EQUIPE.has(p.type)) return { acao: "suprimir", motivo: "fora_do_papel" };
 
-  // Não deu pra ler a preferência: não se sabe se a pessoa quer este aviso. Espera um
-  // pouco (a falha costuma ser passageira); esgotada a espera, segue com a versão
-  // SEGURA — sem financeiro — em vez de descartar o aviso.
-  if (p.leitura.estado === "indisponivel" && p.adiamentos < MAX_ADIAMENTOS_POR_PREFERENCIA) {
-    return { acao: "adiar", motivo: "preferencia_indisponivel", ate: p.agora + ESPERA_PREFERENCIA_MS };
+  /**
+   * Não deu pra ler a preferência: não se sabe se a pessoa quer este aviso, nem
+   * se está no horário silencioso dela. N09: antes, depois de 3 adiamentos o
+   * envio seguia com os PADRÕES (só sem financeiro) — e os padrões têm todas as
+   * categorias ligadas e nenhum silêncio, ou seja, ignoravam um opt-out
+   * confirmado. Agora adia sempre, com espera crescente, até a preferência
+   * voltar ou a validade do push vencer; vencida, a entrega fica `expired` com
+   * `motivoAdiado: preferencia_indisponivel` — auditável, e o aviso continua
+   * na Central. Entregar melhor nunca vale passar por cima do que a pessoa pediu.
+   *
+   * "ausente" (nunca configurou) é diferente: aí os padrões SÃO a preferência.
+   */
+  if (p.leitura.estado === "indisponivel") {
+    return { acao: "adiar", motivo: "preferencia_indisponivel", ate: p.agora + esperaPorPreferencia(p.adiamentos) };
   }
 
   const prefs = p.leitura.prefs;

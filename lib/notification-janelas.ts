@@ -90,6 +90,12 @@ export async function lerJanela(db: Firestore, janelaId: string): Promise<Janela
   return snap.exists ? janelaDe(janelaId, snap.data()!) : null;
 }
 
+/** Janelas cujo fim é posterior a `desde` — as que ainda podem precisar de resumo (N11). */
+export async function janelasRecentes(db: Firestore, desde: number, limite = 20): Promise<JanelaDeVendas[]> {
+  const snap = await db.collection(COLECAO).where("fim", ">=", desde).limit(limite).get();
+  return snap.docs.filter((d) => d.id !== PONTEIRO).map((d) => janelaDe(d.id, d.data()));
+}
+
 /** Apaga janelas antigas (a retenção do resto do outbox). Nunca toca no ponteiro. */
 export async function limparJanelasAntigas(db: Firestore, agora = Date.now(), retencaoMs = 14 * 24 * 3600 * 1000): Promise<number> {
   const antigas = await db.collection(COLECAO).where("fim", "<", agora - retencaoMs).limit(200).get();

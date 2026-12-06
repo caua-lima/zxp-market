@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEGRAUS_FATURAMENTO, marcoDeReputacao, marcosDeFaturamento, ordemDoNivel, proximoDegrau } from "./marcos";
+import { DEGRAUS_FATURAMENTO, avaliarReputacao, marcoDeReputacao, marcosDeFaturamento, ordemDoNivel, proximoDegrau } from "./marcos";
 
 describe("marcosDeFaturamento — a chave é o que impede virar spam", () => {
   it("não devolve nada abaixo do primeiro degrau", () => {
@@ -128,5 +128,34 @@ describe("proximoDegrau — o alvo, não só o que passou", () => {
 
   it("faturamento zero aponta o primeiro degrau inteiro", () => {
     expect(proximoDegrau(0)).toEqual({ alvo: 5_000, falta: 5_000 });
+  });
+});
+
+describe("avaliarReputacao (N04)", () => {
+  it("falha na consulta durante Gold: não grava nada, não comemora", () => {
+    const r = avaliarReputacao({ estado: "desconhecido", motivo: "http_500" }, { nivel: "gold", conhecido: true });
+    expect(r).toEqual({ marco: null, gravar: null });
+  });
+
+  it("a API volta com o mesmo Gold: nenhuma 'promoção' falsa", () => {
+    const r = avaliarReputacao({ estado: "conhecido", nivel: "gold" }, { nivel: "gold", conhecido: true });
+    expect(r.marco).toBeNull();
+    expect(r.gravar).toEqual({ nivel: "gold" });
+  });
+
+  it("subida confirmada de silver pra gold: comemora uma vez", () => {
+    const r = avaliarReputacao({ estado: "conhecido", nivel: "gold" }, { nivel: "silver", conhecido: true });
+    expect(r.marco?.chave).toBe("marco_reputacao:gold");
+  });
+
+  it("primeira leitura (sem referência): grava, não comemora", () => {
+    const r = avaliarReputacao({ estado: "conhecido", nivel: "platinum" }, { nivel: null, conhecido: false });
+    expect(r.marco).toBeNull();
+    expect(r.gravar).toEqual({ nivel: "platinum" });
+  });
+
+  it("conhecido sem nível: grava null (perdeu o selo de verdade), sem aviso", () => {
+    const r = avaliarReputacao({ estado: "conhecido", nivel: null }, { nivel: "silver", conhecido: true });
+    expect(r).toEqual({ marco: null, gravar: { nivel: null } });
   });
 });

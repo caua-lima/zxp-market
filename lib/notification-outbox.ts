@@ -1,4 +1,5 @@
 import "server-only";
+import { log } from "@/lib/log";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { getAdminDb, getAdminMessaging } from "@/lib/firebase/admin";
 import type { NotificationEventType, SalePushPayload } from "@/lib/domain/notifications";
@@ -24,7 +25,8 @@ import {
 } from "@/lib/domain/entrega-destino";
 import { lerPreferenciasPorEmail } from "@/lib/notification-preferences";
 import { papelDe, type PermissionTab } from "@/lib/domain/types";
-import { COLECAO_EVENTOS } from "@/lib/domain/notificacao-publico";
+import { COLECAO_EVENTOS, COLECAO_FEED } from "@/lib/domain/notificacao-publico";
+import { decidirCriacaoDaFila, instanteEmMs, type DecisaoDaFila } from "@/lib/domain/reparo-outbox";
 import { caminhoDoTime } from "@/lib/empresas";
 
 /**
@@ -64,6 +66,13 @@ import { caminhoDoTime } from "@/lib/empresas";
 
 export const COLECAO_OUTBOX = "notification_outbox";
 export const COLECAO_ENTREGAS = "notification_entregas";
+/**
+ * A memória mínima de um push que a limpeza já removeu (N01). Sem payload, sem
+ * valor, sem token: só identidade, datas e o resumo da entrega. É o que impede
+ * o produtor que repete o mesmo evento de recriar a fila e reenviar o aviso.
+ * Fechada às regras do Firestore como as outras duas (só o Admin SDK).
+ */
+export const COLECAO_LAPIDES = "notification_push_lapides";
 
 export type EspecPush = {
   /** Id do push. Pra um aviso individual é o próprio eventId; um resumo agrupado tem o seu. */
@@ -332,21 +341,70 @@ export function montarDocDoOutbox(spec: EspecPush, agora: number) {
   };
 }
 
+/**
+ * Quando o evento deste push nasceu — a base da validade (N01/N03).
+ *
+ * Só pro aviso de um evento (pushId === eventId). O resumo de rajada tem prazo
+ * próprio (`entregarApos`) e devolve `null`: vale `agora`, como sempre.
+ */
+async function instanteDoFato(db: Firestore, spec: EspecPush): Promise<number | null> {
+  if (spec.pushId !== spec.eventId) return null;
+  const pessoa = spec.audiencia?.[0]?.trim().toLowerCase();
+  const ref = pessoa
+    ? db.collection(COLECAO_FEED).doc(pessoa).collection("itens").doc(spec.eventId)
+    : db.collection(COLECAO_EVENTOS).doc(spec.eventId);
+  const snap = await ref.get();
+  return snap.exists ? instanteEmMs(snap.data()?.createdAt) : null;
+}
+
+/**
+ * Cria a fila de um push SÓ se ela ainda deve existir — o único lugar que cria
+ * `notification_outbox/{pushId}` fora do lote evento+push (N01).
+ *
+ * Na mesma transação lê a fila e a lápide: a limpeza grava a lápide numa
+ * transação que lê a fila, então as duas não se cruzam — ou a limpeza vê a fila
+ * que acabou de nascer (e não a apaga, ela ainda não venceu), ou esta vê a lápide.
+ */
+export async function criarFilaSeDevida(
+  db: Firestore,
+  spec: EspecPush,
+  agora: number,
+): Promise<{ decisao: DecisaoDaFila; doc?: ReturnType<typeof montarDocDoOutbox> }> {
+  const ref = db.collection(COLECAO_OUTBOX).doc(spec.pushId);
+  const lapideRef = db.collection(COLECAO_LAPIDES).doc(spec.pushId);
+  // Fora da transação: o evento não muda de data, e lê-lo lá dentro só
+  // aumentaria a chance de conflito.
+  const fato = await instanteDoFato(db, spec);
+  return db.runTransaction(async (tx) => {
+    const [fila, lapide] = await Promise.all([tx.get(ref), tx.get(lapideRef)]);
+    const decisao = decidirCriacaoDaFila({
+      filaExiste: fila.exists,
+      temLapide: lapide.exists,
+      instanteDoFato: fato,
+      entregarApos: spec.entregarApos,
+      validadeMs: spec.validadeMs ?? VALIDADE_PADRAO_MS,
+      agora,
+    });
+    if (decisao.acao !== "criar") return { decisao };
+    const doc = { ...montarDocDoOutbox(spec, decisao.base), criadoEm: agora };
+    tx.create(ref, doc);
+    return { decisao, doc };
+  });
+}
+
 export async function publicarPush(deps: Dependencias, spec: EspecPush): Promise<PushPublicado> {
-  const agora = deps.agora();
   const ref = deps.db.collection(COLECAO_OUTBOX).doc(spec.pushId);
-  const doc = montarDocDoOutbox(spec, agora);
+  const r = await criarFilaSeDevida(deps.db, spec, deps.agora());
 
-  let criado = true;
-  try {
-    await ref.create(doc);
-  } catch (err) {
-    if (codigoDe(err) !== ALREADY_EXISTS) throw err;
-    criado = false;
+  if (r.decisao.acao === "criar") return { criado: true, destinos: await fazerFanout(deps, ref, r.doc!), concluido: false, doc: r.doc! };
+  // Já viveu e foi limpo, ou o prazo contado do fato já passou: nada a enviar,
+  // e nada é recriado. O evento continua na Central.
+  if (r.decisao.acao === "lapide" || r.decisao.acao === "vencido") {
+    log.info("notificacoes", { mensagem: `push ${spec.pushId} nao recriado (${r.decisao.acao})` });
+    return { criado: false, destinos: 0, concluido: true, doc: { pushId: spec.pushId, eventId: spec.eventId, motivo: r.decisao.acao } };
   }
-
-  if (criado) return { criado, destinos: await fazerFanout(deps, ref, doc), concluido: false, doc };
-
+  const criado = false;
+  const doc = montarDocDoOutbox(spec, deps.agora());
   const existente: FirebaseFirestore.DocumentData = (await ref.get()).data() ?? doc;
   if (existente.fanoutPendente) {
     const destinos = await fazerFanout(deps, ref, {
@@ -586,7 +644,13 @@ async function processarGrupo(
       for (const i of grupo) await gravarResultado(deps, i, { tipo: "expirado" }, contadores);
       continue;
     }
-    const { data } = ajustarAoOrcamento(serializarPayload(redigirPush(personalizarPayload(payload, tipo), nivel)));
+    const { data } = ajustarAoOrcamento({
+      ...serializarPayload(redigirPush(personalizarPayload(payload, tipo), nivel)),
+      // N08: prazo absoluto e revisão de apresentação, pro aparelho reconhecer
+      // repetida (mesma revisão) e distinguir resumo atualizado (revisão nova).
+      expiraEm: String(expiraEm),
+      revisao: String(payload.resumoCount ?? 1),
+    });
 
     for (const lote of dividirEmLotes(grupo)) {
       let respostas: RespostaDeEnvio[];
@@ -738,7 +802,32 @@ export async function limparEntregasAntigas(deps: Dependencias, retencaoMs = 14 
   const antigos = await deps.db.collection(COLECAO_OUTBOX).where("expiraEm", "<", corte).limit(limite).get();
   let removidos = 0;
   for (const p of antigos.docs) {
+    const lapideRef = deps.db.collection(COLECAO_LAPIDES).doc(p.id);
+    // 1. A lápide nasce ANTES de qualquer remoção, numa transação que confere que
+    //    a fila continua vencida. Se o processo morrer depois disto, a próxima
+    //    limpeza termina o serviço — e ninguém recria a fila no meio (N01).
+    const vencida = await deps.db.runTransaction(async (tx) => {
+      const atual = await tx.get(p.ref);
+      if (!atual.exists || !(num(atual.data()?.expiraEm) < corte)) return false;
+      const d = atual.data()!;
+      tx.set(lapideRef, {
+        pushId: p.id,
+        eventId: String(d.eventId ?? ""),
+        type: String(d.type ?? ""),
+        isSummary: Boolean(d.isSummary),
+        criadoEm: num(d.criadoEm),
+        expiraEm: num(d.expiraEm),
+        destinos: num(d.destinos),
+        concluidoEm: num(d.concluidoEm) || null,
+        limpoEm: deps.agora(),
+      });
+      return true;
+    });
+    if (!vencida) continue;
     const destinos = await deps.db.collection(COLECAO_ENTREGAS).where("pushId", "==", p.id).get();
+    // O resumo (contagens, sem token nem e-mail) fica na lápide: "chegou?" ainda tem resposta depois da limpeza.
+    const resumo = resumirEntregas(destinos.docs.map((d) => ({ status: d.data().status as StatusEntrega })));
+    await lapideRef.update({ resumo }).catch(() => {});
     for (const grupo of dividirEmLotes(destinos.docs, 400)) {
       const lote = deps.db.batch();
       grupo.forEach((d) => lote.delete(d.ref));

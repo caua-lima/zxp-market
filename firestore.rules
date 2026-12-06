@@ -550,6 +550,10 @@ service cloud.firestore {
     match /notification_entregas/{entregaId} {
       allow read, write: if false;
     }
+    // Lapide de push ja limpo (N01): so identidade e datas, mas e do servidor.
+    match /notification_push_lapides/{pushId} {
+      allow read, write: if false;
+    }
 
     /**
      * O feed de avisos DIRECIONADOS de UMA pessoa: notification_feed/{email}/itens/{id}.
@@ -1007,6 +1011,9 @@ service cloud.firestore {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /notification_entregas/{entregaId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /notification_push_lapides/{pushId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /notification_feed/{email}/itens/{eventId} {

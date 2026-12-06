@@ -3,7 +3,8 @@
 // Service Worker não lê variáveis de ambiente do Next em runtime — só assim
 // dá pra reaproveitar o mesmo código em projetos com Firebase diferente
 // (este app roda em mais de um deploy, cada um com seu próprio Firebase).
-import { CACHE_DO_LOG_DE_PUSH, CHAVE_DO_LOG_DE_PUSH, SW_VERSAO } from "@/lib/push-sw-versao";
+import { CACHE_DO_LOG_DE_PUSH, CHAVE_DO_LOG_DE_PUSH, CHAVE_DOS_EXIBIDOS, SW_VERSAO } from "@/lib/push-sw-versao";
+import { decidirExibicao, registrarExibido } from "@/lib/domain/apresentacao-push";
 import { escolherJanela, juntarParametro, validarDeepLink } from "@/lib/domain/deep-link";
 
 export const dynamic = "force-static";
@@ -102,6 +103,30 @@ const juntarParametro = ${juntarParametro.toString()};
 const escolherJanela = ${escolherJanela.toString()};
 
 /**
+ * N08 — identidades já exibidas (lib/domain/apresentacao-push.ts). Gravadas só
+ * DEPOIS de showNotification dar certo: falha de exibição não vira "já vi".
+ */
+const decidirExibicao = ${decidirExibicao.toString()};
+const registrarExibido = ${registrarExibido.toString()};
+
+async function lerExibidos() {
+  try {
+    const cache = await caches.open(${JSON.stringify(CACHE_DO_LOG_DE_PUSH)});
+    const r = await cache.match(${JSON.stringify(CHAVE_DOS_EXIBIDOS)});
+    return r ? (await r.json()) || {} : {};
+  } catch (e) { return {}; }
+}
+
+async function gravarExibido(id) {
+  if (!id) return;
+  try {
+    const cache = await caches.open(${JSON.stringify(CACHE_DO_LOG_DE_PUSH)});
+    const novo = registrarExibido(await lerExibidos(), id, Date.now());
+    await cache.put(${JSON.stringify(CHAVE_DOS_EXIBIDOS)}, new Response(JSON.stringify(novo), { headers: { "Content-Type": "application/json" } }));
+  } catch (e) { /* sem cache: perde só a proteção do aparelho; o servidor continua deduplicando */ }
+}
+
+/**
  * O registro do que este aparelho RECEBEU, no Cache API (a página e o Service
  * Worker enxergam o mesmo cache). É o único jeito de o app saber que o push
  * chegou e foi exibido: o servidor só sabe que o Firebase aceitou. O diagnóstico
@@ -196,9 +221,19 @@ self.addEventListener("push", (event) => {
    * garante que isso nunca vira duas notificações empilhadas pro mesmo pedido.
    */
   event.waitUntil((async () => {
+    const id = d.eventId ? String(d.eventId) + "#" + String(d.revisao || "1") : "";
+    const decisao = decidirExibicao(d, recebidoEm, await lerExibidos());
+    if (decisao !== "exibir") {
+      // Repetida ou vencida: nada de alerta de novo, mas também nada de push
+      // silencioso (o WebKit cancelaria a inscrição) — mostra o mínimo e fecha.
+      await exibirEFechar();
+      await registrarRecebimento({ eventId: d.eventId || "", tipo: d.type || "", recebidoEm, exibidoEm: null, erro: decisao });
+      return;
+    }
     let erro = null;
     try {
       await self.registration.showNotification(title, options);
+      await gravarExibido(id);
     } catch (e) {
       erro = String((e && e.name) || "erro");
     }

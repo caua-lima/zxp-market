@@ -1,7 +1,7 @@
 "use client";
 
 import Drawer from "@/components/Drawer";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { useAccess } from "@/components/tabs/AccessGuard";
 import {
@@ -14,6 +14,7 @@ import {
   type PaginaDoFeed,
 } from "@/lib/firebase/notificacoes";
 import { NOTIFICATION_TYPE_META, corpoComValor, type NotificationEvent } from "@/lib/domain/notifications";
+import { categoriaVisual, rotuloDaAcaoDoAviso, rotuloDoDia, textoDoTempo } from "@/lib/domain/categoria-notificacao";
 import { colecaoDoNivel, nivelDoDestinatario } from "@/lib/domain/notificacao-publico";
 import {
   contarNaoLidas,
@@ -26,7 +27,14 @@ import {
   type ItemDaCentral,
 } from "@/lib/domain/central-feed";
 
-type AbaFiltro = "todas" | "vendas" | "alertas" | "sistema";
+type AbaFiltro = "todas" | "vendas" | "conquistas" | "alertas" | "sistema";
+const ABAS: { id: AbaFiltro; rotulo: string }[] = [
+  { id: "todas", rotulo: "Todas" },
+  { id: "vendas", rotulo: "Vendas" },
+  { id: "conquistas", rotulo: "Conquistas" },
+  { id: "alertas", rotulo: "Alertas" },
+  { id: "sistema", rotulo: "Sistema" },
+];
 
 /**
  * O estado de UMA fonte de avisos. A Central lê duas — o feed do time e o feed
@@ -286,9 +294,9 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
             </div>
 
             <div className="notif-tabs">
-              {(["todas", "vendas", "alertas", "sistema"] as const).map((t) => (
-                <button key={t} type="button" className={`notif-tab ${aba === t ? "active" : ""}`} onClick={() => setAba(t)} aria-pressed={aba === t}>
-                  {t === "todas" ? "Todas" : t === "vendas" ? "Vendas" : t === "alertas" ? "Alertas" : "Sistema"}
+              {ABAS.map(({ id, rotulo }) => (
+                <button key={id} type="button" className={`notif-tab ${aba === id ? "active" : ""}`} onClick={() => setAba(id)} aria-pressed={aba === id}>
+                  {rotulo}
                 </button>
               ))}
             </div>
@@ -332,13 +340,34 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
                 // Sem lista: NÃO desenha "nenhuma notificação" — seria a mesma mentira do "Tudo em dia".
                 <div className="empty-state"><span className="empty-ico">⚠️</span>Não foi possível carregar.</div>
               ) : filtrados.length === 0 ? (
-                <div className="empty-state"><span className="empty-ico">🔔</span>{itens.length === 0 ? "Nenhuma notificação por aqui ainda." : "Nenhuma notificação nesta aba."}</div>
+                /*
+                  N12: a central filtra o que está CARREGADO (os mais recentes). Com histórico
+                  por carregar, "nenhuma nesta aba" afirmaria o que não se sabe — o vazio
+                  diz o escopo e o botão abaixo busca os mais antigos.
+                */
+                <div className="empty-state" role="status">
+                  <span className="empty-ico">🔔</span>
+                  {itens.length === 0
+                    ? (temMais ? "Nada nas notificações carregadas." : "Nenhuma notificação por aqui ainda.")
+                    : temMais
+                      ? `Nenhuma ${ABAS.find((x) => x.id === aba)?.rotulo.toLowerCase() ?? "notificação"} entre as ${itens.length} notificações carregadas. Carregue as mais antigas para procurar mais.`
+                      : "Nenhuma notificação nesta aba."}
+                </div>
               ) : (
-                filtrados.map((evt) => {
+                filtrados.map((evt, idx) => {
                   const lida = estaLido(evt, email);
                   const ehTeste = evt.type === "test";
+                  const categoria = categoriaVisual(evt.type);
+                  const acao = rotuloDaAcaoDoAviso(evt.type, { orderId: evt.orderId, deepLink: evt.deepLink });
+                  const tempo = textoDoTempo(evt.tempo);
+                  // Cabeçalho Hoje / Ontem / data quando o dia muda (no fuso da operação).
+                  const dia = evt.criadoEmMs != null ? rotuloDoDia(evt.criadoEmMs, agora) : null;
+                  const anterior = idx > 0 ? filtrados[idx - 1].criadoEmMs : null;
+                  const novoDia = dia != null && (idx === 0 || anterior == null || rotuloDoDia(anterior, agora) !== dia);
                   return (
-                    /*
+                    <Fragment key={`${evt.origem}:${evt.id}`}>
+                    {novoDia && <div className="notif-day" role="heading" aria-level={3}>{dia}</div>}
+                    {/*
                       ─── UM ITEM, DUAS AÇÕES, NENHUMA ANINHADA ───────────────
                       Era `div role="button"` com o botão "Ver itens" DENTRO. Interativo dentro de
                       interativo: o leitor de tela não anuncia o filho, e o Enter no botão interno
@@ -347,13 +376,12 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
                       Agora o item é um contêiner sem papel, com um <button> real pra abrir (o
                       texto do próprio botão é o nome dele) e o de expandir como IRMÃO. O clique do
                       mouse em qualquer parte do cartão continua abrindo, como antes.
-                    */
+                    */}
                     <div
-                      key={`${evt.origem}:${evt.id}`}
-                      className={`notif-item${lida ? "" : " notif-item-unread"}`}
+                      className={`notif-item notif-cat-${categoria}${lida ? "" : " notif-item-unread"}`}
                       onClick={(e) => { if ((e.target as HTMLElement).closest("button, ul, a")) return; abrir(evt); }}
                     >
-                      <span className="notif-item-icon" style={{ color: `var(--${evt.severity === "success" ? "success" : evt.severity === "warning" ? "warning" : evt.severity === "danger" ? "danger" : "info-2"})` }}>
+                      <span className="notif-item-icon" aria-hidden>
                         <IconePorTipo type={evt.type} />
                       </span>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -364,7 +392,11 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
                             {evt.title}
                           </span>
                           <span className="notif-item-body">{corpoComValor(evt.body, evt.grossAmount)}</span>
-                          <span className="notif-item-time">{textoDeHora(evt.criadoEmMs, agora)}</span>
+                          <span className="notif-item-time">
+                            {textoDeHora(evt.criadoEmMs, agora)}
+                            {tempo && <> · {tempo}</>}
+                            {acao && <span className="notif-item-acao"> · {acao} →</span>}
+                          </span>
                         </button>
 
                         {evt.itens && evt.itens.length > 1 && (
@@ -393,6 +425,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
 
                       </div>
                     </div>
+                    </Fragment>
                   );
                 })
               )}

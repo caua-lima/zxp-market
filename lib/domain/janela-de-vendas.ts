@@ -127,3 +127,46 @@ export function idsDoResumo(janelaId: string): { abertura: string; fechamento: s
     tag: `sales-summary-${janelaId}`,
   };
 }
+
+/**
+ * N11 — reconciliação dos resumos de uma janela.
+ *
+ * A venda nasce com o push avulso no mesmo lote do evento, mas os resumos são
+ * publicados DEPOIS. Se o processo morrer entre um e outro e o produtor não
+ * repetir (webhook já confirmado), quem agrupa fica sem nada: o avulso é
+ * suprimido pra essa pessoa e o resumo nunca existiu. A janela, gravada em
+ * transação ANTES do evento, é a intenção durável: o worker lê as janelas
+ * recentes e recria o que falta (ids determinísticos — criar duas vezes é a
+ * mesma coisa que uma).
+ *
+ * Só reconcilia enquanto o resumo ainda faria sentido: a abertura só com a
+ * janela aberta; o fechamento até a validade dele (10 min depois do fim). Mais
+ * tarde que isso, chegar tarde é pior que não chegar — o aviso está na Central.
+ */
+export const VALIDADE_FECHAMENTO_MS = 10 * 60_000;
+
+export function resumosQueFaltam(
+  j: JanelaDeVendas,
+  existentes: { abertura: boolean; fechamento: boolean },
+  agora: number,
+): { abertura: boolean; fechamento: boolean; decisao: DecisaoNaJanela | null } {
+  const total = Object.keys(j.membros).length;
+  if (total < LIMIAR_AGRUPAMENTO) return { abertura: false, fechamento: false, decisao: null };
+  const abertura = !existentes.abertura && agora < j.fim;
+  const fechamento = !existentes.fechamento && total > LIMIAR_AGRUPAMENTO && agora < j.fim + VALIDADE_FECHAMENTO_MS;
+  if (!abertura && !fechamento) return { abertura, fechamento, decisao: null };
+  return {
+    abertura,
+    fechamento,
+    decisao: {
+      janelaId: j.id,
+      n: total,
+      modo: "agrupada",
+      totalNaJanela: total,
+      grossNaJanela: Object.values(j.membros).reduce((s, m) => s + m.gross, 0),
+      fim: j.fim,
+      abre: abertura,
+      precisaDeFechamento: total > LIMIAR_AGRUPAMENTO,
+    },
+  };
+}

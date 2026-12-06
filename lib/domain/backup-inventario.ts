@@ -278,6 +278,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "Nada operacional — só o rastro de quem recebeu o quê; é apagado sozinho depois de 14 dias.",
   },
   {
+    colecao: "notification_push_lapides",
+    classe: "efemero",
+    conteudo: "Memória mínima de cada push já entregue cuja fila foi limpa: identidade, datas e um resumo da entrega (N01).",
+    perda: "Nada operacional — a validade contada do fato já impede reenviar evento antigo; perde-se só a auditoria de entregas limpas.",
+  },
+  {
     colecao: "widget_tokens",
     classe: "efemero",
     conteudo: "Hash dos códigos do widget do iPhone (Scriptable), com a pessoa e a empresa de cada um.",

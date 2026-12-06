@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  resumosQueFaltam,
+  VALIDADE_FECHAMENTO_MS,
   JANELA_MS,
   LIMIAR_AGRUPAMENTO,
   idsDoResumo,
@@ -111,5 +113,32 @@ describe("os dois resumos de uma janela", () => {
 
   it("o limiar continua sendo 4", () => {
     expect(LIMIAR_AGRUPAMENTO).toBe(4);
+  });
+});
+
+describe("resumosQueFaltam (N11)", () => {
+  const janela = (n: number): JanelaDeVendas => ({
+    id: "j1", inicio: T0, fim: T0 + JANELA_MS,
+    membros: Object.fromEntries(Array.from({ length: n }, (_, i) => [`e${i}`, { n: i + 1, gross: 100 }])),
+  });
+  const nada = { abertura: false, fechamento: false };
+
+  it("menos de quatro vendas não é rajada: nada a recriar", () => {
+    expect(resumosQueFaltam(janela(3), nada, T0).decisao).toBeNull();
+  });
+  it("rajada aberta sem resumos: recria abertura e, passando de quatro, o fechamento", () => {
+    const r = resumosQueFaltam(janela(5), nada, T0 + 10_000);
+    expect(r).toMatchObject({ abertura: true, fechamento: true });
+    expect(r.decisao).toMatchObject({ totalNaJanela: 5, grossNaJanela: 500, precisaDeFechamento: true });
+  });
+  it("com quatro exatas não há fechamento", () => {
+    expect(resumosQueFaltam(janela(4), nada, T0 + 10_000)).toMatchObject({ abertura: true, fechamento: false });
+  });
+  it("o que já existe não é recriado", () => {
+    expect(resumosQueFaltam(janela(5), { abertura: true, fechamento: true }, T0).decisao).toBeNull();
+  });
+  it("janela fechada: só o fechamento, e só dentro da validade dele", () => {
+    expect(resumosQueFaltam(janela(5), nada, T0 + JANELA_MS + 1)).toMatchObject({ abertura: false, fechamento: true });
+    expect(resumosQueFaltam(janela(5), nada, T0 + JANELA_MS + VALIDADE_FECHAMENTO_MS).decisao).toBeNull();
   });
 });

@@ -1199,6 +1199,12 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .sale-toast-warning .sale-toast-icon{color:var(--warning)}
 .sale-toast-danger .sale-toast-icon{color:var(--danger)}
 .sale-toast-info .sale-toast-icon{color:var(--info-2)}
+/* Conquista (N13): borda e ícone dourados, entrada um pouco mais viva — só nela, e nada com movimento reduzido. */
+.sale-toast-conquista{border-left-color:var(--tp-sun);background:linear-gradient(120deg,rgba(255,209,102,.10),transparent 55%),var(--surface-raised)}
+.sale-toast-conquista .sale-toast-icon{color:var(--tp-sun)}
+.sale-toast-conquista{animation:saleToastConquista .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes saleToastConquista{0%{opacity:0;transform:translateY(-6px) scale(.96)}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.sale-toast-conquista{animation:none}}
 .sale-toast-title{flex:1;min-width:0;font-size:.75rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text-primary,var(--text))}
 .sale-toast-close{flex-shrink:0;background:none;border:none;color:var(--text-secondary,var(--muted));cursor:pointer;padding:2px;border-radius:6px;line-height:1}
 .sale-toast-close:hover{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2))}
@@ -1228,13 +1234,27 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
    ========================================================================= */
 .notif-bell{position:relative}
 .notif-bell-dot{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--danger);color:var(--text);font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;border:1.5px solid var(--surface)}
-.notif-tabs{display:flex;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--border)}
+.notif-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--border)}
 .notif-tab{padding:8px 12px;border-radius:8px 8px 0 0;border:none;background:transparent;color:var(--text-secondary,var(--muted));font-size:.82rem;font-weight:600;cursor:pointer}
 .notif-tab.active{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2));box-shadow:inset 0 -2px 0 var(--tp-pink)}
 .notif-item{display:flex;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer}
 .notif-item:hover{background:var(--surface-hover,var(--surface2))}
-.notif-item-unread{background:rgba(255,41,133,.06);box-shadow:inset 3px 0 0 var(--tp-pink)}
-.notif-item-icon{flex-shrink:0;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;margin-top:2px}
+/* N13: a cor vem da CATEGORIA (um token do tema por significado); "não lida"
+   é marcador + peso, não fundo saturado em toda a lista. */
+.notif-cat-venda{--cat:var(--tp-mint)}
+.notif-cat-conquista{--cat:var(--tp-sun)}
+.notif-cat-perda{--cat:var(--tp-salmon)}
+.notif-cat-alerta{--cat:var(--tp-sun)}
+.notif-cat-estoque{--cat:var(--tp-coral)}
+.notif-cat-tarefa{--cat:var(--tp-sky)}
+.notif-cat-sistema{--cat:var(--tp-text-3)}
+.notif-item-unread{box-shadow:inset 3px 0 0 var(--tp-pink)}
+.notif-item:not(.notif-item-unread) .notif-item-title{font-weight:600;color:var(--text-secondary,var(--muted))}
+/* Conquista: o único item com tratamento de celebração — brilho dourado discreto, sem animação na lista. */
+.notif-cat-conquista{background:linear-gradient(90deg,rgba(255,209,102,.09),transparent 65%)}
+.notif-item-icon{flex-shrink:0;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;border-radius:9px;color:var(--cat,var(--info-2));background:color-mix(in srgb,var(--cat,var(--info-2)) 14%,transparent)}
+.notif-day{padding:10px 16px 4px;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted,var(--muted));border-bottom:1px solid var(--border)}
+.notif-item-acao{color:var(--cat,var(--tp-sky));font-weight:700}
 .notif-item-title{font-size:.86rem;font-weight:700;color:var(--text-primary,var(--text))}
 .notif-item-body{font-size:.8rem;color:var(--text-secondary,var(--muted));margin-top:2px}
 /* Micro menu da Central — mesmo padrão do toast (ver .sale-toast-expand-btn),

@@ -1,5 +1,6 @@
 "use client";
 
+import { categoriaVisual, rotuloDaAcaoDoAviso } from "@/lib/domain/categoria-notificacao";
 import { useState } from "react";
 import type { ForegroundPushEvent } from "@/lib/firebase/push";
 
@@ -68,15 +69,6 @@ function fmtBRL(v: string | undefined): string | null {
 const TIPOS_DE_VENDA = new Set(["sale_paid", "sale_high_value", "sale_low_margin", "sale_negative_margin"]);
 
 /** O rótulo do botão principal: descreve pra ONDE ele leva, em vez de todo aviso virar "Ver pedido". */
-function rotuloDaAcao(type: string, orderId: string | undefined, deepLink: string): string | null {
-  if (orderId) return "Ver pedido";
-  if (type === "task_assigned" || type === "task_due") return "Ver tarefa";
-  if (type === "milestone") return "Ver desempenho";
-  if (type === "stock_low") return "Ver estoque";
-  if (type === "test") return null; // o teste não leva a lugar nenhum
-  return deepLink && deepLink !== "/" ? "Abrir" : null;
-}
-
 export function SaleNotificationToast({
   event,
   onClose,
@@ -102,14 +94,15 @@ export function SaleNotificationToast({
   // pra qualquer aviso sem lucro — tarefa, marco, teste e a versão sem financeiro de um member
   // (que não tem lucro por PRIVACIDADE, não por atraso) diziam "resultado financeiro em atualização".
   const emAtualizacao = TIPOS_DE_VENDA.has(event.type) && event.financialState === "unavailable";
-  const rotulo = rotuloDaAcao(event.type, event.orderId, event.deepLink);
+  const rotulo = rotuloDaAcaoDoAviso(event.type, { orderId: event.orderId, deepLink: event.deepLink });
+  const conquista = categoriaVisual(event.type) === "conquista";
   const ehTeste = event.type === "test";
   const itens = parseItens(event.itensJson);
   const [expandido, setExpandido] = useState(false);
 
   return (
     <div
-      className={`sale-toast sale-toast-${tone}`}
+      className={`sale-toast sale-toast-${tone}${conquista ? " sale-toast-conquista" : ""}`}
       role={role}
       aria-live={tone === "danger" ? "assertive" : "polite"}
       onPointerEnter={onPausar}

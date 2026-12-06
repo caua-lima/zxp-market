@@ -298,7 +298,7 @@ export function colecaoDoNivel(nivel: NivelConteudo): string {
 export const CAMPOS_PUBLICOS_DO_EVENTO = [
   "id", "entityType", "entityId", "dedupeKey", "accountId",
   "orderId", "orderExternalId", "productName", "productCount", "quantity",
-  "itens", "deepLink", "createdAt", "readBy", "dismissedBy",
+  "itens", "deepLink", "createdAt", "readBy", "dismissedBy", "tempo",
 ] as const;
 
 /**

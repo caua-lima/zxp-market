@@ -6,6 +6,11 @@ import { varrerInbox } from "@/lib/ml/webhook-inbox";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { porEmpresa } from "@/lib/empresas";
+import { avaliarMarcosSeDevido } from "@/lib/marcos-gatilho";
+import { reconciliarResumosDeRajada } from "@/lib/notification-rajada";
+import { dependenciasReais } from "@/lib/notification-outbox";
+import { montarPayloadDoResumo } from "@/lib/ml/notificar-venda";
+import { estadoDoWorker, PRAZO_DO_WORKER_MS, type EtapaDoWorker } from "@/lib/domain/estado-worker";
 
 export const maxDuration = 60;
 
@@ -42,31 +47,71 @@ async function tratar(req: Request) {
   if (recusa) return NextResponse.json({ error: "unauthorized", motivo: recusa }, { status: 401 });
 
   const inicio = Date.now();
+  // Prazo global (N06): a Vercel corta em 60 s; deixamos folga pro carimbo e a resposta.
+  const prazo = inicio + PRAZO_DO_WORKER_MS;
+  const resta = () => prazo - Date.now();
+  const etapas: Record<string, EtapaDoWorker> = {};
+
   // Antes do outbox: o aviso criado aqui já sai na varredura desta chamada.
-  await verificarEntradaNoFull().catch((err) => log.error("worker", { mensagem: "entrada no Full falhou", erro: err }));
+  const full = await verificarEntradaNoFull().catch((err) => {
+    log.error("worker", { mensagem: "entrada no Full falhou", erro: err });
+    return null;
+  });
+  etapas.full = full ? "ok" : "falha";
+
   // Inbox primeiro: o push que sair do processamento de uma notificação vai
   // pro outbox e é entregue na varredura seguinte, na mesma chamada.
-  const inbox = await varrerInbox({ limite: 50, orcamentoMs: 20_000 }).catch((err) => {
+  const inbox = await varrerInbox({ limite: 50, orcamentoMs: Math.min(15_000, Math.max(5_000, resta() - 30_000)) }).catch((err) => {
     log.error("worker", { mensagem: "varredura do inbox falhou", erro: err });
     return null;
   });
-  const entregas = await varrerEntregasPendentes({ limite: 200, orcamentoMs: 25_000 }).catch((err) => {
+  etapas.inbox = inbox === null ? "falha" : inbox.falhas > 0 || inbox.parouPorTempo ? "parcial" : "ok";
+
+  // Marcos (N02): o webhook anotou que o faturamento mudou, ou a reconciliação
+  // venceu. Só entra se houver tempo pra consulta de métricas (timeout de 20 s);
+  // sem tempo, a anotação fica e a próxima chamada pega.
+  let marcos: Awaited<ReturnType<typeof avaliarMarcosSeDevido>> | null = null;
+  if (resta() >= 30_000) {
+    marcos = await avaliarMarcosSeDevido(new URL(req.url).origin, req.headers.get("authorization")).catch((err) => {
+      log.error("worker", { mensagem: "avaliacao de marcos falhou", erro: err });
+      return null;
+    });
+    etapas.marcos = marcos === null ? "falha"
+      : marcos.avaliou && (marcos.resultado == null || marcos.resultado.pendentes.length > 0) ? "parcial" : "ok";
+  } else {
+    etapas.marcos = "adiada";
+  }
+
+  // N11: resumo de rajada que não chegou a ser publicado (processo morto entre
+  // o avulso e o resumo) é recriado a partir da janela, antes da varredura.
+  const resumos = await reconciliarResumosDeRajada(dependenciasReais(), montarPayloadDoResumo).catch((err) => {
+    log.error("worker", { mensagem: "reconciliacao de resumos falhou", erro: err });
+    return null;
+  });
+  etapas.resumos = resumos ? "ok" : "falha";
+
+  const entregas = await varrerEntregasPendentes({ limite: 200, orcamentoMs: Math.max(3_000, resta() - 2_000) }).catch((err) => {
     log.error("worker", { mensagem: "varredura do outbox falhou", erro: err });
     return null;
   });
+  etapas.entregas = entregas === null ? "falha" : "ok";
 
-
+  const estado = estadoDoWorker(etapas);
   const resumo = {
+    estado,
+    etapas,
     inbox,
     entregas,
+    resumos,
+    // Só o motivo: o resultado dos marcos tem valores de faturamento.
+    marcos: marcos ? { avaliou: marcos.avaliou, motivo: marcos.motivo } : null,
     duracaoMs: Date.now() - inicio,
   };
-  await registrarExecucaoDoCron(resumo, "worker");
-  // 200 mesmo com etapa falhando: o carimbo e o resumo dizem o que falhou, e um
-  // erro aqui faria o GitHub marcar a execução como quebrada a cada 5 min por um
-  // problema que a próxima varredura já pode ter resolvido. Só a autorização
-  // (acima) responde erro — essa sim é configuração errada.
-  return NextResponse.json({ ok: inbox !== null && entregas !== null, ...resumo });
+  await registrarExecucaoDoCron(resumo, "worker", { sucesso: estado === "ok", estado });
+  // 200 também em "parcial" e "falha": o corpo diz o que houve, e o cabeçalho
+  // x-worker-estado é o que o workflow confere (sem imprimir o corpo, que tem
+  // contagens). Só a autorização (acima) responde erro HTTP.
+  return NextResponse.json({ ok: estado === "ok", ...resumo }, { headers: { "x-worker-estado": estado } });
 }
 
 // Uma vez por empresa quando é o agendador no modo empresa (segundo cliente).

@@ -10,6 +10,8 @@ import { fatiaDoPedidoNoEnvio, type ItemDoEnvio } from "@/lib/domain/frete-pacot
 const ML_API = "https://api.mercadolibre.com";
 import { getMlAccessToken } from "@/app/api/ml/token";
 import { createNotificationEventIdempotent } from "@/lib/notification-events";
+import { destinoDoAviso } from "@/lib/domain/destino-notificacao";
+import { VALIDADE_PUSH_MARCO_MS } from "@/lib/domain/marcos-periodo";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { dependenciasReais } from "@/lib/notification-outbox";
 import { decidirRajada, especDaVendaAvulsa, publicarVendaComRajada } from "@/lib/notification-rajada";
@@ -125,10 +127,12 @@ export function buildPayload(eventId: string, type: NotificationEventType, title
   orderId: string; productName?: string; grossAmount?: number; estimatedProfit?: number; estimatedMargin?: number;
   financialState?: "estimated" | "confirmed" | "unavailable"; tag: string;
   itens?: { title: string; quantity: number }[];
+  /** Destino explícito; sem ele, o destino do TIPO (N10) — nunca `order=` vazio. */
+  deepLink?: string;
 }): SalePushPayload {
   return {
     eventId, type, title, body, tag: opts.tag,
-    orderId: opts.orderId, deepLink: buildOrderDeepLink(opts.orderId),
+    orderId: opts.orderId, deepLink: opts.deepLink ?? (opts.orderId ? buildOrderDeepLink(opts.orderId) : destinoDoAviso(type)),
     productName: opts.productName,
     grossAmount: opts.grossAmount != null ? opts.grossAmount.toFixed(2) : undefined,
     estimatedProfit: opts.estimatedProfit != null ? opts.estimatedProfit.toFixed(2) : undefined,
@@ -326,11 +330,7 @@ export async function notificarVendaConfirmada(
   try {
     resultado = await publicarVendaComRajada(dependenciasReais(), {
       eventId, type, payload, gross: finance.grossAmount, decisao,
-      montarResumo: (pushId, titulo, corpo, tag) => ({
-        ...buildPayload(pushId, "sale_paid", titulo, corpo, { orderId: "", tag }),
-        // A rajada não é UM pedido, então não há deep link de pedido: abre a lista.
-        deepLink: "/?tab=pedidos",
-      }),
+      montarResumo: montarPayloadDoResumo,
     });
   } catch (err) {
     log.error("notificacoes", { mensagem: `falha ao publicar a venda ${eventId} (${String((err as { code?: unknown })?.code ?? "erro")})` });
@@ -341,6 +341,15 @@ export async function notificarVendaConfirmada(
   // Nada foi aceito agora: ou a rajada absorveu a venda (todos agrupam), ou já estava entregue/pendente.
   if (resultado.agrupada) return { estado: "agrupada", eventId };
   return created ? { estado: "notificada", eventId, enviados: 0 } : { estado: "ja_existia", eventId };
+}
+
+/** O payload base de um resumo de rajada. Compartilhado com a reconciliação do worker (N11). */
+export function montarPayloadDoResumo(pushId: string, titulo: string, corpo: string, tag: string): SalePushPayload {
+  return {
+    ...buildPayload(pushId, "sale_paid", titulo, corpo, { orderId: "", tag }),
+    // A rajada não é UM pedido, então não há deep link de pedido: abre a lista.
+    deepLink: "/?tab=pedidos",
+  };
 }
 
 // ── Marcos comemorativos ───────────────────────────────────────────
@@ -357,38 +366,68 @@ export async function notificarVendaConfirmada(
  * é a única notícia boa que o app manda. Perdê-la dentro de um "4 vendas nos
  * últimos 90s" seria o oposto do ponto.
  */
-export async function notificarMarco(marco: { chave: string; titulo: string; corpo: string }): Promise<boolean> {
+export type OpcoesDoMarco = {
   /**
-   * Publica SEMPRE. `if (!created) return false` tratava "já existe" como "já foi
-   * avisado", e um marco cujo envio falhou logo depois de criar o evento nunca
-   * mais chegava — a única notícia boa do app se perdia em silêncio. Publicar é
-   * idempotente: o que já foi aceito não é reenviado. Evento e push nascem no
-   * mesmo lote (S09).
-   *
-   * O retorno continua sendo "este marco é NOVO", que é o que quem chama usa
-   * pra contar o que foi comemorado agora.
+   * false = vai SÓ pra Central, como histórico (descoberto tarde, bootstrap):
+   * nenhuma comemoração de algo que não acabou de acontecer (N03).
    */
-  const { created } = await criarEventoEPublicar({
-    type: "milestone",
-    severity: "success",
-    entityType: "system",
+  comPush?: boolean;
+  /** Desde quando o fato pode ter acontecido (a avaliação anterior), se se sabe. */
+  ocorreuDepoisDe?: number | null;
+  agora?: number;
+};
+
+export async function notificarMarco(
+  marco: { chave: string; titulo: string; corpo: string },
+  opcoes: OpcoesDoMarco = {},
+): Promise<boolean> {
+  const agora = opcoes.agora ?? Date.now();
+  const comPush = opcoes.comPush ?? true;
+  const destino = destinoDoAviso("milestone");
+  const evento = {
+    type: "milestone" as const,
+    severity: "success" as const,
+    entityType: "system" as const,
     entityId: marco.chave,
     dedupeKey: marco.chave,
     title: marco.titulo,
     body: marco.corpo,
-    financialState: "confirmed",
-    // Desempenho, não a raiz: é onde estão reputação e metas, que é o que a
-    // pessoa quer ver depois de saber que bateu.
-    deepLink: "/?tab=desempenho",
-  }, especDoPush(
+    financialState: "confirmed" as const,
+    // N10: o Dashboard, onde estão o faturamento e o ritmo da meta. Era
+    // `/?tab=desempenho`, uma aba que não existe — o link caía na aba padrão.
+    deepLink: destino,
+    tempo: {
+      ocorreuEm: null,
+      ocorreuDepoisDe: opcoes.ocorreuDepoisDe ?? null,
+      detectadoEm: agora,
+      certeza: opcoes.ocorreuDepoisDe != null ? ("janela" as const) : ("desconhecida" as const),
+      historico: !comPush,
+    },
+  };
+  if (!comPush) {
+    const { created } = await createNotificationEventIdempotent(evento);
+    return created;
+  }
+  /**
+   * Publica SEMPRE. `if (!created) return false` tratava "já existe" como "já foi
+   * avisado", e um marco cujo envio falhou logo depois de criar o evento nunca
+   * mais chegava. Publicar é idempotente: o que já foi aceito não é reenviado, e
+   * desde o N01 o que já foi limpo também não volta. Evento e push nascem no
+   * mesmo lote (S09).
+   *
+   * Validade curta (VALIDADE_PUSH_MARCO_MS), contada do fato: conquista que
+   * chega horas depois não é comemoração.
+   */
+  const { created } = await criarEventoEPublicar(evento, especDoPush(
     marco.chave,
     "milestone",
     buildPayload(marco.chave, "milestone", marco.titulo, marco.corpo, {
       orderId: "",
       tag: marco.chave,
+      deepLink: destino,
     }),
     false,
-    { origem: "marco" },
+    { origem: "marco", validadeMs: VALIDADE_PUSH_MARCO_MS },
   ));
   return created;
 }

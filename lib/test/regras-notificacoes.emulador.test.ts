@@ -239,7 +239,7 @@ describe("preferências de notificação — só no formato que o servidor esper
 });
 
 describe("coleções internas do servidor — ninguém alcança pelo cliente", () => {
-  for (const colecao of ["notification_outbox", "notification_entregas", "notification_janelas", "notification_limites"]) {
+  for (const colecao of ["notification_outbox", "notification_entregas", "notification_push_lapides", "notification_janelas", "notification_limites"]) {
     it(`${colecao}: nem o dono lê, nem escreve`, async () => {
       await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), colecao, "x"), { a: 1 }); });
       await assertFails(getDoc(doc(ctx(DONO), colecao, "x")));

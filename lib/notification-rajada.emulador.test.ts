@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
-import { COLECAO_ENTREGAS, COLECAO_OUTBOX, processarEntregas, type Dependencias, type MensagemDeLote } from "./notification-outbox";
-import { publicarVendaComRajada } from "./notification-rajada";
+import { COLECAO_ENTREGAS, COLECAO_OUTBOX, processarEntregas, publicarEEntregar, type Dependencias, type MensagemDeLote } from "./notification-outbox";
+import { decidirRajada, especDaVendaAvulsa, publicarVendaComRajada, reconciliarResumosDeRajada } from "./notification-rajada";
 import { registrarVendaNaJanela, lerJanela } from "./notification-janelas";
 import { consumirLimiteDaChave } from "./notification-limites";
 import { interpretarPreferencias, type LeituraDePreferencias } from "./domain/notification-preferences";
@@ -277,5 +277,41 @@ describe("limite de taxa das rotas de notificação", () => {
   it("depois da janela, reabre", async () => {
     await consumirLimiteDaChave(db, "tarefa:a@zxp.com", { max: 1, janelaMs: 1000 }, T0);
     expect((await consumirLimiteDaChave(db, "tarefa:a@zxp.com", { max: 1, janelaMs: 1000 }, T0 + 1000)).permitido).toBe(true);
+  });
+});
+
+describe("N11 — processo morto entre o avulso e o resumo", () => {
+  it("o worker recria o resumo a partir da janela; quem agrupa recebe, uma vez só", async () => {
+    const c = novoCenario();
+    c.prefs.set(DONA, interpretarPreferencias({ groupFastSales: true, toggles: { sales_summary: true } }));
+    await registrar(DONA, "dev-1", "tok-dona");
+    // Cinco vendas em rajada, mas o processo "morre" depois de cada avulso: os resumos nunca são publicados.
+    for (let i = 1; i <= 5; i++) {
+      const v = venda(i);
+      const decisao = await decidirRajada(db, { eventId: v.eventId, type: "sale_paid", gross: 100 + i }, c.relogio.agora);
+      await publicarEEntregar(c.deps, especDaVendaAvulsa({ eventId: v.eventId, type: "sale_paid", payload: v.payload }, decisao));
+      c.relogio.agora += 5_000;
+    }
+    const ids = idsDoResumo((await decidirRajada(db, { eventId: venda(5).eventId, type: "sale_paid", gross: 105 }))!.janelaId);
+    expect((await db.collection(COLECAO_OUTBOX).doc(ids.abertura).get()).exists).toBe(false);
+    // A dona agrupa: os avisos avulsos da 4ª e 5ª foram suprimidos pra ela — sem resumo, ela não saberia.
+    const antes = titulos(c, "tok-dona").length;
+
+    // Worker: reconcilia com a janela aberta (recria abertura e fechamento) e de novo (idempotente).
+    expect((await reconciliarResumosDeRajada(c.deps, resumo)).recriados).toBe(2);
+    expect((await reconciliarResumosDeRajada(c.deps, resumo)).recriados).toBe(0);
+    c.relogio.agora = T0 + JANELA_MS + 1_000; // a janela fechou: o fechamento fica elegível
+    await processarEntregas(c.deps, {});
+    await processarEntregas(c.deps, {});
+    const depois = titulos(c, "tok-dona").slice(antes);
+    expect(depois.length).toBeGreaterThanOrEqual(1);
+    expect(depois.length).toBeLessThanOrEqual(2); // abertura + fechamento, nunca repetidos
+  });
+
+  it("janela velha demais não é reconciliada — resumo atrasado é pior que nenhum", async () => {
+    const c = novoCenario();
+    for (let i = 1; i <= 5; i++) await decidirRajada(db, { eventId: venda(i).eventId, type: "sale_paid", gross: 100 }, T0);
+    c.relogio.agora = T0 + JANELA_MS + 11 * 60_000;
+    expect((await reconciliarResumosDeRajada(c.deps, resumo)).recriados).toBe(0);
   });
 });

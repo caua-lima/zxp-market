@@ -9,7 +9,7 @@ import {
   COLECAO_FEED,
   redigirEvento,
 } from "@/lib/domain/notificacao-publico";
-import { COLECAO_OUTBOX, montarDocDoOutbox, type EspecPush } from "@/lib/notification-outbox";
+import { COLECAO_OUTBOX, criarFilaSeDevida, montarDocDoOutbox, type EspecPush } from "@/lib/notification-outbox";
 
 const COL = COLECAO_EVENTOS;
 
@@ -85,9 +85,9 @@ async function criarComPush(
       if (codigoDe(err) !== ALREADY_EXISTS) throw err;
     }
   }
-  if (outbox) {
-    await outbox.ref.create(outbox.dados).catch((err) => { if (codigoDe(err) !== ALREADY_EXISTS) throw err; });
-  }
+  // Evento que já existia sem fila: a fila só nasce se ainda deve (N01) — não
+  // depois de limpa, e nunca com uma validade nova contada de agora.
+  if (outbox && push) await criarFilaSeDevida(db, push, Date.now());
   return criou;
 }
 

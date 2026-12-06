@@ -47,6 +47,7 @@ export const BLOCOS_DO_TENANT = [
   "/notification_events_publico/{eventId}",
   "/notification_outbox/{pushId}",
   "/notification_entregas/{entregaId}",
+  "/notification_push_lapides/{pushId}",
   "/notification_feed/{email}/itens/{eventId}",
   "/notification_janelas/{janelaId}",
   "/auditLog/{docId}",

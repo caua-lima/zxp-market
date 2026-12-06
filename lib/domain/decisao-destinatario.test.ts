@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ADIAMENTOS_POR_PREFERENCIA, decidirDestinatario } from "./decisao-destinatario";
+import { MAX_ADIAMENTOS_POR_PREFERENCIA, decidirDestinatario, esperaPorPreferencia } from "./decisao-destinatario";
 import {
   interpretarPreferencias,
   preferenciasIndisponiveis,
@@ -179,8 +179,19 @@ describe("preferência ilegível — nunca vira consentimento", () => {
     if (d.acao === "adiar") expect(d.ate).toBeGreaterThan(MEIO_DIA);
   });
 
-  it("esgotados os adiamentos, envia a versão SEGURA (sem financeiro), não descarta", () => {
-    expect(decidir({ leitura: indisponivel, adiamentos: MAX_ADIAMENTOS_POR_PREFERENCIA })).toMatchObject({ acao: "enviar", nivel: "sem_financeiro" });
+  it("N09: indisponibilidade prolongada NUNCA vira envio com os padrões — continua adiando, com espera crescente", () => {
+    // Quem desligou conquistas ou ligou o silêncio não pode receber porque o Firestore caiu.
+    for (const adiamentos of [MAX_ADIAMENTOS_POR_PREFERENCIA, MAX_ADIAMENTOS_POR_PREFERENCIA + 5, 50]) {
+      expect(decidir({ leitura: indisponivel, adiamentos })).toMatchObject({ acao: "adiar", motivo: "preferencia_indisponivel" });
+    }
+    expect(esperaPorPreferencia(0)).toBe(60_000);
+    expect(esperaPorPreferencia(MAX_ADIAMENTOS_POR_PREFERENCIA)).toBe(120_000);
+    expect(esperaPorPreferencia(MAX_ADIAMENTOS_POR_PREFERENCIA + 1)).toBe(240_000);
+    expect(esperaPorPreferencia(100)).toBe(15 * 60_000);
+  });
+
+  it("N09: ausente (nunca configurou) ≠ indisponível — os padrões são a preferência e o envio segue", () => {
+    expect(decidir({ leitura: interpretarPreferencias(undefined) }).acao).toBe("enviar");
   });
 
   it("documento inválido: envia, mas sem financeiro", () => {

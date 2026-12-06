@@ -72,6 +72,20 @@ export type NotificationEvent = {
    * coleções compartilhadas: filtrar no React não é privacidade, as regras é que decidem quem lê.
    */
   audiencia?: string[];
+  /**
+   * Quando o FATO aconteceu e quando o sistema o viu (N03). Ausente em eventos
+   * antigos. `certeza` diz o quanto se sabe do horário: "exata" (veio da origem),
+   * "janela" (entre duas avaliações, ex.: marco) ou "desconhecida" — nunca se
+   * fabrica um `ocorreuEm` igual a agora. `historico` = registrado sem push,
+   * porque já não era recente quando foi descoberto.
+   */
+  tempo?: {
+    ocorreuEm?: number | null;
+    ocorreuDepoisDe?: number | null;
+    detectadoEm: number;
+    certeza: "exata" | "janela" | "desconhecida";
+    historico?: boolean;
+  };
   /** email -> timestamp (ms) de quando cada pessoa leu/dispensou. */
   readBy?: Record<string, number>;
   dismissedBy?: Record<string, number>;
@@ -326,7 +340,7 @@ export function corpoComValor(body: string, grossAmount: number | undefined): st
 
 export const NOTIFICATION_TYPE_META: Record<
   NotificationEventType,
-  { label: string; severity: NotificationEventSeverity; group: "vendas" | "alertas" | "sistema" }
+  { label: string; severity: NotificationEventSeverity; group: "vendas" | "conquistas" | "alertas" | "sistema" }
 > = {
   sale_paid: { label: "Venda confirmada", severity: "success", group: "vendas" },
   sale_high_value: { label: "Venda de alto valor", severity: "success", group: "vendas" },
@@ -349,6 +363,6 @@ export const NOTIFICATION_TYPE_META: Record<
    * eventualmente silencia, e comemoração é a única notificação boa que ele
    * recebe. Enviadas no mesmo balde, desligar o ruído desligava a festa.
    */
-  milestone: { label: "Conquista", severity: "success", group: "vendas" },
+  milestone: { label: "Conquista", severity: "success", group: "conquistas" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

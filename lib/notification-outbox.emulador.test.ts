@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { Timestamp, getFirestore, type Firestore } from "firebase-admin/firestore";
 import {
   COLECAO_ENTREGAS,
+  COLECAO_LAPIDES,
   COLECAO_OUTBOX,
   idDaEntrega,
   limparEntregasAntigas,
@@ -103,7 +104,7 @@ async function registrar(email: string, deviceId: string, token: string): Promis
 }
 
 async function limpar() {
-  for (const col of ["pushTokens", COLECAO_OUTBOX, COLECAO_ENTREGAS, "notification_events", "controleAcesso"]) {
+  for (const col of ["pushTokens", COLECAO_OUTBOX, COLECAO_ENTREGAS, COLECAO_LAPIDES, "notification_events", "controleAcesso"]) {
     const snap = await db.collection(col).get();
     for (let i = 0; i < snap.docs.length; i += 400) {
       const lote = db.batch();
@@ -442,6 +443,20 @@ describe("acesso, preferência e conteúdo por destinatário", () => {
     expect(membro).toMatchObject({ status: "retry_scheduled", adiamentos: 1, tentativas: 0 });
   });
 
+  it("N09: preferência indisponível até a validade vencer — nunca envia com os padrões; termina expired e auditável", async () => {
+    const c = novoCenario();
+    c.prefs.set(MEMBRO, { estado: "indisponivel", motivo: "firestore: 14", prefs: interpretarPreferencias(undefined).prefs });
+    await registrar(MEMBRO, "dev-2", "tok-membro");
+    await publicarPush(c.deps, spec());
+    for (let i = 0; i < 40; i++) {
+      await processarEntregas(c.deps, { pushId: "sale_paid:2000123456" });
+      c.relogio.agora += 16 * 60_000;
+    }
+    expect(c.chamadas).toHaveLength(0);
+    const membro = (await entregas()).find((e) => e.email === MEMBRO)!;
+    expect(membro).toMatchObject({ status: "expired", motivoAdiado: "preferencia_indisponivel" });
+  });
+
   it("preferência que LANÇA erro é isolada — não derruba o grupo", async () => {
     const c = novoCenario();
     c.deps.lerPreferencias = async (email) => { if (email === MEMBRO) throw new Error("boom"); return interpretarPreferencias(undefined); };
@@ -570,6 +585,70 @@ describe("retenção", () => {
 
   it("idDaEntrega é determinístico", () => {
     expect(idDaEntrega("p", "r")).toBe("p__r");
+  });
+});
+
+describe("N01 — a limpeza não apaga a memória da entrega", () => {
+  const DIA = 24 * HORA;
+
+  it("entregue, limpo 15 dias depois e publicado de novo: NENHUM reenvio ao mesmo aparelho", async () => {
+    const c = novoCenario();
+    await registrar(DONO, "dev-1", "tok-1");
+    await db.collection("notification_events").doc("sale_paid:2000123456").set({ id: "sale_paid:2000123456", createdAt: Timestamp.fromMillis(T0) });
+    await publicarEEntregar(c.deps, spec());
+    expect(c.chamadas).toHaveLength(1);
+
+    c.relogio.agora = T0 + 15 * DIA;
+    expect(await limparEntregasAntigas(c.deps)).toBe(1);
+    const lapide = (await db.collection(COLECAO_LAPIDES).doc("sale_paid:2000123456").get()).data();
+    expect(lapide).toMatchObject({ pushId: "sale_paid:2000123456", eventId: "sale_paid:2000123456" });
+    expect(JSON.stringify(lapide)).not.toContain("129.90");
+
+    const r = await publicarEEntregar(c.deps, spec());
+    expect(r.criado).toBe(false);
+    expect((await db.collection(COLECAO_OUTBOX).doc("sale_paid:2000123456").get()).exists).toBe(false);
+    await processarEntregas(c.deps);
+    expect(c.chamadas).toHaveLength(1);
+  });
+
+  it("com lápide, mesmo SEM o evento no banco, não recria (resumos e eventos apagados)", async () => {
+    const c = novoCenario();
+    await registrar(DONO, "dev-1", "tok-1");
+    await db.collection(COLECAO_LAPIDES).doc("resumo-x").set({ pushId: "resumo-x", limpoEm: T0 });
+    const r = await publicarEEntregar(c.deps, spec({ pushId: "resumo-x", isSummary: true }));
+    expect(r.destinos).toBe(0);
+    expect(c.chamadas).toHaveLength(0);
+  });
+
+  it("legado limpo antes do conserto (sem lápide), evento de 15 dias: não reenvia", async () => {
+    const c = novoCenario();
+    await registrar(DONO, "dev-1", "tok-1");
+    await db.collection("notification_events").doc("sale_paid:2000123456").set({ id: "sale_paid:2000123456", createdAt: Timestamp.fromMillis(T0 - 15 * DIA) });
+    await publicarEEntregar(c.deps, spec());
+    expect(c.chamadas).toHaveLength(0);
+    expect((await db.collection(COLECAO_OUTBOX).doc("sale_paid:2000123456").get()).exists).toBe(false);
+  });
+
+  it("falha inicial recuperável continua funcionando: evento de 10 min sem fila → envia, com prazo contado do FATO", async () => {
+    const c = novoCenario();
+    await registrar(DONO, "dev-1", "tok-1");
+    const fato = T0 - 10 * 60_000;
+    await db.collection("notification_events").doc("sale_paid:2000123456").set({ id: "sale_paid:2000123456", createdAt: Timestamp.fromMillis(fato) });
+    await publicarEEntregar(c.deps, spec());
+    expect(c.chamadas).toHaveLength(1);
+    const fila = (await db.collection(COLECAO_OUTBOX).doc("sale_paid:2000123456").get()).data()!;
+    expect(fila.expiraEm).toBe(fato + 6 * HORA);
+    expect(c.chamadas[0].ttlSegundos).toBe(6 * 3600 - 600);
+  });
+
+  it("limpeza e republicação concorrentes: no fim, no máximo uma entrega", async () => {
+    const c = novoCenario();
+    await registrar(DONO, "dev-1", "tok-1");
+    await publicarEEntregar(c.deps, spec());
+    c.relogio.agora = T0 + 15 * DIA;
+    await Promise.all([limparEntregasAntigas(c.deps), publicarEEntregar(c.deps, spec()), publicarEEntregar(c.deps, spec())]);
+    await processarEntregas(c.deps);
+    expect(c.chamadas).toHaveLength(1);
   });
 });
 
