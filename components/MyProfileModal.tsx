@@ -92,7 +92,7 @@ export default function MyProfileModal({ onClose }: { onClose: () => void }) {
       {saved && <div style={{ fontSize: ".82rem", color: "var(--green)", fontWeight: 600 }} role="status">✓ Salvo!</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={salvar} disabled={saving}>
+        <button type="button" className="btn btn-primary" onClick={salvar} disabled={saving}>
           {saving ? "Salvando…" : "Salvar"}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Fechar</button>

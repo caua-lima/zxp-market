@@ -17,10 +17,10 @@
   background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 10px;
   transition: border-color .15s, background .15s;
 }
-.quadroHoje { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow, rgba(233, 169, 45, .22)); }
-.quadroAlvo { border-color: var(--accent); background: rgba(233, 169, 45, .06); }
+.quadroHoje { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow, rgba(255,123,57, .22)); }
+.quadroAlvo { border-color: var(--accent); background: rgba(255,123,57, .06); }
 .quadroSemPrazo { border-style: dashed; }
-.quadroAtrasadas { border-color: var(--red); background: var(--red-bg, rgba(214, 90, 74, .08)); min-height: 0; }
+.quadroAtrasadas { border-color: var(--red); background: var(--red-bg, rgba(242,92,110, .08)); min-height: 0; }
 
 .cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .dia { font-weight: 900; font-size: 1.15rem; letter-spacing: .06em; color: var(--text); }
@@ -40,8 +40,8 @@
 .cardFeito .cardTitulo { text-decoration: line-through; color: var(--muted); }
 .cardMeta { display: flex; flex-wrap: wrap; gap: 4px; font-size: .7rem; }
 .chip { border-radius: 999px; padding: 1px 7px; background: rgba(255, 255, 255, .06); color: var(--muted); font-weight: 700; }
-.chipFazendo { background: rgba(244, 185, 66, .16); color: var(--accent); }
-.chipAtrasada { background: var(--red-bg, rgba(214, 90, 74, .14)); color: var(--red-text, var(--red)); }
+.chipFazendo { background: rgba(255,41,133, .16); color: var(--accent); }
+.chipAtrasada { background: var(--red-bg, rgba(242,92,110, .14)); color: var(--red-text, var(--red)); }
 .cardAcoes { display: flex; gap: 4px; align-items: center; }
 .acao { min-height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; }
 .acao:hover { border-color: var(--accent); }
@@ -51,7 +51,7 @@
 /* A onda do desenho, separando a semana das concluídas. */
 .onda { display: block; width: 100%; height: 22px; color: var(--green); opacity: .8; }
 .concluidas { border: 1.5px solid var(--border); border-radius: 14px; padding: 10px; background: var(--surface); }
-.concluidasAlvo { border-color: var(--green); background: var(--green-bg, rgba(54, 179, 126, .08)); }
+.concluidasAlvo { border-color: var(--green); background: var(--green-bg, rgba(88,224,196, .08)); }
 .concluidasTitulo { font-weight: 900; font-size: 1.05rem; letter-spacing: .06em; color: var(--green); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
 .concluidasGrade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 @media (max-width: 1100px) { .concluidasGrade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

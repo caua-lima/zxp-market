@@ -139,7 +139,7 @@ export default function SincronizarSkuMlModal({ trocas, onClose }: { trocas: Tro
 
       <div className="modal-btns">
         {fase !== "aplicado" && (
-          <button type="button" className="btn btn-success" onClick={aplicar} disabled={fase !== "pronto" || aAlterar === 0 || !isOwner}>
+          <button type="button" className="btn btn-primary" onClick={aplicar} disabled={fase !== "pronto" || aAlterar === 0 || !isOwner}>
             {fase === "aplicando" ? "Alterando no Mercado Livre…" : aAlterar ? `Atualizar ${aAlterar} anúncio(s) no ML` : "Nada a alterar no ML"}
           </button>
         )}

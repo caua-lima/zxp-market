@@ -113,7 +113,7 @@ export default function ImpostoMassaModal({ uid, produtos, escopoBusca, onClose 
             return (
               <label key={p.id} style={{
                 display: "flex", gap: 8, alignItems: "center", padding: "6px 8px",
-                borderRadius: 6, cursor: "pointer", background: on ? "rgba(233,169,45,.1)" : undefined,
+                borderRadius: 6, cursor: "pointer", background: on ? "rgba(255,123,57,.1)" : undefined,
               }}>
                 <input type="checkbox" checked={on} onChange={() => alterna(p.id)} style={{ flexShrink: 0 }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: ".84rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -145,14 +145,14 @@ export default function ImpostoMassaModal({ uid, produtos, escopoBusca, onClose 
 
       <div style={{
         marginTop: 10, padding: "10px 12px", borderRadius: 8, fontSize: ".82rem", lineHeight: 1.55,
-        background: "rgba(54,179,126,.1)", border: "1px solid rgba(54,179,126,.35)", color: "var(--green)",
+        background: "rgba(88,224,196,.1)", border: "1px solid rgba(88,224,196,.35)", color: "var(--green)",
       }}>
         Vendas <b>antes de {desde.split("-").reverse().join("/")}</b> continuam sem esse imposto —
         o lucro dos meses já fechados não muda.
       </div>
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={aplicar} disabled={salvando || alvos.length === 0}>
+        <button type="button" className="btn btn-primary" onClick={aplicar} disabled={salvando || alvos.length === 0}>
           {salvando ? `Aplicando… ${feito}/${alvos.length}` : `Aplicar em ${alvos.length}`}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={salvando}>Cancelar</button>

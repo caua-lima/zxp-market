@@ -106,7 +106,7 @@ export function MlAccountStatus() {
         {feedback && (
           <div style={{
             fontSize: '.75rem',
-            color: feedback.type === 'success' ? '#36B37E' : '#D65A4A',
+            color: feedback.type === 'success' ? '#58E0C4' : '#F25C6E',
             fontWeight: 600
           }}>
             {feedback.message}

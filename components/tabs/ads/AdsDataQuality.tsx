@@ -6,10 +6,10 @@ import { fmtBRL } from "@/lib/domain/calc";
 import { calculateAdsReconciliation, getAdsDataQualityLabel, type AdsDataQualityStatus } from "@/lib/domain/ads-reconciliation";
 
 const STATUS_COR: Record<AdsDataQualityStatus, { cor: string; bg: string }> = {
-  confirmada: { cor: "var(--green)", bg: "rgba(54,179,126,.12)" },
+  confirmada: { cor: "var(--green)", bg: "rgba(88,224,196,.12)" },
   parcial: { cor: "var(--warning)", bg: "var(--warning-soft)" },
-  atencao: { cor: "var(--red)", bg: "rgba(214,90,74,.12)" },
-  "sem-dados": { cor: "var(--muted)", bg: "rgba(185,181,166,.14)" },
+  atencao: { cor: "var(--red)", bg: "rgba(242,92,110,.12)" },
+  "sem-dados": { cor: "var(--muted)", bg: "rgba(195,178,211,.14)" },
 };
 
 /**

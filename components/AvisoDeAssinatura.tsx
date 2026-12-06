@@ -33,7 +33,7 @@ export default function AvisoDeAssinatura() {
       style={{
         marginBottom: 14, padding: "8px 14px", borderRadius: 8, fontSize: ".82rem",
         background: perigo ? "var(--red-bg)" : "var(--warning-soft)",
-        border: `1px solid ${perigo ? "rgba(229,72,77,.35)" : "rgba(255,138,31,.35)"}`,
+        border: `1px solid ${perigo ? "rgba(242,92,110,.35)" : "rgba(255,209,102,.35)"}`,
         color: perigo ? "var(--red-text)" : "var(--warning)",
       }}
     >

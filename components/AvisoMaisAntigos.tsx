@@ -26,7 +26,7 @@ export default function AvisoMaisAntigos({
       role="status"
       style={{
         marginBottom: 12, padding: "8px 14px", borderRadius: 8, fontSize: ".8rem", color: "var(--text)",
-        background: temMais ? "rgba(212,165,74,.12)" : "var(--surface2)",
+        background: temMais ? "rgba(255,123,57,.12)" : "var(--surface2)",
         border: `1px solid ${temMais ? "var(--warning)" : "var(--border)"}`,
         display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10,
       }}

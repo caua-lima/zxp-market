@@ -10,7 +10,7 @@ import {
 } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
 import { fmtBRL } from "@/lib/domain/calc";
-import { MARCA_DOURADO } from "@/lib/marca";
+import { CORES_CUSTO, GRAFICO } from "@/lib/tema-graficos";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -26,10 +26,10 @@ const centerTextPlugin: Plugin<"doughnut"> = {
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#F7F3E8";
+    ctx.fillStyle = GRAFICO.centroValor;
     ctx.font = "700 17px sans-serif";
     ctx.fillText(fmtBRL(total), cx, cy - 8);
-    ctx.fillStyle = "#B5B2A6";
+    ctx.fillStyle = GRAFICO.centroRotulo;
     ctx.font = "600 10px sans-serif";
     ctx.fillText("TOTAL DE GASTOS", cx, cy + 12);
     ctx.restore();
@@ -74,14 +74,14 @@ export default function ExpensesDoughnut({ produto, envio = 0, taxasML, imposto 
         // barra de composição de custos e este gráfico mostram os mesmos
         // valores, então a cor de cada custo tem que bater nos dois.
         backgroundColor: [
-          MARCA_DOURADO, // Produto (CMV)
-          "#5B8DEF", // Frete (envio)
-          "#C98218", // Taxas ML
-          "#B9B5A6", // Imposto
-          "#9B6BCE", // Ads
-          "#D65A4A", // Operacional
+          CORES_CUSTO.cmv, // Produto (CMV)
+          CORES_CUSTO.full, // Frete (envio)
+          CORES_CUSTO.taxa, // Taxas ML
+          CORES_CUSTO.imp, // Imposto
+          CORES_CUSTO.ads, // Ads
+          CORES_CUSTO.op, // Operacional
         ],
-        borderColor: "#10100E",
+        borderColor: GRAFICO.fundo,
         borderWidth: 2,
       },
     ],
@@ -94,14 +94,14 @@ export default function ExpensesDoughnut({ produto, envio = 0, taxasML, imposto 
     plugins: {
       legend: {
         position: "bottom" as const,
-        labels: { color: "#B9B5A6", font: { size: 10 }, padding: 10 },
+        labels: { color: GRAFICO.eixo, font: { size: 10 }, padding: 10 },
       },
       tooltip: {
-        backgroundColor: "#22221C",
-        borderColor: "#3B392A",
+        backgroundColor: GRAFICO.tooltipFundo,
+        borderColor: GRAFICO.tooltipBorda,
         borderWidth: 1,
-        titleColor: "#F6F3E8",
-        bodyColor: "#B9B5A6",
+        titleColor: GRAFICO.tooltipTitulo,
+        bodyColor: GRAFICO.tooltipTexto,
         callbacks: {
           label: (ctx: TooltipItem<"doughnut">) => {
             const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : "0";

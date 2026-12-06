@@ -1,17 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Sora } from "next/font/google";
+import { Oswald, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/lib/firebase/auth-context";
 import ViewportVisivel from "@/components/ViewportVisivel";
 import "./globals.css";
 import { frasesDoProduto } from "@/lib/marca";
 
-// Inter pro corpo (menus, tabelas, filtros, botões) — otimizada pra leitura
-// rápida em interface e números densos. Sora só nos títulos e KPIs
-// principais (faturamento, lucro, pedidos), pra dar presença sem competir
-// com o operacional. As duas via next/font: self-hosted, sem layout shift
-// de fonte carregando depois (usa CSS var, aplicado em globals.css).
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const sora = Sora({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-sora", display: "swap" });
+// Tema tropical (06/12/2026), parente do ZXP Finance: Plus Jakarta Sans no
+// corpo (menus, tabelas, números — legível e com algarismos tabulares) e
+// Oswald SÓ no título de página e na marca. Fonte condensada em tabela,
+// formulário ou KPI atrapalha a leitura, por isso fica restrita. As duas via
+// next/font: self-hosted, sem CDN em runtime e sem layout shift.
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+const oswald = Oswald({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-oswald", display: "swap" });
 
 export const metadata: Metadata = {
   // Hierarquia de marca: ZXP Solutions (matriz) > VAZXPRESS (a loja) >
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#10100E",
+  themeColor: "#0B0314",
   width: "device-width",
   initialScale: 1,
   /**
@@ -69,7 +69,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={`${inter.variable} ${sora.variable}`}>
+    <html lang="pt-BR" suppressHydrationWarning className={`${jakarta.variable} ${oswald.variable}`}>
       <body>
         <ViewportVisivel />
         <AuthProvider>{children}</AuthProvider>

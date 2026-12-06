@@ -62,7 +62,7 @@ export default function ManutencaoPanel() {
           disabled={espelho.tipo === "rodando"}
           style={{
             background: espelho.tipo === "rodando" ? "var(--surface2)" : "var(--brand)",
-            color: espelho.tipo === "rodando" ? "var(--muted)" : "#10100E",
+            color: espelho.tipo === "rodando" ? "var(--muted)" : "#0B0314",
             border: "none", borderRadius: 8, padding: "7px 14px",
             fontWeight: 700, fontSize: ".8rem",
             cursor: espelho.tipo === "rodando" ? "not-allowed" : "pointer",

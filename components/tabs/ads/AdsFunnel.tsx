@@ -77,7 +77,7 @@ export default function AdsFunnel({
                 {e.indisponivel ? "não disponível" : e.valor}
               </div>
               {e.taxa && !e.indisponivel && (
-                <div style={{ fontSize: ".75rem", color: "var(--accent,#5b9bd5)", fontWeight: 600, marginTop: 2 }}>{e.taxa}</div>
+                <div style={{ fontSize: ".75rem", color: "var(--accent,#A9BBFF)", fontWeight: 600, marginTop: 2 }}>{e.taxa}</div>
               )}
             </div>
             {idx < etapas.length - 1 && (

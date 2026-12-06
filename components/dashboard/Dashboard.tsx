@@ -29,7 +29,8 @@ import {
 import { calcularMetaDiaria } from "@/lib/domain/meta-diaria";
 import { diaEmFoco, rotuloDoDia } from "@/lib/domain/dia-em-foco";
 import { lerConferencia } from "@/lib/domain/apuracao-financeira";
-import { MARCA_DOURADO } from "@/lib/marca";
+import { CORES_CUSTO } from "@/lib/tema-graficos";
+import TropicalArte from "@/components/TropicalArte";
 import {
   custoPorPedido, margemReal, margemSemAds, roasBreakEven, roasDireto, roasGeral,
   receitaForaDoCalculo, ticketMedio, unidadesPorPedido, variacao, type EntradaDia,
@@ -200,18 +201,9 @@ type Devolucao = {
 };
 
 /**
- * Cores da composição de custos (batem com o doughnut). Paleta Zênite, com
- * uma matiz distinta por fatia — o remap automático tinha deixado violeta
- * repetido em duas fatias, que ficavam indistinguíveis lado a lado.
+ * Cores da composição de custos (batem com o doughnut): lib/tema-graficos.ts.
  */
-const COST_COLORS = {
-  cmv:  MARCA_DOURADO, // custo da mercadoria — ouro, é o maior bloco (série principal)
-  full: "#5B8DEF", // frete/Full — azul aço
-  taxa: "#C98218", // taxas do ML — âmbar queimado
-  imp:  "#B9B5A6", // impostos — marfim apagado
-  ads:  "#9B6BCE", // investimento em anúncios — roxo ameixa
-  op:   "#D65A4A", // despesas operacionais — terracota
-};
+const COST_COLORS = CORES_CUSTO;
 
 // throttle da sincronização automática (compartilhado entre montagens)
 let lastAutoSync = 0;
@@ -285,7 +277,7 @@ function LastUpdated({ at, falhou = false }: { at: number | null; falhou?: boole
       title={falhou ? "A última tentativa de atualizar falhou. O número na tela é do horário indicado." : undefined}
       style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: ".75rem", color: falhou ? "var(--warning)" : "var(--muted)", whiteSpace: "nowrap" }}
     >
-      <span style={{ width: 7, height: 7, borderRadius: "50%", background: falhou ? "var(--warning)" : "var(--green)", boxShadow: falhou ? "none" : "0 0 0 3px rgba(54,179,126,.15)" }} />
+      <span style={{ width: 7, height: 7, borderRadius: "50%", background: falhou ? "var(--warning)" : "var(--green)", boxShadow: falhou ? "none" : "0 0 0 3px rgba(88,224,196,.15)" }} />
       {falhou ? `Desatualizado — dado de ${txt}` : `Atualizado ${txt} · auto 15min`}
     </span>
   );
@@ -367,7 +359,7 @@ function ConferenciaMP({ reconc, total }: { reconc?: { count: number; nosso: num
       {ok && leitura.podeAfirmarQueBate ? (
         <div style={{
           padding: "10px 12px", borderRadius: 8, fontSize: ".82rem", lineHeight: 1.55,
-          background: "rgba(54,179,126,.1)", border: "1px solid rgba(54,179,126,.35)", color: "var(--green)",
+          background: "rgba(88,224,196,.1)", border: "1px solid rgba(88,224,196,.35)", color: "var(--green)",
         }}>
           <b>Bate.</b> O que a gente calcula como repasse do ML confere com o que o Mercado Pago
           liberou. Não há custo de venda escapando — a margem está confiável.
@@ -375,7 +367,7 @@ function ConferenciaMP({ reconc, total }: { reconc?: { count: number; nosso: num
       ) : ok ? (
         <div style={{
           padding: "10px 12px", borderRadius: 8, fontSize: ".82rem", lineHeight: 1.55,
-          background: "rgba(244,185,66,.1)", border: "1px solid rgba(244,185,66,.35)", color: "var(--yellow)",
+          background: "rgba(255,41,133,.1)", border: "1px solid rgba(255,41,133,.35)", color: "var(--yellow)",
         }}>
           <b>Bate nos {reconc.count} pedidos já liberados</b> — e só neles.
           {" "}
@@ -388,7 +380,7 @@ function ConferenciaMP({ reconc, total }: { reconc?: { count: number; nosso: num
       ) : (
         <div style={{
           padding: "10px 12px", borderRadius: 8, fontSize: ".82rem", lineHeight: 1.55,
-          background: "rgba(214,90,74,.1)", border: "1px solid rgba(214,90,74,.4)", color: "#E68B7E",
+          background: "rgba(242,92,110,.1)", border: "1px solid rgba(242,92,110,.4)", color: "#FF8B80",
         }}>
           <b>Há {fmtBRL(Math.abs(gap))} de diferença</b> ({fmtBRL(Math.abs(media))} por pedido).{" "}
           {gap > 0
@@ -515,7 +507,7 @@ function DevolucoesPanel({ total, emAndamento, detalhe }: { total: number; emAnd
       {(emAndamento ?? 0) > 0 && (
         <div style={{
           marginBottom: 10, padding: "8px 12px", borderRadius: 8, fontSize: ".8rem", lineHeight: 1.5,
-          background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.35)", color: "var(--warning)",
+          background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.35)", color: "var(--warning)",
         }}>
           <b>{fmtBRL(emAndamento ?? 0)}</b> em {nEmAndamento} devolução(ões) <b>ainda em disputa</b> —
           seguem contando como venda no lucro até o Mercado Livre concluir. Só desconto quando fecha.
@@ -1936,7 +1928,11 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           impostos ficam fora — nao sao zero, nao foram enviados.
         </div>
       )}
-      {/* ── Barra de contexto ── */}
+      {/* ── Faixa de boas-vindas: saudação, conta e período numa faixa só,
+          com o pôr do sol pequeno à direita. Compacta de propósito — os KPIs
+          têm que aparecer logo abaixo, sem rolar. ── */}
+      <div className="dash-boasvindas">
+      <TropicalArte className="dash-boasvindas-arte" idBase="dash" />
       <div className="dash-greeting">
         <div>
           <div className="dash-greeting-title">{saudacao()}{primeiroNome ? `, ${primeiroNome}` : ""}</div>
@@ -1972,6 +1968,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           />
         </div>
       </div>
+      </div>
 
       {diag && (
         <pre style={{
@@ -1987,7 +1984,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
       <AvisoRemessasFull onVerEstoque={onVerEstoque} />
 
       {adsFalhou && (
-        <div style={{ padding: "10px 14px", background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.45)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
+        <div style={{ padding: "10px 14px", background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.45)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
           <b>Atenção: o gasto com ADS não veio do Mercado Livre neste período.</b>{" "}
           Não estou mostrando R$ 0,00 para não te dar número errado — mas isso significa que o{" "}
           <b>lucro e a margem abaixo estão otimistas</b> (falta descontar o ADS). O resto dos números está correto.
@@ -1999,7 +1996,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
         const blocked = !!d && (d.advertisersStatus === 401 || d.advertisersStatus === 403 || d.advertiserId == null);
         if (!blocked) return null;
         return (
-          <div style={{ padding: "10px 14px", background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.35)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
+          <div style={{ padding: "10px 14px", background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.35)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
             <b>ADS não autorizado (HTTP {d?.advertisersStatus ?? "—"}).</b> O token do Mercado Livre não tem permissão de Publicidade.{" "}
             Reconecte o ML em <b>Trocar conta ML</b> concedendo acesso a <b>Publicidade / Mercado Ads</b> para o gasto com Ads voltar a aparecer.
           </div>
@@ -2212,7 +2209,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           />
 
           {(mlMetrics?.pedidosSemVinculo ?? 0) > 0 && (
-            <div style={{ padding: "8px 12px", background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.3)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
+            <div style={{ padding: "8px 12px", background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.3)", borderRadius: 8, fontSize: ".82rem", color: "var(--warning)" }}>
               {mlMetrics?.pedidosSemVinculo} pedido(s) sem produto vinculado — cadastre o SKU/MLB no Estoque para o lucro ficar completo.
             </div>
           )}

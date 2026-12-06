@@ -45,7 +45,7 @@ export default function AvisoRemessasFull({ onVerEstoque }: { onVerEstoque?: () 
     <div style={{
       display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between",
       padding: "11px 14px", marginBottom: 14, borderRadius: 10,
-      background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.4)",
+      background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.4)",
       fontSize: ".84rem", color: "var(--warning)", lineHeight: 1.5,
     }}>
       <div>

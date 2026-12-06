@@ -169,7 +169,7 @@ export default function AdsChangelogPanel({
               onKeyDown={(e) => { if (e.key === "Enter") salvar(); }}
             />
           </div>
-          <button type="button" className="btn btn-success btn-sm" style={{ marginTop: 10 }} onClick={salvar} disabled={salvando}>
+          <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={salvar} disabled={salvando}>
             {salvando ? "Salvando…" : "＋ Registrar"}
           </button>
         </div>

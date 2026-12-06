@@ -61,7 +61,8 @@ const rotuloCampo: React.CSSProperties = {
 };
 const textoErro: React.CSSProperties = { color: "var(--red-text)", fontSize: ".8rem", marginTop: 4 };
 const tituloEtapa: React.CSSProperties = {
-  fontSize: ".8rem", fontWeight: 800, color: "var(--accent)", letterSpacing: ".02em", margin: "4px 0 -6px",
+  fontSize: ".875rem", fontWeight: 800, color: "var(--accent)", letterSpacing: ".02em",
+  margin: "4px 0 -6px", paddingTop: 12, borderTop: "1px solid var(--border)",
 };
 
 export default function CustoForm({ inicial, escopoPadrao = "dash", modelo, onSalvo, onCancelar }: {
@@ -196,6 +197,9 @@ export default function CustoForm({ inicial, escopoPadrao = "dash", modelo, onSa
       <div className="modal-sub">Nada é gravado até você clicar em Salvar.</div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 14 }}>
+        {/* O título da etapa vem ANTES dos campos dela — estava depois do
+            "O que é", e o primeiro campo parecia solto, sem etapa. */}
+        <div style={tituloEtapa}>1 · O que é e onde conta</div>
         {/* ── O que é ── */}
         <div>
           <label style={rotuloCampo} htmlFor="custo-nome">O que é</label>
@@ -208,7 +212,6 @@ export default function CustoForm({ inicial, escopoPadrao = "dash", modelo, onSa
           {erros.nome && <div style={textoErro}>{erros.nome}</div>}
         </div>
 
-        <div style={tituloEtapa}>1 · O que é e onde conta</div>
         {/* ── Onde conta ──
             Duas escolhas grandes, cada uma com o exemplo do lado. Era um
             select com "Desconta no Dashboard / Só na DRE" e a explicação num
@@ -223,18 +226,13 @@ export default function CustoForm({ inicial, escopoPadrao = "dash", modelo, onSa
                 <button
                   key={esc} type="button" aria-pressed={ativo}
                   onClick={() => muda("escopo", esc)}
-                  style={{
-                    textAlign: "left", padding: "10px 12px", borderRadius: 10, cursor: "pointer",
-                    background: ativo ? "var(--surface2)" : "transparent",
-                    border: `1px solid ${ativo ? "var(--accent)" : "var(--border)"}`,
-                    color: "var(--text)", font: "inherit",
-                  }}
+                  className={`opcao-cartao${ativo ? " is-ativo" : ""}`}
                 >
-                  <div style={{ fontWeight: 700, fontSize: ".86rem", display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ color: ativo ? "var(--accent)" : "var(--muted)" }}>{ativo ? "●" : "○"}</span>
+                  <div className="opcao-cartao-titulo">
+                    <span className="opcao-cartao-marca" aria-hidden="true">{ativo ? "●" : "○"}</span>
                     {ESCOPO_META[esc].rotulo}
                   </div>
-                  <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: 3, lineHeight: 1.4 }}>
+                  <div className="opcao-cartao-texto">
                     {ESCOPO_META[esc].explica}
                   </div>
                 </button>

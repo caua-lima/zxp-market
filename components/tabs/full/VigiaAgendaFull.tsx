@@ -152,21 +152,21 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
       {erroLeitura && <div className="note" role="alert">Não consegui ler as vigias. Se é a primeira vez, as regras do Firestore precisam ser publicadas.</div>}
 
       {podeEditar && (vigias ?? []).filter(tocando).map((v) => (
-        <div key={`alarme-${v.inboundId}`} role="alert" style={{ background: "var(--red-text)", color: "#fff", borderRadius: 12, padding: "14px 16px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+        <div key={`alarme-${v.inboundId}`} role="alert" style={{ background: "var(--red-text)", color: "#1A0614", borderRadius: 12, padding: "14px 16px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: "1.05rem" }}>⏰ Abriu data no Full — envio #{v.inboundId}</div>
             <div style={{ fontSize: ".85rem", opacity: 0.9 }}>O celular toca de novo a cada ~1 min ({v.alarme?.toques ?? 1}/20) até você parar.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <a
-              className="btn btn-sm" style={{ background: "#fff", color: "#111", fontWeight: 800 }}
+              className="btn btn-sm" style={{ background: "#FFF8FC", color: "#1A0614", fontWeight: 800 }}
               href={`https://vendedores.mercadolivre.com.br/shipping/inbounds/${v.inboundId}/appointment-v2`} target="_blank" rel="noreferrer"
               // Foi agendar: o alarme para no celular e no PC (a extensão lê o "parado" na próxima rodada).
               onClick={() => { void silenciar(v.inboundId); }}
             >
               Agendar no ML
             </a>
-            <button type="button" className="btn btn-sm" style={{ background: "#111", color: "#fff", fontWeight: 800 }} disabled={ocupado} onClick={() => silenciar(v.inboundId)}>Parar o alarme</button>
+            <button type="button" className="btn btn-sm" style={{ background: "#0B0314", color: "#FFF8FC", fontWeight: 800 }} disabled={ocupado} onClick={() => silenciar(v.inboundId)}>Parar o alarme</button>
           </div>
         </div>
       ))}

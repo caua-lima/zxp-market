@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MARCA_DOURADO, MARCA_DOURADO_SUAVE } from "@/lib/marca";
+import { GRAFICO } from "@/lib/tema-graficos";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -30,8 +30,8 @@ type Props = {
   onSelectDay?: (dateISO: string) => void;
 };
 
-const AXIS_COLOR = "#B5B2A6";
-const GRID_COLOR = "#393A2D";
+const AXIS_COLOR = GRAFICO.eixo;
+const GRID_COLOR = GRAFICO.grade;
 
 /**
  * Faturamento líquido por dia do período selecionado — a única série diária
@@ -58,13 +58,13 @@ export default function RevenueLineChart({ serie, loading, onSelectDay }: Props)
       {
         label: modo === "diario" ? "Faturamento líquido do dia" : "Faturamento líquido acumulado",
         data: valores,
-        borderColor: MARCA_DOURADO,
-        backgroundColor: MARCA_DOURADO_SUAVE,
+        borderColor: GRAFICO.serie,
+        backgroundColor: GRAFICO.serieSuave,
         fill: true,
         tension: 0.3,
         pointRadius: 3,
         pointHoverRadius: 5,
-        pointBackgroundColor: MARCA_DOURADO,
+        pointBackgroundColor: GRAFICO.serie,
         borderWidth: 2,
       },
     ],
@@ -83,11 +83,11 @@ export default function RevenueLineChart({ serie, loading, onSelectDay }: Props)
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: "#24251D",
-        borderColor: "#393A2D",
+        backgroundColor: GRAFICO.tooltipFundo,
+        borderColor: GRAFICO.tooltipBorda,
         borderWidth: 1,
-        titleColor: "#F7F3E8",
-        bodyColor: "#B5B2A6",
+        titleColor: GRAFICO.tooltipTitulo,
+        bodyColor: GRAFICO.tooltipTexto,
         padding: 10,
         callbacks: {
           label: (ctx: TooltipItem<"line">) => ` ${ctx.dataset.label}: ${fmtBRL((ctx.parsed.y as number | null) ?? 0)}`,

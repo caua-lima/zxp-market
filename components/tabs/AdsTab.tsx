@@ -457,7 +457,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
           )}
 
           {erro ? (
-            <div style={{ padding: "12px 14px", background: "rgba(214,90,74,.08)", border: "1px solid rgba(214,90,74,.3)", borderRadius: 8, fontSize: ".8rem", color: "var(--red-text)" }}>
+            <div style={{ padding: "12px 14px", background: "rgba(242,92,110,.08)", border: "1px solid rgba(242,92,110,.3)", borderRadius: 8, fontSize: ".8rem", color: "var(--red-text)" }}>
               {(() => {
                 const adv = diag?.advertisersStatus;
                 const it = diag?.itemsStatus;
@@ -466,7 +466,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
                 return (<>Não consegui puxar os Ads agora. O token está autorizado (anunciante {String(diag?.advertisersStatus ?? "—")}), então deve ser instabilidade do Mercado Ads — tente <b>Atualizar</b> em instantes.</>);
               })()}
               {diag?.tentativas?.length ? (
-                <div className="table-wrapper" style={{ marginTop: 10, border: "1px solid rgba(214,90,74,.25)" }}>
+                <div className="table-wrapper" style={{ marginTop: 10, border: "1px solid rgba(242,92,110,.25)" }}>
                   <table className="tbl-modern tbl-cards">
                     <thead><tr>
                       <th style={{ textAlign: "left" }}>Recurso do ML</th>

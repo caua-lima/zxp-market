@@ -153,7 +153,7 @@ export default function TransferirEstoqueModal({
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={salvar} disabled={saving || !destino || !plano || !plano.ok}>
+        <button type="button" className="btn btn-primary" onClick={salvar} disabled={saving || !destino || !plano || !plano.ok}>
           {saving ? "Transferindo…" : erro ? "Tentar de novo" : "Transferir"}
         </button>
         <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => { if (sujo && !confirm("Descartar as alterações não salvas?")) return; onClose(); }}>

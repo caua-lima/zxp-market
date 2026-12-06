@@ -217,7 +217,7 @@ export default function EditarNomeSkuMassaModal({ produtos, onClose, onSkusAlter
           {temErro && <span style={{ color: "var(--red-text)" }}> · {resultado.erros.size} com problema</span>}
         </div>
         <div className="modal-btns" style={{ margin: 0 }}>
-          <button type="button" className="btn btn-success" onClick={salvar} disabled={salvando || temErro || resultado.mudancas.length === 0}>
+          <button type="button" className="btn btn-primary" onClick={salvar} disabled={salvando || temErro || resultado.mudancas.length === 0}>
             {salvando ? `Salvando ${progresso}/${resultado.mudancas.length}…` : `Salvar ${resultado.mudancas.length || ""}`.trim()}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={salvando}>Cancelar</button>

@@ -371,7 +371,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
   };
   /**
    * Cada papel com a sua cor. Antes owner e colaborador saíam quase no mesmo
-   * amarelo (#F4B942 x #E9A92D), então o badge existia sem distinguir nada —
+   * amarelo (#FF2985 x #FF7B39), então o badge existia sem distinguir nada —
    * justamente a informação mais importante da linha. Agora usa o sistema de
    * chips da casa, e o Member fica em cinza de propósito: é o papel de menor
    * alcance e não deve competir por atenção com o dono da conta.
@@ -567,7 +567,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
                   title={password ? (senhaVisivel ? "Ocultar a senha digitada" : "Ver a senha digitada") : "Digite uma senha para poder vê-la"}
                   style={{
                     position: "absolute", right: 6, background: "none", border: "none",
-                    color: password ? "var(--accent, #6aa9ff)" : "var(--muted)",
+                    color: password ? "var(--accent, #A9BBFF)" : "var(--muted)",
                     cursor: password ? "pointer" : "default", fontSize: ".75rem",
                     fontWeight: 700, padding: "4px 6px", textTransform: "uppercase", letterSpacing: ".04em",
                   }}
@@ -651,7 +651,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
             ) : null}
 
             <div className="row-actions">
-              <button type="button" className="btn btn-success" onClick={saveEntry} disabled={!canEdit} style={{ opacity: canEdit ? 1 : 0.5 }}>
+              <button type="button" className="btn btn-primary" onClick={saveEntry} disabled={!canEdit} style={{ opacity: canEdit ? 1 : 0.5 }}>
                 {editingEmail ? "Salvar alterações" : "＋ Adicionar e-mail"}
               </button>
               <button type="button" className="btn btn-ghost" onClick={resetForm}>Limpar</button>

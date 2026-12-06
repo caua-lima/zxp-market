@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { ZxpMark } from "@/components/ZxpMark";
+import TropicalArte from "@/components/TropicalArte";
 import { cadastroAbertoNaTela, frasesDoProduto } from "@/lib/marca";
 
 /**
@@ -121,6 +122,8 @@ export default function LoginCard() {
   return (
     <div className="login-wrap">
       <div className="login-card">
+        {/* O pôr do sol fica numa faixa própria no topo do cartão, nunca atrás dos campos. */}
+        <TropicalArte className="login-arte" idBase="login" />
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
           <ZxpMark size={46} />
         </div>

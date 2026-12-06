@@ -184,7 +184,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
       {erro && (
         <div style={{
           marginTop: 10, padding: 8, borderRadius: 6,
-          background: "rgba(214,90,74,.12)", border: "1px solid rgba(214,90,74,.4)",
+          background: "rgba(242,92,110,.12)", border: "1px solid rgba(242,92,110,.4)",
           fontFamily: "ui-monospace, monospace", fontSize: ".75rem", whiteSpace: "pre-wrap",
         }}>{erro}</div>
       )}
@@ -321,7 +321,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
                   {feita ? (
                     <span style={{
                       color: "var(--green)", fontSize: ".75rem", fontWeight: 700,
-                      background: "rgba(54,179,126,.12)", border: "1px solid rgba(54,179,126,.35)",
+                      background: "rgba(88,224,196,.12)", border: "1px solid rgba(88,224,196,.35)",
                       borderRadius: 999, padding: "3px 10px",
                     }}>✓ baixa dada</span>
                   ) : (
@@ -367,7 +367,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
                         style={{
                           width: 84, fontSize: 16, textAlign: "right", padding: "7px 9px",
                           background: p.productId ? "var(--surface)" : "transparent",
-                          border: `1px solid ${dif !== 0 && !movExistente && p.productId ? "rgba(255,138,31,.5)" : "var(--border)"}`,
+                          border: `1px solid ${dif !== 0 && !movExistente && p.productId ? "rgba(255,209,102,.5)" : "var(--border)"}`,
                           borderRadius: 8, color: "var(--text)", outline: "none",
                         }}
                         value={valor}
@@ -391,7 +391,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
                 <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
                   <button
                     type="button"
-                    className="btn btn-success btn-sm"
+                    className="btn btn-primary btn-sm"
                     style={{ flex: "1 1 200px" }}
                     disabled={salvando === r.remessa}
                     onClick={() => darBaixa(r)}
@@ -511,7 +511,7 @@ function CustoColeta({
           fontSize: ".75rem", fontWeight: 700, borderRadius: 6, padding: "2px 8px", cursor: "pointer",
           color: temCusto ? "var(--red)" : "var(--warning)",
           background: temCusto ? "var(--red-bg)" : "var(--warning-soft)",
-          border: `1px solid ${temCusto ? "var(--border)" : "rgba(255,138,31,.4)"}`,
+          border: `1px solid ${temCusto ? "var(--border)" : "rgba(255,209,102,.4)"}`,
         }}
       >
         {temCusto
@@ -537,7 +537,7 @@ function CustoColeta({
         }}
       />
       <button
-        type="button" className="btn btn-success btn-xs" disabled={salvando}
+        type="button" className="btn btn-primary btn-xs" disabled={salvando}
         onClick={() => { onSalvar(); setEditando(false); }}
       >
         {salvando ? "…" : "Salvar"}

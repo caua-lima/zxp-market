@@ -176,7 +176,7 @@ export function AgendarEnvioModal({
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={salvar} disabled={saving}>
+        <button type="button" className="btn btn-primary" onClick={salvar} disabled={saving}>
           {saving ? "Salvando…" : "Agendar"}
         </button>
         <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => { if (sujo && !confirm("Descartar as alterações não salvas?")) return; onClose(); }}>
@@ -224,7 +224,7 @@ function EditarEnvioModal({ envio, onClose }: { envio: EnvioFullAgendado; onClos
       </div>
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={salvar} disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
+        <button type="button" className="btn btn-primary" onClick={salvar} disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
         <button type="button" className="btn btn-ghost" disabled={saving} onClick={onClose}>Cancelar</button>
       </div>
     </Modal>

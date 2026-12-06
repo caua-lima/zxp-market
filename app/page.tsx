@@ -57,6 +57,7 @@ import LoginCard from "@/components/LoginCard";
 import Dashboard from "@/components/dashboard/Dashboard";
 import { MlAccountStatus } from "@/components/MlAccountStatus";
 import { ZxpMark } from "@/components/ZxpMark";
+import TropicalArte from "@/components/TropicalArte";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { BotaoMinhaSenha } from "@/components/VerSenhaModal";
 import MyProfileModal from "@/components/MyProfileModal";
@@ -497,65 +498,29 @@ function AppShell() {
         />
       )}
 
-      <div
-        style={{
-          display: "flex",
-          minHeight: "100vh",
-          background: "var(--bg)",
-        }}
-      >
+      <div className="app-shell">
         {/* ── Sidebar ── */}
         <aside
-          style={{
-            width: 220,
-            flexShrink: 0,
-            background: "var(--sidebar)",
-            borderRight: "1px solid var(--border)",
-            display: "flex",
-            flexDirection: "column",
-            position: "fixed",
-            top: 0,
-            left: sidebarOpen ? 0 : -220,
-            bottom: 0,
-            zIndex: 50,
-            transition: "left .22s ease",
-          }}
+          // Posição/largura continuam aqui porque o estado (aberto/fechado) é dinâmico.
+          style={{ left: sidebarOpen ? 0 : -220 }}
           className="app-sidebar"
         >
-          {/* Logo */}
-          <div
-            style={{
-              padding: "20px 20px 16px",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          {/* Marca: arte tropical pequena atrás do bloco, nunca atrás do menu. */}
+          <div className="sb-brand">
+            <TropicalArte className="sb-brand-arte" idBase="sb" />
+            <div className="sb-brand-id">
               <ZxpMark size={30} />
-              <div style={{ lineHeight: 1.15 }}>
-                <div
-                  className="font-display"
-                  style={{
-                    fontWeight: 700,
-                    fontSize: ".92rem",
-                    letterSpacing: ".02em",
-                    color: "var(--text)",
-                  }}
-                >
-                  ZXP MARKET
-                </div>
-                <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: 1 }}>
-                  {nomeDaLoja()} · Mercado Livre
-                </div>
+              <div style={{ lineHeight: 1.15, minWidth: 0 }}>
+                <div className="font-display sb-brand-nome">ZXP MARKET</div>
+                <div className="sb-brand-loja">{nomeDaLoja()} · Mercado Livre</div>
               </div>
             </div>
-            <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: 8, textTransform: "capitalize" }}>
-              {dateLabel}
-            </div>
+            <div className="sb-brand-data">{dateLabel}</div>
           </div>
 
           {/* Nav items */}
-          <nav style={{ flex: 1, padding: "10px 10px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
-            {marcarAberturaDeGrupo(navItems).map((item, i) => {
+          <nav className="sb-nav" aria-label="Seções do app">
+            {marcarAberturaDeGrupo(navItems).map((item) => {
               // `abreGrupo` vem de marcarAberturaDeGrupo, com teste: o cabeçalho
               // sai no PRIMEIRO item de cada grupo, e não num <section> fixo. O
               // papel filtra os itens antes, e seção fixa deixaria título vazio
@@ -565,57 +530,17 @@ function AppShell() {
               const active = activeTab === item.id;
               return (
                 <Fragment key={item.id}>
-                {abreGrupo && (
-                  <div style={{
-                    // 12px é o piso pra metadado no padrão desta tela. Título
-                    // de grupo é orientação, não informação que se lê — mas
-                    // ainda precisa ser legível por quem enxerga pouco.
-                    fontSize: 12, fontWeight: 700, letterSpacing: ".07em",
-                    textTransform: "uppercase", color: "var(--muted)",
-                    padding: i === 0 ? "2px 12px 6px" : "14px 12px 6px",
-                  }}>
-                    {ROTULO_GRUPO[item.grupo]}
-                  </div>
-                )}
+                {abreGrupo && <div className="sb-grupo">{ROTULO_GRUPO[item.grupo]}</div>}
                 <button
                   type="button"
                   onClick={() => {
                     setTab(item.id);
                     setSidebarOpen(false);
                   }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 11,
-                    width: "100%",
-                    padding: "10px 12px",
-                    borderRadius: 9,
-                    border: "none",
-                    background: active ? "var(--surface2)" : "transparent",
-                    color: active ? "var(--text)" : "var(--muted)",
-                    boxShadow: active ? "inset 3px 0 0 var(--brand)" : "none",
-                    fontSize: ".9rem",
-                    fontWeight: active ? 700 : 500,
-                    cursor: "pointer",
-                    transition: "background .15s, color .15s",
-                    textAlign: "left",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!active) {
-                      (e.currentTarget as HTMLButtonElement).style.background = "var(--surface2)";
-                      (e.currentTarget as HTMLButtonElement).style.color = "var(--text)";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!active) {
-                      (e.currentTarget as HTMLButtonElement).style.background = "transparent";
-                      (e.currentTarget as HTMLButtonElement).style.color = "var(--muted)";
-                    }
-                  }}
+                  className={`sb-item${active ? " is-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
                 >
-                  <span style={{ color: active ? "var(--brand)" : "inherit", display: "inline-flex" }}>
-                    <NavIcon id={item.id} />
-                  </span>
+                  <span className="sb-item-ico"><NavIcon id={item.id} /></span>
                   <span>{item.label}</span>
                 </button>
                 </Fragment>
@@ -624,12 +549,7 @@ function AppShell() {
           </nav>
 
           {/* User / signout */}
-          <div
-            style={{
-              padding: "14px 16px",
-              borderTop: "1px solid var(--border)",
-            }}
-          >
+          <div className="sb-foot">
             {/*
               ─── DOIS BOTÕES IRMÃOS, NÃO UM DENTRO DO OUTRO ──────────────────
               Era um botão "Editar meu perfil" com o AvatarUpload DENTRO, e o
@@ -684,16 +604,7 @@ function AppShell() {
         </aside>
 
         {/* ── Main content ── */}
-        <div
-          style={{
-            flex: 1,
-            marginLeft: 220,
-            minWidth: 0,
-            display: "flex",
-            flexDirection: "column",
-          }}
-          className="app-main"
-        >
+        <div className="app-main">
           {/* Topbar — layout em classe (não style inline) porque precisa de
               media query pra compactar no celular; ver .topbar em globals.css */}
           {/* Topo + barra ao vivo grudam JUNTOS no alto: quem gruda é o invólucro
@@ -738,7 +649,8 @@ function AppShell() {
                 aria-label="Busca rápida (Ctrl+K)"
                 title="Busca rápida (Ctrl+K)"
               >
-                🔎 <span className="cmdk-hint">Ctrl+K</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <span className="cmdk-hint">Ctrl+K</span>
               </button>
               <NotificationCenter onNavigate={abrirDeepLink} />
               <PushNotificationToggle />
@@ -769,7 +681,7 @@ function AppShell() {
                     os próprios botões de editar da aba quando um partner tinha
                     aquela aba especificamente liberada (S17). */}
                 {!abaEhEditavel(activeTab, { isOwner, canEditTab }) && (
-                  <div style={{ marginBottom: 14, padding: "8px 14px", background: "rgba(185,181,166,.12)", border: "1px solid var(--border)", borderRadius: 8, fontSize: ".8rem", color: "var(--muted)" }}>
+                  <div style={{ marginBottom: 14, padding: "8px 14px", background: "rgba(195,178,211,.12)", border: "1px solid var(--border)", borderRadius: 8, fontSize: ".8rem", color: "var(--muted)" }}>
                     Modo <b>somente leitura</b> — você pode ver tudo, mas alterações são permitidas apenas ao owner.
                   </div>
                 )}

@@ -1,96 +1,96 @@
 @import "tailwindcss";
 
-/* ── Hierarquia de marca ────────────────────────────────────────────────
-   ZXP Solutions (matriz) > VAZXPRESS (a loja/operação) > ZXP Market (este
-   dashboard). O Market é ferramenta interna da matriz pra operar dados da
-   VAZXPRESS — por isso herda a identidade da ZXP Solutions (onyx+dourado+
-   marfim), não a da loja (navy+laranja). O laranja da VAZXPRESS aparece aqui
-   só como sinal FUNCIONAL de "isso é sobre a operação da loja" (ruptura de
-   estoque, ACOS estourando, item que precisa de atenção) — nunca como cor de
-   marca/CTA. Essa é a distinção semântica: dourado = a marca agindo,
-   laranja = atenção operacional vinda dos dados da VAZXPRESS. */
+/* ── Identidade visual: TROPICAL OPERATIONS ─────────────────────────────
+   Desde 06/12/2026 o Market usa a mesma família visual do ZXP Finance:
+   noite tropical (ameixa profunda), luz de pôr do sol (rosa → coral) e
+   ciano pontual. Substitui a paleta "Onyx Gold" — ver docs/tema-tropical.md.
+
+   O que NÃO mudou: o símbolo ZXP (traço dourado sobre onyx, lib/marca.ts) é
+   o desenho oficial da marca e continua igual nos ícones; o amarelo do
+   Mercado Livre (--meli) segue reservado pra origem/integração de dado.
+
+   Regra de uso: quase tudo neutro (ameixa). Rosa/coral só em identidade,
+   CTA, item ativo e pequenos efeitos. Cor de marca NUNCA significa prejuízo;
+   dinheiro saindo não é automaticamente erro. */
 :root{
-  /* Tokens de marca — fonte única de verdade, nomeados como no guia de marca. */
-  --color-onyx:#10100E;
-  --color-gold:#F4B942;
-  /* O mesmo dourado em componentes RGB crus. Existe porque rgba() nao aceita
-     um hex vindo de var() — sem ele, cada transparencia do dourado repetia
-     "244,185,66" na mao, e havia 14 copias espalhadas pelo arquivo. */
-  --brand-rgb:244,185,66;
-  --color-ivory:#F6F3E8;
-  --color-alert-operational:#FF8A1F; /* laranja VAZXPRESS — só alerta operacional, nunca decoração/CTA */
+  /* Fonte única de verdade da paleta (nomes do briefing de redesign). */
+  --tp-night:#0B0314;        /* canvas */
+  --tp-sidebar:#120622;      /* navegação */
+  --tp-surface:#180A2A;      /* cards de dados */
+  --tp-raised:#241039;       /* diálogos, menus, hover forte */
+  --tp-hover:#301846;        /* interação discreta */
+  --tp-line:#3A2352;         /* bordas */
+  --tp-line-strong:#55387A;  /* borda de destaque / hover */
+  --tp-text:#FFF8FC;
+  --tp-text-2:#C3B2D3;
+  --tp-text-3:#A996BC;
+  --tp-pink:#FF2985;         /* assinatura */
+  --tp-coral:#FF7B39;        /* pôr do sol */
+  --tp-mint:#58E0C4;         /* positivo */
+  --tp-sun:#FFD166;          /* atenção */
+  --tp-salmon:#FF8B80;       /* erro / perda (texto) */
+  --tp-sky:#A9BBFF;          /* informação / estimativa */
+  --tp-cyan:#00F0FF;         /* foco de teclado */
+
+  /* Tokens de marca antigos, mantidos como nomes (a geometria e as cores do
+     LOGO continuam em lib/marca.ts, não aqui). */
+  --color-onyx:#0B0314;
+  --color-gold:#FF2985;
+  /* A cor de marca em componentes RGB crus: rgba() não aceita hex vindo de var(). */
+  --brand-rgb:255,41,133;
+  --color-ivory:#FFF8FC;
+  --color-alert-operational:#FFD166; /* atenção operacional (ruptura, ACOS estourando) */
+
+  /* O degradê do pôr do sol — só em CTA primário, marca e detalhes. */
+  --sunset:linear-gradient(135deg,#FF2985 0%,#FF5A5F 55%,#FF7B39 100%);
 }
 
-/* ── Paleta Onyx Gold ──────────────────────────────────────────────────
-   Identidade autoral: preto carvão + dourado assinatura + marfim quente.
-   O dourado #F4B942 é a cor da MARCA — deliberadamente mais fechado que o
-   amarelo #FFE600 do Mercado Livre, que fica reservado só pra sinalizar
-   integração/origem de dado, nunca como cor principal.
-
-   Regra de uso: quase tudo neutro; dourado só no Z, no CTA, no item ativo
-   da sidebar, no foco e no KPI principal. Card amarelo, nunca. */
+/* ── Aliases de compatibilidade ─────────────────────────────────────────
+   Dezenas de componentes usam --bg/--surface/--accent/--green... Em vez de
+   duas paletas competindo, os nomes antigos agora APONTAM pra paleta acima. */
 :root{
-  --bg:var(--color-onyx);    /* fundo principal — onyx. Nunca #000 puro. */
-  --sidebar:#181814;         /* carvão */
-  --surface:#22221C;         /* cards — grafite quente */
-  --surface2:#2D2C22;        /* hover / card ativo — oliva escuro */
-  --border:#3B392A;          /* bordas — bronze escuro */
-  --text:var(--color-ivory); /* texto principal — marfim. Nunca #fff puro. */
-  --muted:#B9B5A6;           /* texto secundário — cinza quente */
-  /* --brand = cor do Z / da marca / CTA. --accent = alias de --brand, mantido
-     por compatibilidade com dezenas de componentes que já usam esse nome —
-     antes apontava pra um dourado mais escuro (#E9A92D), uma segunda
-     tonalidade de "ação" competindo com a marca; agora os dois são a MESMA
-     cor. --accent-hover continua mais escuro, só pro estado de :hover. */
-  --brand:var(--color-gold);
-  --accent:var(--color-gold);--accent-hover:#C98218;--accent-glow:rgba(var(--brand-rgb),0.22);
-  --focus:#FFD76A;--focus-bg:rgba(255,215,106,0.14);
-  --green:#36B37E;--green-bg:rgba(54,179,126,0.12);
-  --red:#D65A4A;--red-bg:rgba(214,90,74,0.12);
-  /* Vermelho de TEXTO. --red (#D65A4A) fica pra preenchimento, borda e barras: como
-     texto ele dá 4,13:1 sobre --surface e 3,63:1 sobre --surface2, abaixo dos 4,5:1
-     de texto pequeno. Este dá 5,09:1 sobre --surface2 e é da mesma família. */
-  --red-text:#EC7B69;
-  /* --yellow segue dourado (usado em destaques decorativos: cards de meta,
-     barras de progresso). Onde o significado é "atenção operacional" de
-     verdade, os componentes usam --warning (laranja), não este. */
-  --yellow:var(--color-gold);--purple:#9B6BCE;
-  --info:#5B8DEF;            /* azul aço — informação / série de pedidos */
+  --bg:var(--tp-night);
+  --sidebar:#120622;
+  --surface:#180A2A;
+  --surface2:#241039;
+  --border:var(--tp-line);
+  --text:var(--tp-text);
+  --muted:#C3B2D3;
+  /* --brand = identidade / CTA. --accent = alias de --brand. */
+  --brand:var(--tp-pink);
+  --accent:var(--tp-pink);--accent-hover:#E01F72;--accent-glow:rgba(var(--brand-rgb),0.22);
+  --focus:var(--tp-cyan);--focus-bg:rgba(0,240,255,0.14);
+  --green:#58E0C4;--green-bg:rgba(88,224,196,0.12);
+  /* --red = preenchimento/borda/barra; --red-text = texto (contraste AA). */
+  --red:#F25C6E;--red-bg:rgba(242,92,110,0.13);
+  --red-text:#FF8B80;
+  /* --yellow = destaque decorativo (metas, progresso): coral do pôr do sol.
+     Atenção operacional de verdade usa --warning. */
+  --yellow:var(--tp-coral);--purple:#C39BFF;
+  --info:var(--tp-sky);
   --meli:#FFE600;            /* amarelo ML: SÓ pra marcar origem/integração */
-  --radius:12px;--shadow:0 4px 24px rgba(0,0,0,0.55);
+  --radius:16px;--shadow:0 10px 32px rgba(5,0,12,0.6);
 }
 
-/* ── Tokens semânticos novos (aditivos) ──────────────────────────────────
-   Não substituem --surface/--border/--green/--red/--accent etc. acima —
-   dezenas de componentes já dependem deles, então trocar os nomes seria um
-   refactor grande e arriscado de uma vez só. Estes tokens são para
-   componentes NOVOS (Central de atenção, badges de severidade, etc.) que
-   querem uma hierarquia mais disciplinada de superfícies/texto/estado sem
-   mexer no que já está em produção. Convergir os dois sistemas é uma
-   decisão separada, futura e deliberada — não algo pra fazer de passagem.
-*/
+/* ── Tokens semânticos ──────────────────────────────────────────────────── */
 :root{
-  --surface-raised:#24251D;
-  --surface-hover:#2A2B21;
-  --border-strong:#50513A;
+  --surface-raised:#241039;
+  --surface-hover:#301846;
+  --border-strong:var(--tp-line-strong);
 
-  --text-primary:#F7F3E8;
-  --text-secondary:#B5B2A6;
-  --text-muted:#9C9A8D;   /* era #838278: 3,63:1 sobre --surface2. Este dá 4,96:1. */
+  --text-primary:#FFF8FC;
+  --text-secondary:#C3B2D3;
+  --text-muted:#A996BC;
 
-  --brand-strong:#E8A91D;
-  --brand-soft:rgba(var(--brand-rgb),0.12);
+  --brand-strong:#FF4F9A;
+  --brand-soft:rgba(var(--brand-rgb),0.13);
 
-  --success:#3CCB83;--success-soft:rgba(60,203,131,0.12);
-  /* --warning = laranja operacional da VAZXPRESS (#FF8A1F), não um amber
-     genérico — é o token que a Central de Atenção, ruptura de estoque e
-     ACOS/TACOS estourando usam. Calibrado pra não se confundir com --danger
-     (vermelho-coral, --red) nem com o dourado da marca. */
-  --warning:var(--color-alert-operational);--warning-soft:rgba(255,138,31,0.12);
-  --danger:#EF6658;--danger-soft:rgba(239,102,88,0.12);
-  --info-2:#6E9DF8;--info-2-soft:rgba(110,157,248,0.12);
+  --success:var(--tp-mint);--success-soft:rgba(88,224,196,0.12);
+  --warning:var(--tp-sun);--warning-soft:rgba(255,209,102,0.12);
+  --danger:var(--tp-salmon);--danger-soft:rgba(255,139,128,0.12);
+  --info-2:var(--tp-sky);--info-2-soft:rgba(169,187,255,0.12);
 
-  --radius-card:12px;--radius-control:10px;--radius-chip:8px;
+  --radius-card:16px;--radius-control:10px;--radius-chip:8px;--radius-modal:20px;
   --transition-fast:150ms ease;--transition-base:200ms ease;
 }
 
@@ -103,26 +103,26 @@
    genérico o bastante pra qualquer selo de estado novo. Cor nunca é o único
    sinal: sempre usado junto de ícone/texto, nunca isolado. */
 .severity-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:var(--radius-chip);font-size:.75rem;font-weight:700;white-space:nowrap;border:1px solid transparent}
-.severity-critical{background:var(--danger-soft);color:var(--danger);border-color:rgba(239,102,88,.35)}
-.severity-warning{background:var(--warning-soft);color:var(--warning);border-color:rgba(242,169,59,.35)}
+.severity-critical{background:var(--danger-soft);color:var(--danger);border-color:rgba(255,139,128,.35)}
+.severity-warning{background:var(--warning-soft);color:var(--warning);border-color:rgba(255,209,102,.35)}
 .severity-opportunity{background:var(--brand-soft);color:var(--brand);border-color:rgba(var(--brand-rgb),.35)}
-.severity-success{background:var(--success-soft);color:var(--success);border-color:rgba(60,203,131,.35)}
-.severity-info{background:var(--info-2-soft);color:var(--info-2);border-color:rgba(110,157,248,.35)}
+.severity-success{background:var(--success-soft);color:var(--success);border-color:rgba(88,224,196,.35)}
+.severity-info{background:var(--info-2-soft);color:var(--info-2);border-color:rgba(169,187,255,.35)}
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
-  /* --font-inter/--font-sora são as variáveis que o next/font injeta no
-     <html> (ver app/layout.tsx) — nomes próprios aqui (--font-body/
-     --font-heading) só pra evitar redeclarar a mesma custom property em
-     termos dela mesma, o que a invalidaria (referência circular). */
-  --font-body:var(--font-inter),'Segoe UI',system-ui,sans-serif;
-  --font-display:var(--font-sora),var(--font-inter),'Segoe UI',system-ui,sans-serif;
+  /* --font-jakarta/--font-oswald são injetadas pelo next/font no <html>
+     (app/layout.tsx). Nomes próprios aqui evitam referência circular. */
+  --font-body:var(--font-jakarta),'Segoe UI',system-ui,sans-serif;
+  --font-display:var(--font-oswald),var(--font-jakarta),'Segoe UI',system-ui,sans-serif;
 }
 body{background:var(--bg);color:var(--text);font-family:var(--font-body);min-height:100vh;overflow-x:hidden}
 /* Sora só em títulos e números-KPI (faturamento, lucro, pedidos) — dá
    presença sem competir com o operacional, que fica todo em Inter. */
-h1,h2,h3,.font-display,.tab-title,.panel-title,.kpi .k-val,.hero-stat .val,
-.meta-atual,.summary-card .card-value,.dre-line .dre-val{font-family:var(--font-display)}
+h1,.font-display,.tab-title,.dash-greeting-title{font-family:var(--font-display);letter-spacing:.01em}
+/* Números (KPI, DRE, metas) ficam na fonte do corpo, com algarismos tabulares:
+   fonte condensada em valor atrapalha comparar colunas. */
+h2,h3{font-family:var(--font-body)}
 header{text-align:center;margin-bottom:28px}
 header h1{font-size:clamp(1.4rem,4vw,2rem);font-weight:700}
 header h1 .logo-text{background:linear-gradient(135deg,var(--accent-hover),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;display:inline-block}
@@ -155,7 +155,7 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
   As duas linhas ficam: navegador antigo le a primeira e ignora a segunda,
   navegador novo sobrescreve. Sem @supports, sem ramo pra manter.
 */
-.modal-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px;max-width:500px;width:94%;box-shadow:var(--shadow);animation:popIn .2s ease;overflow-y:auto;max-height:90vh;max-height:90dvh}
+.modal-box{background:var(--surface);border:1px solid var(--tp-line-strong);border-radius:var(--radius-modal);padding:28px;max-width:500px;width:94%;box-shadow:var(--shadow);animation:popIn .2s ease;overflow-y:auto;max-height:90vh;max-height:90dvh}
 .modal-box-wide{max-width:660px}
 @keyframes popIn{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
 .modal-icon{font-size:2rem;margin-bottom:10px;text-align:center}
@@ -175,22 +175,32 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 .cmdk-empty{padding:16px 12px;color:var(--muted);font-size:.85rem;text-align:center}
 @media(prefers-reduced-motion:reduce){.cmdk-overlay,.cmdk-panel{animation:none}}
 
-/* Buttons */
-.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 20px;border-radius:8px;border:none;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .18s}
-.btn-primary{background:var(--accent);color:var(--bg)}
-.btn-primary:hover{background:var(--accent-hover);color:var(--bg);transform:translateY(-1px)}
-.btn-success{background:var(--green);color:var(--bg)}
-.btn-success:hover{background:#2A9367;transform:translateY(-1px)}
-.btn-danger{background:transparent;border:1px solid var(--red);color:var(--red-text)}
-.btn-danger:hover{background:var(--red-bg)}
-.btn-ghost{background:var(--surface2);border:1px solid var(--border);color:var(--text)}
-.btn-ghost:hover{background:var(--border)}
-.btn-warning{background:var(--warning);color:var(--bg);font-weight:700}
-.btn-warning:hover{background:#DB7714}
-.btn-purple{background:#7E4FB5;color:var(--text)} /* --purple #9B6BCE dava 3,51:1 com texto marfim; este dá 5,15:1 */
-.btn-purple:hover{background:#6F42A8}
-.btn-sm{padding:6px 14px;font-size:.82rem}
-.btn-xs{padding:4px 10px;font-size:.75rem}
+/* Buttons — cinco intenções, iguais em todas as abas:
+   primário (uma ação dominante por região), secundário (.btn-ghost),
+   discreto (.btn-quiet), destrutivo (.btn-danger) e ícone (.btn-icon).
+   A cor representa a INTENÇÃO, nunca a aba. Texto escuro sobre o pôr do sol:
+   no pior ponto do degradê (#FF2985) dá 5,5:1 — branco ali não passava. */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:9px 18px;border-radius:var(--radius-control);border:1px solid transparent;font-family:inherit;font-size:.9rem;font-weight:700;line-height:1.2;cursor:pointer;transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s,transform .12s,filter .16s}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;filter:saturate(.35);box-shadow:none;transform:none}
+.btn[aria-busy="true"]{cursor:progress}
+.btn-primary{background:var(--sunset);color:#1A0614;box-shadow:0 4px 18px rgba(255,41,133,.22)}
+.btn-primary:hover:not(:disabled){filter:brightness(1.07);box-shadow:0 6px 22px rgba(255,41,133,.32);color:#1A0614}
+.btn-success{background:var(--green);color:#06231D}
+.btn-success:hover:not(:disabled){background:#3CC4A8}
+.btn-danger{background:transparent;border-color:rgba(255,139,128,.55);color:var(--red-text)}
+.btn-danger:hover:not(:disabled){background:var(--red-bg);border-color:var(--red-text)}
+.btn-ghost{background:var(--surface2);border-color:var(--border);color:var(--text)}
+.btn-ghost:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-strong)}
+.btn-quiet{background:transparent;border-color:transparent;color:var(--text-secondary)}
+.btn-quiet:hover:not(:disabled){background:var(--surface-hover);color:var(--text)}
+.btn-warning{background:var(--warning);color:#2A1C00}
+.btn-warning:hover:not(:disabled){background:#FFDC85}
+.btn-purple{background:#7B3FD0;color:var(--text)}
+.btn-purple:hover:not(:disabled){background:#6A32BC}
+.btn-icon{min-width:40px;padding:8px;gap:0}
+.btn-sm{min-height:36px;padding:7px 14px;font-size:.85rem}
+.btn-xs{min-height:32px;padding:5px 11px;font-size:.8125rem;border-radius:8px}
 
 /* Top actions */
 .top-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;align-items:center;justify-content:space-between}
@@ -217,7 +227,7 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 .results-section h2{font-size:1.05rem;font-weight:600;margin-bottom:16px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .table-wrapper{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;border-radius:var(--radius);border:1px solid var(--border)}
 table{width:100%;border-collapse:collapse;font-size:.87rem}
-thead tr{background:var(--surface2)}
+thead tr{background:var(--surface-raised)}
 /*
   ALGARISMOS TABULARES EM TUDO QUE É NÚMERO.
 
@@ -248,9 +258,9 @@ tbody td{padding:11px 13px;white-space:nowrap}
 .summary-card:hover{transform:translateY(-2px)}
 .summary-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
 .card-bruto::before{background:var(--accent)}
-.card-liquido::before{background:linear-gradient(90deg,var(--green),#36B37E)}
+.card-liquido::before{background:linear-gradient(90deg,var(--green),#58E0C4)}
 .card-roas::before{background:var(--accent)}
-.card-receita::before{background:linear-gradient(90deg,#FFD76A,#E9A92D)}
+.card-receita::before{background:linear-gradient(90deg,#00F0FF,#FF7B39)}
 .summary-card .card-label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
 .summary-card .card-value{font-size:1.55rem;font-weight:700;line-height:1.1}
 .summary-card .card-sub{font-size:.8rem;color:var(--muted);margin-top:5px}
@@ -268,12 +278,12 @@ tbody td{padding:11px 13px;white-space:nowrap}
 .meta-card.locked{opacity:.42;pointer-events:none}
 .meta-card.achieved{border-color:var(--green)}
 .meta-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
-.meta-card-1::before{background:linear-gradient(90deg,#E9A92D,#FFD76A)}
+.meta-card-1::before{background:linear-gradient(90deg,#FF7B39,#00F0FF)}
 .meta-card-2::before{background:var(--accent)}
 .meta-card-3::before{background:linear-gradient(90deg,var(--purple),var(--accent))}
 .meta-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .meta-badge{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:20px}
-.meta-badge-1{background:rgba(233,169,45,.15);color:#E9A92D;border:1px solid #E9A92D}
+.meta-badge-1{background:rgba(255,123,57,.15);color:#FF7B39;border:1px solid #FF7B39}
 .meta-badge-2{background:rgba(var(--brand-rgb),.15);color:var(--yellow);border:1px solid var(--yellow)}
 .meta-badge-3{background:rgba(var(--brand-rgb),.15);color:var(--purple);border:1px solid var(--purple)}
 .meta-locked-badge{font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:4px}
@@ -286,8 +296,8 @@ tbody td{padding:11px 13px;white-space:nowrap}
 .meta-stat-label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
 .meta-stat-value{font-size:.9rem;font-weight:700}
 .meta-projecao{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:.8rem;border:1px solid}
-.projecao-atras{background:rgba(214,90,74,.08);border-color:rgba(214,90,74,.3);color:var(--red-text)}
-.projecao-frente{background:rgba(54,179,126,.08);border-color:rgba(54,179,126,.3);color:var(--green)}
+.projecao-atras{background:rgba(242,92,110,.08);border-color:rgba(242,92,110,.3);color:var(--red-text)}
+.projecao-frente{background:rgba(88,224,196,.08);border-color:rgba(88,224,196,.3);color:var(--green)}
 .meta-achieved-banner{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--green-bg);border:1px solid var(--green);color:var(--green);font-size:.82rem;font-weight:600;text-align:center}
 
 /* Progress bar */
@@ -295,10 +305,10 @@ tbody td{padding:11px 13px;white-space:nowrap}
 .pbar-ghost{position:absolute;left:0;top:0;height:100%;border-radius:99px;background:rgba(255,255,255,.13)}
 .pbar-fill{position:absolute;left:0;top:0;height:100%;border-radius:99px;transition:width .5s ease}
 .pbar-label{position:absolute;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:var(--text);text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap}
-.fill-blue{background:linear-gradient(90deg,#E9A92D,#FFD76A)}
+.fill-blue{background:linear-gradient(90deg,#FF7B39,#00F0FF)}
 .fill-yellow{background:var(--accent)}
 .fill-purple{background:linear-gradient(90deg,var(--purple),var(--accent))}
-.fill-green{background:linear-gradient(90deg,var(--green),#36B37E)}
+.fill-green{background:linear-gradient(90deg,var(--green),#58E0C4)}
 
 /* History */
 .history-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px}
@@ -354,7 +364,11 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 
 /* Login */
 .login-wrap{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.login-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:40px;max-width:420px;width:100%;text-align:center;box-shadow:var(--shadow)}
+.login-wrap{background:radial-gradient(900px 420px at 50% 0%,rgba(255,41,133,.10),transparent 70%)}
+.login-card{position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--tp-line-strong);border-radius:var(--radius-modal);padding:108px 36px 36px;max-width:420px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(7,2,13,.55)}
+.login-arte{position:absolute;left:0;right:0;top:0;width:100%;height:96px;pointer-events:none;border-bottom:1px solid var(--border)}
+.login-card>:not(.login-arte){position:relative}
+@media(max-width:420px){.login-card{padding:96px 20px 24px}.login-arte{height:84px}}
 .login-card h2{font-size:1.25rem;font-weight:700;margin-bottom:8px}
 .login-card p{color:var(--muted);font-size:.88rem;margin-bottom:24px}
 
@@ -376,34 +390,34 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .dash-top-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .acct-chip{display:inline-flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:.8rem;color:var(--muted)}
 .acct-chip b{color:var(--text);font-weight:700}
-.acct-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(54,179,126,.15)}
+.acct-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(88,224,196,.15)}
 
 /* Segmented period control */
-.seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px;gap:2px;flex-wrap:wrap}
-.seg-btn{border:none;background:transparent;color:var(--muted);font-size:.8rem;font-weight:600;padding:7px 13px;border-radius:7px;cursor:pointer;transition:all .15s;white-space:nowrap}
-.seg-btn.active{background:var(--surface2);color:var(--brand);box-shadow:inset 0 -3px 0 var(--brand)}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:4px;gap:2px;flex-wrap:wrap}
+.seg-btn{border:none;background:transparent;color:var(--muted);font-size:.8125rem;font-weight:600;min-height:34px;padding:7px 13px;border-radius:9px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.seg-btn.active{background:var(--surface-hover);color:var(--text);box-shadow:inset 0 -3px 0 var(--tp-pink)}
 .seg-btn:not(.active):hover{background:var(--surface2);color:var(--text)}
 .date-input{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:.82rem}
 
 /* Panels */
-.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;min-width:0;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:20px 22px;min-width:0;box-shadow:0 1px 0 rgba(255,248,252,.03) inset,0 10px 28px rgba(7,2,13,.28)}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 /* Barra amarela antes do título de painel: é o acento de identidade ML
    aparecendo de forma recorrente mas discreta (2px), sem virar fundo. */
 .panel-title{display:inline-flex;align-items:center;gap:8px;font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700}
-.panel-title::before{content:'';width:3px;height:13px;border-radius:2px;background:var(--brand);flex-shrink:0}
+.panel-title::before{content:'';width:3px;height:13px;border-radius:2px;background:var(--sunset);flex-shrink:0}
 .panel-sub{font-size:.75rem;color:var(--muted)}
 
 /* Hero (Vendas do dia) */
-/* Faixa amarela fina no topo do card principal ("Vendas do dia") — o
-   destaque de identidade ML pedido pra este card, sem tingir o fundo. */
-.hero{position:relative;overflow:hidden;background:radial-gradient(1200px 400px at 0% 0%,rgba(var(--brand-rgb),.06),transparent),linear-gradient(135deg,#16150F,#26251D);border:1px solid var(--border);border-radius:16px;padding:22px 24px;box-shadow:var(--shadow)}
-.hero::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--brand)}
+/* Faixa fina do pôr do sol no topo do card principal ("Vendas do dia") —
+   destaque de identidade sem tingir o fundo atrás dos números. */
+.hero{position:relative;overflow:hidden;background:radial-gradient(1200px 400px at 0% 0%,rgba(var(--brand-rgb),.06),transparent),linear-gradient(135deg,#120622,#241039);border:1px solid var(--border);border-radius:16px;padding:22px 24px;box-shadow:var(--shadow)}
+.hero::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--sunset)}
 .hero-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .hero-title{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;font-weight:800;color:var(--text)}
 .hero-badge{font-size:.75rem;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:4px 12px}
 .hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.hero-stat{container-type:inline-size;background:rgba(16,16,14,.5);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.hero-stat{container-type:inline-size;background:rgba(11,3,20,.5);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
 .hero-stat .lbl{font-size:.75rem;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:6px}
 .hero-stat .val{font-size:clamp(1rem,12cqi,1.95rem);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-foot{font-size:.75rem;color:var(--muted);margin-top:12px}
@@ -411,12 +425,15 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 /* KPI grid */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
 .kpi{container-type:inline-size;position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px 16px 22px;overflow:hidden;transition:transform .15s,border-color .15s,box-shadow .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
-.kpi:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.kpi:hover{border-color:var(--tp-line-strong);box-shadow:0 8px 24px rgba(7,2,13,.35)}
 .kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--muted)}
-.kpi.k-pos::before{background:linear-gradient(180deg,var(--green),#36B37E)}
-.kpi.k-neg::before{background:linear-gradient(180deg,var(--red),#E68B7E)}
-.kpi.k-acc::before{background:var(--accent)}
-.kpi.k-warn::before{background:linear-gradient(180deg,var(--warning),#FF8A1F)}
+.kpi.k-pos::before{background:linear-gradient(180deg,var(--green),#58E0C4)}
+.kpi.k-neg::before{background:linear-gradient(180deg,var(--red),#FF8B80)}
+.kpi.k-acc::before{background:var(--sunset)}
+/* KPI que responde a pergunta da tela: mais alto, borda quente. */
+.kpi.kpi-destaque{background:linear-gradient(160deg,#22092E 0%,var(--surface) 70%);border-color:rgba(255,41,133,.38)}
+.kpi.kpi-destaque .k-val{font-size:clamp(1.15rem,14cqi,2.2rem)}
+.kpi.k-warn::before{background:linear-gradient(180deg,var(--warning),#FFD166)}
 .kpi .k-lbl{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px;font-weight:500}
 /* Sora 30px/700 nos números — é o elemento que o vendedor lê primeiro, e o
    contraste de escala contra o rótulo (11px) é o que dá o ar "premium"
@@ -429,14 +446,14 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 @media(max-width:900px){.dash-2col{grid-template-columns:1fr}}
 
 /* cost breakdown rows */
-.cost-row{display:flex;align-items:center;justify-content:space-between;font-size:.86rem;padding:9px 0;border-bottom:1px solid rgba(59,57,42,.45)}
+.cost-row{display:flex;align-items:center;justify-content:space-between;font-size:.86rem;padding:9px 0;border-bottom:1px solid rgba(58,35,82,.45)}
 .cost-row:last-of-type{border-bottom:none}
 .cost-row .c-lbl{color:var(--muted);display:flex;align-items:center;gap:9px}
 .cost-dot{width:9px;height:9px;border-radius:3px;flex-shrink:0}
 .cost-total{display:flex;align-items:center;justify-content:space-between;margin-top:6px;padding-top:12px;border-top:1px solid var(--border);font-weight:800}
 
 /* mini stat rows */
-.stat-row{display:flex;align-items:center;justify-content:space-between;font-size:.86rem;padding:9px 0;border-bottom:1px solid rgba(59,57,42,.45)}
+.stat-row{display:flex;align-items:center;justify-content:space-between;font-size:.86rem;padding:9px 0;border-bottom:1px solid rgba(58,35,82,.45)}
 .stat-row:last-of-type{border-bottom:none}
 .stat-row .s-lbl{color:var(--muted)}
 .stat-row .s-val{font-weight:700}
@@ -446,7 +463,7 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .tbl-modern thead th{background:var(--surface2);color:var(--muted);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;white-space:nowrap;text-align:right}
 .tbl-modern thead th:first-child{text-align:left;border-radius:8px 0 0 0}
 .tbl-modern thead th:last-child{border-radius:0 8px 0 0}
-.tbl-modern tbody td{padding:11px 12px;border-bottom:1px solid rgba(59,57,42,.45);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.tbl-modern tbody td{padding:11px 12px;border-bottom:1px solid rgba(58,35,82,.45);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .tbl-modern tbody td:first-child{text-align:left;font-variant-numeric:normal}
 .tbl-modern tbody tr:hover{background:var(--surface2)}
 .tbl-modern tfoot td{padding:11px 12px;border-top:2px solid var(--border);background:var(--surface2);font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
@@ -485,7 +502,7 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .ped-card-cell b{font-variant-numeric:tabular-nums}
 .ped-badge{font-size:.75rem;font-weight:700;padding:1px 6px;border-radius:5px}
 .ped-badge.semcad{color:var(--accent);background:rgba(var(--brand-rgb),.12)}
-.ped-badge.multi{color:var(--accent);background:rgba(233,169,45,.14)}
+.ped-badge.multi{color:var(--accent);background:rgba(255,123,57,.14)}
 
 /* conteúdo principal */
 .app-content{padding:24px}
@@ -544,9 +561,58 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
   .config-field input,.config-field select,.config-field textarea{font-size:16px} /* evita zoom do iOS */
 }
 
-/* Sidebar layout */
-.app-sidebar{display:flex}
+/* =========================================================================
+   SHELL — sidebar, conteúdo e camadas
+   Camadas (z-index), de baixo pra cima: topo fixo 30 · fundo do menu
+   mobile 40 · sidebar 50 · popovers/menus 60-70 · toasts 1000 ·
+   modal/drawer 1000-1100 · paleta 1100 · aviso de link 1300.
+   ========================================================================= */
+.app-shell{display:flex;min-height:100vh;background:var(--bg)}
+.app-main{flex:1;margin-left:220px;min-width:0;display:flex;flex-direction:column}
+.app-sidebar{display:flex;width:220px;flex-shrink:0;background:var(--sidebar);border-right:1px solid var(--border);flex-direction:column;position:fixed;top:0;bottom:0;z-index:50;transition:left .22s ease}
+
+/* Marca: o pôr do sol tem uma faixa só dele no rodapé do bloco (o padding
+   de baixo reserva o espaço) — o texto nunca cai sobre a arte. */
+.sb-brand{position:relative;overflow:hidden;padding:18px 18px 58px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#1C0A33 0%,var(--sidebar) 100%)}
+.sb-brand-arte{position:absolute;inset:auto 0 0 0;width:100%;height:46px;opacity:.75;pointer-events:none}
+.sb-brand-id{position:relative;display:flex;align-items:center;gap:10px}
+.sb-brand-nome{font-weight:600;font-size:1.08rem;letter-spacing:.06em;color:var(--text)}
+.sb-brand-loja{font-size:.75rem;color:var(--text-secondary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-brand-data{position:relative;font-size:.75rem;color:var(--text-secondary);margin-top:10px}
+.sb-brand-data::first-letter{text-transform:uppercase}
+
+.sb-nav{flex:1;padding:8px 10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
+/* 12px é o piso pra metadado; título de grupo orienta, mas precisa ser legível. */
+.sb-grupo{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);padding:14px 12px 5px}
+.sb-grupo:first-child{padding-top:4px}
+.sb-item{display:flex;align-items:center;gap:11px;width:100%;min-height:38px;padding:8px 12px;border-radius:10px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:.9rem;font-weight:500;cursor:pointer;text-align:left;position:relative;transition:background .15s,color .15s}
+.sb-item:hover{background:var(--surface-hover);color:var(--text)}
+.sb-item-ico{display:inline-flex;color:inherit}
+.sb-item:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+/* Ativo: fundo, peso, cor do ícone E um indicador de forma (a barrinha). */
+.sb-item.is-active{background:linear-gradient(90deg,rgba(255,41,133,.18),rgba(255,123,57,.06));color:var(--text);font-weight:700}
+.sb-item.is-active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--sunset)}
+.sb-item.is-active .sb-item-ico{color:var(--tp-pink)}
+.sb-foot{padding:12px 14px;border-top:1px solid var(--border);background:rgba(7,2,13,.35)}
 .sidebar-toggle{display:none}
+
+/* ─── MENU DE AÇÕES (components/MenuDeAcoes.tsx) ─────────────────────────
+   Ações secundárias de uma linha. Vai num portal com position:fixed — a
+   tabela tem overflow e cortaria um popover absoluto. A ação destrutiva
+   vem por último, depois de um separador, com cor de perigo. */
+.menu-acoes-fundo{position:fixed;inset:0;z-index:69;background:transparent}
+.menu-acoes{position:fixed;z-index:70;min-width:200px;max-width:min(300px,calc(100vw - 16px));
+  padding:6px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--tp-line-strong);
+  box-shadow:0 18px 40px rgba(7,2,13,.55);display:flex;flex-direction:column;gap:2px}
+.menu-acoes-item{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:7px 10px;
+  border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:.875rem;
+  text-align:left;cursor:pointer}
+.menu-acoes-item:hover,.menu-acoes-item:focus-visible{background:var(--surface-hover);outline:none}
+.menu-acoes-item:focus-visible{box-shadow:inset 0 0 0 2px var(--focus)}
+.menu-acoes-item:disabled{opacity:.45;cursor:not-allowed}
+.menu-acoes-item.is-perigo{color:var(--red-text)}
+.menu-acoes-item.is-perigo:hover{background:rgba(242,92,110,.12)}
+.menu-acoes-sep{height:1px;margin:4px 2px;background:var(--border)}
 /* Logo compacta no topo mobile — a sidebar (onde ela mora) fica fora da tela
    até abrir o menu, então sem isto a marca não aparecia em lugar nenhum. */
 .mobile-brand{display:none}
@@ -652,13 +718,27 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .tab-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
 /* ---- Callout informativo (as caixinhas de explicação das abas) ---- */
+.opcao-cartao{text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;background:transparent;border:1px solid var(--border);color:var(--text);font:inherit;transition:border-color .15s,background .15s}
+.opcao-cartao:hover{border-color:var(--tp-line-strong);background:var(--surface-hover)}
+.opcao-cartao:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.opcao-cartao.is-ativo{background:rgba(255,41,133,.08);border-color:var(--tp-pink)}
+.opcao-cartao-titulo{font-weight:700;font-size:.86rem;display:flex;align-items:center;gap:6px}
+.opcao-cartao-marca{color:var(--muted)}
+.opcao-cartao.is-ativo .opcao-cartao-marca{color:var(--tp-pink)}
+.opcao-cartao-texto{font-size:.8125rem;color:var(--text-secondary);margin-top:3px;line-height:1.4}
+.ads-modo{display:flex;flex-direction:column;gap:4px}
+.ads-modo-resumo{margin:0;font-size:.8125rem;color:var(--text-secondary);line-height:1.5}
+.ads-modo-resumo b{color:var(--text)}
+.ads-modo-detalhe summary{cursor:pointer;font-size:.8125rem;font-weight:600;color:var(--tp-sky);width:max-content;max-width:100%}
+.ads-modo-detalhe summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.ads-modo-detalhe p{margin:6px 0 0;font-size:.8125rem;color:var(--text-secondary);line-height:1.55;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 12px}
 .note{font-size:.8rem;color:var(--muted);border-radius:10px;padding:11px 14px;line-height:1.6;border:1px solid}
 .note b,.note strong{color:var(--text);font-weight:700}
-.note-accent{background:rgba(233,169,45,.06);border-color:rgba(233,169,45,.22)}
+.note-accent{background:rgba(255,123,57,.06);border-color:rgba(255,123,57,.22)}
 .note-purple{background:rgba(var(--brand-rgb),.07);border-color:rgba(var(--brand-rgb),.24)}
-.note-warn{background:var(--warning-soft);border-color:rgba(255,138,31,.4);color:var(--warning)}
+.note-warn{background:var(--warning-soft);border-color:rgba(255,209,102,.4);color:var(--warning)}
 .note-warn b,.note-warn strong{color:var(--warning)}
-.note-danger{background:rgba(214,90,74,.08);border-color:rgba(214,90,74,.32);color:#E68B7E}
+.note-danger{background:rgba(242,92,110,.08);border-color:rgba(242,92,110,.32);color:#FF8B80}
 
 /* ---- Estado vazio ---- */
 .empty-state{text-align:center;padding:44px 20px;color:var(--muted);font-size:.9rem;line-height:1.7}
@@ -666,8 +746,8 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 
 /* ---- Linha de item em lista (Custos, Metas, Acessos) ---- */
 .list-row{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:13px 15px;transition:border-color .15s,background .15s}
-.list-row:hover{border-color:#4C4A36}
-.list-row.is-active{background:rgba(233,169,45,.07);border-color:var(--accent)}
+.list-row:hover{border-color:#55387A}
+.list-row.is-active{background:rgba(255,123,57,.07);border-color:var(--accent)}
 .list-row-split{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .list-row-main{min-width:0;flex:1 1 240px}
 .list-stack{display:flex;flex-direction:column;gap:10px}
@@ -675,7 +755,7 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 /* ---- Chips ---- */
 .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;white-space:nowrap;border:1px solid transparent}
 .chip-muted{background:var(--surface2);border-color:var(--border);color:var(--muted)}
-.chip-accent{background:rgba(233,169,45,.14);border-color:var(--accent);color:var(--accent)}
+.chip-accent{background:rgba(255,123,57,.14);border-color:var(--accent);color:var(--accent)}
 .chip-green{background:var(--green-bg);border-color:var(--green);color:var(--green)}
 .chip-yellow{background:var(--warning-soft);border-color:var(--warning);color:var(--warning)}
 .chip-purple{background:rgba(var(--brand-rgb),.16);border-color:var(--purple);color:var(--purple)}
@@ -807,7 +887,7 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 
 /* ---- Refino visual (profissional, sem mudar a identidade) ---- */
 .panel{transition:border-color .18s}
-.panel:hover{border-color:#4C4A36}
+.panel:hover{border-color:#55387A}
 /* números tabulares em toda a interface: colunas de valores alinham na vírgula */
 .tbl-modern tbody td,.tbl-modern tfoot td,.kpi .k-val,.hero-stat .val{font-variant-numeric:tabular-nums}
 /* seletores nativos com a mesma cara dos inputs */
@@ -838,7 +918,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .kanban-count{font-size:.75rem;font-weight:700;color:var(--muted);background:var(--surface2);border-radius:999px;padding:1px 9px}
 .kanban-cards{display:flex;flex-direction:column;gap:10px;min-height:40px}
 .kanban-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 13px;position:relative;overflow:hidden;transition:border-color .15s}
-.kanban-card:hover{border-color:#4C4A36}
+.kanban-card:hover{border-color:#55387A}
 .kanban-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
 .kanban-card.pri-todo::before{background:var(--accent)}
 .kanban-card.pri-doing::before{background:var(--yellow)}
@@ -861,7 +941,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* padding-top compensa o notch: env() vale 0 quando nao ha recorte, entao o
    max() mantem o espacamento normal no resto dos aparelhos. Depende de
    viewportFit:"cover" em app/layout.tsx pra env() reportar algo. */
-.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:max(12px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 12px max(24px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:30;min-width:0;max-width:100%}
+.topbar{background:rgba(18,6,34,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);padding:max(10px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 10px max(24px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:30;min-width:0;max-width:100%}
 .topbar-title{display:flex;align-items:center;gap:9px;font-weight:700;font-size:.95rem;flex:1 1 auto;min-width:0;overflow:hidden}
 .topbar-actions{display:flex;align-items:center;gap:10px;min-width:0}
 .cmdk-hint{font-size:.75rem;opacity:.7;margin-left:2px}
@@ -919,7 +999,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 
 .goals-tier-stepper{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .goals-tier{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:700;padding:3px 10px;border-radius:8px;border:1px solid var(--border)}
-.goals-tier-done{color:var(--success);background:var(--success-soft);border-color:rgba(60,203,131,.3)}
+.goals-tier-done{color:var(--success);background:var(--success-soft);border-color:rgba(88,224,196,.3)}
 .goals-tier-current{color:var(--brand);background:var(--brand-soft);border-color:rgba(var(--brand-rgb),.35)}
 .goals-tier-locked{color:var(--text-muted)}
 
@@ -958,7 +1038,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 
 .pg-svg{width:100%;max-width:260px;height:auto}
 .pg-center{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:-18px}
-.pg-percent{font-family:var(--font-display);font-size:clamp(1.75rem,4.5vw,2.6rem);font-weight:800;line-height:1}
+.pg-percent{font-size:clamp(1.75rem,4.5vw,2.6rem);font-weight:800;line-height:1}
 .pg-value{font-size:.86rem;color:var(--text-secondary)}
 .pg-value-current{color:var(--text-primary);font-weight:700}
 .pg-status-pill{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:700;padding:3px 10px;border-radius:8px;margin-top:4px}
@@ -1035,18 +1115,29 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .exec-kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;min-width:0}
 .exec-kpi-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .exec-kpi-label{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-secondary);font-weight:700}
-.exec-kpi-value{font-family:var(--font-display);font-size:clamp(1.35rem,2.6vw,1.7rem);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+.exec-kpi-value{font-size:clamp(1.35rem,2.6vw,1.7rem);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
 @media(max-width:900px){.exec-kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.exec-kpis{grid-template-columns:1fr}}
 
 /* =========================================================================
    Barra de contexto (saudação + data + aviso de período parcial)
    ========================================================================= */
+/* Faixa de boas-vindas. Sem overflow:hidden — o seletor de período abre um
+   popover que seria cortado; quem se recorta é a própria arte (radius). */
+.dash-boasvindas{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px 18px;
+  border-radius:var(--radius-card);border:1px solid var(--border);
+  background:linear-gradient(100deg,var(--surface) 0%,var(--surface) 55%,#22092E 100%)}
+.dash-boasvindas-arte{position:absolute;right:0;top:0;bottom:0;width:min(300px,42%);height:100%;
+  border-radius:0 var(--radius-card) var(--radius-card) 0;opacity:.5;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 45%);mask-image:linear-gradient(90deg,transparent 0%,#000 45%)}
+.dash-boasvindas>:not(.dash-boasvindas-arte){position:relative}
+.dash-boasvindas .dash-greeting{margin-bottom:0}
+@media(max-width:640px){.dash-boasvindas-arte{width:55%;opacity:.3}}
 .dash-greeting{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.dash-greeting-title{font-family:var(--font-display);font-size:1.15rem;font-weight:700;color:var(--text-primary,var(--text))}
+.dash-greeting-title{font-family:var(--font-display);font-size:1.5rem;font-weight:600;line-height:1.15;color:var(--text-primary,var(--text))}
 .dash-greeting-date{font-size:.8rem;color:var(--text-secondary,var(--muted));margin-top:1px}
 .dash-greeting-date::first-letter{text-transform:uppercase}
-.dash-parcial-badge{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;color:var(--warning);background:var(--warning-soft);border:1px solid rgba(255,138,31,.3);padding:5px 12px;border-radius:8px;white-space:nowrap}
+.dash-parcial-badge{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;color:var(--warning);background:var(--warning-soft);border:1px solid rgba(255,209,102,.3);padding:5px 12px;border-radius:8px;white-space:nowrap}
 
 .dash-spinner{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:currentColor;animation:dashSpin .7s linear infinite;vertical-align:-1px}
 @keyframes dashSpin{to{transform:rotate(360deg)}}
@@ -1104,7 +1195,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* Micro menu do toast — pedido com 2+ produtos: um botão pequeno que expande
    a lista de itens (nome + quantidade) sem precisar abrir o pedido. Ver
    components/SaleNotificationToast.tsx. */
-.sale-toast-expand-btn{margin-top:6px;display:inline-flex;align-items:center;gap:4px;background:none;border:none;padding:0;color:var(--brand);font-size:.75rem;font-weight:700;cursor:pointer}
+.sale-toast-expand-btn{margin-top:6px;display:inline-flex;align-items:center;gap:4px;background:none;border:none;padding:0;color:var(--tp-sky);font-size:.75rem;font-weight:700;cursor:pointer}
 .sale-toast-expand-btn:hover{text-decoration:underline}
 .sale-toast-itens{margin:6px 0 0;padding:6px 8px;list-style:none;background:var(--surface-hover,var(--surface2));border-radius:8px;display:flex;flex-direction:column;gap:3px}
 .sale-toast-itens li{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--text-secondary,var(--muted))}
@@ -1127,10 +1218,10 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .notif-bell-dot{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--danger);color:var(--text);font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;border:1.5px solid var(--surface)}
 .notif-tabs{display:flex;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--border)}
 .notif-tab{padding:8px 12px;border-radius:8px 8px 0 0;border:none;background:transparent;color:var(--text-secondary,var(--muted));font-size:.82rem;font-weight:600;cursor:pointer}
-.notif-tab.active{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2))}
+.notif-tab.active{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2));box-shadow:inset 0 -2px 0 var(--tp-pink)}
 .notif-item{display:flex;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer}
 .notif-item:hover{background:var(--surface-hover,var(--surface2))}
-.notif-item-unread{background:var(--brand-soft)}
+.notif-item-unread{background:rgba(255,41,133,.06);box-shadow:inset 3px 0 0 var(--tp-pink)}
 .notif-item-icon{flex-shrink:0;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;margin-top:2px}
 .notif-item-title{font-size:.86rem;font-weight:700;color:var(--text-primary,var(--text))}
 .notif-item-body{font-size:.8rem;color:var(--text-secondary,var(--muted));margin-top:2px}
@@ -1152,7 +1243,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 
    Na tela isto é uma sobreposição rolável, pra conferir antes de gerar.
    ═══════════════════════════════════════════════════════════════════════ */
-.apres-overlay{position:fixed;inset:0;z-index:200;background:#0A0A08;overflow:auto;display:flex;flex-direction:column;align-items:center}
+.apres-overlay{position:fixed;inset:0;z-index:200;background:#07020D;overflow:auto;display:flex;flex-direction:column;align-items:center}
 .apres-barra{position:sticky;top:0;z-index:2;width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 18px;background:var(--sidebar);border-bottom:1px solid var(--border)}
 .apres-folhas{display:flex;flex-direction:column;gap:20px;padding:20px 0 40px}
 
@@ -1527,7 +1618,7 @@ summary{min-height:28px}
 }
 
 /* S24: ações de texto no login (Esqueci minha senha, Criar conta) — botão com cara de link, foco visível. */
-.login-link{background:none;border:none;padding:2px 0;color:var(--brand);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.login-link{background:none;border:none;padding:2px 0;color:var(--tp-sky);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .login-link:disabled{opacity:.6;cursor:default}
 .login-link:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:3px}
 
@@ -1535,8 +1626,8 @@ summary{min-height:28px}
    Estilo da barra e do painel: módulos CSS ao lado dos componentes. */
 .topo-fixo{position:sticky;top:0;z-index:30;min-width:0;max-width:100%}
 .topo-fixo .topbar{position:relative;top:auto;z-index:2;margin-bottom:0}
-/* O 28px abaixo do topo vem da regra global `header{margin-bottom:28px}`: passa pro invólucro, pro espaço até o conteúdo seguir igual. */
-.topo-fixo{margin-bottom:28px}
+/* A regra global `header{margin-bottom:28px}` passa pro invólucro; no tema tropical o respiro até o conteúdo é 22px. */
+.topo-fixo{margin-bottom:22px}
 
 /* ── VerMais (components/VerMais.tsx): painel que começa fechado ── */
 details.ver-mais > summary { list-style: none; cursor: pointer; }

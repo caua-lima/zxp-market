@@ -19,10 +19,10 @@
 
 .trilho{position:relative;height:10px;border-radius:999px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--border);overflow:visible}
 .cheio{position:absolute;inset:0 auto 0 0;border-radius:999px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
-.cheio[data-tom="meta"]{background:linear-gradient(90deg,#C98218,var(--brand))}
-.cheio[data-tom="bom"]{background:linear-gradient(90deg,#1F8A5B,var(--green))}
-.cheio[data-tom="atencao"]{background:linear-gradient(90deg,#B85F12,var(--warning))}
-.cheio[data-tom="ruim"]{background:linear-gradient(90deg,#9E3A2E,var(--red))}
+.cheio[data-tom="meta"]{background:linear-gradient(90deg,#E01F72,var(--brand))}
+.cheio[data-tom="bom"]{background:linear-gradient(90deg,#2A9C86,var(--green))}
+.cheio[data-tom="atencao"]{background:linear-gradient(90deg,#FF7B39,var(--warning))}
+.cheio[data-tom="ruim"]{background:linear-gradient(90deg,#B8324A,var(--red))}
 
 /* A marquinha "onde deveria estar hoje" sobre a barra do mês. */
 .marco{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--surface2)}

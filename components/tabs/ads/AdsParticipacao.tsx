@@ -92,7 +92,7 @@ export default function AdsParticipacao({
           {p.acimaDe100 && (
             <div style={{
               marginTop: 10, padding: "8px 12px", borderRadius: 8, fontSize: ".8rem", lineHeight: 1.5,
-              background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.35)", color: "var(--warning)",
+              background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.35)", color: "var(--warning)",
             }}>
               A venda atribuída ao Ads ficou <b>acima</b> da venda total do período. Não é erro de conta: o
               Mercado Livre credita a venda ao dia do <b>clique</b>, e os pedidos usam o dia da <b>compra</b> —

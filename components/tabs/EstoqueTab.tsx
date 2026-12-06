@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import MenuDeAcoes from "@/components/MenuDeAcoes";
 import VerMais from "@/components/VerMais";
 import DevolucoesACaminho from "@/components/tabs/estoque/DevolucoesACaminho";
 import { explicarFonte } from "@/lib/domain/estado-fonte";
@@ -962,14 +963,14 @@ function ProductRow({
               <div style={{ fontWeight: 600 }}>{product.name || <em style={{ color: "var(--muted)" }}>Sem nome</em>}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
                 {product.sku
-                  ? <span style={{ background: "rgba(233,169,45,.12)", color: "#E9A92D", padding: "1px 7px", borderRadius: 6, fontWeight: 700, fontSize: ".75rem" }}>SKU {product.sku}</span>
+                  ? <span style={{ background: "rgba(255,123,57,.12)", color: "#FF7B39", padding: "1px 7px", borderRadius: 6, fontWeight: 700, fontSize: ".75rem" }}>SKU {product.sku}</span>
                   : <span style={{ color: "var(--red-text)", fontSize: ".75rem" }}>sem SKU</span>}
                 {anuncios.map(({ mlb, item }) => (
                   <span key={mlb} style={{ fontSize: ".75rem", background: "var(--surface2)", border: "1px solid var(--border)", padding: "1px 6px", borderRadius: 5, color: "var(--muted)" }}>
                     {mlb}
                     {item && item.price > 0 && <b style={{ color: "var(--green)", marginLeft: 4 }}>{fmtBRL(item.price)}</b>}
                     {item && item.hasPromo && <span style={{ marginLeft: 4, fontSize: ".75rem", color: "var(--accent)", fontWeight: 700 }}>promo</span>}
-                    {item && <span style={{ marginLeft: 4, color: ehFullLogistic(item.logistic) ? "#E9A92D" : "var(--muted)" }}>{ehFullLogistic(item.logistic) ? "Full" : "próprio"}</span>}
+                    {item && <span style={{ marginLeft: 4, color: ehFullLogistic(item.logistic) ? "#FF7B39" : "var(--muted)" }}>{ehFullLogistic(item.logistic) ? "Full" : "próprio"}</span>}
                   </span>
                 ))}
               </div>
@@ -1117,35 +1118,50 @@ function ProductRow({
         </td>
         <td data-label="Imposto" data-sec="fin" style={{ textAlign: "right", whiteSpace: "nowrap", color: imposto > 0 ? "var(--red)" : "var(--muted)" }}>{imposto > 0 ? `${imposto.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%` : "—"}</td>
         <td data-label="Movimentar" data-cell="acoes">
+          {/*
+            Uma ação visível por linha (Entrada) e as demais operações atrás
+            de "Movimentar ▾" — mesmos handlers de antes. A única exceção é
+            "Custear Full": quando há unidades no Full SEM custo, o lucro sai
+            errado, e esse critério já existia; ela continua à vista.
+          */}
           <div className="row-actions" style={{ justifyContent: "center" }}>
-            <button type="button" className="btn btn-success btn-xs" title="Entrada (compra)" onClick={() => onMov("entrada")}>＋ Entrada</button>
-            <button type="button" className="btn btn-ghost btn-xs" title="Enviar de casa pro Full (baixa, não é venda)" onClick={() => onMov("saida_full")}>Enviar Full</button>
-            <button type="button" className="btn btn-ghost btn-xs" title="Enviar estoque pro MESMO produto em outro anúncio (agências ↔ Full): sai de um estoque e entra no outro, com o custo" onClick={onTransferir}>⇄ Transferir</button>
-            <button type="button" className="btn btn-ghost btn-xs" title="Marcar unidades que já têm dia de envio pro Full: elas deixam de contar como livres pras agências" onClick={onAgendar}>Agendar Full</button>
-            {ehFull && full > 0 && (
-              <button
-                type="button"
-                className={custoMedio > 0 ? "btn btn-ghost btn-xs" : "btn btn-warning btn-xs"}
-                title="Informar o custo das unidades que já estão no Full, pra o lucro sair certo"
-                onClick={() => onMov("saldo_inicial")}
-              >
-                {custoMedio > 0 ? "Custo Full" : "Custear Full"}
+            <button type="button" className="btn btn-ghost btn-xs" title="Entrada (compra)" onClick={() => onMov("entrada")}>＋ Entrada</button>
+            {ehFull && full > 0 && !(custoMedio > 0) && (
+              <button type="button" className="btn btn-warning btn-xs" title="Informar o custo das unidades que já estão no Full, pra o lucro sair certo" onClick={() => onMov("saldo_inicial")}>
+                Custear Full
               </button>
             )}
+            <MenuDeAcoes
+              rotulo="Movimentar ▾"
+              rotuloAcessivel={`Movimentar estoque de ${product.name || "produto"}`}
+              itens={[
+                { rotulo: "Enviar pro Full", titulo: "Enviar de casa pro Full (baixa, não é venda)", onClick: () => onMov("saida_full") },
+                { rotulo: "⇄ Transferir", titulo: "Enviar estoque pro MESMO produto em outro anúncio (agências ↔ Full): sai de um estoque e entra no outro, com o custo", onClick: onTransferir },
+                { rotulo: "Agendar Full", titulo: "Marcar unidades que já têm dia de envio pro Full: elas deixam de contar como livres pras agências", onClick: onAgendar },
+                ...(ehFull && full > 0 && custoMedio > 0
+                  ? [{ rotulo: "Custo Full", titulo: "Informar o custo das unidades que já estão no Full, pra o lucro sair certo", onClick: () => onMov("saldo_inicial") }]
+                  : []),
+              ]}
+            />
           </div>
         </td>
         <td data-label="Ações" data-cell="acoes">
           <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-            {proprio > 0 && (
-              <button type="button" className="btn btn-ghost btn-xs" title="Ver o estoque de cada anúncio fora do Full (envio por conta sua/agência)" onClick={onAgencias}>Agências</button>
-            )}
-            <button type="button" className="btn btn-ghost btn-xs" title="Cadastra o MESMO produto no outro tipo de anúncio (Full ↔ agências), com SKU e estoque próprios, ligados pelo grupo" onClick={onVersao}>＋ Outro anúncio</button>
-            <button type="button" className="btn btn-warning btn-xs" title="Editar produto" onClick={onEdit}>Editar</button>
-            <button type="button" className="btn btn-danger btn-xs" title="Remover produto" onClick={() => {
-              if (!confirm(`Remover "${product.name}"?`)) return;
-              deleteProduct("", product.id).catch(() => {});
-              logAudit({ acao: "excluir", entidade: "produto", entidadeId: product.id, entidadeLabel: product.name || "(sem nome)" }).catch(() => {});
-            }}>Excluir</button>
+            <button type="button" className="btn btn-ghost btn-xs" title="Editar produto" onClick={onEdit}>Editar</button>
+            <MenuDeAcoes
+              rotuloAcessivel={`Mais ações de ${product.name || "produto"}`}
+              itens={[
+                ...(proprio > 0 ? [{ rotulo: "Agências", titulo: "Ver o estoque de cada anúncio fora do Full (envio por conta sua/agência)", onClick: onAgencias }] : []),
+                { rotulo: "＋ Outro anúncio", titulo: "Cadastra o MESMO produto no outro tipo de anúncio (Full ↔ agências), com SKU e estoque próprios, ligados pelo grupo", onClick: onVersao },
+                {
+                  rotulo: "Excluir produto", titulo: "Remover produto", perigo: true, onClick: () => {
+                    if (!confirm(`Remover "${product.name}"?`)) return;
+                    deleteProduct("", product.id).catch(() => {});
+                    logAudit({ acao: "excluir", entidade: "produto", entidadeId: product.id, entidadeLabel: product.name || "(sem nome)" }).catch(() => {});
+                  },
+                },
+              ]}
+            />
           </div>
         </td>
       </tr>
@@ -1573,7 +1589,7 @@ function MovimentoModal({ product, tipo, estoqueML, reservado, reservadoForaDoAn
       )}
 
       {isSaldo && (
-        <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(233,169,45,.08)", border: "1px solid rgba(233,169,45,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
+        <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(255,123,57,.08)", border: "1px solid rgba(255,123,57,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
           {full > 0
             ? <>O ML mostra <b>{full} un</b> deste produto no Full sem custo lançado. Informe quanto você pagou por unidade — isso <b>entra no custo médio</b> pra o lucro sair certo quando elas venderem. Não soma no “em casa” (já estão fora).</>
             : <>Use pra custear unidades que <b>já estavam no estoque</b> antes de você começar a lançar (ex.: o que está no Full). Entra na média do custo, mas <b>não soma no “em casa”</b>.</>}
@@ -1630,7 +1646,7 @@ function MovimentoModal({ product, tipo, estoqueML, reservado, reservadoForaDoAn
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={handleSave} disabled={saving || !obs.trim()}>
+        <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving || !obs.trim()}>
           {saving ? "Salvando…" : erro ? "Tentar lançar de novo" : "Lançar"}
         </button>
         <button
@@ -1875,7 +1891,7 @@ export function ProductModal({ product: initial, isNew, onClose, onSave, todosPr
         </div>
       </div>
 
-      <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(233,169,45,.08)", border: "1px solid rgba(233,169,45,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
+      <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(255,123,57,.08)", border: "1px solid rgba(255,123,57,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
         <strong>Preço de venda</strong> e <strong>retorno</strong>, além de ADS e Envio Full, são puxados automaticamente do Mercado Livre — não precisa cadastrar.
       </div>
 
@@ -1896,7 +1912,7 @@ export function ProductModal({ product: initial, isNew, onClose, onSave, todosPr
       )}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={handleSave} disabled={saving}>
+        <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
           {saving ? "Salvando…" : erroSalvar ? "Tentar salvar de novo" : "Salvar Produto"}
         </button>
         <button

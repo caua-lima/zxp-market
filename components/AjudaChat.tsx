@@ -108,7 +108,7 @@ export default function AjudaChat({ abaAtual }: { abaAtual?: string }) {
               <div style={{
                 padding: "8px 11px", borderRadius: 11, fontSize: ".82rem", lineHeight: 1.5,
                 background: m.de === "voce" ? "var(--brand)" : "var(--surface2)",
-                color: m.de === "voce" ? "#10100E" : "var(--text)",
+                color: m.de === "voce" ? "#0B0314" : "var(--text)",
                 fontWeight: m.de === "voce" ? 600 : 400,
               }}>
                 {m.texto}

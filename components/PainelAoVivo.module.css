@@ -5,34 +5,34 @@
 .painel{position:fixed;inset:0;z-index:1100;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--text);outline:none;-webkit-overflow-scrolling:touch}
 
 /* ── faixa de cima ── */
-.hero{position:relative;display:flow-root;padding:max(22px,env(safe-area-inset-top)) 20px 0;text-align:center;color:#1B1A14;background:linear-gradient(135deg,#F7C95C 0%,var(--color-gold,#F4B942) 55%,#E9A92D 100%)}
+.hero{position:relative;display:flow-root;padding:max(22px,env(safe-area-inset-top)) 20px 0;text-align:center;color:#1A0614;background:linear-gradient(135deg,#FF2985 0%,var(--color-gold,#FF2985) 55%,#FF7B39 100%)}
 .acoesTopo{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px}
-.iconeBtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#1B1A14;cursor:pointer}
+.iconeBtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#1A0614;cursor:pointer}
 .iconeBtn:hover{background:#fff}
-.iconeBtn:focus-visible{outline:3px solid #1B1A14;outline-offset:2px}
+.iconeBtn:focus-visible{outline:3px solid #1A0614;outline-offset:2px}
 .titulo{margin:6px 48px 10px;font-size:clamp(1.35rem,4.2vw,2rem);font-weight:800;letter-spacing:-.01em}
 .relogio{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;background:rgba(255,255,255,.75);font-size:.85rem;font-weight:600;font-variant-numeric:tabular-nums}
-.ponto{width:9px;height:9px;border-radius:50%;background:#D93025;animation:pisca 1.8s ease-in-out infinite}
-.ponto[data-parado]{background:#6B6A5E;animation:none}
+.ponto{width:9px;height:9px;border-radius:50%;background:#F25C6E;animation:pisca 1.8s ease-in-out infinite}
+.ponto[data-parado]{background:#8E7AA3;animation:none}
 /* No fluxo, não absoluto: com a meta de hoje dentro, o cartão cresce e empurra o resto, em vez de subir por cima do relógio. */
-.valorCaixa{position:relative;margin:16px auto -38px;width:min(560px,100%);padding:14px 18px 16px;border-radius:14px;background:#FBF8EE;color:#1B1A14;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+.valorCaixa{position:relative;margin:16px auto -38px;width:min(560px,100%);padding:14px 18px 16px;border-radius:14px;background:#FFF8FC;color:#1A0614;box-shadow:0 6px 24px rgba(0,0,0,.28)}
 .valor{font-size:clamp(1.9rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
-.ritmo{margin-top:2px;font-size:.85rem;font-weight:700;color:#5C5B4F}
-.ritmo[data-tom="bom"]{color:#0B7A4B}
-.ritmo[data-tom="ruim"]{color:#B3261E}
+.ritmo{margin-top:2px;font-size:.85rem;font-weight:700;color:#7D6893}
+.ritmo[data-tom="bom"]{color:#17705E}
+.ritmo[data-tom="ruim"]{color:#C93A57}
 
 /* Meta de hoje, dentro do cartão do valor. */
-.meta{margin-top:12px;padding-top:12px;border-top:1px solid rgba(27,26,20,.12);text-align:left}
-.metaLinha{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.85rem;color:#3A392F;font-variant-numeric:tabular-nums}
-.metaLinha b{color:#1B1A14}
-.metaPct{font-weight:800;font-size:.95rem;color:#8A5A00}
-.metaPct[data-batida]{color:#0B7A4B}
-.metaTrilho{height:8px;border-radius:999px;background:rgba(27,26,20,.1);margin-top:6px;overflow:hidden}
-.metaTrilho > i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#C98218,#E9A92D)}
-.metaTrilho > i[data-batida]{background:linear-gradient(90deg,#0B7A4B,#1FA866)}
-.metaRodape{margin-top:5px;font-size:.75rem;color:#5C5B4F}
+.meta{margin-top:12px;padding-top:12px;border-top:1px solid rgba(18,6,34,.12);text-align:left}
+.metaLinha{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.85rem;color:#3A2352;font-variant-numeric:tabular-nums}
+.metaLinha b{color:#1A0614}
+.metaPct{font-weight:800;font-size:.95rem;color:#9A6A00}
+.metaPct[data-batida]{color:#17705E}
+.metaTrilho{height:8px;border-radius:999px;background:rgba(18,6,34,.1);margin-top:6px;overflow:hidden}
+.metaTrilho > i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#E01F72,#FF7B39)}
+.metaTrilho > i[data-batida]{background:linear-gradient(90deg,#2A9C86,#2FB89A)}
+.metaRodape{margin-top:5px;font-size:.75rem;color:#7D6893}
 
-.aviso{margin:56px 16px 0;padding:10px 14px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(255,138,31,.35);color:var(--warning);font-size:.85rem}
+.aviso{margin:56px 16px 0;padding:10px 14px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(255,209,102,.35);color:var(--warning);font-size:.85rem}
 
 /* ── corpo: três colunas no desktop, uma no celular ── */
 .grade3{display:grid;gap:16px;padding:60px 16px 16px;max-width:1500px;margin:0 auto;grid-template-columns:minmax(260px,340px) minmax(0,1fr) minmax(280px,380px);align-items:start}

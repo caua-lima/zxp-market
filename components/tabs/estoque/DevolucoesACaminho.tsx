@@ -97,7 +97,7 @@ export default function DevolucoesACaminho({ podeEditar, onMudou }: { podeEditar
                           onChange={(e) => setQuantidades((q) => ({ ...q, [d.id]: e.target.value }))}
                           style={{ width: 70, marginLeft: 6, background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 8px", color: "var(--text)" }} />
                       </label>
-                      <button type="button" className="btn btn-success btn-sm" disabled={!!ocupado} onClick={() => void agir(d, "chegou")}>{ocupado === d.id ? "…" : "Chegou"}</button>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={!!ocupado} onClick={() => void agir(d, "chegou")}>{ocupado === d.id ? "…" : "Chegou"}</button>
                       <button type="button" className="btn btn-ghost btn-sm" disabled={!!ocupado} onClick={() => void agir(d, "encerrar")}>Não vai chegar</button>
                     </div>
                   )}

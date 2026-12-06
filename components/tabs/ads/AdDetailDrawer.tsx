@@ -169,7 +169,7 @@ export default function AdDetailDrawer({
 
         {/* F. Ações */}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
-          <button type="button" className="btn btn-success btn-sm" onClick={() => onIrParaAlteracoes(l.i.campaignId)}>Registrar alteração</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onIrParaAlteracoes(l.i.campaignId)}>Registrar alteração</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={copiarResumo}>Copiar resumo</button>
         </div>
     </Drawer>

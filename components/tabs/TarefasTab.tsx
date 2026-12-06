@@ -326,7 +326,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
           type="button" onClick={() => setSomenteAtrasadas((v) => !v)}
           style={{
             fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-            background: somenteAtrasadas ? "var(--red)" : "var(--surface2)", color: somenteAtrasadas ? "#fff" : "var(--muted)",
+            background: somenteAtrasadas ? "var(--red)" : "var(--surface2)", color: somenteAtrasadas ? "#1A0614" : "var(--muted)",
             border: `1px solid ${somenteAtrasadas ? "var(--red)" : "var(--border)"}`,
           }}
         >
@@ -480,7 +480,7 @@ function KanbanColuna({ status, label, dot, count, children }: {
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
-    <div className="kanban-col" ref={setNodeRef} style={isOver ? { borderColor: "var(--accent)", background: "rgba(233,169,45,.05)" } : undefined}>
+    <div className="kanban-col" ref={setNodeRef} style={isOver ? { borderColor: "var(--accent)", background: "rgba(255,123,57,.05)" } : undefined}>
       <div className="kanban-col-head">
         <span className="kanban-col-title">
           <span className="kanban-dot" style={{ background: dot }} />{label} ({count})
@@ -642,7 +642,7 @@ function DetalheDaTarefa({ task, onMover, onClose }: { task: Task; onMover: (s: 
       <div className="modal-btns" style={{ marginTop: 14 }}>
         {feita
           ? <button type="button" className="btn btn-ghost" onClick={() => onMover("todo")}>↩ Reabrir</button>
-          : <button type="button" className="btn btn-success" onClick={() => onMover("done")}>✓ Concluir</button>}
+          : <button type="button" className="btn btn-primary" onClick={() => onMover("done")}>✓ Concluir</button>}
         {!feita && task.status !== "doing" && <button type="button" className="btn btn-ghost" onClick={() => onMover("doing")}>Comecei a fazer</button>}
         <button type="button" className="btn btn-ghost" onClick={onClose}>Fechar</button>
       </div>
@@ -811,7 +811,7 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={onSave} disabled={saving}>
+        <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
           {saving ? "Salvando…" : erro ? "Tentar salvar de novo" : "Salvar Tarefa"}
         </button>
         <button

@@ -31,15 +31,16 @@ function DeltaTag({ c, positivoEhBom }: { c: ComparacaoMetrica; positivoEhBom: b
 }
 
 function Kpi({
-  label, valor, definicao, tooltip, cor, comparacao, positivoEhBom, semDados, confiabilidade,
+  label, valor, definicao, tooltip, cor, comparacao, positivoEhBom, semDados, confiabilidade, destaque,
 }: {
   label: string; valor: string; definicao: string; tooltip: string; cor?: string;
   comparacao?: ComparacaoMetrica; positivoEhBom?: boolean;
   semDados?: boolean;
   confiabilidade?: "confirmado" | "estimado" | "incompleto";
+  destaque?: boolean;
 }) {
   return (
-    <div className="kpi k-acc" title={tooltip} style={{ cursor: "help" }}>
+    <div className={`kpi k-acc${destaque ? " kpi-destaque" : ""}`} title={tooltip} style={{ cursor: "help" }}>
       <div className="k-lbl">{label}</div>
       <div className="k-val" style={{ color: semDados ? "var(--muted)" : cor }}>{semDados ? "—" : valor}</div>
       <div className="k-sub">{definicao}</div>
@@ -84,29 +85,30 @@ export default function AdsOverview({
   return (
     <div>
       <div className="kpi-grid">
+        {/* As duas respostas da tela primeiro, em destaque: o Ads se paga? e sobrou quanto? */}
+        <Kpi
+          label={pub ? "ROAS" : "TACOS"} valor={pub ? `${num(atual.eficiencia, 2)}x` : `${num(atual.eficiencia, 1)}%`}
+          definicao={pub ? "Vendas diretas ÷ investido" : "Investido ÷ vendas totais"}
+          tooltip={pub ? "Quanto voltou em venda direta pra cada R$1 investido em Ads." : "Fatia do faturamento do item que foi consumida pelo investimento em Ads — quanto menor, melhor."}
+          cor="var(--info)" destaque comparacao={cEficiencia} positivoEhBom={pub}
+        />
+        <Kpi
+          label="Lucro após Ads" valor={fmtBRL(atual.lucroAposAds)}
+          definicao="Receita − custo − taxas − frete − imposto − Ads"
+          tooltip="O que sobrou de verdade depois de pagar o produto, o Mercado Livre e o investimento em Ads."
+          cor={atual.lucroAposAds >= 0 ? "var(--green)" : "var(--red-text)"}
+          comparacao={cLucro} positivoEhBom={true} destaque
+        />
         <Kpi
           label="Investimento em Ads" valor={fmtBRL(atual.investimento)}
           definicao="Total gasto no período" tooltip="Soma do custo de todos os anúncios com investimento no período."
-          cor="var(--red)" comparacao={cInvest} positivoEhBom={false}
+          cor="var(--red-text)" comparacao={cInvest} positivoEhBom={false}
         />
         <Kpi
           label={pub ? "Receita atribuída" : "Receita analisada"} valor={fmtBRL(atual.receita)}
           definicao={pub ? "Vendas diretas do clique no ad" : "Todas as vendas do item (ads + orgânico)"}
           tooltip={pub ? "Compras feitas logo após clicar no anúncio." : "Tudo que os itens anunciados venderam no período, com ou sem Ads."}
           cor="var(--green)" comparacao={cReceita} positivoEhBom={true}
-        />
-        <Kpi
-          label="Lucro após Ads" valor={fmtBRL(atual.lucroAposAds)}
-          definicao="Receita − custo − taxas − frete − imposto − Ads"
-          tooltip="O que sobrou de verdade depois de pagar o produto, o Mercado Livre e o investimento em Ads."
-          cor={atual.lucroAposAds >= 0 ? "var(--green)" : "var(--red)"}
-          comparacao={cLucro} positivoEhBom={true}
-        />
-        <Kpi
-          label={pub ? "ROAS" : "TACOS"} valor={pub ? `${num(atual.eficiencia, 2)}x` : `${num(atual.eficiencia, 1)}%`}
-          definicao={pub ? "Vendas diretas ÷ investido" : "Investido ÷ vendas totais"}
-          tooltip={pub ? "Quanto voltou em venda direta pra cada R$1 investido em Ads." : "Fatia do faturamento do item que foi consumida pelo investimento em Ads — quanto menor, melhor."}
-          cor="var(--accent,#5b9bd5)" comparacao={cEficiencia} positivoEhBom={pub}
         />
       </div>
 

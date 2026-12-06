@@ -52,7 +52,7 @@ export default function ChatFlutuante({
           // `bottom` vem de .chat-fab (globals.css): 18px + a altura do teclado virtual, quando há.
           position: "fixed", right: 18, zIndex: 60,
           width: 52, height: 52, borderRadius: "50%",
-          background: "var(--brand)", color: "#10100E",
+          background: "var(--brand)", color: "#0B0314",
           border: "none", cursor: "pointer", fontSize: "1.25rem", fontWeight: 700,
           boxShadow: "0 4px 16px rgba(0,0,0,.4)",
           // Respeita a barra inferior do iPhone.

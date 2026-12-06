@@ -108,7 +108,7 @@ function LinhaDestino({
       {podeEditar && (
         <td data-label="Ações" data-cell="acoes">
           <div className="row-actions" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn btn-success btn-xs" disabled={!mudou || saving} onClick={salvar}>
+            <button type="button" className="btn btn-primary btn-xs" disabled={!mudou || saving} onClick={salvar}>
               {saving ? "Salvando…" : "Salvar"}
             </button>
           </div>

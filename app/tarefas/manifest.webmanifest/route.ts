@@ -20,8 +20,8 @@ export function GET() {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#10100E",
-    theme_color: "#10100E",
+    background_color: "#0B0314",
+    theme_color: "#0B0314",
     icons: [
       { src: "/manifest-icon-192", sizes: "192x192", type: "image/png" },
       { src: "/manifest-icon-512", sizes: "512x512", type: "image/png" },

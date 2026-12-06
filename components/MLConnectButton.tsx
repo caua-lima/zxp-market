@@ -94,7 +94,7 @@ export function MLConnectButton({ aviso }: { aviso?: string | null } = {}) {
           padding: "5px 12px",
           borderRadius: 8,
           background: "var(--green)",
-          color: "#fff",
+          color: "#06231D",
           fontWeight: 600,
           fontSize: ".82rem",
         }}
@@ -116,7 +116,7 @@ export function MLConnectButton({ aviso }: { aviso?: string | null } = {}) {
         alignItems: "center",
         gap: 6,
         background: connecting ? "var(--surface2)" : "var(--brand)",
-        color: connecting ? "var(--muted)" : "#10100E",
+        color: connecting ? "var(--muted)" : "#0B0314",
         fontWeight: 700,
         fontSize: ".82rem",
         padding: "5px 12px",

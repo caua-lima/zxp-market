@@ -185,7 +185,7 @@ export default function EditarMovimentoModal({
         {mudancas.length > 0 && (
           <div style={{
             fontSize: ".8rem", lineHeight: 1.6, padding: "8px 10px", borderRadius: 8,
-            background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.35)", color: "var(--text)",
+            background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.35)", color: "var(--text)",
           }}>
             <b>Vai mudar:</b> {mudancas.join(" · ")}
           </div>
@@ -196,7 +196,7 @@ export default function EditarMovimentoModal({
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={salvando}>Cancelar</button>
           <button
-            type="button" className="btn btn-success"
+            type="button" className="btn btn-primary"
             onClick={salvar}
             disabled={!podeSalvar || mudancas.length === 0}
             title={mudancas.length === 0 ? "Nada foi alterado" : undefined}

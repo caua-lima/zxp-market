@@ -17,7 +17,7 @@
 .kpiValor[data-tom="ruim"]{color:var(--red-text)}
 .kpiSub{margin-top:2px;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
 
-.aviso{padding:10px 14px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(255,138,31,.35);color:var(--warning);font-size:.85rem}
+.aviso{padding:10px 14px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(255,209,102,.35);color:var(--warning);font-size:.85rem}
 
 .grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .cartao{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card,12px);padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px}
@@ -35,13 +35,13 @@
 .busca{position:relative;display:flex;flex-direction:column;gap:6px}
 .resultados{list-style:none;margin:0;padding:4px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);display:flex;flex-direction:column;gap:2px;max-height:320px;overflow:auto}
 .resultado{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:0;border-radius:8px;background:transparent;color:var(--text);padding:9px 10px;font:inherit;cursor:pointer}
-.resultado:hover,.resultado:focus-visible{background:var(--surface-hover,#2A2B21);outline:none}
+.resultado:hover,.resultado:focus-visible{background:var(--surface-hover,#301846);outline:none}
 .resultadoNome{font-weight:700;font-size:.92rem}
 .resultadoInfo{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* carrinho */
 .carrinho{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.item{border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface-raised,#24251D)}
+.item{border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface-raised,#241039)}
 .itemTopo{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .itemNome{font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
 .tirar{flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:1.1rem;line-height:1;cursor:pointer}
@@ -82,8 +82,8 @@
 .fechar{width:100%;justify-content:center;font-size:1rem;padding:14px 20px}
 .fechar:disabled{opacity:.55;cursor:not-allowed;transform:none}
 
-.ok{padding:10px 12px;border-radius:8px;background:var(--green-bg);border:1px solid rgba(54,179,126,.4);color:var(--green);font-size:.85rem;line-height:1.4}
-.erro{padding:10px 12px;border-radius:8px;background:var(--red-bg);border:1px solid rgba(214,90,74,.4);color:var(--red-text);font-size:.85rem;line-height:1.4}
+.ok{padding:10px 12px;border-radius:8px;background:var(--green-bg);border:1px solid rgba(88,224,196,.4);color:var(--green);font-size:.85rem;line-height:1.4}
+.erro{padding:10px 12px;border-radius:8px;background:var(--red-bg);border:1px solid rgba(242,92,110,.4);color:var(--red-text);font-size:.85rem;line-height:1.4}
 
 /* lista de vendas */
 .pagamentos{display:flex;gap:6px;flex-wrap:wrap}

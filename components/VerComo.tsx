@@ -83,13 +83,13 @@ export function FaixaVerComo({ visao, onVoltar }: { visao: VisaoSimulada; onVolt
       role="status"
       style={{
         position: "sticky", top: 0, zIndex: 3000, display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap",
-        gap: 10, padding: "6px 12px", background: "var(--accent)", color: "#10100E", fontSize: ".82rem", fontWeight: 700,
+        gap: 10, padding: "6px 12px", background: "var(--accent)", color: "#0B0314", fontSize: ".82rem", fontWeight: 700,
       }}
     >
       <span>👁 Vendo como {visao.displayName} · {roleLabel(visao.papel)} — o que você fizer aqui vale de verdade</span>
       <button
         type="button" onClick={onVoltar}
-        style={{ border: 0, borderRadius: 8, padding: "4px 10px", background: "#10100E", color: "#fff", fontWeight: 800, cursor: "pointer", font: "inherit" }}
+        style={{ border: 0, borderRadius: 8, padding: "4px 10px", background: "#0B0314", color: "#fff", fontWeight: 800, cursor: "pointer", font: "inherit" }}
       >
         Voltar pra minha visão
       </button>

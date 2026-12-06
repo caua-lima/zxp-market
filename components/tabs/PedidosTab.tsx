@@ -118,7 +118,7 @@ function CancelDevolBadge({ pedido: p }: { pedido: Pedido }) {
   if (!p.cancelado && !p.devolvido) return null;
   const texto = p.devolvido ? "DEVOLVIDO" : "CANCELADO";
   return (
-    <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--danger,var(--red))", background: "var(--danger-soft,rgba(214,90,74,.12))", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
+    <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--danger,var(--red))", background: "var(--danger-soft,rgba(242,92,110,.12))", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
       {texto}
     </span>
   );
@@ -613,7 +613,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
             title={ehHoje ? "Voltar pro mês" : "Só os pedidos de hoje"}
             style={{
               fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-              background: ehHoje ? "var(--accent)" : "var(--surface2)", color: ehHoje ? "#fff" : "var(--muted)",
+              background: ehHoje ? "var(--accent)" : "var(--surface2)", color: ehHoje ? "#1A0614" : "var(--muted)",
               border: `1px solid ${ehHoje ? "var(--accent)" : "var(--border)"}`,
             }}
           >Hoje</button>
@@ -652,7 +652,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
             key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="chip-filtro"
             style={{
               fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-              background: filtro === id ? cor : "var(--surface2)", color: filtro === id ? "#fff" : "var(--muted)",
+              background: filtro === id ? cor : "var(--surface2)", color: filtro === id ? "#1A0614" : "var(--muted)",
               border: `1px solid ${filtro === id ? cor : "var(--border)"}`,
             }}
           >{label}</button>
@@ -907,7 +907,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                       key={p.order_id}
                       onClick={() => setDetalhe(p.order_id)}
                       style={{
-                        background: prej ? "rgba(214,90,74,.05)" : undefined,
+                        background: prej ? "rgba(242,92,110,.05)" : undefined,
                         boxShadow: `inset 3px 0 0 ${prej ? "var(--red)" : "var(--green)"}`,
                         cursor: "pointer",
                       }}
@@ -919,7 +919,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                         <span style={{ fontWeight: 600 }} title={p.produto}>{p.produto || "—"}</span>
                         {!p.vinculado && <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--warning)", background: "var(--warning-soft)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>SEM CADASTRO</span>}
                         {(p.itens?.length ?? 0) > 1 && (
-                          <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--accent)", background: "rgba(233,169,45,.14)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
+                          <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--accent)", background: "rgba(255,123,57,.14)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
                             {p.itens?.length} PRODUTOS
                           </span>
                         )}

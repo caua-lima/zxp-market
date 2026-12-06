@@ -262,7 +262,7 @@ export default function NotificationSettings({ open, onClose }: { open: boolean;
 
           {erroAoSalvar && <div role="alert" style={{ color: "var(--red-text)", fontSize: ".85rem" }}>{erroAoSalvar}</div>}
           <div className="modal-btns">
-            <button type="button" className="btn btn-success" onClick={salvar} disabled={saving}>{saving ? "Salvando…" : "Salvar preferências"}</button>
+            <button type="button" className="btn btn-primary" onClick={salvar} disabled={saving}>{saving ? "Salvando…" : "Salvar preferências"}</button>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
           </div>
         </div>

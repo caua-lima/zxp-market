@@ -126,13 +126,13 @@ export default function VincularSkuModal({ uid, produtos, onClose }: { uid: stri
       ) : erro ? (
         <div style={{
           margin: "12px 0", padding: 10, borderRadius: 8,
-          background: "rgba(214,90,74,.12)", border: "1px solid rgba(214,90,74,.4)",
+          background: "rgba(242,92,110,.12)", border: "1px solid rgba(242,92,110,.4)",
           fontFamily: "ui-monospace, monospace", fontSize: ".75rem", whiteSpace: "pre-wrap",
         }}>{erro}</div>
       ) : concluido ? (
         <div style={{
           margin: "12px 0", padding: "12px 14px", borderRadius: 8,
-          background: "rgba(54,179,126,.1)", border: "1px solid rgba(54,179,126,.4)",
+          background: "rgba(88,224,196,.1)", border: "1px solid rgba(88,224,196,.4)",
           color: "var(--green)", fontSize: ".86rem",
         }}>
           <b>{feito} produto{feito === 1 ? "" : "s"} vinculado{feito === 1 ? "" : "s"}.</b> Os dados do ML
@@ -162,7 +162,7 @@ export default function VincularSkuModal({ uid, produtos, onClose }: { uid: stri
                 </span>
               )}
               {resumo.aproximados > 0 && (
-                <span style={{ background: "var(--warning-soft)", border: "1px solid rgba(255,138,31,.4)", borderRadius: 6, padding: "4px 9px", color: "var(--warning)" }}>
+                <span style={{ background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.4)", borderRadius: 6, padding: "4px 9px", color: "var(--warning)" }}>
                   {resumo.aproximados} aproximado(s) — confira antes
                 </span>
               )}
@@ -196,8 +196,8 @@ export default function VincularSkuModal({ uid, produtos, onClose }: { uid: stri
                       <label key={n.mlb} style={{
                         display: "flex", gap: 8, alignItems: "flex-start", marginTop: 6,
                         padding: "6px 8px", borderRadius: 6, cursor: "pointer",
-                        background: on ? "rgba(54,179,126,.08)" : "var(--surface2)",
-                        border: `1px solid ${on ? "rgba(54,179,126,.35)" : "var(--border)"}`,
+                        background: on ? "rgba(88,224,196,.08)" : "var(--surface2)",
+                        border: `1px solid ${on ? "rgba(88,224,196,.35)" : "var(--border)"}`,
                       }}>
                         <input
                           type="checkbox" checked={on} onChange={() => alterna(chave)}
@@ -229,7 +229,7 @@ export default function VincularSkuModal({ uid, produtos, onClose }: { uid: stri
 
       <div className="modal-btns">
         {!concluido && plano.length > 0 && !erro && (
-          <button type="button" className="btn btn-success" onClick={aplicar} disabled={aplicando || carregando || totalMarcado === 0}>
+          <button type="button" className="btn btn-primary" onClick={aplicar} disabled={aplicando || carregando || totalMarcado === 0}>
             {aplicando ? `Vinculando… ${feito}` : `Vincular ${totalMarcado} anúncio(s)`}
           </button>
         )}

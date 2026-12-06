@@ -70,7 +70,7 @@ function CustoSemData({ item, onSalvo }: { item: SemData; onSalvo: () => void | 
   return (
     <div style={{
       display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, alignItems: "center",
-      padding: "8px 10px", borderRadius: 8, background: "var(--surface2)", border: "1px solid rgba(255,138,31,.45)",
+      padding: "8px 10px", borderRadius: 8, background: "var(--surface2)", border: "1px solid rgba(255,209,102,.45)",
     }}>
       <span style={{ fontFamily: "ui-monospace,monospace", fontSize: ".82rem", fontWeight: 700 }}>#{item.remessa}</span>
       <span style={{ fontSize: ".78rem", color: "var(--muted)" }}>custo {fmtBRL(item.custo)}</span>
@@ -80,7 +80,7 @@ function CustoSemData({ item, onSalvo }: { item: SemData; onSalvo: () => void | 
           aria-label={`Dia da remessa ${item.remessa}`}
           style={{ fontSize: 16, padding: "5px 8px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 7, color: "var(--text)" }}
         />
-        <button type="button" className="btn btn-success btn-xs" disabled={!dia || salvando} onClick={salvar}>
+        <button type="button" className="btn btn-primary btn-xs" disabled={!dia || salvando} onClick={salvar}>
           {salvando ? "Salvando…" : "Salvar dia"}
         </button>
       </span>
@@ -230,7 +230,7 @@ export default function CustosColetaFull({
                     gap: 8, alignItems: "center",
                     padding: "8px 10px", borderRadius: 8,
                     background: mudou ? "var(--warning-soft)" : "var(--surface2)",
-                    border: `1px solid ${invalida ? "var(--red)" : mudou ? "rgba(255,138,31,.45)" : "transparent"}`,
+                    border: `1px solid ${invalida ? "var(--red)" : mudou ? "rgba(255,209,102,.45)" : "transparent"}`,
                     transition: "background .15s, border-color .15s",
                   }}
                 >
@@ -285,7 +285,7 @@ export default function CustosColetaFull({
               display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10,
               marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)",
             }}>
-              <button type="button" className="btn btn-success" disabled={salvando} onClick={salvarTudo}>
+              <button type="button" className="btn btn-primary" disabled={salvando} onClick={salvarTudo}>
                 {salvando ? "Salvando…" : `Salvar ${alteracoes.length} alteração(ões)`}
               </button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={salvando} onClick={descartar}>

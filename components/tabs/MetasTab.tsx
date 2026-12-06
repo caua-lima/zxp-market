@@ -429,11 +429,11 @@ function GoalEntryRow({
       <div className="list-row-main">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 800, fontSize: ".95rem", textTransform: "capitalize" }}>{formatMesBR(entry.mes)}</span>
-          {isActive && <span className="chip" style={{ background: "var(--accent)", borderColor: "var(--accent)", color: "#fff", fontSize: ".75rem" }}>ATIVA</span>}
+          {isActive && <span className="chip" style={{ background: "var(--accent)", borderColor: "var(--accent)", color: "#1A0614", fontSize: ".75rem" }}>ATIVA</span>}
           {entry.label && <span style={{ fontSize: ".82rem", color: "var(--muted)" }}>· {entry.label}</span>}
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          {chip("Meta 1", entry.meta1, "#E9A92D")}
+          {chip("Meta 1", entry.meta1, "#FF7B39")}
           {chip("Meta 2", entry.meta2, "var(--accent)")}
           {chip("Meta 3", entry.meta3, "var(--accent)")}
           <span className="chip chip-green">margem {entry.metaMargem ?? 10}%</span>
@@ -569,7 +569,7 @@ function GoalEntryModal({
       {erro && <div className="note note-danger" role="alert" style={{ marginBottom: 10 }}>{erro}</div>}
 
       <div className="modal-btns">
-        <button type="button" className="btn btn-success" onClick={onSave} disabled={saving}>
+        <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
           {saving ? "Salvando…" : erro ? "Tentar salvar de novo" : "Salvar Meta"}
         </button>
         <button
