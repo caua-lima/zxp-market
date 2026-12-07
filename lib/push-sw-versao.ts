@@ -10,7 +10,7 @@
  * no primeiro esquecimento, e o diagnóstico passava a acusar "desatualizado" sobre
  * um SW correto — ou, pior, a aprovar um velho.
  */
-export const SW_VERSAO = "2026-12-06-identidade-da-apresentacao";
+export const SW_VERSAO = "2026-12-06-icones-versionados";
 /** N08: identidades já exibidas neste aparelho (mesmo cache do log). */
 export const CHAVE_DOS_EXIBIDOS = "/__push-exibidos";
 

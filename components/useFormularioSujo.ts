@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { marcarEdicao } from "@/lib/edicao-em-andamento";
 
 /**
  * O formulário tem alteração não salva?
@@ -16,5 +17,12 @@ import { useState } from "react";
  */
 export function useFormularioSujo(valor: unknown): boolean {
   const [aoAbrir] = useState(() => JSON.stringify(valor));
-  return JSON.stringify(valor) !== aoAbrir;
+  const sujo = JSON.stringify(valor) !== aoAbrir;
+  // Registra no indicador global: a atualização automática do app não recarrega por cima disto.
+  const id = useId();
+  useEffect(() => {
+    marcarEdicao(id, sujo);
+    return () => marcarEdicao(id, false);
+  }, [id, sujo]);
+  return sujo;
 }

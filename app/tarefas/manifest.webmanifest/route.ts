@@ -8,6 +8,8 @@
  * tarefas&task=…") abrir dentro do app — a raiz manda o Colaborador de volta
  * pra /tarefas levando a tarefa.
  */
+import { iconesDoManifest } from "@/lib/manifest-icones";
+
 export const dynamic = "force-static";
 
 export function GET() {
@@ -22,12 +24,13 @@ export function GET() {
     orientation: "any",
     background_color: "#0B0314",
     theme_color: "#0B0314",
-    icons: [
-      { src: "/manifest-icon-192", sizes: "192x192", type: "image/png" },
-      { src: "/manifest-icon-512", sizes: "512x512", type: "image/png" },
-    ],
+    icons: iconesDoManifest(),
   };
   return new Response(JSON.stringify(manifesto), {
-    headers: { "Content-Type": "application/manifest+json; charset=utf-8" },
+    headers: {
+      "Content-Type": "application/manifest+json; charset=utf-8",
+      // Endereço estável, conteúdo que muda: sempre revalidar (ver lib/config/cabecalhos.ts).
+      "Cache-Control": "public, max-age=0, must-revalidate",
+    },
   });
 }

@@ -1,17 +1,10 @@
-import { ImageResponse } from "next/og";
-import { comoDataUri, svgAppIcon } from "@/lib/marca";
+import { respostaDoIcone } from "@/lib/icone-resposta";
 
-export const dynamic = "force-static";
-
-// Ícone 192×192 do PWA, com a marca oficial (ver lib/marca.ts).
+/**
+ * Endereço ANTIGO do ícone 192×192, mantido porque está gravado em manifests
+ * de aparelhos já instalados e em pushes antigos. Serve o desenho atual com
+ * cache curto; o que é novo aponta pra /icone/app-192.png?v=… (lib/marca.ts).
+ */
 export function GET() {
-  return new ImageResponse(
-    (
-      <div style={{ width: "100%", height: "100%", display: "flex" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={comoDataUri(svgAppIcon())} alt="" width={192} height={192} />
-      </div>
-    ),
-    { width: 192, height: 192 },
-  );
+  return respostaDoIcone("app", 192, null);
 }

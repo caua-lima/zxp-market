@@ -5,6 +5,7 @@
 // (este app roda em mais de um deploy, cada um com seu próprio Firebase).
 import { CACHE_DO_LOG_DE_PUSH, CHAVE_DO_LOG_DE_PUSH, CHAVE_DOS_EXIBIDOS, SW_VERSAO } from "@/lib/push-sw-versao";
 import { decidirExibicao, registrarExibido } from "@/lib/domain/apresentacao-push";
+import { urlDoIcone } from "@/lib/marca";
 import { escolherJanela, juntarParametro, validarDeepLink } from "@/lib/domain/deep-link";
 
 export const dynamic = "force-static";
@@ -54,11 +55,15 @@ self.addEventListener("install", () => {
  * auxiliar exibe uma notificação mínima e a fecha em seguida: o navegador
  * conta como exibida, e a pessoa quase não vê.
  */
+/** Ícones da marca, versionados (lib/marca.ts). Mudam quando o desenho muda — e o corpo deste SW muda junto. */
+const ICONE = ${JSON.stringify(urlDoIcone("app-192.png"))};
+const BADGE = ${JSON.stringify(urlDoIcone("badge-96.png"))};
+
 async function exibirEFechar() {
   try {
     await self.registration.showNotification("ZXP Market", {
       body: "Atualizando…", tag: "zxp-vazio", silent: true,
-      icon: "/manifest-icon-192", badge: "/manifest-icon-192", data: { deepLink: "/", eventId: "", tipo: "vazio" },
+      icon: ICONE, badge: BADGE, data: { deepLink: "/", eventId: "", tipo: "vazio" },
     });
     const abertas = await self.registration.getNotifications({ tag: "zxp-vazio" });
     abertas.forEach((n) => n.close());
@@ -192,8 +197,10 @@ self.addEventListener("push", (event) => {
   const despertador = d.type === "full_agenda";
   const options = {
     body: d.body || "",
-    icon: d.icon || "/manifest-icon-192",
-    badge: d.badge || "/manifest-icon-192",
+    // Push antigo traz "/manifest-icon-192" como badge (o ícone inteiro, que vira
+    // quadrado branco no Android): o badge é sempre o monocromático daqui.
+    icon: d.icon || ICONE,
+    badge: BADGE,
     // A "tag" faz o sistema SUBSTITUIR um aviso já existente do mesmo pedido
     // em vez de empilhar outro — rede de segurança contra push duplicado.
     tag: d.tag || undefined,

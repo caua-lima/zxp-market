@@ -5,7 +5,8 @@ import { conferirAmbiente, OBRIGATORIAS_NAVEGADOR, OBRIGATORIAS_SERVIDOR, OPCION
 
 const RAIZ = join(__dirname, "..", "..");
 /** Do runtime/plataforma, não da configuração do app. */
-const DA_PLATAFORMA = new Set(["NODE_ENV", "NEXT_RUNTIME", "VERCEL_ENV", "VERCEL_URL", "CI"]);
+// NEXT_PUBLIC_VERSAO_DO_APP: quem define é o build (next.config.ts, a partir do commit), não a configuração.
+const DA_PLATAFORMA = new Set(["NODE_ENV", "NEXT_RUNTIME", "VERCEL_ENV", "VERCEL_URL", "CI", "NEXT_PUBLIC_VERSAO_DO_APP"]);
 
 function arquivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

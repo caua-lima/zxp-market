@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { frasesDoProduto } from "@/lib/marca";
+import { iconesDoManifest } from "@/lib/manifest-icones";
 
 // Convenção de arquivo do Next.js: isto vira /manifest.webmanifest e é
 // linkado no <head> automaticamente — é o que faz o navegador (Android/
@@ -11,6 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     name: frasesDoProduto().titulo.replace(" | ", " — "),
     short_name: "ZXP Market",
     description: frasesDoProduto().descricao,
+    /**
+     * Identidade da instalação. Sem `id`, o navegador usa o start_url ("/") —
+     * declarar o mesmo valor não muda nada pra quem já instalou e trava a
+     * identidade: o ícone e o nome podem mudar sem virar "outro app"
+     * instalado ao lado do antigo.
+     */
+    id: "/",
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -21,9 +29,6 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "any",
     background_color: "#0B0314",
     theme_color: "#0B0314",
-    icons: [
-      { src: "/manifest-icon-192", sizes: "192x192", type: "image/png" },
-      { src: "/manifest-icon-512", sizes: "512x512", type: "image/png" },
-    ],
+    icons: iconesDoManifest(),
   };
 }

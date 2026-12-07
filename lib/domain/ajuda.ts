@@ -322,6 +322,18 @@ export const TOPICOS: Topico[] = [
     relacionados: ["notificacoes"],
   },
   {
+    id: "icone-antigo",
+    pergunta: "O ícone do app na tela de início continua o antigo. O que faço?",
+    termos: ["icone antigo", "icone velho", "icone nao mudou", "icone nao atualiza", "logo antiga", "logo velha", "trocar icone"],
+    resposta:
+      "Não atrapalha nada: o app por dentro já está na versão nova. Só o desenho na tela de início pode demorar.\n\n"
+      + "No Android, o Chrome atualiza o ícone sozinho em alguns dias — às vezes pergunta se pode trocar; é só aceitar.\n\n"
+      + "No iPhone, o iOS guarda o ícone de quando o app foi adicionado e não troca depois. Se quiser o novo: "
+      + "segure o ícone › Remover App › Remover da Tela de Início, e adicione de novo pelo Safari › Compartilhar › Adicionar à Tela de Início. "
+      + "Depois de adicionar de novo, entre e ative as notificações outra vez — no iPhone a permissão é do ícone instalado.",
+    relacionados: ["instalar-celular", "notificacoes"],
+  },
+  {
     id: "taxas-ml",
     pergunta: "Como funcionam as taxas do Mercado Livre?",
     aba: "pedidos",

@@ -61,3 +61,20 @@ export function cabecalhosDeSeguranca(opcoes: { dev: boolean }): Cabecalho[] {
   if (!opcoes.dev) lista.push({ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" });
   return lista;
 }
+
+/**
+ * Cache de endereços ESTÁVEIS com conteúdo que muda.
+ *
+ * O manifest (/manifest.webmanifest, /tarefas/manifest.webmanifest) não pode
+ * mudar de endereço — o endereço e o `id` são a identidade do app instalado;
+ * trocar criaria uma instalação duplicada. Então ele é sempre revalidado: o
+ * navegador pergunta "mudou?" e recebe 304 quando não mudou. As imagens que
+ * ele cita é que levam versão no endereço (lib/marca.ts, `urlDoIcone`).
+ */
+export function regrasDeCache(): { source: string; headers: Cabecalho[] }[] {
+  const revalidar: Cabecalho[] = [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }];
+  return [
+    { source: "/manifest.webmanifest", headers: revalidar },
+    { source: "/favicon.ico", headers: [{ key: "Cache-Control", value: "public, max-age=86400, must-revalidate" }] },
+  ];
+}

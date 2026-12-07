@@ -68,6 +68,79 @@ export function svgFavicon(): string {
   return svgAppIcon();
 }
 
+/**
+ * Ícone MASKABLE (Android): o sistema recorta o ícone no formato do aparelho
+ * (círculo, gota, quadrado arredondado) e pode cortar até 10% de cada borda.
+ *
+ * Por isso é a ÚNICA variante com o traço reduzido: fundo onyx sangrando até
+ * a borda (sem canto arredondado — quem arredonda é o sistema) e o Z inteiro
+ * dentro do círculo seguro de raio 40% (80 de 200) em volta do centro. As
+ * pontas em "miter" dos cantos agudos do Z vão a ~137 do centro (100,100) —
+ * mais longe que os vértices sugerem; medido em pixel no teste. Com escala
+ * 0,56 caem pra ~77, dentro da zona segura.
+ */
+export function svgMaskable(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="${MARCA_ONYX}"/><g transform="translate(100 100) scale(0.56) translate(-100 -100)"><polyline ${TRACO} stroke="${MARCA_DOURADO}"/></g></svg>`;
+}
+
+/**
+ * Ícone pequeno da barra de status no Android (`badge` da notificação).
+ *
+ * O Android usa SÓ o canal alfa: qualquer cor vira branco e o fundo opaco
+ * vira um quadrado branco. Antes o badge era o ícone do app inteiro — na
+ * barra aparecia um quadrado chapado. Aqui é o Z sozinho, branco, sobre fundo
+ * transparente, com respiro pra não encostar na borda.
+ */
+export function svgBadge(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><g transform="translate(100 100) scale(0.7) translate(-100 -100)"><polyline ${TRACO} stroke="#FFFFFF"/></g></svg>`;
+}
+
+/**
+ * Hash curto e determinístico (FNV-1a 32 bits). Puro: roda no servidor, no
+ * cliente e no Service Worker, sem crypto.
+ */
+function fnv1a(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Versão dos ícones: muda SOZINHA quando o desenho muda (é o hash dos SVGs),
+ * e só então. Vai como `?v=` em toda URL de ícone — o navegador, o Android e
+ * o cache da CDN tratam a URL nova como arquivo novo, e a URL antiga pode ser
+ * guardada por um ano sem risco de servir desenho velho com nome novo.
+ *
+ * O sufixo `r1` é a versão do RENDERIZADOR: se a geração do PNG mudar sem o
+ * SVG mudar (tamanho, antialias), suba o número.
+ */
+export const VERSAO_DOS_ICONES = fnv1a([svgAppIcon(), svgMaskable(), svgBadge(), "r1"].join("|"));
+
+/** As variantes servidas por app/icone/[nome]/route.tsx. Nome do arquivo → tamanho e desenho. */
+export const VARIANTES_DE_ICONE = {
+  "favicon-32.png": { tamanho: 32, desenho: "app" },
+  "apple-180.png": { tamanho: 180, desenho: "app" },
+  "app-192.png": { tamanho: 192, desenho: "app" },
+  "app-512.png": { tamanho: 512, desenho: "app" },
+  "maskable-192.png": { tamanho: 192, desenho: "maskable" },
+  "maskable-512.png": { tamanho: 512, desenho: "maskable" },
+  "badge-96.png": { tamanho: 96, desenho: "badge" },
+} as const satisfies Record<string, { tamanho: number; desenho: "app" | "maskable" | "badge" }>;
+
+export type NomeDoIcone = keyof typeof VARIANTES_DE_ICONE;
+
+/** URL versionada de um ícone — a única forma de referenciar ícone no app. */
+export function urlDoIcone(nome: NomeDoIcone): string {
+  return `/icone/${nome}?v=${VERSAO_DOS_ICONES}`;
+}
+
+export function svgDoDesenho(desenho: "app" | "maskable" | "badge"): string {
+  return desenho === "maskable" ? svgMaskable() : desenho === "badge" ? svgBadge() : svgAppIcon();
+}
+
 /** Data URI pronto pra usar em <img src=...> dentro do ImageResponse. */
 export function comoDataUri(svg: string): string {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;

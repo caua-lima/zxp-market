@@ -1,3 +1,4 @@
+import { urlDoIcone } from "@/lib/marca";
 import type { SalePushPayload } from "@/lib/domain/notifications";
 
 /**
@@ -17,8 +18,10 @@ export function serializarPayload(payload: SalePushPayload): Record<string, stri
     type: payload.type,
     title: payload.title,
     body: payload.body,
-    icon: payload.icon ?? "/manifest-icon-192",
-    badge: payload.badge ?? "/manifest-icon-192",
+    // Versionados (lib/marca.ts): o aparelho busca o desenho atual, e o badge é
+    // o Z monocromático — o ícone inteiro virava um quadrado branco na barra do Android.
+    icon: payload.icon ?? urlDoIcone("app-192.png"),
+    badge: payload.badge ?? urlDoIcone("badge-96.png"),
     tag: payload.tag,
     orderId: payload.orderId ?? "",
     deepLink: payload.deepLink,

@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Oswald, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/lib/firebase/auth-context";
 import ViewportVisivel from "@/components/ViewportVisivel";
+import AtualizacaoDoApp from "@/components/AtualizacaoDoApp";
 import "./globals.css";
-import { frasesDoProduto } from "@/lib/marca";
+import { frasesDoProduto, urlDoIcone } from "@/lib/marca";
 
 // Tema tropical (06/12/2026), parente do ZXP Finance: Plus Jakarta Sans no
 // corpo (menus, tabelas, números — legível e com algarismos tabulares) e
@@ -22,6 +23,17 @@ export const metadata: Metadata = {
   title: frasesDoProduto().titulo,
   description: frasesDoProduto().descricao,
   applicationName: "ZXP Market",
+  /**
+   * Ícones declarados à mão, com `?v=` da versão do desenho (lib/marca.ts).
+   * Eram arquivos de convenção (app/icon.tsx, app/apple-icon.tsx): o hash que
+   * o Next põe neles acompanha o ARQUIVO, não o desenho em lib/marca.ts — uma
+   * mudança de cor lá não mudaria a URL, e o navegador seguiria com o velho.
+   */
+  icons: {
+    // O /favicon.ico (app/favicon.ico) o Next já declara sozinho, com hash do arquivo.
+    icon: [{ url: urlDoIcone("favicon-32.png"), type: "image/png", sizes: "32x32" }],
+    apple: [{ url: urlDoIcone("apple-180.png"), sizes: "180x180", type: "image/png" }],
+  },
   // manifest.ts na raiz do app já é linkado automaticamente pelo Next — isto
   // aqui é só a parte que o manifest NÃO cobre: o iOS Safari ignora o
   // manifest pra instalação e só reconhece "Adicionar à Tela de Início" via
@@ -73,6 +85,7 @@ export default function RootLayout({
       <body>
         <ViewportVisivel />
         <AuthProvider>{children}</AuthProvider>
+        <AtualizacaoDoApp />
       </body>
     </html>
   );
