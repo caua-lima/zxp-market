@@ -48,7 +48,7 @@ import RevenueLineChart from "./RevenueLineChart";
 import DayDetailModal from "./DayDetailModal";
 import { isTaskAtrasada, type Task } from "@/lib/domain/types";
 import { watchTasks } from "@/lib/firebase/data";
-import { margemSemProdutos, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
+import { avisoDoRecorte, margemSemProdutos, rotuloDoRecorte, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
 
 type Props = { data: UserData; onVerEstoque?: () => void; onVerMetas?: () => void; onNavigate?: (tab: string) => void };
 
@@ -1614,16 +1614,19 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   const tarefasVencidas = useMemo(() => tasks.filter(isTaskAtrasada), [tasks]);
   /**
    * Margem SEM os produtos em queima de preço (lib/domain/margem-sem-produtos):
-   * em novembro/2026, os açaís. O número grande da margem é o "sem"; o
-   * "contando os açaís" fica embaixo. Sem nada a tirar, é a margem de sempre.
+   * novembro/2026, os açaís; desde dezembro/2026, o Mate Tostado e Limão. O
+   * número grande da margem é o "sem"; o aviso e a margem "contando" ficam
+   * embaixo. Sem nada a tirar, é a margem de sempre.
    */
   const semQueima = useMemo(
     () => (mlMetrics ? margemSemProdutos(mlMetrics, termosPadraoDoMes(range.from)) : null),
     [mlMetrics, range.from],
   );
   const margemDoPeriodo = semQueima?.margemSem ?? mlMetrics?.margemComCustos ?? 0;
+  // Os produtos fora da margem no período (lib/domain/margem-sem-produtos): nome e aviso.
+  const rotuloFora = rotuloDoRecorte(range.from) ?? "";
   const notaDaMargem = semQueima
-    ? `contando os açaís: ${fmtPct(mlMetrics?.margemComCustos ?? 0, 1)}${semQueima.tirados.margem != null ? ` · açaís: ${fmtPct(semQueima.tirados.margem, 1)}` : ""}`
+    ? `⚠ ${avisoDoRecorte(range.from) ?? ""} · contando: ${fmtPct(mlMetrics?.margemComCustos ?? 0, 1)}${semQueima.tirados.margem != null ? ` · só ${rotuloFora}: ${fmtPct(semQueima.tirados.margem, 1)}` : ""}`
     : undefined;
   const [mlAccount, setMlAccount] = useState<{ user?: { nickname?: string; site_id?: string } } | null>(null);
   const [diag, setDiag] = useState<string | null>(null);
@@ -2037,15 +2040,15 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
                 },
                 {
                   key: "margemLiquida",
-                  label: semQueima ? "Margem líquida (sem açaí)" : "Margem líquida",
+                  label: semQueima ? `Margem líquida (sem ${rotuloFora})` : "Margem líquida",
                   value: margemDoPeriodo,
                   format: "percent",
                   tone: margemDoPeriodo >= (goals?.metaMargem ?? 10) ? "pos" : "warn",
                   tooltip: semQueima
-                    ? "Lucro líquido ÷ retorno do período SEM os açaís (queima de preço pra girar caixa). Embaixo, a margem contando os açaís e a margem só deles."
+                    ? `Lucro líquido ÷ retorno do período SEM ${rotuloFora} (${avisoDoRecorte(range.from) ?? ""}). Faturamento e lucro em reais continuam contando tudo. Embaixo, a margem contando ${rotuloFora} e a margem só dele.`
                     : "Lucro líquido dividido pelo retorno (valor da venda − taxa ML − frete) do período — não pelo faturamento bruto nem pelo líquido.",
                   nota: notaDaMargem,
-                  // Comparar o "sem açaí" com o mês passado inteiro misturaria duas réguas: a variação fica só sem o recorte.
+                  // Comparar a margem "sem" com o mês passado inteiro misturaria duas réguas: a variação fica só sem o recorte.
                   delta: semQueima ? undefined : { current: mlMetrics.margemComCustos ?? 0, previous: prevMetrics?.margemComCustos, mode: "points", label: prevLabel },
                 },
                 {

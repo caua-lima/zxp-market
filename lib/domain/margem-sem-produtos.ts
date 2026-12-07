@@ -13,13 +13,45 @@
  * empresa, não dos açaís.
  */
 
-/** Quais produtos saem, por mês. Novembro/2026: os açaís (o pedido). Outros meses: nenhum, até alguém ligar. */
-const PADRAO_POR_MES: Record<string, string[]> = {
-  "2026-11": ["açaí"],
-};
+/**
+ * Quais produtos saem da margem, e desde quando.
+ *
+ *  - Novembro/2026: os açaís (pedido de 03/11/2026).
+ *  - Desde dezembro/2026: o Mate Tostado e Limão — pedido de 06/12/2026:
+ *    "estamos queimando preço e estoque". Vale para TODAS as vendas dele, até
+ *    alguém fechar o recorte (preencher `ate`). A tela mostra um aviso
+ *    lembrando que ele está fora, com a margem contando ele ao lado.
+ *
+ * Um termo casa quando TODAS as suas palavras aparecem no título, em qualquer
+ * ordem ("mate tostado limão" casa com "Erva Mate Trot's Tostado Limão 500g").
+ */
+export type RecorteDaMargem = { de: string; ate?: string; termos: string[]; rotulo: string; motivo: string };
+
+export const RECORTES_DA_MARGEM: readonly RecorteDaMargem[] = [
+  { de: "2026-11", ate: "2026-11", termos: ["açaí"], rotulo: "açaís", motivo: "queima de preço pra girar caixa" },
+  { de: "2026-12", termos: ["mate tostado limão"], rotulo: "Mate Tostado e Limão", motivo: "queima de preço e estoque" },
+];
+
+export function recortesDoMes(mes: string): RecorteDaMargem[] {
+  const m = mes.slice(0, 7);
+  return RECORTES_DA_MARGEM.filter((r) => m >= r.de && (!r.ate || m <= r.ate));
+}
 
 export function termosPadraoDoMes(mes: string): string[] {
-  return PADRAO_POR_MES[mes.slice(0, 7)] ?? [];
+  return recortesDoMes(mes).flatMap((r) => r.termos);
+}
+
+/** "Mate Tostado e Limão" / "açaís e Mate Tostado e Limão" — pro rótulo e o aviso da tela. null sem recorte. */
+export function rotuloDoRecorte(mes: string): string | null {
+  const r = recortesDoMes(mes);
+  return r.length ? r.map((x) => x.rotulo).join(" e ") : null;
+}
+
+/** O aviso que fica na tela enquanto o recorte vale. */
+export function avisoDoRecorte(mes: string): string | null {
+  const r = recortesDoMes(mes);
+  if (!r.length) return null;
+  return r.map((x) => `${x.rotulo} fora da margem (${x.motivo})`).join(" · ");
 }
 
 /** Sem acento e em minúsculas: "Açaí", "ACAI" e "açai" são o mesmo termo. */
@@ -27,11 +59,13 @@ function normalizar(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+const LIGACOES = new Set(["e", "de", "da", "do", "com"]);
+
 export function ehProdutoTirado(titulo: string, termos: readonly string[]): boolean {
   const t = normalizar(titulo);
   return termos.some((termo) => {
-    const x = normalizar(termo).trim();
-    return x.length > 0 && t.includes(x);
+    const palavras = normalizar(termo).split(/\s+/).filter((p) => p && !LIGACOES.has(p));
+    return palavras.length > 0 && palavras.every((p) => t.includes(p));
   });
 }
 

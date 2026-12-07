@@ -1,5 +1,6 @@
 "use client";
 
+import { margemSemProdutos, rotuloDoRecorte, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
 import { useFormularioSujo } from "@/components/useFormularioSujo";
 import { mensagemDeErroDeSalvamento } from "@/lib/domain/salvar-formulario";
 import { useEffect, useMemo, useState } from "react";
@@ -20,6 +21,17 @@ import { getRevenuePaceLabel, getRevenuePaceStatus, selectActiveGoal } from "@/l
 import { calcularMetaDiaria, idealAteHoje } from "@/lib/domain/meta-diaria";
 import TelaHeader from "@/components/TelaHeader";
 import { resumirEstadoDaTela } from "@/lib/domain/estado-da-tela";
+
+/**
+ * A margem que conta pra meta: sem os produtos em queima de preço do mês
+ * (lib/domain/margem-sem-produtos) — a mesma régua do Dashboard.
+ */
+function margemDaMeta(j: { margemComCustos?: number; lucroComCustos?: number; totalRetorno?: number; anuncios?: { title: string; retorno: number; lucro: number }[] }, mes: string): number {
+  const sem = Array.isArray(j.anuncios)
+    ? margemSemProdutos({ lucroComCustos: j.lucroComCustos ?? 0, totalRetorno: j.totalRetorno ?? 0, anuncios: j.anuncios }, termosPadraoDoMes(mes))
+    : null;
+  return sem?.margemSem ?? j.margemComCustos ?? 0;
+}
 
 type MetricsAtivo = { faturamentoLiquido: number; lucroComCustos: number; margemComCustos: number; faturamentoHoje: number };
 
@@ -65,7 +77,7 @@ export default function MetasTab({
       meses.map((m) =>
         authedFetch(`/api/ml/metrics?month=${m}`, { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
-          .then((j) => [m, j ? { faturamentoLiquido: j.faturamentoLiquido ?? 0, margemComCustos: j.margemComCustos ?? 0 } : null] as const)
+          .then((j) => [m, j ? { faturamentoLiquido: j.faturamentoLiquido ?? 0, margemComCustos: margemDaMeta(j, m) } : null] as const)
           .catch(() => [m, null] as const),
       ),
     ).then((entries) => {
@@ -122,7 +134,7 @@ export default function MetasTab({
           m: {
             faturamentoLiquido: j.faturamentoLiquido ?? 0,
             lucroComCustos: j.lucroComCustos ?? 0,
-            margemComCustos: j.margemComCustos ?? 0,
+            margemComCustos: margemDaMeta(j, activeEntry.mes),
             faturamentoHoje: j.faturamentoHoje ?? 0,
           },
         });
@@ -345,7 +357,7 @@ export default function MetasTab({
                             border: `1px solid ${margemOk ? "var(--green)" : "var(--red)"}`,
                           }}
                         >
-                          margem {fmtPct(realizado.margemComCustos, 1)} (meta {margemMeta}%)
+                          margem {fmtPct(realizado.margemComCustos, 1)}{rotuloDoRecorte(entry.mes) ? ` sem ${rotuloDoRecorte(entry.mes)}` : ""} (meta {margemMeta}%)
                         </span>
                       )}
                     </div>
