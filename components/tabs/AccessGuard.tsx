@@ -346,7 +346,10 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
     isOwner || (papel === "partner" && permissoes.includes(tab));
   // Etiquetas não é aba de papel: Colaborador usa (pelo /tarefas) e o Sócio só se o owner liberar.
   const podeVer = (aba: string) =>
-    aba === "etiquetas" ? podeCapacidade(papel, permissoes, "usar_etiquetas") : podeVerAba(papel, aba);
+    aba === "etiquetas" ? podeCapacidade(papel, permissoes, "usar_etiquetas")
+      // Atendimento: todo o time (atender_clientes) — a mesma capacidade que a API exige.
+      : aba === "atendimento" ? podeCapacidade(papel, permissoes, "atender_clientes")
+      : podeVerAba(papel, aba);
   const displayName = visao ? visao.displayName : access.entry?.displayName || user.displayName || currentEmail;
   return (
     <AccessCtx.Provider value={{

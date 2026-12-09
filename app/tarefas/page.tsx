@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BotaoMinhaSenha } from "@/components/VerSenhaModal";
 import { useAuth } from "@/lib/firebase/auth-context";
 import LoginCard from "@/components/LoginCard";
@@ -10,6 +10,9 @@ import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
 import TarefasTab from "@/components/tabs/TarefasTab";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { initForegroundPush } from "@/lib/firebase/push";
+import { useAbrirDoServiceWorker } from "@/components/useAbrirDoServiceWorker";
+import { lerContexto } from "@/lib/domain/contexto-url";
+import { paginaDoAtendimento } from "@/lib/domain/destino-notificacao";
 
 /**
  * O APP DE TAREFAS — /tarefas.
@@ -45,6 +48,14 @@ function TelaDeTarefas() {
   // Aviso de tarefa nova com o app aberto (o Service Worker cuida do app fechado).
   useEffect(() => { void initForegroundPush(); }, []);
 
+  // Toque na notificação com o app aberto: antes só trazia a janela pra frente.
+  const router = useRouter();
+  useAbrirDoServiceWorker((destino) => {
+    const c = lerContexto(new URL(destino, window.location.origin).searchParams, ["tarefas", "atendimento"]);
+    if (c.aba === "atendimento") { window.location.assign(paginaDoAtendimento(c)); return; }
+    if (c.tipoDoItem === "tarefa" && c.item) router.replace(`/tarefas?task=${encodeURIComponent(c.item)}`);
+  });
+
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
       <header
@@ -59,6 +70,7 @@ function TelaDeTarefas() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <PushNotificationToggle />
+          {podeVer("atendimento") && <Link className="btn btn-ghost btn-sm" href="/atendimento">Atendimento</Link>}
           {podeVer("etiquetas") && <Link className="btn btn-ghost btn-sm" href="/etiquetas">Etiquetas</Link>}
           {papel !== "equipe" && <Link className="btn btn-ghost btn-sm" href="/">Painel</Link>}
           <BotaoMinhaSenha className="btn btn-ghost btn-sm" />

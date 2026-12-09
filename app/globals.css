@@ -1681,3 +1681,28 @@ details.ver-mais[open] .ver-mais-aberto { display: block; text-align: right; pad
 .app-update-texto{flex:1;min-width:180px;line-height:1.4}
 .app-update-acoes{display:flex;gap:6px}
 @media(pointer:coarse){.app-update-acoes .btn{min-height:44px}}
+
+/* ── Atendimento (perguntas e mensagens pós-venda) ─────────────────────── */
+.notif-cat-atendimento{--cat:var(--tp-sky)}
+.atd-grade{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.atd-grade{grid-template-columns:1fr}.atd-grade.tem-detalhe .atd-lista{display:none}.atd-grade:not(.tem-detalhe) .atd-detalhe{display:none}}
+.atd-lista{display:flex;flex-direction:column;gap:8px;min-width:0}
+.atd-item{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text);cursor:pointer;font:inherit}
+.atd-item:hover{border-color:var(--muted)}
+.atd-item.ativo{border-color:var(--tp-sky);box-shadow:inset 3px 0 0 var(--tp-sky)}
+.atd-item-mini{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--surface2);flex-shrink:0}
+.atd-item-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.atd-item-titulo{font-size:.75rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atd-item-corpo{font-size:.875rem;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.atd-item-meta{font-size:.72rem;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.atd-novo{width:8px;height:8px;border-radius:50%;background:var(--tp-sky);flex-shrink:0;margin-top:6px}
+.atd-conversa{display:flex;flex-direction:column;gap:8px;max-height:min(55vh,520px);overflow-y:auto;padding:4px 2px}
+.atd-bolha{max-width:85%;padding:8px 12px;border-radius:14px;font-size:.875rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface2);border:1px solid var(--border)}
+.atd-bolha.loja{align-self:flex-end;background:rgba(var(--brand-rgb),.12);border-color:rgba(var(--brand-rgb),.3)}
+.atd-bolha-hora{display:block;font-size:.68rem;color:var(--muted);margin-top:4px}
+.atd-contador{font-size:.72rem;color:var(--muted);text-align:right}
+.atd-contador.estourou{color:var(--red-text)}
+.atd-avisos{display:flex;flex-direction:column;gap:4px}
+.atd-aviso{display:flex;gap:8px;align-items:baseline;background:none;border:none;padding:4px 2px;text-align:left;color:var(--text);cursor:pointer;font:inherit;font-size:.8rem;line-height:1.35}
+.atd-aviso.lido{color:var(--muted)}
+.atd-aviso:hover{text-decoration:underline}

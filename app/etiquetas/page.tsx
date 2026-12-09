@@ -40,6 +40,7 @@ function TelaDeEtiquetas() {
         <div style={{ fontWeight: 900, letterSpacing: ".02em" }}>ZXP <span style={{ color: "var(--accent)" }}>Etiquetas</span></div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {podeVer("tarefas") && <Link className="btn btn-ghost btn-sm" href="/tarefas">Tarefas</Link>}
+          {podeVer("atendimento") && <Link className="btn btn-ghost btn-sm" href="/atendimento">Atendimento</Link>}
           {papel !== "equipe" && <Link className="btn btn-ghost btn-sm" href="/?tab=etiquetas">Painel</Link>}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>Sair</button>
         </div>

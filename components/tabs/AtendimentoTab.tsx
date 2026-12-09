@@ -1,0 +1,453 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { authedFetch } from "@/lib/api/authed-fetch";
+import { useAuth } from "@/lib/firebase/auth-context";
+import TelaHeader from "@/components/TelaHeader";
+import EstadoVazio from "@/components/EstadoVazio";
+import { assistirFeed, marcarVariosLidos } from "@/lib/firebase/notificacoes";
+import { estaLido } from "@/lib/domain/central-feed";
+import type { NotificationEvent } from "@/lib/domain/notifications";
+import { LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, trecho } from "@/lib/domain/atendimento";
+
+/**
+ * ATENDIMENTO (pedido do dono, 08/12/2026): perguntas de comprador e mensagens
+ * pós-venda não respondidas, com resposta pelo próprio app.
+ *
+ * ─── O QUE ESTA TELA FAZ NO MERCADO LIVRE ───────────────────────────────
+ *
+ * Ler não muda nada lá: a conversa é lida com `mark_as_read=false`. Só o botão
+ * de enviar escreve — POST /answers (a resposta fica PÚBLICA no anúncio) ou a
+ * mensagem pós-venda (vai direto ao comprador). Cada envio leva uma trava no
+ * servidor (lib/domain/atendimento › decidirTrava): duplo toque, rede que
+ * reenvia ou duas pessoas na mesma pergunta não mandam duas respostas.
+ *
+ * ─── E AS NOTIFICAÇÕES ──────────────────────────────────────────────────
+ *
+ * Os avisos de pergunta e de mensagem vivem no feed pessoal de quem atende
+ * (lib/ml/atendimento › quemAtende). A tela escuta esse feed: mostra os
+ * avisos recentes, marca com um ponto o item que tem aviso não lido, recarrega
+ * a lista quando chega aviso novo e marca como lido ao abrir o item.
+ */
+
+type Aba = "perguntas" | "mensagens";
+export type ItemAberto = { tipo: "pergunta" | "conversa"; id: string } | null;
+
+type Anuncio = { id: string; titulo: string; miniatura: string | null; link: string | null };
+type Pergunta = {
+  id: string; texto: string; itemId: string; status: string; criadaEm: number | null;
+  resposta: { texto: string; status: string; criadaEm: number | null } | null;
+  anuncio: Anuncio | null;
+};
+type Mensagem = { id: string; de: string; texto: string; criadaEm: number | null; status: string; daLoja?: boolean };
+type Pedido = { pedidos: string[]; produtos: string[]; status: string | null; criadoEm: string | null };
+type Conversa = {
+  packId: string; aguardando: boolean; naoRespondidas: number; status: string; substatus: string | null;
+  limite: number; podeResponder: boolean; ultima: Mensagem | null; pedido: Pedido; mensagens?: Mensagem[];
+};
+
+type Erro = { mensagem: string; codigo?: string };
+
+const TIPOS_DO_ATENDIMENTO = new Set(["question_new", "message_new"]);
+
+function quando(ms: number | null | undefined): string {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const hoje = new Date();
+  const mesmoDia = d.toDateString() === hoje.toDateString();
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return mesmoDia ? `hoje ${hora}` : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${hora}`;
+}
+
+async function lerJson<T>(r: Response): Promise<T & { error?: string; mensagem?: string }> {
+  return (await r.json().catch(() => ({}))) as T & { error?: string; mensagem?: string };
+}
+
+function erroDe(r: Response, j: { error?: string; mensagem?: string }): Erro {
+  if (r.status === 403) return { mensagem: "Seu acesso não inclui o Atendimento. Peça ao dono pra liberar em Acesso.", codigo: "forbidden" };
+  return { mensagem: j.mensagem || `O servidor respondeu ${r.status}.`, codigo: j.error };
+}
+
+/** Id do rascunho: o mesmo envio repetido leva o mesmo id e o servidor não duplica. */
+function novoIdDeEnvio(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export default function AtendimentoTab({
+  aberto, chaveDeNavegacao, filtroInicial, onAbrir, onFechar,
+}: {
+  aberto: ItemAberto;
+  chaveDeNavegacao: number;
+  filtroInicial?: Aba | null;
+  onAbrir: (item: NonNullable<ItemAberto>) => void;
+  onFechar: () => void;
+}) {
+  const { user } = useAuth();
+  const email = (user?.email ?? "").toLowerCase();
+  const [aba, setAba] = useState<Aba>(() => (aberto?.tipo === "conversa" ? "mensagens" : aberto?.tipo === "pergunta" ? "perguntas" : filtroInicial ?? "perguntas"));
+
+  const [perguntas, setPerguntas] = useState<Pergunta[] | null>(null);
+  const [conversas, setConversas] = useState<Conversa[] | null>(null);
+  const [avisoParcial, setAvisoParcial] = useState<string | null>(null);
+  const [erroLista, setErroLista] = useState<Erro | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const [avisos, setAvisos] = useState<NotificationEvent[]>([]);
+
+  // Deep link abre já na aba do item.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- segue a navegação (toque na notificação), que vem de fora
+    if (aberto?.tipo === "conversa") setAba("mensagens");
+    else if (aberto?.tipo === "pergunta") setAba("perguntas");
+  }, [aberto?.tipo, aberto?.id, chaveDeNavegacao]);
+
+  const carregarLista = useCallback(async (qual: Aba) => {
+    setCarregando(true);
+    setErroLista(null);
+    try {
+      const r = await authedFetch(qual === "perguntas" ? "/api/atendimento/perguntas" : "/api/atendimento/conversas", { cache: "no-store" });
+      const j = await lerJson<{ perguntas?: Pergunta[]; conversas?: Conversa[]; avisoParcial?: string | null }>(r);
+      if (!r.ok) { setErroLista(erroDe(r, j)); return; }
+      if (qual === "perguntas") setPerguntas(j.perguntas ?? []);
+      else { setConversas(j.conversas ?? []); setAvisoParcial(j.avisoParcial ?? null); }
+    } catch {
+      setErroLista({ mensagem: "Sem conexão com o servidor." });
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga assíncrona (setState só depois do fetch)
+  useEffect(() => { void carregarLista(aba); }, [aba, carregarLista]);
+
+  // Avisos de atendimento do feed pessoal — e a lista recarrega quando chega um novo.
+  const ultimoAviso = useRef<string | null>(null);
+  useEffect(() => {
+    if (!email) return;
+    return assistirFeed({ tipo: "pessoal", email }, (p) => {
+      const meus = p.itens.filter((i) => TIPOS_DO_ATENDIMENTO.has(i.type));
+      setAvisos(meus);
+      const topo = meus[0]?.id ?? null;
+      if (ultimoAviso.current !== null && topo && topo !== ultimoAviso.current) {
+        void carregarLista(meus[0].type === "message_new" ? "mensagens" : "perguntas");
+      }
+      ultimoAviso.current = topo ?? "";
+    }, () => { /* o aviso é um extra: a lista continua vindo do ML */ });
+  }, [email, carregarLista]);
+
+  const naoLidosPorItem = useMemo(() => {
+    const m = new Map<string, NotificationEvent[]>();
+    for (const a of avisos) {
+      if (estaLido(a, email)) continue;
+      const chave = a.type === "question_new" ? `pergunta:${a.questionId ?? ""}` : `conversa:${a.packId ?? ""}`;
+      m.set(chave, [...(m.get(chave) ?? []), a]);
+    }
+    return m;
+  }, [avisos, email]);
+
+  // Abrir um item marca os avisos dele como lidos.
+  useEffect(() => {
+    if (!aberto || !email) return;
+    const pendentes = naoLidosPorItem.get(`${aberto.tipo}:${aberto.id}`) ?? [];
+    if (pendentes.length) void marcarVariosLidos(pendentes.map((a) => ({ id: a.id, origem: "pessoal" as const })), email).catch(() => {});
+  }, [aberto, email, naoLidosPorItem]);
+
+  const contagem = aba === "perguntas" ? perguntas?.length : conversas?.length;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <TelaHeader
+        titulo="Atendimento"
+        subtitulo={contagem == null ? "Perguntas e mensagens de compradores" : aba === "perguntas" ? `${contagem} pergunta(s) sem resposta` : `${contagem} conversa(s) esperando a loja`}
+        acao={{ rotulo: carregando ? "Atualizando…" : "Atualizar", onClick: () => void carregarLista(aba), desabilitada: carregando }}
+      />
+
+      <div className="seg" role="tablist" aria-label="Tipo de atendimento">
+        <button type="button" role="tab" aria-selected={aba === "perguntas"} className={`seg-btn${aba === "perguntas" ? " active" : ""}`} onClick={() => { setAba("perguntas"); if (aberto?.tipo === "conversa") onFechar(); }}>
+          Perguntas{perguntas ? ` (${perguntas.length})` : ""}
+        </button>
+        <button type="button" role="tab" aria-selected={aba === "mensagens"} className={`seg-btn${aba === "mensagens" ? " active" : ""}`} onClick={() => { setAba("mensagens"); if (aberto?.tipo === "pergunta") onFechar(); }}>
+          Mensagens não respondidas{conversas ? ` (${conversas.length})` : ""}
+        </button>
+      </div>
+
+      {erroLista && (
+        <div className="note note-danger" role="alert">
+          {erroLista.mensagem}
+          {erroLista.codigo === "sem_permissao_ml" && <> Enquanto isso, responda pelo app do Mercado Livre.</>}
+        </div>
+      )}
+      {aba === "mensagens" && avisoParcial && <div className="note note-warn" role="status">Lista parcial: {avisoParcial}.</div>}
+
+      <div className={`atd-grade${aberto ? " tem-detalhe" : ""}`}>
+        <div className="atd-lista">
+          {aba === "perguntas" && perguntas && perguntas.length === 0 && !erroLista && (
+            <EstadoVazio icone="✓">Nenhuma pergunta esperando resposta.</EstadoVazio>
+          )}
+          {aba === "mensagens" && conversas && conversas.length === 0 && !erroLista && (
+            <EstadoVazio icone="✓">Nenhuma conversa esperando a loja.</EstadoVazio>
+          )}
+          {aba === "perguntas" && perguntas?.map((p) => (
+            <button key={p.id} type="button" className={`atd-item${aberto?.tipo === "pergunta" && aberto.id === p.id ? " ativo" : ""}`} onClick={() => onAbrir({ tipo: "pergunta", id: p.id })}>
+              {naoLidosPorItem.has(`pergunta:${p.id}`) ? <span className="atd-novo" aria-label="aviso não lido" /> : null}
+              {/* eslint-disable-next-line @next/next/no-img-element -- miniatura vinda do ML, já pequena */}
+              {p.anuncio?.miniatura ? <img className="atd-item-mini" src={p.anuncio.miniatura} alt="" loading="lazy" /> : <span className="atd-item-mini" aria-hidden />}
+              <span className="atd-item-texto">
+                <span className="atd-item-titulo">{p.anuncio?.titulo ?? p.itemId}</span>
+                <span className="atd-item-corpo">{p.texto || "(sem texto)"}</span>
+                <span className="atd-item-meta">{quando(p.criadaEm)}</span>
+              </span>
+            </button>
+          ))}
+          {aba === "mensagens" && conversas?.map((c) => (
+            <button key={c.packId} type="button" className={`atd-item${aberto?.tipo === "conversa" && aberto.id === c.packId ? " ativo" : ""}`} onClick={() => onAbrir({ tipo: "conversa", id: c.packId })}>
+              {naoLidosPorItem.has(`conversa:${c.packId}`) ? <span className="atd-novo" aria-label="aviso não lido" /> : null}
+              <span className="atd-item-texto">
+                <span className="atd-item-titulo">{c.pedido.produtos[0] ?? `Pedido ${c.pedido.pedidos[0] ?? c.packId}`}{c.pedido.produtos.length > 1 ? ` e outros ${c.pedido.produtos.length - 1}` : ""}</span>
+                <span className="atd-item-corpo">{c.ultima?.texto ? trecho(c.ultima.texto, 160) : "(mensagem sem texto — talvez um anexo)"}</span>
+                <span className="atd-item-meta">
+                  {quando(c.ultima?.criadaEm)}
+                  {c.naoRespondidas > 1 && <span className="chip chip-muted">{c.naoRespondidas} sem resposta</span>}
+                  {!c.podeResponder && <span className="chip chip-yellow">bloqueada</span>}
+                </span>
+              </span>
+            </button>
+          ))}
+
+          {avisos.length > 0 && (
+            <details className="panel" style={{ padding: "10px 14px" }} open={!perguntas?.length && !conversas?.length}>
+              <summary style={{ cursor: "pointer", fontSize: ".8rem", fontWeight: 600 }}>Notificações de atendimento ({avisos.filter((a) => !estaLido(a, email)).length} não lidas)</summary>
+              <div className="atd-avisos" style={{ marginTop: 8 }}>
+                {avisos.slice(0, 15).map((a) => {
+                  const alvo = a.type === "question_new" ? (a.questionId ? { tipo: "pergunta" as const, id: a.questionId } : null) : (a.packId ? { tipo: "conversa" as const, id: a.packId } : null);
+                  return (
+                    <button key={a.id} type="button" className={`atd-aviso${estaLido(a, email) ? " lido" : ""}`} disabled={!alvo} onClick={() => alvo && onAbrir(alvo)}>
+                      <span aria-hidden>{a.type === "question_new" ? "❓" : "💬"}</span>
+                      <span>{a.body}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          )}
+        </div>
+
+        <div className="atd-detalhe">
+          {aberto?.tipo === "pergunta" && (
+            <DetalheDaPergunta key={`p:${aberto.id}:${chaveDeNavegacao}`} id={aberto.id} onFechar={onFechar} onRespondida={() => void carregarLista("perguntas")} />
+          )}
+          {aberto?.tipo === "conversa" && (
+            <DetalheDaConversa key={`c:${aberto.id}:${chaveDeNavegacao}`} packId={aberto.id} onFechar={onFechar} onRespondida={() => void carregarLista("mensagens")} />
+          )}
+          {!aberto && (
+            <div className="panel" style={{ color: "var(--muted)", fontSize: ".875rem" }}>
+              Escolha uma {aba === "perguntas" ? "pergunta" : "conversa"} pra ler e responder. A resposta sai pelo Mercado Livre, em nome da loja.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Compositor({
+  limite, enviando, onEnviar, rotulo, aviso,
+}: {
+  limite: number;
+  enviando: boolean;
+  onEnviar: (texto: string) => Promise<boolean>;
+  rotulo: string;
+  aviso: string;
+}) {
+  const [texto, setTexto] = useState("");
+  const tamanho = texto.replace(/\r\n?/g, "\n").trim().length;
+  const estourou = tamanho > limite;
+  return (
+    <form
+      className="config-field"
+      style={{ margin: 0 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (enviando || !tamanho || estourou) return;
+        if (await onEnviar(texto)) setTexto("");
+      }}
+    >
+      <label htmlFor="atd-resposta">Sua resposta</label>
+      <textarea id="atd-resposta" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={limite + 200} disabled={enviando} placeholder="Escreva a resposta…" />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
+        <span className="hint" style={{ margin: 0 }}>{aviso}</span>
+        <span className={`atd-contador${estourou ? " estourou" : ""}`}>{tamanho}/{limite}</span>
+      </div>
+      <button type="submit" className="btn btn-primary" style={{ marginTop: 10 }} disabled={enviando || !tamanho || estourou}>
+        {enviando ? "Enviando…" : rotulo}
+      </button>
+    </form>
+  );
+}
+
+function DetalheDaPergunta({ id, onFechar, onRespondida }: { id: string; onFechar: () => void; onRespondida: () => void }) {
+  const [p, setP] = useState<Pergunta | null>(null);
+  const [erro, setErro] = useState<Erro | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    setErro(null);
+    try {
+      const r = await authedFetch(`/api/atendimento/perguntas?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const j = await lerJson<{ pergunta?: Pergunta }>(r);
+      if (!r.ok || !j.pergunta) { setErro(erroDe(r, j)); return; }
+      setP(j.pergunta);
+    } catch { setErro({ mensagem: "Sem conexão com o servidor." }); }
+  }, [id]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga assíncrona (setState só depois do fetch)
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  async function enviar(texto: string): Promise<boolean> {
+    setEnviando(true); setErro(null); setOk(null);
+    try {
+      const r = await authedFetch("/api/atendimento/perguntas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, texto }) });
+      const j = await lerJson<{ pergunta?: Pergunta }>(r);
+      if (!r.ok) { setErro(erroDe(r, j)); if (r.status === 409) void carregar(); return false; }
+      if (j.pergunta) setP(j.pergunta);
+      setOk("Resposta enviada ao Mercado Livre.");
+      onRespondida();
+      return true;
+    } catch {
+      setErro({ mensagem: "A conexão caiu durante o envio. Atualize a pergunta antes de mandar de novo." });
+      return false;
+    } finally { setEnviando(false); }
+  }
+
+  return (
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={onFechar}>‹ Voltar</button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => void carregar()}>Atualizar</button>
+      </div>
+      {erro && <div className="note note-danger" role="alert">{erro.mensagem}</div>}
+      {ok && <div className="note note-accent" role="status">{ok}</div>}
+      {!p && !erro && <div style={{ color: "var(--muted)" }}>Carregando a pergunta…</div>}
+      {p && (
+        <>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- miniatura vinda do ML, já pequena */}
+            {p.anuncio?.miniatura && <img className="atd-item-mini" src={p.anuncio.miniatura} alt="" />}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: ".9rem" }}>{p.anuncio?.titulo ?? p.itemId}</div>
+              {p.anuncio?.link && <a href={p.anuncio.link} target="_blank" rel="noreferrer" style={{ fontSize: ".75rem", color: "var(--tp-sky)" }}>Ver anúncio no Mercado Livre ↗</a>}
+            </div>
+          </div>
+          <div className="atd-bolha">
+            {p.texto || "(sem texto)"}
+            <span className="atd-bolha-hora">Pergunta · {quando(p.criadaEm)}</span>
+          </div>
+          {p.resposta && (
+            <div className="atd-bolha loja">
+              {p.resposta.texto || "(resposta sem texto)"}
+              <span className="atd-bolha-hora">Resposta da loja · {quando(p.resposta.criadaEm)}{p.resposta.status && p.resposta.status !== "ACTIVE" ? ` · ${p.resposta.status}` : ""}</span>
+            </div>
+          )}
+          {p.status === "UNANSWERED" ? (
+            <Compositor
+              limite={LIMITE_RESPOSTA_PERGUNTA}
+              enviando={enviando}
+              onEnviar={enviar}
+              rotulo="Responder no Mercado Livre"
+              aviso="A resposta fica pública no anúncio, em nome da loja."
+            />
+          ) : (
+            <div className="note note-purple">Esta pergunta está como <b>{p.status.toLowerCase()}</b> no Mercado Livre — não aceita mais resposta.</div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function DetalheDaConversa({ packId, onFechar, onRespondida }: { packId: string; onFechar: () => void; onRespondida: () => void }) {
+  const [c, setC] = useState<Conversa | null>(null);
+  const [erro, setErro] = useState<Erro | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [ok, setOk] = useState<string | null>(null);
+  // Um id por rascunho: renovado quando a conversa é relida (o envio anterior já se resolveu ou foi conferido).
+  const idEnvio = useRef(novoIdDeEnvio());
+  const fim = useRef<HTMLDivElement>(null);
+
+  const carregar = useCallback(async () => {
+    setErro(null);
+    try {
+      const r = await authedFetch(`/api/atendimento/conversas?pack=${encodeURIComponent(packId)}`, { cache: "no-store" });
+      const j = await lerJson<{ conversa?: Conversa }>(r);
+      if (!r.ok || !j.conversa) { setErro(erroDe(r, j)); return; }
+      setC(j.conversa);
+      idEnvio.current = novoIdDeEnvio();
+    } catch { setErro({ mensagem: "Sem conexão com o servidor." }); }
+  }, [packId]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga assíncrona (setState só depois do fetch)
+  useEffect(() => { void carregar(); }, [carregar]);
+  useEffect(() => { fim.current?.scrollIntoView({ block: "nearest" }); }, [c?.mensagens?.length]);
+
+  async function enviar(texto: string): Promise<boolean> {
+    setEnviando(true); setErro(null); setOk(null);
+    try {
+      const r = await authedFetch("/api/atendimento/conversas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pack: packId, texto, idEnvio: idEnvio.current }) });
+      const j = await lerJson<{ emRevisao?: boolean }>(r);
+      if (!r.ok) { setErro(erroDe(r, j)); return false; }
+      setOk(j.emRevisao ? "Mensagem enviada — o Mercado Livre está revisando antes de entregar." : "Mensagem enviada ao comprador.");
+      onRespondida();
+      await carregar();
+      return true;
+    } catch {
+      setErro({ mensagem: "A conexão caiu durante o envio. Atualize a conversa e confira antes de mandar de novo." });
+      return false;
+    } finally { setEnviando(false); }
+  }
+
+  return (
+    <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={onFechar}>‹ Voltar</button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => void carregar()}>Atualizar conversa</button>
+      </div>
+      {erro && <div className="note note-danger" role="alert">{erro.mensagem}</div>}
+      {ok && <div className="note note-accent" role="status">{ok}</div>}
+      {!c && !erro && <div style={{ color: "var(--muted)" }}>Carregando a conversa…</div>}
+      {c && (
+        <>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: ".9rem" }}>{c.pedido.produtos.join(" · ") || "Pedido"}</div>
+            <div style={{ fontSize: ".75rem", color: "var(--muted)" }}>
+              {c.pedido.pedidos.length ? `Pedido ${c.pedido.pedidos.join(", ")}` : `Conversa ${c.packId}`}
+              {c.pedido.status ? ` · ${c.pedido.status}` : ""}
+            </div>
+          </div>
+          <div className="atd-conversa" aria-live="polite">
+            {(c.mensagens ?? []).map((m) => (
+              <div key={m.id} className={`atd-bolha${m.daLoja ? " loja" : ""}`}>
+                {m.texto || "(sem texto — talvez um anexo; veja no app do Mercado Livre)"}
+                <span className="atd-bolha-hora">{m.daLoja ? "Loja" : "Comprador"} · {quando(m.criadaEm)}{m.status && m.status !== "available" ? ` · ${m.status}` : ""}</span>
+              </div>
+            ))}
+            <div ref={fim} />
+          </div>
+          {c.podeResponder ? (
+            <Compositor
+              limite={c.limite || LIMITE_MENSAGEM_PADRAO}
+              enviando={enviando}
+              onEnviar={enviar}
+              rotulo="Enviar ao comprador"
+              aviso="Vai direto ao comprador pelo Mercado Livre. Uma mensagem por vez."
+            />
+          ) : (
+            <div className="note note-warn">
+              {c.status === "blocked"
+                ? `O Mercado Livre bloqueou esta conversa${c.substatus ? ` (${c.substatus})` : ""} — não dá pra responder por aqui.`
+                : "O comprador ainda não escreveu — o Mercado Livre não deixa a loja começar a conversa."}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

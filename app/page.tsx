@@ -2,9 +2,11 @@
 
 import { Suspense, useEffect, useState, useMemo, useRef, Fragment } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { initForegroundPush, registrarCliqueDoAviso } from "@/lib/firebase/push";
 import { validarDeepLink } from "@/lib/domain/deep-link";
+import { itemDoAtendimento, paginaDoAtendimento } from "@/lib/domain/destino-notificacao";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { SeletorVerComo } from "@/components/VerComo";
 import { NotificationCenter } from "@/components/NotificationCenter";
@@ -52,6 +54,7 @@ const DevolucoesTab = dynamic(() => import("@/components/tabs/DevolucoesTab"), {
 const EtiquetasHub = dynamic(() => import("@/components/tabs/EtiquetasHub"), { loading: aoCarregar });
 const PdvTab = dynamic(() => import("@/components/tabs/PdvTab"), { loading: aoCarregar });
 const TarefasTab = dynamic(() => import("@/components/tabs/TarefasTab"), { loading: aoCarregar });
+const AtendimentoTab = dynamic(() => import("@/components/tabs/AtendimentoTab"), { loading: aoCarregar });
 
 import LoginCard from "@/components/LoginCard";
 import Dashboard from "@/components/dashboard/Dashboard";
@@ -71,8 +74,9 @@ import {
   type ContextoUrl,
 } from "@/lib/domain/contexto-url";
 import { nomeDaLoja } from "@/lib/marca";
+import type { ItemAberto } from "@/components/tabs/AtendimentoTab";
 
-type Tab = "dashboard" | "pedidos" | "pdv" | "ads" | "metas" | "custos" | "estoque" | "full" | "dre" | "devolucoes" | "financeiro" | "etiquetas" | "tarefas" | "acesso";
+type Tab = "dashboard" | "pedidos" | "atendimento" | "pdv" | "ads" | "metas" | "custos" | "estoque" | "full" | "dre" | "devolucoes" | "financeiro" | "etiquetas" | "tarefas" | "acesso";
 
 // Owner e colaborador veem tudo, exceto Acesso — essa é só do owner (a aba
 // nem aparece na navegação pra colaborador). Tarefas é a única aba em que o
@@ -114,6 +118,7 @@ const NAV_ITEMS: { id: Tab; label: string; grupo: GrupoNav }[] = [
   { id: "metas", label: "Metas", grupo: "visao" },
 
   { id: "pedidos", label: "Pedidos", grupo: "comercial" },
+  { id: "atendimento", label: "Atendimento", grupo: "comercial" },
   { id: "pdv", label: "PDV", grupo: "comercial" },
   { id: "ads", label: "Ads", grupo: "comercial" },
 
@@ -135,6 +140,7 @@ const NAV_ITEMS: { id: Tab; label: string; grupo: GrupoNav }[] = [
 const ICON_PATHS: Record<Tab, React.ReactNode> = {
   dashboard: (<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
   pedidos: (<><path d="M6 8h12l-1 12H7L6 8z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>),
+  atendimento: (<><path d="M4 5h16v11H9l-5 4V5z" /><path d="M8 9h8M8 12.5h5" /></>),
   pdv: (<><path d="M4 9.5L5.6 4h12.8L20 9.5" /><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0" /><path d="M5.5 12v8h13v-8" /><path d="M10 20v-4.5h4V20" /></>),
   ads: (<><path d="M4 10v4a1 1 0 0 0 1 1h2l5 3.5V6.5L7 10H5a1 1 0 0 0-1 1z" /><path d="M16 9a4.5 4.5 0 0 1 0 6" /></>),
   metas: (<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" /></>),
@@ -192,7 +198,7 @@ export default function Page() {
   );
 }
 
-const VALID_TABS: readonly Tab[] = ["dashboard", "pedidos", "pdv", "ads", "metas", "custos", "estoque", "full", "dre", "devolucoes", "financeiro", "etiquetas", "tarefas", "acesso"];
+const VALID_TABS: readonly Tab[] = ["dashboard", "pedidos", "atendimento", "pdv", "ads", "metas", "custos", "estoque", "full", "dre", "devolucoes", "financeiro", "etiquetas", "tarefas", "acesso"];
 
 function AppShell() {
   const { user, signOut, signInWithAccountSelection } = useAuth();
@@ -224,6 +230,10 @@ function AppShell() {
   const [openTaskId, setOpenTaskId] = useState<string | undefined>(
     () => (inicial.tipoDoItem === "tarefa" ? inicial.item ?? undefined : undefined),
   );
+  /** Pergunta ou conversa aberta na aba Atendimento (?item=&tipo=pergunta|conversa). */
+  const [openAtendimento, setOpenAtendimento] = useState<ItemAberto>(() => itemDoAtendimento(inicial));
+  /** "?f=perguntas|mensagens": o link da notificação sem id válido cai na lista certa. */
+  const filtroDoAtendimento = inicial.filtros.includes("mensagens") ? "mensagens" : inicial.filtros.includes("perguntas") ? "perguntas" : null;
   /**
    * Sobe a cada navegação DELIBERADA (clique numa notificação, Voltar, Avançar).
    * É o que separa "chegou dado novo" de "a pessoa pediu isto de novo" para o
@@ -242,12 +252,16 @@ function AppShell() {
    * guardando a mesma coisa é como as telas desta base passaram a mostrar
    * números diferentes do mesmo mês.
    */
-  const contextoAtual: ContextoUrl = useMemo(() => ({
-    ...CONTEXTO_VAZIO,
-    aba: tab,
-    item: openOrderId ?? openTaskId ?? null,
-    tipoDoItem: openOrderId ? "pedido" : openTaskId ? "tarefa" : null,
-  }), [tab, openOrderId, openTaskId]);
+  const contextoAtual: ContextoUrl = useMemo(() => (
+    tab === "atendimento"
+      ? { ...CONTEXTO_VAZIO, aba: tab, item: openAtendimento?.id ?? null, tipoDoItem: openAtendimento?.tipo ?? null }
+      : {
+        ...CONTEXTO_VAZIO,
+        aba: tab,
+        item: openOrderId ?? openTaskId ?? null,
+        tipoDoItem: openOrderId ? "pedido" : openTaskId ? "tarefa" : null,
+      }
+  ), [tab, openOrderId, openTaskId, openAtendimento]);
 
   /**
    * O que a barra de endereços mostrava na última sincronização.
@@ -290,6 +304,7 @@ function AppShell() {
       setTab((c.aba as Tab) ?? "dashboard");
       setOpenOrderId(c.tipoDoItem === "pedido" ? c.item ?? undefined : undefined);
       setOpenTaskId(c.tipoDoItem === "tarefa" ? c.item ?? undefined : undefined);
+      setOpenAtendimento(itemDoAtendimento(c));
       setNavKey((n) => n + 1);
     }
     window.addEventListener("popstate", aoVoltar);
@@ -310,6 +325,13 @@ function AppShell() {
     setNavKey((n) => n + 1);
   }
 
+  /** Pergunta ou conversa de comprador: aba Atendimento com o item aberto. */
+  function navigateToAtendimento(item: NonNullable<ItemAberto>) {
+    setTab("atendimento");
+    setOpenAtendimento(item);
+    setNavKey((n) => n + 1);
+  }
+
   /**
    * Toast e Central de Notificações só sabem o `deepLink` (ex.:
    * "/?tab=pedidos&order=123" ou "/?tab=tarefas&task=456") — traduz pra
@@ -325,6 +347,8 @@ function AppShell() {
     const c = lerContexto(url.searchParams, VALID_TABS);
     if (c.tipoDoItem === "pedido" && c.item) { navigateToOrder(c.item); return; }
     if (c.tipoDoItem === "tarefa" && c.item) { navigateToTask(c.item); return; }
+    const atendimento = itemDoAtendimento(c);
+    if (atendimento) { navigateToAtendimento(atendimento); return; }
     if (c.aba) setTab(c.aba as Tab);
   }
 
@@ -418,13 +442,24 @@ function AppShell() {
    * tarefas&task=…"), vai pra lá levando a tarefa.
    */
   const ehColaborador = papel === "equipe";
+  /**
+   * Quem não usa o painel (Colaboradora e Partner) e chegou pelo link de uma
+   * pergunta ou mensagem de comprador vai pra página própria do Atendimento,
+   * com o mesmo item aberto.
+   */
+  const paraOAtendimento = (ehColaborador || papel === "member") && tab === "atendimento";
   useEffect(() => {
+    if (paraOAtendimento) {
+      // Do ESTADO, não do endereço: o toque com o app aberto muda o estado antes da URL.
+      window.location.replace(paginaDoAtendimento({ item: openAtendimento?.id, tipoDoItem: openAtendimento?.tipo, filtros: filtroDoAtendimento ? [filtroDoAtendimento] : [] }));
+      return;
+    }
     if (!ehColaborador) return;
     const tarefa = searchParams.get("task");
     window.location.replace(`/tarefas${tarefa ? `?task=${encodeURIComponent(tarefa)}` : ""}`);
-  }, [ehColaborador, searchParams]);
+  }, [ehColaborador, paraOAtendimento, searchParams, openAtendimento, filtroDoAtendimento]);
 
-  if (!user || ehColaborador) return null;
+  if (!user || ehColaborador || paraOAtendimento) return null;
 
   /**
    * Partner (papel "member" — as namoradas): só as vendas do dia, ao vivo, e o
@@ -437,6 +472,7 @@ function AppShell() {
         extras={(
           <>
             <PushNotificationToggle />
+            <Link className="btn btn-ghost btn-xs" href="/atendimento">Atendimento</Link>
             <BotaoMinhaSenha />
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => void signOut()}>Sair</button>
           </>
@@ -691,6 +727,15 @@ function AppShell() {
                     onVerEstoque={() => setTab("estoque")}
                     onVerMetas={() => setTab("metas")}
                     onNavigate={(t) => setTab(t as Tab)}
+                  />
+                )}
+                {activeTab === "atendimento" && (
+                  <AtendimentoTab
+                    aberto={openAtendimento}
+                    chaveDeNavegacao={navKey}
+                    filtroInicial={filtroDoAtendimento}
+                    onAbrir={(item) => setOpenAtendimento(item)}
+                    onFechar={() => setOpenAtendimento(null)}
                   />
                 )}
                 {activeTab === "pedidos" && <PedidosTab metaMargem={data.goals?.metaMargem ?? undefined} openOrderId={openOrderId} chaveDeNavegacao={navKey} />}
