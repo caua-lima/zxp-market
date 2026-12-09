@@ -24,6 +24,7 @@ import {
   destinatarioDaResposta,
   ehDaLoja,
   explicarErroDoML,
+  lerComprador,
   lerConversa,
   lerMensagem,
   lerPergunta,
@@ -32,6 +33,7 @@ import {
   rotaDeEnvio,
   trecho,
   validarTextoDaResposta,
+  type Comprador,
   type Conversa,
   type ErroDoAtendimento,
   type Mensagem,
@@ -144,6 +146,24 @@ export async function resumirPedidoDaConversa(packId: string): Promise<ResumoDoP
   const produtos = [...new Set(docs.flatMap((d) => (Array.isArray(d.items) ? d.items : []).map((it: Record<string, unknown>) => String(it?.title ?? "")).filter(Boolean)))];
   const primeiro = docs[0];
   return { pedidos, produtos, status: primeiro ? String(primeiro.status ?? "") || null : null, criadoEm: primeiro ? String(primeiro.date_created ?? "") || null : null };
+}
+
+/**
+ * O comprador, pra chamar pelo nome. Leitura no ML e nada gravado: o nome é
+ * dado pessoal e só aparece na tela de quem atende. Falha vira `null` — a
+ * resposta nunca depende disso.
+ */
+async function compradorDoUsuario(userId: string): Promise<Comprador | null> {
+  if (!/^\d{1,20}$/.test(userId)) return null;
+  const r = await ml(`/users/${userId}`).catch(() => null);
+  return r?.status === 200 ? lerComprador(r.corpo) : null;
+}
+
+/** Do pedido (o ML dá o primeiro nome ao vendedor). Venda sem pack: o id da conversa é o do pedido. */
+async function compradorDoPedido(orderId: string): Promise<Comprador | null> {
+  if (!/^\d{1,24}$/.test(orderId)) return null;
+  const r = await ml(`/orders/${orderId}`).catch(() => null);
+  return r?.status === 200 ? lerComprador((r.corpo as { buyer?: unknown } | null)?.buyer) : null;
 }
 
 // ── quem atende ─────────────────────────────────────────────────────────
@@ -284,7 +304,7 @@ export async function processarNotificacaoDeMensagem(messageId: string, sellerId
 
 // ── leitura pra tela ────────────────────────────────────────────────────
 
-export type PerguntaNaTela = Pergunta & { anuncio: ResumoDoAnuncio | null };
+export type PerguntaNaTela = Pergunta & { anuncio: ResumoDoAnuncio | null; comprador?: Comprador | null };
 
 /** As perguntas sem resposta, mais novas primeiro. */
 export async function listarPerguntasAbertas(sellerId: string): Promise<PerguntaNaTela[]> {
@@ -303,8 +323,8 @@ export async function lerPerguntaDaLoja(questionId: string, sellerId: string): P
   if (r.status !== 200) falhar(r);
   const p = lerPergunta(r.corpo);
   if (!p || p.vendedorId !== String(sellerId)) return null;
-  const anuncios = await resumirAnuncios([p.itemId]);
-  return { ...p, anuncio: anuncios.get(p.itemId) ?? null };
+  const [anuncios, comprador] = await Promise.all([resumirAnuncios([p.itemId]), compradorDoUsuario(p.compradorId)]);
+  return { ...p, anuncio: anuncios.get(p.itemId) ?? null, comprador };
 }
 
 export type ConversaNaTela = {
@@ -319,7 +339,7 @@ export type ConversaNaTela = {
   pedido: ResumoDoPedido;
 };
 
-export type ConversaCompleta = ConversaNaTela & { mensagens: (Mensagem & { daLoja: boolean })[] };
+export type ConversaCompleta = ConversaNaTela & { mensagens: (Mensagem & { daLoja: boolean })[]; comprador: Comprador | null };
 
 async function lerConversaDoML(packId: string, sellerId: string): Promise<Conversa> {
   // mark_as_read=false: abrir no app NÃO marca como lido no ML.
@@ -345,8 +365,11 @@ function paraTela(packId: string, c: Conversa, sellerId: string, pedido: ResumoD
 export async function lerConversaDaLoja(packId: string, sellerId: string): Promise<ConversaCompleta> {
   const [c, pedido] = await Promise.all([lerConversaDoML(packId, sellerId), resumirPedidoDaConversa(packId)]);
   const tela = paraTela(packId, c, sellerId, pedido);
-  if (tela.ultima) await anotarConversa(packId, tela.ultima, tela.aguardando).catch(() => {});
-  return { ...tela, mensagens: c.mensagens.map((m) => ({ ...m, daLoja: ehDaLoja(m, sellerId) })) };
+  const [comprador] = await Promise.all([
+    compradorDoPedido(pedido.pedidos[0] ?? packId),
+    tela.ultima ? anotarConversa(packId, tela.ultima, tela.aguardando).catch(() => {}) : null,
+  ]);
+  return { ...tela, mensagens: c.mensagens.map((m) => ({ ...m, daLoja: ehDaLoja(m, sellerId) })), comprador };
 }
 
 /** "/packs/123/sellers/456" → "123". */

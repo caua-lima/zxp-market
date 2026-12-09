@@ -385,3 +385,33 @@ export function audienciaDoAtendimento(
   }
   return [...emails].sort();
 }
+
+// ── o comprador, pra chamar pelo nome ───────────────────────────────────
+
+/**
+ * Nome e apelido do comprador, só pra tela (nunca gravados no banco).
+ * `nome` é o primeiro nome quando o ML entrega (no pedido, ao vendedor);
+ * na pergunta o ML costuma dar só o apelido (`nickname`).
+ */
+export type Comprador = { nome: string | null; apelido: string | null };
+
+/** "JOÃO CARLOS" / "joão" → "João". O ML devolve o nome como a pessoa digitou. */
+export function primeiroNome(bruto: unknown): string | null {
+  const primeiro = String(typeof bruto === "string" ? bruto : "").trim().split(/\s+/)[0] ?? "";
+  if (!/^[\p{L}][\p{L}'-]{0,39}$/u.test(primeiro)) return null;
+  return primeiro.charAt(0).toLocaleUpperCase("pt-BR") + primeiro.slice(1).toLocaleLowerCase("pt-BR");
+}
+
+/** De `buyer` do pedido ou de GET /users/{id}: `{ first_name, nickname }`. */
+export function lerComprador(cru: unknown): Comprador | null {
+  const o = obj(cru);
+  if (!o) return null;
+  const nome = primeiroNome(o.first_name);
+  const apelido = str(o.nickname) || null;
+  return nome || apelido ? { nome, apelido } : null;
+}
+
+/** "Olá, João!" — ou `null` quando não há nome (apelido não serve pra saudação). */
+export function saudacao(c: Comprador | null | undefined): string | null {
+  return c?.nome ? `Olá, ${c.nome}!` : null;
+}

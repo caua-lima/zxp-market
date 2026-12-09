@@ -19,8 +19,11 @@ import {
   lerMensagem,
   lerPergunta,
   naoRespondidas,
+  lerComprador,
   perguntaAberta,
+  primeiroNome,
   rotaDeEnvio,
+  saudacao,
   trecho,
   validarTextoDaResposta,
 } from "./atendimento";
@@ -298,5 +301,29 @@ describe("trecho", () => {
   it("uma linha só e com reticências", () => {
     expect(trecho("a\n\nb   c")).toBe("a b c");
     expect(trecho("abcdefghij", 5)).toBe("abcd…");
+  });
+});
+
+describe("o comprador pelo nome", () => {
+  it("primeiro nome com só a inicial maiúscula, venha como vier", () => {
+    expect(primeiroNome("JOÃO CARLOS")).toBe("João");
+    expect(primeiroNome("  maria ")).toBe("Maria");
+    expect(primeiroNome("ana-clara")).toBe("Ana-clara");
+    expect(primeiroNome("")).toBeNull();
+    expect(primeiroNome("<script>")).toBeNull();
+    expect(primeiroNome(42)).toBeNull();
+  });
+
+  it("do pedido (nome e apelido) ou do usuário (só apelido)", () => {
+    expect(lerComprador({ id: 1, nickname: "JOAOZ123", first_name: "JOAO" })).toEqual({ nome: "Joao", apelido: "JOAOZ123" });
+    expect(lerComprador({ id: 1, nickname: "JOAOZ123" })).toEqual({ nome: null, apelido: "JOAOZ123" });
+    expect(lerComprador({ id: 1 })).toBeNull();
+    expect(lerComprador(null)).toBeNull();
+  });
+
+  it("saudação só com nome de verdade", () => {
+    expect(saudacao({ nome: "Maria", apelido: "MARIA99" })).toBe("Olá, Maria!");
+    expect(saudacao({ nome: null, apelido: "MARIA99" })).toBeNull();
+    expect(saudacao(null)).toBeNull();
   });
 });

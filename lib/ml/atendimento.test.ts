@@ -285,3 +285,27 @@ describe("lista de não respondidas", () => {
     expect(posts()).toHaveLength(0);
   });
 });
+
+describe("o comprador pelo nome (só na tela)", () => {
+  it("pergunta: o apelido vem do usuário que perguntou", async () => {
+    rotas = ((antes) => (c: Chamada) => c.url === "/users/111222333" ? { status: 200, corpo: { id: 111222333, nickname: "COMPRADOR99" } } : antes(c))(rotas);
+    const p = await mod.lerPerguntaDaLoja(PERGUNTA, LOJA);
+    expect(p?.comprador).toEqual({ nome: null, apelido: "COMPRADOR99" });
+  });
+
+  it("conversa: o primeiro nome vem do pedido, e nada disso vai pro banco", async () => {
+    banco.set(`ml_orders/${PACK}`, { order_id: "2000005555555555", items: [{ title: "Erva-Mate 1kg" }] });
+    rotas = ((antes) => (c: Chamada) => c.url === "/orders/2000005555555555"
+      ? { status: 200, corpo: { id: 2000005555555555, buyer: { id: 111222333, nickname: "COMPRADOR99", first_name: "MARIA CLARA" } } } : antes(c))(rotas);
+    const c = await mod.lerConversaDaLoja(PACK, LOJA);
+    expect(c.comprador).toEqual({ nome: "Maria", apelido: "COMPRADOR99" });
+    expect(JSON.stringify([...banco.values()])).not.toMatch(/Maria|COMPRADOR99/);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("o ML não deu o nome: segue sem ele", async () => {
+    const p = await mod.lerPerguntaDaLoja(PERGUNTA, LOJA);
+    expect(p?.comprador).toBeNull();
+    expect(p?.status).toBe("UNANSWERED");
+  });
+});

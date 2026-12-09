@@ -8,7 +8,7 @@ import EstadoVazio from "@/components/EstadoVazio";
 import { assistirFeed, marcarVariosLidos } from "@/lib/firebase/notificacoes";
 import { estaLido } from "@/lib/domain/central-feed";
 import type { NotificationEvent } from "@/lib/domain/notifications";
-import { LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, trecho } from "@/lib/domain/atendimento";
+import { LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, saudacao, trecho } from "@/lib/domain/atendimento";
 
 /**
  * ATENDIMENTO (pedido do dono, 08/12/2026): perguntas de comprador e mensagens
@@ -34,16 +34,19 @@ type Aba = "perguntas" | "mensagens";
 export type ItemAberto = { tipo: "pergunta" | "conversa"; id: string } | null;
 
 type Anuncio = { id: string; titulo: string; miniatura: string | null; link: string | null };
+type Comprador = { nome: string | null; apelido: string | null };
 type Pergunta = {
   id: string; texto: string; itemId: string; status: string; criadaEm: number | null;
   resposta: { texto: string; status: string; criadaEm: number | null } | null;
   anuncio: Anuncio | null;
+  comprador?: Comprador | null;
 };
 type Mensagem = { id: string; de: string; texto: string; criadaEm: number | null; status: string; daLoja?: boolean };
 type Pedido = { pedidos: string[]; produtos: string[]; status: string | null; criadoEm: string | null };
 type Conversa = {
   packId: string; aguardando: boolean; naoRespondidas: number; status: string; substatus: string | null;
   limite: number; podeResponder: boolean; ultima: Mensagem | null; pedido: Pedido; mensagens?: Mensagem[];
+  comprador?: Comprador | null;
 };
 
 type Erro = { mensagem: string; codigo?: string };
@@ -234,7 +237,7 @@ export default function AtendimentoTab({
 
         <div className="atd-detalhe">
           {aberto?.tipo === "pergunta" && (
-            <DetalheDaPergunta key={`p:${aberto.id}:${chaveDeNavegacao}`} id={aberto.id} onFechar={onFechar} onRespondida={() => void carregarLista("perguntas")} />
+            <DetalheDaPergunta key={`p:${aberto.id}:${chaveDeNavegacao}`} id={aberto.id} anuncioDaLista={perguntas?.find((x) => x.id === aberto.id)?.anuncio ?? null} onFechar={onFechar} onRespondida={() => void carregarLista("perguntas")} />
           )}
           {aberto?.tipo === "conversa" && (
             <DetalheDaConversa key={`c:${aberto.id}:${chaveDeNavegacao}`} packId={aberto.id} onFechar={onFechar} onRespondida={() => void carregarLista("mensagens")} />
@@ -250,16 +253,31 @@ export default function AtendimentoTab({
   );
 }
 
+/** Quem perguntou ou escreveu: nome (quando o ML dá) e apelido. Só na tela, nunca gravado. */
+function LinhaDoComprador({ comprador }: { comprador?: Comprador | null }) {
+  if (!comprador?.nome && !comprador?.apelido) return null;
+  return (
+    <div style={{ fontSize: ".85rem" }}>
+      <span style={{ color: "var(--muted)" }}>Comprador: </span>
+      <b>{comprador.nome ?? comprador.apelido}</b>
+      {comprador.nome && comprador.apelido ? <span style={{ color: "var(--muted)" }}> · {comprador.apelido}</span> : null}
+    </div>
+  );
+}
+
 function Compositor({
-  limite, enviando, onEnviar, rotulo, aviso,
+  limite, enviando, onEnviar, rotulo, aviso, comprador,
 }: {
   limite: number;
   enviando: boolean;
   onEnviar: (texto: string) => Promise<boolean>;
   rotulo: string;
   aviso: string;
+  comprador?: Comprador | null;
 }) {
   const [texto, setTexto] = useState("");
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const ola = saudacao(comprador ?? null);
   const tamanho = texto.replace(/\r\n?/g, "\n").trim().length;
   const estourou = tamanho > limite;
   return (
@@ -273,7 +291,18 @@ function Compositor({
       }}
     >
       <label htmlFor="atd-resposta">Sua resposta</label>
-      <textarea id="atd-resposta" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={limite + 200} disabled={enviando} placeholder="Escreva a resposta…" />
+      {ola && !texto.trimStart().startsWith(ola) && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs"
+          style={{ alignSelf: "flex-start", marginBottom: 6 }}
+          disabled={enviando}
+          onClick={() => { setTexto((t) => `${ola} ${t.trimStart()}`); campo.current?.focus(); }}
+        >
+          Começar com “{ola}”
+        </button>
+      )}
+      <textarea ref={campo} id="atd-resposta" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={limite + 200} disabled={enviando} placeholder="Escreva a resposta…" />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
         <span className="hint" style={{ margin: 0 }}>{aviso}</span>
         <span className={`atd-contador${estourou ? " estourou" : ""}`}>{tamanho}/{limite}</span>
@@ -285,7 +314,7 @@ function Compositor({
   );
 }
 
-function DetalheDaPergunta({ id, onFechar, onRespondida }: { id: string; onFechar: () => void; onRespondida: () => void }) {
+function DetalheDaPergunta({ id, anuncioDaLista, onFechar, onRespondida }: { id: string; anuncioDaLista: Anuncio | null; onFechar: () => void; onRespondida: () => void }) {
   const [p, setP] = useState<Pergunta | null>(null);
   const [erro, setErro] = useState<Erro | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -328,16 +357,20 @@ function DetalheDaPergunta({ id, onFechar, onRespondida }: { id: string; onFecha
       {erro && <div className="note note-danger" role="alert">{erro.mensagem}</div>}
       {ok && <div className="note note-accent" role="status">{ok}</div>}
       {!p && !erro && <div style={{ color: "var(--muted)" }}>Carregando a pergunta…</div>}
-      {p && (
+      {p && (() => {
+        // O anúncio da lista vale quando a releitura do detalhe não trouxe (limite do ML, por exemplo).
+        const anuncio = p.anuncio ?? anuncioDaLista;
+        return (
         <>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- miniatura vinda do ML, já pequena */}
-            {p.anuncio?.miniatura && <img className="atd-item-mini" src={p.anuncio.miniatura} alt="" />}
+            {anuncio?.miniatura && <img className="atd-item-mini" src={anuncio.miniatura} alt="" />}
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: ".9rem" }}>{p.anuncio?.titulo ?? p.itemId}</div>
-              {p.anuncio?.link && <a href={p.anuncio.link} target="_blank" rel="noreferrer" style={{ fontSize: ".75rem", color: "var(--tp-sky)" }}>Ver anúncio no Mercado Livre ↗</a>}
+              <div style={{ fontWeight: 600, fontSize: ".9rem" }}>{anuncio?.titulo ?? p.itemId}</div>
+              {anuncio?.link && <a href={anuncio.link} target="_blank" rel="noreferrer" style={{ fontSize: ".75rem", color: "var(--tp-sky)" }}>Ver anúncio no Mercado Livre ↗</a>}
             </div>
           </div>
+          <LinhaDoComprador comprador={p.comprador} />
           <div className="atd-bolha">
             {p.texto || "(sem texto)"}
             <span className="atd-bolha-hora">Pergunta · {quando(p.criadaEm)}</span>
@@ -355,12 +388,14 @@ function DetalheDaPergunta({ id, onFechar, onRespondida }: { id: string; onFecha
               onEnviar={enviar}
               rotulo="Responder no Mercado Livre"
               aviso="A resposta fica pública no anúncio, em nome da loja."
+              comprador={p.comprador}
             />
           ) : (
             <div className="note note-purple">Esta pergunta está como <b>{p.status.toLowerCase()}</b> no Mercado Livre — não aceita mais resposta.</div>
           )}
         </>
-      )}
+        );
+      })()}
     </div>
   );
 }
@@ -422,6 +457,7 @@ function DetalheDaConversa({ packId, onFechar, onRespondida }: { packId: string;
               {c.pedido.status ? ` · ${c.pedido.status}` : ""}
             </div>
           </div>
+          <LinhaDoComprador comprador={c.comprador} />
           <div className="atd-conversa" aria-live="polite">
             {(c.mensagens ?? []).map((m) => (
               <div key={m.id} className={`atd-bolha${m.daLoja ? " loja" : ""}`}>
@@ -437,6 +473,7 @@ function DetalheDaConversa({ packId, onFechar, onRespondida }: { packId: string;
               enviando={enviando}
               onEnviar={enviar}
               rotulo="Enviar ao comprador"
+              comprador={c.comprador}
               aviso="Vai direto ao comprador pelo Mercado Livre. Uma mensagem por vez."
             />
           ) : (
