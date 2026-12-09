@@ -139,3 +139,36 @@ describe("rotuloDaRecusa", () => {
     expect(rotuloDaRecusa(validarNotificacao(aviso(), NOSSO))).toBe("aceito");
   });
 });
+
+describe("perguntas e mensagens (Atendimento)", () => {
+  it("pergunta nova: aceita, com o id da pergunta", () => {
+    const v = validarNotificacao(aviso({ topic: "questions", resource: "/questions/13456789012" }), NOSSO);
+    expect(v).toMatchObject({ ok: true, topic: "questions", orderId: "13456789012", sellerId: "2420261535" });
+  });
+
+  it("pergunta com resource de outro formato é recusada", () => {
+    expect(validarNotificacao(aviso({ topic: "questions", resource: "/questions/13456789012/answers" }), NOSSO).ok).toBe(false);
+    expect(validarNotificacao(aviso({ topic: "questions", resource: "/orders/1" }), NOSSO).ok).toBe(false);
+  });
+
+  it("mensagem nova: o resource é o id hex da mensagem, sem barra", () => {
+    const v = validarNotificacao(aviso({ topic: "messages", resource: "0a1b2c3d4e5f60718293a4b5c6d7e8f9", actions: ["created"] }), NOSSO);
+    expect(v).toMatchObject({ ok: true, topic: "messages", orderId: "0a1b2c3d4e5f60718293a4b5c6d7e8f9" });
+  });
+
+  it("mensagem 'lida' não vira aviso — e a contagem diz por quê", () => {
+    const v = validarNotificacao(aviso({ topic: "messages", resource: "0a1b2c3d4e5f60718293a4b5c6d7e8f9", actions: ["read"] }), NOSSO);
+    expect(v).toMatchObject({ ok: false, motivo: "acao_nao_tratada" });
+    expect(rotuloDaRecusa(v)).toBe("messages_acao_ignorada");
+  });
+
+  it("mensagem com resource que não é id é recusada (nada de caminho arbitrário)", () => {
+    expect(validarNotificacao(aviso({ topic: "messages", resource: "../users/me" }), NOSSO).ok).toBe(false);
+    expect(validarNotificacao(aviso({ topic: "messages", resource: "/messages/xyz" }), NOSSO).ok).toBe(false);
+  });
+
+  it("vendedor de outra loja continua recusado", () => {
+    expect(validarNotificacao(aviso({ topic: "questions", resource: "/questions/1", user_id: 999 }), NOSSO))
+      .toMatchObject({ ok: false, motivo: "vendedor_diferente" });
+  });
+});

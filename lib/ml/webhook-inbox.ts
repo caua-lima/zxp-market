@@ -15,9 +15,12 @@ import { canceladoPorSeparacao, nasceuDeSeparacao } from "@/lib/domain/separacao
 import { herdarDatasDaSeparacao } from "@/lib/ml/separacao-datas";
 import { completarCustosDoPedido } from "@/lib/ml/custos-do-pedido";
 import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
+import { processarNotificacaoDeMensagem, processarNotificacaoDePergunta } from "@/lib/ml/atendimento";
+import { TOPICO_MENSAGENS, TOPICO_PERGUNTAS } from "@/lib/domain/webhook-ml";
 import { buildCancelContent, buildOrderDeepLink } from "@/lib/domain/notifications";
 import {
   APAGAR,
+  TOPICO_PEDIDOS,
   aoConcluir,
   aoReceber,
   aoReivindicar,
@@ -73,7 +76,7 @@ export type ResultadoItem =
 /** Processa UM item: assume a concessão, trabalha fora da transação, conclui. */
 export async function processarItem(
   id: string,
-  processar: (orderId: string, sellerId: string) => Promise<Desfecho> = processarNotificacaoDePedido,
+  processar: (orderId: string, sellerId: string, topic: string) => Promise<Desfecho> = processarPorTopico,
 ): Promise<ResultadoItem> {
   const db = getAdminDb();
   const ref = inbox().doc(id);
@@ -92,7 +95,7 @@ export async function processarItem(
   // dentro há chamada ao ML e push.
   let desfecho: Desfecho;
   try {
-    desfecho = await processar(item.orderId, item.sellerId);
+    desfecho = await processar(item.orderId, item.sellerId, item.topic);
   } catch (err) {
     desfecho = { tipo: "falha", erro: err instanceof Error ? err.message : String(err) };
     // Erro TEM que virar registro: sem isso, "o ML chamou e nós quebramos"
@@ -108,6 +111,19 @@ export async function processarItem(
     return true;
   });
   return concluiu ? { id, estado: "concluido", desfecho } : { id, estado: "perdeu_concessao", desfecho };
+}
+
+/**
+ * O trabalho de cada tópico. O inbox é o mesmo — fila, concessão, retentativa,
+ * varredura do worker —, só muda o que se faz com o id: pedido vira venda,
+ * pergunta e mensagem viram aviso de atendimento (lib/ml/atendimento.ts).
+ * Tópico desconhecido nem entra (a rota valida antes), mas se entrar é descarte.
+ */
+export async function processarPorTopico(id: string, sellerId: string, topic: string): Promise<Desfecho> {
+  if (topic === TOPICO_PEDIDOS) return processarNotificacaoDePedido(id, sellerId);
+  if (topic === TOPICO_PERGUNTAS) return processarNotificacaoDePergunta(id, sellerId);
+  if (topic === TOPICO_MENSAGENS) return processarNotificacaoDeMensagem(id, sellerId);
+  return { tipo: "descartado", resultado: "topico_desconhecido" };
 }
 
 /**

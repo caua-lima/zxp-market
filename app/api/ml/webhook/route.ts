@@ -109,9 +109,11 @@ async function registrarChamada(dados: Record<string, unknown>) {
 }
 
 /**
- * Callback de notificações do Mercado Livre (tópico `orders_v2`). Precisa
- * ser cadastrado manualmente no painel de Developers do ML — não é algo que
- * dá pra configurar por código, é do lado do ML.
+ * Callback de notificações do Mercado Livre. Tópicos tratados: `orders_v2`
+ * (pedidos), `questions` (pergunta de comprador) e `messages` (mensagem
+ * pós-venda) — ver docs/atendimento.md. Precisa ser cadastrado manualmente no
+ * painel de Developers do ML — não é algo que dá pra configurar por código,
+ * é do lado do ML.
  *
  * O ML manda só um ponteiro (`resource`) a cada mudança no pedido — criação,
  * pagamento aprovado, troca de status de envio, etc. — então este endpoint
@@ -222,7 +224,7 @@ export async function POST(req: Request) {
 
   /**
    * Depois da resposta, dentro do maxDuration desta rota: primeiro ESTE
-   * pedido, depois o que estiver pendente no inbox, depois o outbox de push.
+   * item (pedido, pergunta ou mensagem), depois o que estiver pendente no inbox, depois o outbox de push.
    * O cron da Vercel só roda uma vez por dia no plano gratuito — cada webhook
    * é uma chance barata de varrer o que ficou pra trás.
    */

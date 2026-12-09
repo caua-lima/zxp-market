@@ -38,6 +38,8 @@ export type NotificacaoML = {
   user_id?: unknown;
   application_id?: unknown;
   attempts?: unknown;
+  /** Tópicos com subtópico (ex.: `messages`): ["created"] ou ["read"]. */
+  actions?: unknown;
 };
 
 export type RecusaWebhook =
@@ -47,14 +49,41 @@ export type RecusaWebhook =
   | "topico_nao_tratado"
   | "vendedor_diferente"
   | "aplicacao_diferente"
-  | "recurso_invalido";
+  | "recurso_invalido"
+  /** Tópico tratado, mas a ação não interessa (ex.: mensagem LIDA — só a criada vira aviso). */
+  | "acao_nao_tratada";
 
 export type VeredictoWebhook =
+  /**
+   * `orderId` é o id do RECURSO do tópico — o pedido em orders_v2, a pergunta
+   * em questions, a mensagem em messages. O nome ficou por compatibilidade com
+   * o inbox, que guarda tudo por (tópico, id).
+   */
   | { ok: true; topic: string; sellerId: string; orderId: string; tentativa: number }
   | { ok: false; motivo: RecusaWebhook; topic: string };
 
-/** O único tópico que esta rota transforma em evento de negócio. */
+/** O tópico das vendas — o primeiro que esta rota transformou em evento de negócio. */
 export const TOPICO_TRATADO = "orders_v2";
+export const TOPICO_PERGUNTAS = "questions";
+export const TOPICO_MENSAGENS = "messages";
+
+/**
+ * O formato do `resource` de cada tópico tratado (página oficial de
+ * Notificações do ML, conferida em 08/12/2026):
+ *   orders_v2  "/orders/2000123456"
+ *   questions  "/questions/5036111111"
+ *   messages   "3f6da1e35ac84f70a24af7360d24c7bc"  — o id da mensagem, sem barra
+ * Ancorado: "/orders/1/../../users/me" não passa. A mensagem aceita também a
+ * forma com "/messages/" na frente, que o ML já usou em outros tópicos.
+ */
+const RECURSO_POR_TOPICO: Record<string, RegExp> = {
+  [TOPICO_TRATADO]: /^\/orders\/(\d+)$/,
+  [TOPICO_PERGUNTAS]: /^\/questions\/(\d+)$/,
+  [TOPICO_MENSAGENS]: /^(?:\/messages\/)?([0-9a-fA-F]{16,64})$/,
+};
+
+/** Os tópicos que viram trabalho no inbox. */
+export const TOPICOS_TRATADOS: readonly string[] = Object.keys(RECURSO_POR_TOPICO);
 
 /**
  * Tópicos que o ML manda e nós descartamos de propósito. Listados pra a
@@ -63,7 +92,7 @@ export const TOPICO_TRATADO = "orders_v2";
  */
 export const TOPICOS_CONHECIDOS = [
   "orders_v2", "shipments", "items", "payments", "invoices",
-  "stock-locations", "price_suggestion", "messages", "claims",
+  "stock-locations", "price_suggestion", "messages", "claims", "questions",
 ];
 
 function texto(v: unknown): string {
@@ -112,7 +141,8 @@ export function validarNotificacao(
 
   // O tópico manda. Antes a rota olhava só o formato do `resource`, então uma
   // notificação de outro assunto com um resource parecido entrava como venda.
-  if (topic !== TOPICO_TRATADO) {
+  const formato = RECURSO_POR_TOPICO[topic];
+  if (!formato) {
     return { ok: false, motivo: "topico_nao_tratado", topic };
   }
 
@@ -125,8 +155,15 @@ export function validarNotificacao(
     return { ok: false, motivo: "aplicacao_diferente", topic };
   }
 
-  const m = resource.match(/^\/orders\/(\d+)$/);
+  const m = resource.match(formato);
   if (!m) return { ok: false, motivo: "recurso_invalido", topic };
+
+  // Mensagem: só a CRIADA é aviso. "read" (alguém leu) chega aos montes e não
+  // pede nada. Sem `actions` (formato antigo do tópico) vale como criada — o
+  // processamento confere quem mandou e descarta a mensagem da própria loja.
+  if (topic === TOPICO_MENSAGENS && Array.isArray(body.actions) && !body.actions.map(String).includes("created")) {
+    return { ok: false, motivo: "acao_nao_tratada", topic };
+  }
 
   const tentativa = Number(body.attempts);
   return {
@@ -142,5 +179,6 @@ export function validarNotificacao(
 export function rotuloDaRecusa(v: VeredictoWebhook): string {
   if (v.ok) return "aceito";
   const t = v.topic && TOPICOS_CONHECIDOS.includes(v.topic) ? v.topic : "outro";
+  if (v.motivo === "acao_nao_tratada") return `${t}_acao_ignorada`;
   return v.motivo === "topico_nao_tratado" ? t : v.motivo;
 }

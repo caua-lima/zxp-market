@@ -73,6 +73,8 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   ml_orders: { destino: "tenant", motivo: "pedidos sincronizados" },
   ml_returns: { destino: "tenant", motivo: "cancelamentos e devoluções" },
   ml_webhook_inbox: { destino: "tenant", motivo: "notificações do ML pendentes de processar" },
+  atendimento_conversas: { destino: "tenant", motivo: "índice das conversas pós-venda aguardando resposta" },
+  atendimento_envios: { destino: "tenant", motivo: "trava de envio das respostas (uma resposta por clique)" },
   webhook_log: { destino: "tenant", motivo: "trilha das notificações do ML" },
   webhook_topicos: { destino: "tenant", motivo: "contagem diária de tópicos do ML" },
   ao_vivo: { destino: "tenant", motivo: "sinal das vendas ao vivo (a barra escuta pra somar na hora)" },
