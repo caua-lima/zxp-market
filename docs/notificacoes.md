@@ -151,6 +151,14 @@ Ninguém precisa reativar o push: quem já o tinha ligado é migrada sozinha na
 próxima abertura do app (o servidor prova que a pessoa registrou aquela
 instalação antes de o navegador herdar o estado antigo).
 
+**Atendimento.** Pergunta de comprador (`question_new`) e mensagem pós-venda
+(`message_new`) vêm do webhook (tópicos `questions` e `messages`). Elas nascem como
+evento **direcionado** ao time inteiro, que todos atendem, inclusive a Colaboradora,
+e caem no feed pessoal de cada um: o texto do comprador não fica na coleção
+pública. A identidade é o id da pergunta ou da mensagem, cada uma tem seu toggle e
+há um filtro **Atendimento** na Central. O fluxo completo, a resposta pelo app e o
+que configurar no DevCenter estão em [docs/atendimento.md](atendimento.md).
+
 ## Central, avisos pessoais e o clique
 
 **Dois lugares, duas audiências.** Venda e alertas do time ficam em
