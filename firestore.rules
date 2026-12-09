@@ -599,7 +599,7 @@ service cloud.firestore {
         && d.get('toggles', {}).keys().hasOnly([
           'sale_paid', 'sale_high_value', 'sale_low_margin', 'sale_negative_margin', 'sale_cancelled',
           'return_opened', 'return_completed', 'sales_summary', 'sync_warning', 'task_assigned',
-          'stock_low', 'milestone'
+          'stock_low', 'milestone', 'question_new', 'message_new'
         ])
         && d.get('toggles', {}).get('sale_paid', true) is bool
         && d.get('toggles', {}).get('sale_high_value', true) is bool
@@ -613,6 +613,8 @@ service cloud.firestore {
         && d.get('toggles', {}).get('task_assigned', true) is bool
         && d.get('toggles', {}).get('stock_low', true) is bool
         && d.get('toggles', {}).get('milestone', true) is bool
+        && d.get('toggles', {}).get('question_new', true) is bool
+        && d.get('toggles', {}).get('message_new', true) is bool
         && d.get('quietHoursEnabled', false) is bool
         && d.get('quietHoursCriticalBypass', true) is bool
         && d.get('groupFastSales', true) is bool

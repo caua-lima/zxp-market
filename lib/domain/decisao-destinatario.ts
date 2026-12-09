@@ -13,6 +13,7 @@ import {
   type NivelConteudo,
 } from "@/lib/domain/notificacao-publico";
 import { tipoEfetivoParaDestinatario } from "@/lib/domain/personalizacao-push";
+import { podeCapacidade } from "@/lib/domain/capacidades";
 
 /**
  * O que fazer com UM destinatário na hora de enviar — decidido no momento do
@@ -40,8 +41,22 @@ export type DecisaoDoDestinatario =
  */
 export type MotivoSupressao = "sem_acesso" | MotivoDoBloqueio | "agrupada_em_resumo" | "prefere_individual" | "fora_do_papel";
 
-/** O que a equipe (funcionário) recebe: só o que é tarefa dela, e o teste do próprio aparelho. */
-export const TIPOS_DA_EQUIPE: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["task_assigned", "task_due", "test"]);
+/**
+ * Avisos de atendimento (pergunta e mensagem de comprador): só pra quem pode
+ * atender (`atender_clientes` — hoje, o time inteiro). O evento já nasce
+ * direcionado a essas pessoas, mas o acesso pode mudar entre o evento e o
+ * envio, e a checagem aqui é o que vale se a capacidade for restringida.
+ */
+export const TIPOS_DO_ATENDIMENTO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["question_new", "message_new"]);
+
+/**
+ * O que a equipe (funcionário) recebe: o que é tarefa dela, o atendimento de
+ * comprador (a Colaboradora atende — decisão do dono em 08/12/2026) e o teste
+ * do próprio aparelho. Venda, margem e estoque continuam fora.
+ */
+export const TIPOS_DA_EQUIPE: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
+  "task_assigned", "task_due", "test", "question_new", "message_new",
+]);
 
 /**
  * Onde este push está numa rajada de vendas (ver lib/domain/janela-de-vendas):
@@ -77,8 +92,11 @@ export function decidirDestinatario(p: {
 }): DecisaoDoDestinatario {
   // Fail-closed: sem acesso registrado, sem envio — preferência nunca foi autorização.
   if (!p.acesso) return { acao: "suprimir", motivo: "sem_acesso" };
-  // Funcionário: só tarefa. Nem venda sem valor — o resultado da loja não é dele.
+  // Funcionário: tarefa e atendimento. Nem venda sem valor — o resultado da loja não é dele.
   if (p.acesso.papel === "equipe" && !TIPOS_DA_EQUIPE.has(p.type)) return { acao: "suprimir", motivo: "fora_do_papel" };
+  if (TIPOS_DO_ATENDIMENTO.has(p.type) && !podeCapacidade(p.acesso.papel, p.acesso.permissoesEdicao, "atender_clientes")) {
+    return { acao: "suprimir", motivo: "fora_do_papel" };
+  }
 
   /**
    * Não deu pra ler a preferência: não se sabe se a pessoa quer este aviso, nem

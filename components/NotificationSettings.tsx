@@ -3,12 +3,16 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useAuth } from "@/lib/firebase/auth-context";
+import { useAccess } from "@/components/tabs/AccessGuard";
 import { saveNotificationPreferences, watchNotificationPreferences } from "@/lib/firebase/data";
 import {
   CRITICAL_NOTIFICATION_TYPES,
   DEFAULT_NOTIFICATION_PREFERENCES,
   FUSO_DA_OPERACAO,
   interpretarPreferencias,
+  preferenciasParaGravar,
+  TOGGLES_DO_ATENDIMENTO,
+  TOGGLES_GRAVADOS_SO_SE_DESLIGADOS,
   type NotificationPreferences,
   type NotificationTogglesKey,
 } from "@/lib/domain/notification-preferences";
@@ -26,6 +30,8 @@ const TOGGLE_LABEL: Record<NotificationTogglesKey, string> = {
   task_assigned: "Tarefas: atribuídas a mim e prazos",
   stock_low: "Full no mínimo (agendar coleta)",
   milestone: "Marcos e conquistas 🏆",
+  question_new: "Pergunta nova de comprador",
+  message_new: "Mensagem pós-venda nova",
 };
 
 /** Os fusos oferecidos: os do Brasil e Lisboa. Qualquer nome IANA válido gravado antes continua funcionando. */
@@ -58,6 +64,8 @@ const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
  */
 export default function NotificationSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
+  // Hoje todo o time atende; se a capacidade for restringida, quem não atende nem vê estes toggles.
+  const atende = useAccess().podeVer("atendimento");
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -92,11 +100,16 @@ export default function NotificationSettings({ open, onClose }: { open: boolean;
     try {
       // Só grava o que passa na validação — campo inválido nunca chega ao banco.
       const valida = interpretarPreferencias(prefs);
-      await saveNotificationPreferences(user.uid, valida.prefs);
+      await saveNotificationPreferences(user.uid, preferenciasParaGravar(valida.prefs));
       onClose();
-    } catch {
+    } catch (err) {
+      const recusado = (err as { code?: string } | null)?.code === "permission-denied";
+      const desligouNovo = [...TOGGLES_GRAVADOS_SO_SE_DESLIGADOS].some((k) => prefs.toggles[k] === false);
       // Antes o erro sumia: o modal ficava aberto sem dizer que nada foi salvo.
-      setErroAoSalvar("Não consegui salvar agora. Suas alterações continuam aqui — tente de novo.");
+      setErroAoSalvar(recusado && desligouNovo
+        // As regras do Firestore ainda não conhecem os avisos de Atendimento (firestore.rules não publicado).
+        ? "Ainda não dá para desligar os avisos de Atendimento: falta publicar as regras novas do banco. O resto pode ser salvo com eles ligados."
+        : "Não consegui salvar agora. Suas alterações continuam aqui — tente de novo.");
     } finally {
       setSaving(false);
     }
@@ -133,7 +146,9 @@ export default function NotificationSettings({ open, onClose }: { open: boolean;
           <div>
             <div className="config-section-title">Quais avisos você quer receber</div>
             <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-              {(Object.keys(TOGGLE_LABEL) as NotificationTogglesKey[]).map((key) => (
+              {(Object.keys(TOGGLE_LABEL) as NotificationTogglesKey[])
+                .filter((key) => atende || !TOGGLES_DO_ATENDIMENTO.has(key))
+                .map((key) => (
                 <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: ".86rem", cursor: "pointer" }}>
                   <input type="checkbox" checked={prefs.toggles[key]} onChange={() => toggle(key)} />
                   {TOGGLE_LABEL[key]}

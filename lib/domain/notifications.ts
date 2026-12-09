@@ -29,6 +29,10 @@ export type NotificationEventType =
   | "full_entrada"
   /** Conquista: meta de faturamento batida, subida de nível no ML. */
   | "milestone"
+  /** Pergunta nova de comprador num anúncio (tópico `questions` do ML). Direcionado a quem pode atender. */
+  | "question_new"
+  /** Mensagem pós-venda nova de comprador (tópico `messages` do ML). Direcionado a quem pode atender. */
+  | "message_new"
   /** Push de teste: conteúdo sintético, só do próprio aparelho, com selo TESTE. Nunca é um aviso operacional. */
   | "test"
   | "system";
@@ -45,7 +49,7 @@ export type NotificationEvent = {
   id: string;
   type: NotificationEventType;
   severity: NotificationEventSeverity;
-  entityType: "order" | "return" | "task" | "system";
+  entityType: "order" | "return" | "task" | "system" | "question" | "conversation";
   entityId: string;
   /** Chave estável de deduplicação, ex.: "sale_paid:2000123456". Também é o id do documento — reaproveita a garantia de unicidade do próprio Firestore. */
   dedupeKey: string;
@@ -54,6 +58,10 @@ export type NotificationEvent = {
   accountId?: string;
   orderId?: string;
   orderExternalId?: string;
+  /** Pergunta do ML (question_new) — abre a pergunta na aba Atendimento. */
+  questionId?: string;
+  /** Conversa pós-venda (message_new): o pack, ou o pedido quando não há pack. */
+  packId?: string;
   productName?: string;
   productCount?: number;
   quantity?: number;
@@ -340,7 +348,7 @@ export function corpoComValor(body: string, grossAmount: number | undefined): st
 
 export const NOTIFICATION_TYPE_META: Record<
   NotificationEventType,
-  { label: string; severity: NotificationEventSeverity; group: "vendas" | "conquistas" | "alertas" | "sistema" }
+  { label: string; severity: NotificationEventSeverity; group: "vendas" | "conquistas" | "alertas" | "atendimento" | "sistema" }
 > = {
   sale_paid: { label: "Venda confirmada", severity: "success", group: "vendas" },
   sale_high_value: { label: "Venda de alto valor", severity: "success", group: "vendas" },
@@ -364,5 +372,7 @@ export const NOTIFICATION_TYPE_META: Record<
    * recebe. Enviadas no mesmo balde, desligar o ruído desligava a festa.
    */
   milestone: { label: "Conquista", severity: "success", group: "conquistas" },
+  question_new: { label: "Pergunta de comprador", severity: "info", group: "atendimento" },
+  message_new: { label: "Mensagem pós-venda", severity: "info", group: "atendimento" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

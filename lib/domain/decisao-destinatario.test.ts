@@ -28,6 +28,28 @@ function decidir(over: Partial<Parameters<typeof decidirDestinatario>[0]> = {}) 
   });
 }
 
+describe("decidirDestinatario — atendimento (pergunta e mensagem de comprador)", () => {
+  const SOCIO: AcessoDoDestinatario = { papel: "partner", permissoesEdicao: [] };
+  const atendimento = (type: "question_new" | "message_new", acesso: AcessoDoDestinatario) =>
+    decidir({ type, acesso, payload: { type, grossAmount: undefined, financialState: undefined } as never });
+
+  it("todo o time recebe — dono, Sócio, Partner e principalmente a Colaboradora", () => {
+    for (const acesso of [DONO, SOCIO, MEMBRO, EQUIPE]) {
+      expect(atendimento("question_new", acesso), acesso.papel).toMatchObject({ acao: "enviar" });
+      expect(atendimento("message_new", acesso), acesso.papel).toMatchObject({ acao: "enviar" });
+    }
+  });
+
+  it("a Colaboradora continua sem venda: atender não abre o resultado da loja", () => {
+    expect(decidir({ acesso: EQUIPE })).toEqual({ acao: "suprimir", motivo: "fora_do_papel" });
+  });
+
+  it("quem desligou o toggle não recebe", () => {
+    const leitura = interpretarPreferencias({ toggles: { question_new: false } });
+    expect(decidir({ type: "question_new", leitura, payload: { type: "question_new" } as never })).toEqual({ acao: "suprimir", motivo: "preferencia_toggle" });
+  });
+});
+
 describe("decidirDestinatario", () => {
   it("dono sem preferência salva: envia completo — o app continua como sempre foi", () => {
     expect(decidir()).toEqual({ acao: "enviar", nivel: "completo", tipo: "sale_paid" });

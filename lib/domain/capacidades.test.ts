@@ -163,3 +163,23 @@ describe("aba Financeiro", () => {
     for (const p of ["partner", "member", "equipe"] as Papel[]) expect(podeVerAba(p, "financeiro")).toBe(false);
   });
 });
+
+describe("atender clientes (perguntas e mensagens do ML)", () => {
+  it("TODOS os papéis atendem — principalmente a Colaboradora (decisão do dono, 08/12/2026)", () => {
+    for (const papel of ["owner", "partner", "member", "equipe"] as Papel[]) {
+      expect(podeCapacidade(papel, undefined, "atender_clientes"), papel).toBe(true);
+      expect(podeCapacidade(papel, [], "atender_clientes"), papel).toBe(true);
+    }
+  });
+
+  it("atender não abre mais nada: Colaboradora e Partner continuam sem operação nem financeiro", () => {
+    for (const papel of ["member", "equipe"] as Papel[]) {
+      expect(podeCapacidade(papel, undefined, "ver_operacao"), papel).toBe(false);
+      expect(podeCapacidade(papel, undefined, "ver_financeiro"), papel).toBe(false);
+    }
+  });
+
+  it("a aba Atendimento pede a mesma capacidade que a API", () => {
+    expect(capacidadeDaAba("atendimento")).toBe("atender_clientes");
+  });
+});

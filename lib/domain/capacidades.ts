@@ -48,7 +48,16 @@ export type Capacidade =
    * Colaborador usa (é quem separa) sem ganhar operação, financeiro nem
    * catálogo; o Sócio também (pedido do dono em 18/11/2026).
    */
-  | "usar_etiquetas";
+  | "usar_etiquetas"
+  /**
+   * Atendimento: ler perguntas e mensagens pós-venda de compradores e
+   * RESPONDER pelo app — a resposta sai pela API oficial, em nome da loja, e
+   * é pública (pergunta) ou vai direto ao comprador (mensagem). Liberado a
+   * TODOS os papéis, e principalmente à Colaboradora (decisão do dono em
+   * 08/12/2026): atender é trabalho do time inteiro. Continua sendo uma
+   * capacidade própria pra poder ser restringida sem caçar `if` pelo código.
+   */
+  | "atender_clientes";
 
 /** As capacidades de edição, e a aba que cada uma libera. */
 const EDICAO: Record<string, PermissionTab> = {
@@ -72,6 +81,8 @@ export function podeCapacidade(
   cap: Capacidade,
 ): boolean {
   if (papel === "owner") return true;
+  // Todo mundo do time atende — ver o comentário da capacidade.
+  if (cap === "atender_clientes") return true;
   // Exclusivo do owner — nenhuma lista de permissões abre.
   if (cap === "ver_financeiro_privado") return false;
   if (cap === "usar_etiquetas") {
@@ -118,6 +129,7 @@ export function capacidadeDaAba(aba: string): Capacidade {
   if (aba === "acesso") return "administrar";
   if (aba === "financeiro") return "ver_financeiro_privado";
   if (aba === "etiquetas") return "usar_etiquetas";
+  if (aba === "atendimento") return "atender_clientes";
   if (aba === "dashboard") return "ver_resumo";
   // PDV mostra custo e lucro de cada venda.
   if (aba === "dre" || aba === "devolucoes" || aba === "custos" || aba === "preco" || aba === "pdv") return "ver_financeiro";

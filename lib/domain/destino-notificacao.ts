@@ -9,11 +9,15 @@ import type { NotificationEventType } from "./notifications";
  */
 export function destinoDoAviso(
   type: NotificationEventType,
-  ref: { orderId?: string | null; taskId?: string | null } = {},
+  ref: { orderId?: string | null; taskId?: string | null; questionId?: string | null; packId?: string | null } = {},
 ): string {
   const orderId = ref.orderId?.trim();
   const taskId = ref.taskId?.trim();
   switch (type) {
+    case "question_new":
+      return destinoDoAtendimento("pergunta", ref.questionId);
+    case "message_new":
+      return destinoDoAtendimento("conversa", ref.packId);
     case "milestone":
       // O faturamento do mês/dia e o ritmo da meta moram no Dashboard.
       return "/?tab=dashboard";
@@ -42,6 +46,20 @@ export function destinoDoAviso(
 }
 
 /**
+ * A pergunta ou a conversa aberta na aba Atendimento.
+ *
+ * Usa `item` + `tipo`, os parâmetros que o Service Worker JÁ aceita
+ * (validarDeepLink em lib/domain/deep-link): um aparelho com o Service Worker
+ * antigo abre o link novo sem precisar atualizar nada. Id fora do formato
+ * (o validador do SW descartaria) cai na lista, nunca num item quebrado.
+ */
+export function destinoDoAtendimento(tipo: "pergunta" | "conversa", id?: string | null): string {
+  const limpo = String(id ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(limpo)) return `/?tab=atendimento&f=${tipo === "pergunta" ? "perguntas" : "mensagens"}`;
+  return `/?tab=atendimento&item=${encodeURIComponent(limpo)}&tipo=${tipo}`;
+}
+
+/**
  * Abas antigas que ainda chegam por links já entregues (push e Central de
  * semanas atrás). Mapeadas pra onde o conteúdo mora hoje, em vez de cair na
  * aba padrão sem explicação.
@@ -49,3 +67,27 @@ export function destinoDoAviso(
 export const ABAS_LEGADAS: Readonly<Record<string, string>> = {
   desempenho: "dashboard",
 };
+
+/**
+ * A página própria do Atendimento (/atendimento) — pra quem não usa o painel
+ * (Colaboradora, que mora no /tarefas, e Partner, que só vê a barra ao vivo).
+ *
+ * O link da notificação continua sendo `/?tab=atendimento…`: o Service Worker
+ * só aceita a raiz do app (validarDeepLink). Quem não usa o painel chega nele e
+ * é levado pra cá com o mesmo item.
+ */
+export function paginaDoAtendimento(c: { item?: string | null; tipoDoItem?: string | null; filtros?: readonly string[] }): string {
+  const id = String(c.item ?? "").trim();
+  if ((c.tipoDoItem === "pergunta" || c.tipoDoItem === "conversa") && /^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    return `/atendimento?item=${encodeURIComponent(id)}&tipo=${c.tipoDoItem}`;
+  }
+  const f = (c.filtros ?? []).find((x) => x === "perguntas" || x === "mensagens");
+  return f ? `/atendimento?f=${f}` : "/atendimento";
+}
+
+/** A pergunta ou conversa que um endereço pede — `null` quando não é nenhuma das duas. */
+export function itemDoAtendimento(c: { item?: string | null; tipoDoItem?: string | null }): { tipo: "pergunta" | "conversa"; id: string } | null {
+  const id = String(c.item ?? "").trim();
+  if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
+  return c.tipoDoItem === "pergunta" || c.tipoDoItem === "conversa" ? { tipo: c.tipoDoItem, id } : null;
+}

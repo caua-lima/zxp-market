@@ -104,7 +104,12 @@ export function severidadePublica(type: string, severidade: unknown): Notificati
  * texto original é mantido — desde que a rede de segurança confirme que não sobrou
  * dinheiro nele (o título de uma tarefa é texto livre: "cobrar R$ 300").
  */
-const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set(["task_assigned", "task_due", "stock_low", "full_agenda", "full_agenda_status", "full_entrada"]);
+const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set([
+  "task_assigned", "task_due", "stock_low", "full_agenda", "full_agenda_status", "full_entrada",
+  // A pergunta e a mensagem do comprador não são número da loja: o texto fica,
+  // e "faz por R$ 20?" cai no genérico pela mesma rede de segurança.
+  "question_new", "message_new",
+]);
 
 function textoSemFinanceiro(
   type: NotificationEventType,
@@ -147,6 +152,10 @@ function textoSemFinanceiro(
       return { title: "Aviso de sincronização", body: "Confira a central de avisos" };
     case "milestone":
       return { title: "Marco batido 🏆", body: "A loja bateu mais uma meta" };
+    case "question_new":
+      return { title: "Nova pergunta de comprador", body: alvo === "Pedido" ? "Abra o atendimento para responder" : alvo };
+    case "message_new":
+      return { title: "Nova mensagem pós-venda", body: "Abra o atendimento para responder" };
     default:
       return { title: "Novo aviso", body: "Confira a central de avisos" };
   }

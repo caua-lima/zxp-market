@@ -7,7 +7,7 @@ import type { NotificationEventType } from "@/lib/domain/notifications";
  * tropical por categoria (globals.css, `.notif-cat-*`), nunca de cor solta em
  * cada componente. Prejuízo e cancelamento são "perda" — nunca celebração.
  */
-export type CategoriaVisual = "venda" | "conquista" | "perda" | "alerta" | "estoque" | "tarefa" | "sistema";
+export type CategoriaVisual = "venda" | "conquista" | "perda" | "alerta" | "estoque" | "tarefa" | "atendimento" | "sistema";
 
 export function categoriaVisual(type: NotificationEventType | string): CategoriaVisual {
   switch (type) {
@@ -17,6 +17,7 @@ export function categoriaVisual(type: NotificationEventType | string): Categoria
     case "sale_low_margin": return "alerta";
     case "stock_low": case "full_agenda": case "full_entrada": return "estoque";
     case "task_assigned": case "task_due": return "tarefa";
+    case "question_new": case "message_new": return "atendimento";
     default: return "sistema";
   }
 }
@@ -28,6 +29,8 @@ export function categoriaVisual(type: NotificationEventType | string): Categoria
 export function rotuloDaAcaoDoAviso(type: NotificationEventType | string, o: { orderId?: string; deepLink?: string } = {}): string | null {
   if (type === "test") return null; // o teste não leva a lugar nenhum
   if (type === "milestone") return "Ver resultado";
+  // Antes de `orderId`: a mensagem pós-venda é sobre um pedido, mas o que a pessoa vai fazer é responder.
+  if (type === "question_new" || type === "message_new") return "Responder";
   if (o.orderId) return categoriaVisual(type) === "perda" ? "Revisar pedido" : "Ver pedido";
   if (type === "task_assigned" || type === "task_due") return "Abrir tarefa";
   if (type === "stock_low") return "Ver estoque";

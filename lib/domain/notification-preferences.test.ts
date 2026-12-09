@@ -4,6 +4,7 @@ import {
   interpretarPreferencias,
   mostrarValoresNoPush,
   preferenciasIndisponiveis,
+  preferenciasParaGravar,
   preferenciasSeguras,
 } from "./notification-preferences";
 
@@ -78,5 +79,24 @@ describe("leitura indisponível", () => {
   it("as preferências seguras só mudam o financeiro", () => {
     const s = preferenciasSeguras();
     expect({ ...s, showFinancialValuesInPush: true }).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
+  });
+});
+
+describe("preferenciasParaGravar — avisos de Atendimento antes das regras novas", () => {
+  it("ligados (o padrão) ficam FORA do documento: o Salvar não depende da regra nova", () => {
+    const gravar = preferenciasParaGravar(interpretarPreferencias(undefined).prefs);
+    const toggles = gravar.toggles as Record<string, boolean>;
+    expect(toggles).not.toHaveProperty("question_new");
+    expect(toggles).not.toHaveProperty("message_new");
+    expect(toggles.sale_paid).toBe(true);
+  });
+
+  it("desligado vai pro documento — e ler de volta dá o mesmo", () => {
+    const prefs = interpretarPreferencias({ toggles: { question_new: false } }).prefs;
+    const gravar = preferenciasParaGravar(prefs);
+    expect((gravar.toggles as Record<string, boolean>).question_new).toBe(false);
+    const relida = interpretarPreferencias(gravar).prefs;
+    expect(relida.toggles.question_new).toBe(false);
+    expect(relida.toggles.message_new).toBe(true);
   });
 });

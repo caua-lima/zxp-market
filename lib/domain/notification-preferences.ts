@@ -16,7 +16,11 @@ export type NotificationTogglesKey =
   | "sync_warning"
   | "task_assigned"
   | "stock_low"
-  | "milestone";
+  | "milestone"
+  /** Pergunta nova de comprador. */
+  | "question_new"
+  /** Mensagem pós-venda nova de comprador. */
+  | "message_new";
 
 export type NotificationPreferences = {
   toggles: Record<NotificationTogglesKey, boolean>;
@@ -64,6 +68,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
     task_assigned: true,
     stock_low: true,
     milestone: true,
+    question_new: true,
+    message_new: true,
   },
   quietHoursStart: "22:30",
   quietHoursEnd: "07:30",
@@ -119,6 +125,10 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   // O sinal de vida da vigia: sem toggle (desliga na extensão), mas NÃO fura o horário silencioso.
   full_agenda_status: null,
   milestone: "milestone",
+  // Atendimento: cada um com o seu toggle — quem só quer saber de mensagem
+  // pós-venda (prazo de 48 h úteis no ML) desliga as perguntas sem perder elas.
+  question_new: "question_new",
+  message_new: "message_new",
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda
@@ -370,4 +380,26 @@ export function preferenciasIndisponiveis(motivo: string): LeituraDePreferencias
 export function mostrarValoresNoPush(leitura: LeituraDePreferencias): boolean {
   if (leitura.estado === "indisponivel") return false;
   return leitura.prefs.showFinancialValuesInPush === true;
+}
+
+/**
+ * Toggles que o documento só carrega quando DESLIGADOS. Ausente = ligado (o
+ * padrão), e é assim que o servidor já lê. Motivo: as regras do Firestore
+ * recusam chave de toggle que não conhecem (`hasOnly`) e chegam ao banco só
+ * quando alguém publica `firestore.rules`. Enquanto a regra antiga está no ar,
+ * gravar `question_new: true` faria o "Salvar" inteiro falhar para quem nem
+ * mexeu no Atendimento. Desligar exige a regra nova — e aí o erro do salvar
+ * aparece na tela, que é o certo.
+ */
+export const TOGGLES_DO_ATENDIMENTO: ReadonlySet<NotificationTogglesKey> = new Set(["question_new", "message_new"]);
+export const TOGGLES_GRAVADOS_SO_SE_DESLIGADOS: ReadonlySet<NotificationTogglesKey> = TOGGLES_DO_ATENDIMENTO;
+
+/** As preferências como vão para o banco: sem os toggles novos que estão no padrão. */
+export function preferenciasParaGravar(prefs: NotificationPreferences): Record<string, unknown> {
+  const toggles: Record<string, boolean> = {};
+  for (const [chave, valor] of Object.entries(prefs.toggles) as [NotificationTogglesKey, boolean][]) {
+    if (valor === true && TOGGLES_GRAVADOS_SO_SE_DESLIGADOS.has(chave)) continue;
+    toggles[chave] = valor;
+  }
+  return { ...prefs, toggles };
 }

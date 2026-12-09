@@ -51,3 +51,14 @@ describe("hora do fato × hora da detecção", () => {
     expect(textoDoTempo(undefined)).toBeNull();
   });
 });
+
+describe("atendimento", () => {
+  it("pergunta e mensagem têm categoria e filtro próprios, e a ação é responder", () => {
+    expect(categoriaVisual("question_new")).toBe("atendimento");
+    expect(categoriaVisual("message_new")).toBe("atendimento");
+    expect(NOTIFICATION_TYPE_META.question_new.group).toBe("atendimento");
+    expect(NOTIFICATION_TYPE_META.message_new.group).toBe("atendimento");
+    expect(rotuloDaAcaoDoAviso("question_new", { deepLink: "/?tab=atendimento&item=1&tipo=pergunta" })).toBe("Responder");
+    expect(rotuloDaAcaoDoAviso("message_new", { orderId: "1" })).toBe("Responder");
+  });
+});
