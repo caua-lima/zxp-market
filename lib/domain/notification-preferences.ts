@@ -20,7 +20,9 @@ export type NotificationTogglesKey =
   /** Pergunta nova de comprador. */
   | "question_new"
   /** Mensagem pós-venda nova de comprador. */
-  | "message_new";
+  | "message_new"
+  /** Pedido de agência que caiu pra hoje depois das etiquetas. */
+  | "order_same_day";
 
 export type NotificationPreferences = {
   toggles: Record<NotificationTogglesKey, boolean>;
@@ -70,6 +72,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
     milestone: true,
     question_new: true,
     message_new: true,
+    order_same_day: true,
   },
   quietHoursStart: "22:30",
   quietHoursEnd: "07:30",
@@ -100,6 +103,8 @@ export const CRITICAL_NOTIFICATION_TYPES: ReadonlySet<NotificationEventType> = n
   "full_agenda",
   // Pedido do dono (29/11/2026): saber na hora que o estoque começa a entrar, pra religar as promoções.
   "full_entrada",
+  // O pacote tem prazo de despacho HOJE: nem "somente críticas" segura (pedido do dono em 10/12/2026).
+  "order_same_day",
 ]);
 
 const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | null> = {
@@ -129,6 +134,7 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   // pós-venda (prazo de 48 h úteis no ML) desliga as perguntas sem perder elas.
   question_new: "question_new",
   message_new: "message_new",
+  order_same_day: "order_same_day",
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda
@@ -392,7 +398,9 @@ export function mostrarValoresNoPush(leitura: LeituraDePreferencias): boolean {
  * aparece na tela, que é o certo.
  */
 export const TOGGLES_DO_ATENDIMENTO: ReadonlySet<NotificationTogglesKey> = new Set(["question_new", "message_new"]);
-export const TOGGLES_GRAVADOS_SO_SE_DESLIGADOS: ReadonlySet<NotificationTogglesKey> = TOGGLES_DO_ATENDIMENTO;
+/** Idem pro aviso de pedido que caiu pra hoje: chave nova, mesma razão. */
+export const TOGGLES_DA_EXPEDICAO: ReadonlySet<NotificationTogglesKey> = new Set(["order_same_day"]);
+export const TOGGLES_GRAVADOS_SO_SE_DESLIGADOS: ReadonlySet<NotificationTogglesKey> = new Set([...TOGGLES_DO_ATENDIMENTO, ...TOGGLES_DA_EXPEDICAO]);
 
 /** As preferências como vão para o banco: sem os toggles novos que estão no padrão. */
 export function preferenciasParaGravar(prefs: NotificationPreferences): Record<string, unknown> {

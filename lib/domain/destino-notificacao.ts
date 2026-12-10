@@ -23,6 +23,10 @@ export function destinoDoAviso(
       return "/?tab=dashboard";
     case "stock_low":
       return "/?tab=estoque";
+    case "order_same_day":
+      // Etiquetas: é lá que a faixa "Caiu pra hoje" mostra o pedido. A
+      // Colaboradora, que não usa o painel, é levada pro /tarefas, que tem a mesma faixa.
+      return "/?tab=etiquetas";
     case "full_agenda":
     case "full_agenda_status":
     case "full_entrada":

@@ -11,6 +11,7 @@ import {
   FUSO_DA_OPERACAO,
   interpretarPreferencias,
   preferenciasParaGravar,
+  TOGGLES_DA_EXPEDICAO,
   TOGGLES_DO_ATENDIMENTO,
   TOGGLES_GRAVADOS_SO_SE_DESLIGADOS,
   type NotificationPreferences,
@@ -32,6 +33,7 @@ const TOGGLE_LABEL: Record<NotificationTogglesKey, string> = {
   milestone: "Marcos e conquistas 🏆",
   question_new: "Pergunta nova de comprador",
   message_new: "Mensagem pós-venda nova",
+  order_same_day: "Pedido de agência que caiu pra hoje depois das etiquetas",
 };
 
 /** Os fusos oferecidos: os do Brasil e Lisboa. Qualquer nome IANA válido gravado antes continua funcionando. */
@@ -65,7 +67,10 @@ const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export default function NotificationSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
   // Hoje todo o time atende; se a capacidade for restringida, quem não atende nem vê estes toggles.
-  const atende = useAccess().podeVer("atendimento");
+  const acesso = useAccess();
+  const atende = acesso.podeVer("atendimento");
+  // O aviso de pedido que caiu pra hoje é de quem separa (Etiquetas).
+  const separa = acesso.podeVer("etiquetas");
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -108,7 +113,7 @@ export default function NotificationSettings({ open, onClose }: { open: boolean;
       // Antes o erro sumia: o modal ficava aberto sem dizer que nada foi salvo.
       setErroAoSalvar(recusado && desligouNovo
         // As regras do Firestore ainda não conhecem os avisos de Atendimento (firestore.rules não publicado).
-        ? "Ainda não dá para desligar os avisos de Atendimento: falta publicar as regras novas do banco. O resto pode ser salvo com eles ligados."
+        ? "Ainda não dá para desligar os avisos novos (Atendimento, pedido que caiu pra hoje): falta publicar as regras novas do banco. O resto pode ser salvo com eles ligados."
         : "Não consegui salvar agora. Suas alterações continuam aqui — tente de novo.");
     } finally {
       setSaving(false);
@@ -148,6 +153,7 @@ export default function NotificationSettings({ open, onClose }: { open: boolean;
             <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
               {(Object.keys(TOGGLE_LABEL) as NotificationTogglesKey[])
                 .filter((key) => atende || !TOGGLES_DO_ATENDIMENTO.has(key))
+                .filter((key) => separa || !TOGGLES_DA_EXPEDICAO.has(key))
                 .map((key) => (
                 <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: ".86rem", cursor: "pointer" }}>
                   <input type="checkbox" checked={prefs.toggles[key]} onChange={() => toggle(key)} />

@@ -16,6 +16,7 @@ import { herdarDatasDaSeparacao } from "@/lib/ml/separacao-datas";
 import { completarCustosDoPedido } from "@/lib/ml/custos-do-pedido";
 import { rodarTravaDeDevolucao } from "@/lib/ml/trava-devolucao";
 import { processarNotificacaoDeMensagem, processarNotificacaoDePergunta } from "@/lib/ml/atendimento";
+import { avisarSeCaiuPraHoje } from "@/lib/ml/pedido-pra-hoje";
 import { TOPICO_MENSAGENS, TOPICO_PERGUNTAS } from "@/lib/domain/webhook-ml";
 import { buildCancelContent, buildOrderDeepLink } from "@/lib/domain/notifications";
 import {
@@ -266,6 +267,21 @@ export async function processarNotificacaoDePedido(orderId: string, sellerId: st
     // Pedido recriado na separação de pacote: a compra já foi avisada.
     nasceuDeSeparacao: nasceuDeSeparacao(order),
   });
+
+  /**
+   * ── Pedido que caiu pra hoje depois das etiquetas ──
+   * Agência, pago depois das 8h, despacho HOJE (lib/domain/pedido-pra-hoje).
+   * Melhor-esforço: o sync tenta de novo, e o aviso é um só por pedido.
+   */
+  if (status === "paid" && !nasceuDeSeparacao(order)) {
+    await avisarSeCaiuPraHoje({
+      orderId,
+      status,
+      pagoEm: instanteDaConfirmacao(order),
+      shippingId: String((order.shipping as Record<string, unknown>)?.id ?? "").trim() || null,
+      itens: items,
+    }).catch((e) => console.error("pedido-pra-hoje", e));
+  }
 
   /**
    * ── Cancelamento ──

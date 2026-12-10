@@ -56,7 +56,12 @@ export const TIPOS_DO_ATENDIMENTO: ReadonlySet<NotificationEventType> = new Set<
  */
 export const TIPOS_DA_EQUIPE: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
   "task_assigned", "task_due", "test", "question_new", "message_new",
+  // A Colaboradora é quem separa: o pedido que caiu pra hoje é trabalho dela (pedido do dono em 10/12/2026).
+  "order_same_day",
 ]);
+
+/** Avisos de expedição: só pra quem usa Etiquetas (`usar_etiquetas`), checado também na hora do envio. */
+export const TIPOS_DA_EXPEDICAO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["order_same_day"]);
 
 /**
  * Onde este push está numa rajada de vendas (ver lib/domain/janela-de-vendas):
@@ -95,6 +100,9 @@ export function decidirDestinatario(p: {
   // Funcionário: tarefa e atendimento. Nem venda sem valor — o resultado da loja não é dele.
   if (p.acesso.papel === "equipe" && !TIPOS_DA_EQUIPE.has(p.type)) return { acao: "suprimir", motivo: "fora_do_papel" };
   if (TIPOS_DO_ATENDIMENTO.has(p.type) && !podeCapacidade(p.acesso.papel, p.acesso.permissoesEdicao, "atender_clientes")) {
+    return { acao: "suprimir", motivo: "fora_do_papel" };
+  }
+  if (TIPOS_DA_EXPEDICAO.has(p.type) && !podeCapacidade(p.acesso.papel, p.acesso.permissoesEdicao, "usar_etiquetas")) {
     return { acao: "suprimir", motivo: "fora_do_papel" };
   }
 

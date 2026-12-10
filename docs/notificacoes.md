@@ -301,3 +301,18 @@ Nada de backfill e nada de envio retroativo:
    resultado" abre o Dashboard.
 3. Central: aba Conquistas; filtro sem resultado com histórico por carregar diz
    "entre as N carregadas".
+
+## Pedido que caiu pra hoje (`order_same_day`)
+
+Pedido de **agência** pago **depois das 8h** (início da separação, com as etiquetas do dia já impressas) que o ML manda **despachar hoje**. A etiqueta dele não estava no lote impresso.
+
+- **Regra:** `lib/domain/pedido-pra-hoje.ts`. Para avisar, o pedido precisa estar pago, fora do Full, com o `expected_date` de `GET /shipments/{id}/sla` caindo hoje (fuso de São Paulo), pago hoje a partir das 08:00, e com a etiqueta ainda não impressa nem o pacote despachado. Sem SLA do ML, não sai aviso.
+- **Quem recebe:** quem usa Etiquetas (`usar_etiquetas`): o dono, o Sócio e a Colaboradora. O aviso é direcionado e cai no feed pessoal de cada um. É crítico: passa por cima do "somente críticas" e do horário silencioso. Tem toggle próprio nas preferências.
+- **Onde aparece:**
+  - push no celular;
+  - Central, em Alertas;
+  - faixa "Caiu pra hoje" no topo do /tarefas (Colaboradora), do /etiquetas e da aba Etiquetas.
+  O botão "Já imprimi" tira o pedido da faixa só para quem tocou.
+- **De onde sai:** o webhook do pedido (`lib/ml/webhook-inbox.ts`) e o sync, como rede de segurança. Sai um aviso por pedido (`order_same_day:{orderId}`), e o push vale até o prazo de despacho.
+- **ML:** só leitura (GET do envio e do SLA).
+- **Para desligar o toggle:** é preciso publicar o `firestore.rules`. Com o toggle ligado, que é o padrão, funciona sem publicar.

@@ -109,6 +109,8 @@ const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set([
   // A pergunta e a mensagem do comprador não são número da loja: o texto fica,
   // e "faz por R$ 20?" cai no genérico pela mesma rede de segurança.
   "question_new", "message_new",
+  // Produto, quantidade, número do pedido e horário: nenhum valor da loja.
+  "order_same_day",
 ]);
 
 function textoSemFinanceiro(
@@ -156,6 +158,8 @@ function textoSemFinanceiro(
       return { title: "Nova pergunta de comprador", body: alvo === "Pedido" ? "Abra o atendimento para responder" : alvo };
     case "message_new":
       return { title: "Nova mensagem pós-venda", body: "Abra o atendimento para responder" };
+    case "order_same_day":
+      return { title: "Pedido caiu pra hoje", body: "Chegou depois das etiquetas: imprimir e despachar hoje" };
     default:
       return { title: "Novo aviso", body: "Confira a central de avisos" };
   }

@@ -33,6 +33,12 @@ export type NotificationEventType =
   | "question_new"
   /** Mensagem pós-venda nova de comprador (tópico `messages` do ML). Direcionado a quem pode atender. */
   | "message_new"
+  /**
+   * Pedido de AGÊNCIA pago depois do início da separação (8h) que o ML manda
+   * despachar HOJE: a etiqueta dele não estava no lote impresso. Ver
+   * lib/domain/pedido-pra-hoje.ts. Direcionado a quem usa Etiquetas.
+   */
+  | "order_same_day"
   /** Push de teste: conteúdo sintético, só do próprio aparelho, com selo TESTE. Nunca é um aviso operacional. */
   | "test"
   | "system";
@@ -62,6 +68,8 @@ export type NotificationEvent = {
   questionId?: string;
   /** Conversa pós-venda (message_new): o pack, ou o pedido quando não há pack. */
   packId?: string;
+  /** Pedido que caiu pra hoje (order_same_day): o limite de despacho do ML, em ms. */
+  prazoDeDespacho?: number;
   productName?: string;
   productCount?: number;
   quantity?: number;
@@ -374,5 +382,6 @@ export const NOTIFICATION_TYPE_META: Record<
   milestone: { label: "Conquista", severity: "success", group: "conquistas" },
   question_new: { label: "Pergunta de comprador", severity: "info", group: "atendimento" },
   message_new: { label: "Mensagem pós-venda", severity: "info", group: "atendimento" },
+  order_same_day: { label: "Pedido caiu pra hoje", severity: "warning", group: "alertas" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

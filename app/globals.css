@@ -1706,3 +1706,21 @@ details.ver-mais[open] .ver-mais-aberto { display: block; text-align: right; pad
 .atd-aviso{display:flex;gap:8px;align-items:baseline;background:none;border:none;padding:4px 2px;text-align:left;color:var(--text);cursor:pointer;font:inherit;font-size:.8rem;line-height:1.35}
 .atd-aviso.lido{color:var(--muted)}
 .atd-aviso:hover{text-decoration:underline}
+
+/* ── Faixa "Caiu pra hoje" (components/CaiuPraHoje.tsx) ── */
+.pra-hoje{border:1px solid rgba(255,209,102,.45);background:linear-gradient(180deg,rgba(255,209,102,.14),rgba(255,209,102,.05));border-radius:14px;padding:12px 14px;margin:0 0 14px;display:grid;gap:10px}
+.pra-hoje-cabeca{display:flex;align-items:center;gap:10px}
+.pra-hoje-selo{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--warning);color:#1a1206;font-weight:900}
+.pra-hoje-titulo{font-weight:800;color:var(--warning);font-size:.98rem}
+.pra-hoje-sub{font-size:.8rem;color:var(--muted)}
+.pra-hoje-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pra-hoje-item{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.pra-hoje-hora{display:grid;justify-items:center;font-weight:900;font-variant-numeric:tabular-nums;font-size:1.05rem;color:var(--warning);min-width:52px}
+.pra-hoje-hora span{font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pra-hoje-info{min-width:0}
+.pra-hoje-produto{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pra-hoje-qtd{color:var(--muted);font-weight:600}
+.pra-hoje-pedido{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.pra-hoje-prazo{font-size:.8rem;font-weight:700;color:var(--warning);margin-top:2px}
+.pra-hoje-feito{white-space:nowrap;border:1px solid rgba(255,209,102,.55);color:var(--warning);background:rgba(255,209,102,.08)}
+@media (max-width:520px){.pra-hoje-item{grid-template-columns:auto 1fr}.pra-hoje-feito{grid-column:1/-1}}

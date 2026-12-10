@@ -1,5 +1,6 @@
 "use client";
 
+import CaiuPraHoje from "@/components/CaiuPraHoje";
 import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -78,6 +79,8 @@ function TelaDeTarefas() {
         </div>
       </header>
       <main style={{ maxWidth: 1400, margin: "0 auto", padding: "12px 16px 48px" }}>
+        {/* Pedido de agência que entrou depois das etiquetas e sai hoje — é a Colaboradora quem separa. */}
+        {podeVer("etiquetas") && <CaiuPraHoje />}
         {podeVer("tarefas")
           ? <TarefasTab openTaskId={tarefa} />
           : (

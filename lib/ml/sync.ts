@@ -17,6 +17,8 @@ import { canceladoPorSeparacao, nasceuDeSeparacao } from "@/lib/domain/separacao
 import { herdarDatasDaSeparacao } from "@/lib/ml/separacao-datas";
 import { gravarPedidos } from "@/lib/ml/gravar-pedido";
 import { sellerIdAtual } from "@/lib/ml/vendedor";
+import { avisarSeCaiuPraHoje } from "@/lib/ml/pedido-pra-hoje";
+import { pagoHojeDepoisDaSeparacao } from "@/lib/domain/pedido-pra-hoje";
 
 const ML_API = "https://api.mercadolibre.com";
 const MP_API = "https://api.mercadopago.com";
@@ -560,6 +562,19 @@ async function notificarVendasPendentes(orders: unknown[]): Promise<void> {
       // Best-effort por pedido: uma venda que falhe no aviso não pode
       // derrubar o sync inteiro, que é o que mantém o Dashboard correto.
     }
+  }
+
+  // Rede de segurança do "pedido caiu pra hoje" (o webhook é o caminho rápido).
+  // Só os pagos hoje depois das 8h vão ao ML; o aviso é um só por pedido.
+  const agora = Date.now();
+  for (const o of candidatos.filter((x) => pagoHojeDepoisDaSeparacao(instanteDaConfirmacao(x), agora))) {
+    await avisarSeCaiuPraHoje({
+      orderId: String(o.id),
+      status: "paid",
+      pagoEm: instanteDaConfirmacao(o),
+      shippingId: String((o.shipping as Record<string, unknown>)?.id ?? "").trim() || null,
+      itens: mapOrderItems(o),
+    }, agora).catch(() => { /* melhor-esforço, como o aviso de venda */ });
   }
 }
 
