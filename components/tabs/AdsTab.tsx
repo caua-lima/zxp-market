@@ -14,6 +14,7 @@ import { watchAdsAlteracoes } from "@/lib/firebase/data";
 import AdsChangelogPanel from "@/components/tabs/ads/AdsChangelogPanel";
 import AdsModeDescription from "@/components/tabs/ads/AdsModeDescription";
 import AdsOverview, { type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
+import { visaoDaContaToda } from "@/lib/domain/ads-conta-toda";
 import AdsFunnel from "@/components/tabs/ads/AdsFunnel";
 import AdsCampaignList from "@/components/tabs/ads/AdsCampaignList";
 import { agregarPorCampanha, type MetricasReais } from "@/lib/domain/ads-campaigns";
@@ -82,6 +83,24 @@ function paraOverview(t: Totais, pub: boolean): OverviewTotais {
     acosOuTacosComplementar: pub ? acos : roas,
     margemMedia: vendasTot > 0 ? (lucroAposAds / vendasTot) * 100 : null,
     lucroAntesAds,
+  };
+}
+
+/** Os cartões do topo na visão "Conta toda": o Ads contra o faturamento inteiro da conta. */
+function paraOverviewDaConta(t: Totais, conta: { receita: number; unidades: number; lucroAntesAds: number; itens: number }): OverviewTotais {
+  const v = visaoDaContaToda(t.cost, conta);
+  return {
+    investimento: v.investimento,
+    receita: v.receita,
+    lucroAposAds: v.lucroAposAds,
+    eficiencia: v.tacos,
+    impressoes: t.prints, clicks: t.clicks,
+    ctr: t.prints > 0 ? (t.clicks / t.prints) * 100 : 0,
+    cpc: t.clicks > 0 ? t.cost / t.clicks : 0,
+    vendas: v.unidades, unidades: v.unidades,
+    acosOuTacosComplementar: v.roas,
+    margemMedia: v.margem,
+    lucroAntesAds: v.lucroAntesAds,
   };
 }
 
@@ -176,6 +195,9 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
   }, [campanhasResumo]);
 
   const [conta, setConta] = useState<{ receita: number; unidades: number; lucroAntesAds: number; itens: number } | null>(null);
+  const [contaAnterior, setContaAnterior] = useState<{ receita: number; unidades: number; lucroAntesAds: number; itens: number } | null>(null);
+  /** Modo Geral: só os itens anunciados (padrão) ou o Ads comparado ao faturamento da conta toda. */
+  const [recorte, setRecorte] = useState<"anunciados" | "conta">("anunciados");
 
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
   const [changelogCampanhaInicial, setChangelogCampanhaInicial] = useState<string | undefined>(undefined);
@@ -250,9 +272,10 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
     // anterior ERRADO por um instante, misturada com os números novos.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setItemsAnterior(null);
+    setContaAnterior(null);
     authedFetch(`/api/ml/ads?from=${periodoAnterior.from}&to=${periodoAnterior.to}`, { cache: "no-store" })
       .then((r) => r.json())
-      .then((j) => { if (vivo && !j.error) setItemsAnterior(j.items ?? []); })
+      .then((j) => { if (vivo && !j.error) { setItemsAnterior(j.items ?? []); setContaAnterior(j.conta ?? null); } })
       .catch(() => {});
     return () => { vivo = false; };
   }, [periodoAnterior]);
@@ -349,13 +372,18 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
     });
   }, [linhas, busca, statusFiltro, lucroFiltro, roasMin, roasMax, acosMin, acosMax, investMin, investMax]);
 
-  const overviewAtual = useMemo(() => paraOverview(t, pub), [t, pub]);
+  const contaToda = !pub && recorte === "conta" && conta != null && conta.receita > 0;
+  const overviewAtual = useMemo(() => (contaToda && conta ? paraOverviewDaConta(t, conta) : paraOverview(t, pub)), [t, pub, contaToda, conta]);
   const overviewAnterior = useMemo(() => {
     if (!tAnterior) return null;
+    if (contaToda) {
+      if (!contaAnterior || !periodoAnteriorTemDadosSuficientes(tAnterior.cost, contaAnterior.receita)) return null;
+      return paraOverviewDaConta(tAnterior, contaAnterior);
+    }
     const vendasAnt = pub ? tAnterior.direct : tAnterior.total;
     if (!periodoAnteriorTemDadosSuficientes(tAnterior.cost, vendasAnt)) return null;
     return paraOverview(tAnterior, pub);
-  }, [tAnterior, pub]);
+  }, [tAnterior, pub, contaToda, contaAnterior]);
 
   const reconciliacao = useMemo(() => calculateAdsReconciliation({
     investimentoTotal: t.cost, gastoOrfao, gastoSemVinculo, anunciosContagemFalhou, temItens: items.length > 0,
@@ -449,6 +477,23 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
       ) : (
         <>
           {!pub && conta && conta.receita > 0 && (
+            <div className="seg" role="group" aria-label="Comparar o Ads com" style={{ alignSelf: "flex-start" }}>
+              <button type="button" className={`seg-btn ${recorte === "anunciados" ? "active" : ""}`} aria-pressed={recorte === "anunciados"} onClick={() => setRecorte("anunciados")}>
+                Só anunciados ({items.length})
+              </button>
+              <button type="button" className={`seg-btn ${recorte === "conta" ? "active" : ""}`} aria-pressed={recorte === "conta"} onClick={() => setRecorte("conta")}>
+                Conta toda ({conta.itens})
+              </button>
+            </div>
+          )}
+          {contaToda && conta && (
+            <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: -2 }}>
+              <b>Conta toda:</b> o mesmo investimento em Ads ({fmtBRL(t.cost)}) comparado a tudo que a conta faturou no período
+              ({fmtBRL(conta.receita)}, {conta.itens} item(ns) vendidos), inclusive os anúncios fora de campanha. Bate com o faturamento do Dashboard.
+              As tabelas abaixo continuam só com os itens anunciados.
+            </div>
+          )}
+          {!pub && !contaToda && conta && conta.receita > 0 && (
             <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: -2 }}>
               Esta aba cobre <b>só os {items.length} item(ns) anunciados</b>: {fmtBRL(t.total)} dos {fmtBRL(conta.receita)} que a
               conta faturou no período ({num((t.total / conta.receita) * 100, 0)}% do total, {conta.itens} item(ns) vendidos ao todo).
@@ -492,7 +537,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
             </div>
           ) : (
             <>
-              <AdsOverview modo={modo} atual={overviewAtual} anterior={overviewAnterior} loading={loading} />
+              <AdsOverview modo={modo} atual={overviewAtual} anterior={overviewAnterior} loading={loading} contaToda={contaToda} />
 
               {/*
                 A visão geral fica ACIMA das vistas de propósito: os números

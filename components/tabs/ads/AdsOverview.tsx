@@ -57,9 +57,11 @@ function Kpi({
 }
 
 export default function AdsOverview({
-  modo, atual, anterior, loading,
+  modo, atual, anterior, loading, contaToda = false,
 }: {
   modo: Modo; atual: OverviewTotais; anterior: OverviewTotais | null; loading: boolean;
+  /** Visão "Conta toda": receita e TACOS sobre o faturamento inteiro da conta. */
+  contaToda?: boolean;
 }) {
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const pub = modo === "pub";
@@ -88,8 +90,8 @@ export default function AdsOverview({
         {/* As duas respostas da tela primeiro, em destaque: o Ads se paga? e sobrou quanto? */}
         <Kpi
           label={pub ? "ROAS" : "TACOS"} valor={pub ? `${num(atual.eficiencia, 2)}x` : `${num(atual.eficiencia, 1)}%`}
-          definicao={pub ? "Vendas diretas ÷ investido" : "Investido ÷ vendas totais"}
-          tooltip={pub ? "Quanto voltou em venda direta pra cada R$1 investido em Ads." : "Fatia do faturamento do item que foi consumida pelo investimento em Ads — quanto menor, melhor."}
+          definicao={pub ? "Vendas diretas ÷ investido" : contaToda ? "Investido ÷ faturamento da conta" : "Investido ÷ vendas totais"}
+          tooltip={pub ? "Quanto voltou em venda direta pra cada R$1 investido em Ads." : contaToda ? "Fatia do faturamento TOTAL da conta consumida pelo investimento em Ads — quanto menor, melhor." : "Fatia do faturamento do item que foi consumida pelo investimento em Ads — quanto menor, melhor."}
           cor="var(--info)" destaque comparacao={cEficiencia} positivoEhBom={pub}
         />
         <Kpi
@@ -105,9 +107,9 @@ export default function AdsOverview({
           cor="var(--red-text)" comparacao={cInvest} positivoEhBom={false}
         />
         <Kpi
-          label={pub ? "Receita atribuída" : "Receita analisada"} valor={fmtBRL(atual.receita)}
-          definicao={pub ? "Vendas diretas do clique no ad" : "Todas as vendas do item (ads + orgânico)"}
-          tooltip={pub ? "Compras feitas logo após clicar no anúncio." : "Tudo que os itens anunciados venderam no período, com ou sem Ads."}
+          label={pub ? "Receita atribuída" : contaToda ? "Faturamento da conta" : "Receita analisada"} valor={fmtBRL(atual.receita)}
+          definicao={pub ? "Vendas diretas do clique no ad" : contaToda ? "Todas as vendas da conta, com e sem Ads" : "Todas as vendas do item (ads + orgânico)"}
+          tooltip={pub ? "Compras feitas logo após clicar no anúncio." : contaToda ? "Tudo que a conta vendeu no período, inclusive anúncios fora de campanha." : "Tudo que os itens anunciados venderam no período, com ou sem Ads."}
           cor="var(--green)" comparacao={cReceita} positivoEhBom={true}
         />
       </div>
