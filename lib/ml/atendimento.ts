@@ -12,6 +12,7 @@ import type { SalePushPayload } from "@/lib/domain/notifications";
 import type { Desfecho } from "@/lib/domain/webhook-inbox";
 import {
   LIMITE_RESPOSTA_PERGUNTA,
+  assinarResposta,
   aguardandoResposta,
   audienciaDoAtendimento,
   chaveDaTrava,
@@ -472,7 +473,8 @@ const ERRO_DA_TRAVA: Record<"ja_enviada" | "em_andamento" | "incerto", ErroDoAte
  * apagada ou de outro vendedor não recebe nada.
  */
 export async function responderPergunta(questionId: string, textoBruto: unknown, sellerId: string, quem: string) {
-  const v = validarTextoDaResposta(textoBruto, LIMITE_RESPOSTA_PERGUNTA);
+  // Assinada ANTES de validar: o limite do ML vale para o texto que sai, com a assinatura.
+  const v = validarTextoDaResposta(assinarResposta(typeof textoBruto === "string" ? textoBruto : ""), LIMITE_RESPOSTA_PERGUNTA);
   if (!v.ok) throw new FalhaDoAtendimento({ codigo: "recusado_pelo_ml", http: 400, mensagem: v.mensagem });
 
   const antes = await lerPerguntaDaLoja(questionId, sellerId);
@@ -510,7 +512,7 @@ export async function responderPergunta(questionId: string, textoBruto: unknown,
  */
 export async function responderConversa(packId: string, textoBruto: unknown, idEnvio: string, sellerId: string, quem: string) {
   const conversa = await lerConversaDoML(packId, sellerId);
-  const v = validarTextoDaResposta(textoBruto, conversa.limite, { mensagem: true });
+  const v = validarTextoDaResposta(assinarResposta(typeof textoBruto === "string" ? textoBruto : ""), conversa.limite, { mensagem: true });
   if (!v.ok) throw new FalhaDoAtendimento({ codigo: v.motivo === "longo" ? "texto_longo" : "recusado_pelo_ml", http: 400, mensagem: v.mensagem });
   if (!conversaAceitaResposta(conversa)) {
     throw new FalhaDoAtendimento({ codigo: "conversa_bloqueada", http: 409, mensagem: `O Mercado Livre bloqueou esta conversa${conversa.substatus ? ` (${conversa.substatus})` : ""}. Não dá pra responder por aqui.` });

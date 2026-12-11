@@ -1724,3 +1724,7 @@ details.ver-mais[open] .ver-mais-aberto { display: block; text-align: right; pad
 .pra-hoje-prazo{font-size:.8rem;font-weight:700;color:var(--warning);margin-top:2px}
 .pra-hoje-feito{white-space:nowrap;border:1px solid rgba(255,209,102,.55);color:var(--warning);background:rgba(255,209,102,.08)}
 @media (max-width:520px){.pra-hoje-item{grid-template-columns:auto 1fr}.pra-hoje-feito{grid-column:1/-1}}
+
+/* Assinatura automática do Atendimento (components/tabs/AtendimentoTab.tsx) */
+.atd-assinatura{display:grid;gap:1px;margin-top:6px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;font-size:.82rem;color:var(--muted);white-space:pre-line}
+.atd-assinatura-rotulo{font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}

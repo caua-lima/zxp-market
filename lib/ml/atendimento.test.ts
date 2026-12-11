@@ -118,7 +118,7 @@ describe("responder pergunta", () => {
   it("manda UMA resposta, com o id e o texto, e audita sem o texto", async () => {
     const r = await mod.responderPergunta(PERGUNTA, "  Tem sim!\r\nAbraço ", LOJA, "dono@loja.com");
     expect(r.ok).toBe(true);
-    expect(posts()).toEqual([{ metodo: "POST", url: "/answers", corpo: { question_id: Number(PERGUNTA), text: "Tem sim!\nAbraço" } }]);
+    expect(posts()).toEqual([{ metodo: "POST", url: "/answers", corpo: { question_id: Number(PERGUNTA), text: "Tem sim!\nAbraço\n\nQualquer dúvida, conte com a gente!\nAtt., Cauã Lima | CEO VAZXPRESS" } }]);
     expect(banco.get(`atendimento_envios/pergunta_${PERGUNTA}`)).toMatchObject({ estado: "enviada" });
     const audit = [...banco.entries()].find(([k]) => k.startsWith("auditLog/"))?.[1];
     expect(audit).toMatchObject({ acao: "responder", entidade: "atendimento", por: "dono@loja.com" });
@@ -176,7 +176,7 @@ describe("responder mensagem pós-venda", () => {
     expect(posts()).toEqual([{
       metodo: "POST",
       url: `/messages/packs/${PACK}/sellers/${LOJA}/conversations/post_sale?tag=post_sale`,
-      corpo: { from: { user_id: LOJA }, to: { user_id: AGENTE }, text: "Já foi despachado!" },
+      corpo: { from: { user_id: LOJA }, to: { user_id: AGENTE }, text: "Já foi despachado!\n\nQualquer dúvida, conte com a gente!\nAtt., Cauã Lima | CEO VAZXPRESS" },
     }]);
     for (const c of chamadas.filter((x) => x.metodo === "GET" && x.url.startsWith("/messages/packs/"))) {
       expect(c.url).toContain("mark_as_read=false");

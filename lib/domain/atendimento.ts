@@ -35,6 +35,39 @@ export const LIMITE_RESPOSTA_PERGUNTA = 2000;
 /** Máximo da mensagem do vendedor quando a conversa não diz (`seller_max_message_length`). */
 export const LIMITE_MENSAGEM_PADRAO = 350;
 
+// ── assinatura ──────────────────────────────────────────────────────────
+
+/**
+ * O fecho de TODA resposta do Atendimento (pergunta e pós-venda), pedido do
+ * dono em 11/12/2026. Escolhido por quatro razões:
+ *  - "Qualquer dúvida, conte com a gente!" convida a voltar sem prometer
+ *    prazo nem desconto, e serve para venda, dúvida e reclamação;
+ *  - nome e cargo de gente de verdade passam confiança, e o "CEO" diz ao
+ *    comprador que quem responde é o dono da loja;
+ *  - a marca (VAZXPRESS) é o apelido que o comprador vê no ML, e liga a
+ *    resposta à loja;
+ *  - é curto (~70 caracteres), porque o pós-venda tem teto de 350, e não leva
+ *    telefone, e-mail nem link, que o ML proíbe e modera.
+ */
+export const FECHO_DA_RESPOSTA = "Qualquer dúvida, conte com a gente!";
+export const ASSINATURA_DA_RESPOSTA = "Att., Cauã Lima | CEO VAZXPRESS";
+const BLOCO_DA_ASSINATURA = `${FECHO_DA_RESPOSTA}\n${ASSINATURA_DA_RESPOSTA}`;
+
+/**
+ * A resposta com o fecho e a assinatura no fim, separados por uma linha em
+ * branco. Nunca assina duas vezes: se a pessoa já assinou à mão (a última
+ * linha começa com "Att" ou já tem "Cauã Lima"), o texto vai como está. Texto
+ * vazio continua vazio, para a validação recusar.
+ */
+export function assinarResposta(bruto: string): string {
+  const texto = String(bruto ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!texto) return "";
+  const ultima = texto.split("\n").pop()!.trim();
+  const normal = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/^att\b/i.test(normal(ultima)) || normal(texto.slice(-80)).includes("caua lima")) return texto;
+  return `${texto}\n\n${BLOCO_DA_ASSINATURA}`;
+}
+
 // ── utilitários ─────────────────────────────────────────────────────────
 
 const str = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");

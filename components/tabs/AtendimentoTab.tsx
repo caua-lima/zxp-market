@@ -8,7 +8,7 @@ import EstadoVazio from "@/components/EstadoVazio";
 import { assistirFeed, marcarVariosLidos } from "@/lib/firebase/notificacoes";
 import { estaLido } from "@/lib/domain/central-feed";
 import type { NotificationEvent } from "@/lib/domain/notifications";
-import { LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, saudacao, trecho } from "@/lib/domain/atendimento";
+import { ASSINATURA_DA_RESPOSTA, FECHO_DA_RESPOSTA, LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, assinarResposta, saudacao, trecho } from "@/lib/domain/atendimento";
 
 /**
  * ATENDIMENTO (pedido do dono, 08/12/2026): perguntas de comprador e mensagens
@@ -278,7 +278,11 @@ function Compositor({
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const ola = saudacao(comprador ?? null);
-  const tamanho = texto.replace(/\r\n?/g, "\n").trim().length;
+  const tamanhoDigitado = texto.replace(/\r\n?/g, "\n").trim().length;
+  // O contador mede o que SAI: o texto com o fecho e a assinatura (o servidor assina igual).
+  const assinado = assinarResposta(texto);
+  const tamanho = assinado.length;
+  const assinaSozinho = tamanhoDigitado > 0 && assinado !== texto.replace(/\r\n?/g, "\n").trim();
   const estourou = tamanho > limite;
   return (
     <form
@@ -286,7 +290,7 @@ function Compositor({
       style={{ margin: 0 }}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (enviando || !tamanho || estourou) return;
+        if (enviando || !tamanhoDigitado || estourou) return;
         if (await onEnviar(texto)) setTexto("");
       }}
     >
@@ -303,11 +307,18 @@ function Compositor({
         </button>
       )}
       <textarea ref={campo} id="atd-resposta" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={limite + 200} disabled={enviando} placeholder="Escreva a resposta…" />
+      {(assinaSozinho || !tamanhoDigitado) && (
+        <div className="atd-assinatura" aria-label="Assinatura que vai no fim da resposta">
+          <span className="atd-assinatura-rotulo">Vai no fim, automático</span>
+          <span>{FECHO_DA_RESPOSTA}</span>
+          <span>{ASSINATURA_DA_RESPOSTA}</span>
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
         <span className="hint" style={{ margin: 0 }}>{aviso}</span>
         <span className={`atd-contador${estourou ? " estourou" : ""}`}>{tamanho}/{limite}</span>
       </div>
-      <button type="submit" className="btn btn-primary" style={{ marginTop: 10 }} disabled={enviando || !tamanho || estourou}>
+      <button type="submit" className="btn btn-primary" style={{ marginTop: 10 }} disabled={enviando || !tamanhoDigitado || estourou}>
         {enviando ? "Enviando…" : rotulo}
       </button>
     </form>

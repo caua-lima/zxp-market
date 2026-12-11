@@ -327,3 +327,24 @@ describe("o comprador pelo nome", () => {
     expect(saudacao(null)).toBeNull();
   });
 });
+
+describe("assinarResposta", () => {
+  it("fecha toda resposta com o fecho e a assinatura do CEO", async () => {
+    const { assinarResposta } = await import("./atendimento");
+    expect(assinarResposta("Olá, João! Temos sim, envio no mesmo dia.")).toBe(
+      "Olá, João! Temos sim, envio no mesmo dia.\n\nQualquer dúvida, conte com a gente!\nAtt., Cauã Lima | CEO VAZXPRESS",
+    );
+  });
+  it("não assina duas vezes nem assina texto vazio", async () => {
+    const { assinarResposta } = await import("./atendimento");
+    const uma = assinarResposta("Temos sim.");
+    expect(assinarResposta(uma)).toBe(uma);
+    expect(assinarResposta("Temos sim.\nAtt, Cauã")).toBe("Temos sim.\nAtt, Cauã");
+    expect(assinarResposta("Temos sim. Abraço, Caua Lima")).toBe("Temos sim. Abraço, Caua Lima");
+    expect(assinarResposta("   ")).toBe("");
+  });
+  it("cabe no teto do pós-venda com folga", async () => {
+    const { assinarResposta, LIMITE_MENSAGEM_PADRAO } = await import("./atendimento");
+    expect(assinarResposta("x").length - 1).toBeLessThan(LIMITE_MENSAGEM_PADRAO / 4);
+  });
+});
