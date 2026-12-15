@@ -11,8 +11,28 @@
  * margem-promocao.js (testada); o custo e o imposto vêm do Dash pelo fundo
  * da extensão — o código da vigia nunca passa pela página do ML.
  *
- * A página é montada e remontada no navegador (página, filtro, "Alterar"),
- * então um observador refaz as marcas quando a lista muda.
+ * ─── SEM PISCAR (15/12/2026) ─────────────────────────────────────────────
+ *
+ * A página é montada e remontada pelo ML a cada clique (abrir a linha,
+ * "Alterar", trocar de promoção). Antes, as marcas eram refeitas 300 ms DEPOIS
+ * da última mudança — e nesse meio-tempo o ML já tinha apagado ou empurrado a
+ * marca: "clico na promoção, some a margem, dá uma bugada e volta" (dono).
+ * Agora:
+ *   - a passada roda no próximo quadro (requestAnimationFrame), que vem ANTES
+ *     de o navegador pintar a tela: o que o ML apagou volta no mesmo quadro;
+ *   - cada caixa guarda a SUA marca (WeakMap) e só reescreve o texto quando o
+ *     número muda; caixa nova do ML ganha a marca no mesmo quadro;
+ *   - a marca fica sempre no FIM da coluna "Você recebe": se o ML acrescenta
+ *     uma linha depois dela, ela volta pro fim (não fica "mudando de lugar");
+ *   - o destaque das oportunidades é um atributo (data-zxp-op), não uma
+ *     classe: o ML reescreve a classe da caixa ao clicar e apagava o destaque;
+ *   - lê a tela inteira primeiro e escreve depois (sem ler-escrever-ler, que
+ *     obriga o navegador a recalcular a página a cada caixa);
+ *   - enquanto o ML recarrega uma caixa (valores somem por um instante), a
+ *     marca anterior continua lá em vez de sumir.
+ *   - Os custos guardados aparecem na hora; o Dash é consultado depois e só o
+ *     que mudou é redesenhado (antes, a cada 10 min a página esperava o Dash
+ *     responder pra mostrar qualquer margem).
  *
  * Content script não pode ser módulo: a conta entra por import() dinâmico
  * (por isso margem-promocao.js está em web_accessible_resources).
@@ -21,17 +41,32 @@
   const M = await import(chrome.runtime.getURL("margem-promocao.js"));
   const COR = { saudavel: "#00a650", atencao: "#b37400", prejuizo: "#f23d4f" };
   const FUNDO = { saudavel: "#e6f7ed", atencao: "#fff4dc", prejuizo: "#feecee" };
+  const NOSSO = ".zxp-margem, .zxp-op-tag, .zxp-margem-modal";
 
   let dados = null; // { itens: { MLB…: { nome, custo, impostoPct } }, metaMargem, em } | { erro }
+  let versaoDados = 0; // muda quando os custos mudam: as marcas são redesenhadas no lugar
+  let erroAgora = null; // falha ao atualizar com custos já na tela: mantém os números e avisa no botão
+
+  const temItens = (d) => d && !d.erro && d.itens;
 
   async function carregar(forcar = false) {
-    dados = await chrome.runtime.sendMessage({ tipo: "custos", forcar }).catch(() => ({ erro: "Extensão sem resposta — recarregue a página." }));
-    document.querySelectorAll(".zxp-margem").forEach((e) => e.remove());
-    document.querySelectorAll("[data-zxp]").forEach((e) => delete e.dataset.zxp);
-    atualizarBotao();
-    marcar();
+    // 1) O que já está guardado aparece na hora (mesmo se tiver mais de 10 min).
+    if (!forcar && !dados) {
+      try {
+        const { custosCache } = await chrome.storage.local.get("custosCache");
+        if (temItens(custosCache)) { dados = custosCache; versaoDados++; atualizarBotao(); agendar(); }
+      } catch { /* sem cache: espera o Dash */ }
+    }
+    // 2) O fundo devolve o guardado se for recente, ou busca no Dash.
+    const novo = await chrome.runtime.sendMessage({ tipo: "custos", forcar }).catch(() => ({ erro: "Extensão sem resposta — recarregue a página." }));
+    if (novo && novo.erro && temItens(dados)) { erroAgora = novo.erro; atualizarBotao(); return; }
+    erroAgora = null;
+    if (!forcar && dados && novo && !novo.erro && novo.em === dados.em) { atualizarBotao(); return; }
+    dados = novo;
+    versaoDados++;
     assinaturaOps = "";
-    aplicarOportunidades();
+    atualizarBotao();
+    agendar();
   }
 
   const colunaDe = (box, n) => [...box.querySelectorAll('[class*="promotion-box__column__"]')]
@@ -47,86 +82,227 @@
     return M.lerReais(el ? el.textContent : col3.innerText);
   };
 
-  const abertos = new Set(); // contas abertas com um clique na marca
-  function marcar() {
-    if (!dados || dados.erro) return;
+  // ── Leitura da tela (só lê; nada aqui escreve na página) ──
+  function lerTela() {
+    const porLinha = new Map(); // linha → { mlb, nome, caixas: [] }
+    const caixas = [];
     for (const box of document.querySelectorAll(".sc-list-collapsible-row__promotion-box")) {
+      const col1 = colunaDe(box, 1);
       const col3 = colunaDe(box, 3);
       const col4 = colunaDe(box, 4);
       if (!col3 || !col4) continue;
-      const valorRecebe = col4.querySelector(".ps-total-charges-with-tooltip__value-container");
-      const precoFinal = precoDaColuna(col3);
-      const recebe = M.lerReais(valorRecebe ? valorRecebe.textContent : col4.innerText);
-      // Assinatura: se a promoção muda de preço na tela (Alterar), a marca é refeita.
-      const assinatura = `${precoFinal}|${recebe}`;
-      if (box.dataset.zxp === assinatura) continue;
-      box.dataset.zxp = assinatura;
-      col4.querySelectorAll(".zxp-margem").forEach((e) => e.remove());
-
       const linha = box.closest(".sc-list-row");
-      const mlb = M.mlbDaLinha(linha && (linha.querySelector(".sc-list-description") || linha).innerText);
-      const el = document.createElement("div");
-      el.className = "zxp-margem";
-      el.style.cssText = "margin-top:6px;padding:3px 8px;border-radius:6px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
-
-      const item = mlb ? dados.itens[mlb] : null;
-      if (precoFinal == null || recebe == null) continue;
-      if (!item) {
-        el.textContent = "ZXP: anúncio sem cadastro no Estoque";
-        el.style.cssText += "background:#f0f0f0;color:#666;";
-        el.title = `${mlb || "MLB?"} não está ligado a nenhum produto do Estoque do Dash.`;
-      } else {
-        const r = M.margemDaPromocao({ recebe, precoFinal, custo: item.custo, impostoPct: item.impostoPct });
-        if (!r) {
-          const estranho = M.custoSuspeito(item.custo);
-          el.textContent = estranho ? `ZXP: custo ${M.reais(item.custo)} parece errado` : "ZXP: produto sem custo no Estoque";
-          el.style.cssText += "background:#f0f0f0;color:#666;";
-          el.title = `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`;
-        } else {
-          const meta = Number(dados.metaMargem) || 10;
-          const st = M.statusDaMargem(r.margem, meta);
-          el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};cursor:pointer;`;
-          const falta = M.repasseParaMeta(precoFinal, item.custo, item.impostoPct, meta);
-          /**
-           * Clicar abre a conta da promoção (pedido do dono, 25/11/2026):
-           * preço, você recebe, custo, imposto e o resultado. Fica aberta mesmo
-           * se a lista for redesenhada (a chave é o anúncio + o preço).
-           */
-          const chave = `${mlb}|${precoFinal}`;
-          // Texto corrido ("− Custo R$ 13,00"): a coluna do ML é estreita, e rótulo e valor lado a lado eram cortados.
-          const linhaConta = (rot, val, forte) => `<div style="${forte ? "font-weight:700;border-top:1px solid currentColor;margin-top:3px;padding-top:3px" : "font-weight:500"}">${rot} <b>${val}</b></div>`;
-          const desenhar = () => {
-            const aberto = abertos.has(chave);
-            el.innerHTML = `<div>Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)} <span style="font-weight:500;opacity:.7">${aberto ? "▴" : "▾"}</span></div>`
-              + (aberto ? `<div style="margin-top:5px">`
-                + linhaConta("Preço final", M.reais(precoFinal))
-                + linhaConta("Você recebe", M.reais(recebe))
-                + linhaConta("− Custo", M.reais(item.custo))
-                + linhaConta(`− Imposto ${M.pct(item.impostoPct)}`, M.reais(r.imposto))
-                + linhaConta("= Lucro", M.reais(r.lucro), true)
-                + `<div style="font-weight:500;opacity:.8;margin-top:3px">meta ${M.pct(meta)}${st !== "saudavel" && falta != null ? `<br>pra bater: receber ${M.reais(falta)}` : ""}</div>`
-                + `</div>` : "");
-          };
-          desenhar();
-          el.addEventListener("click", (e) => {
-            e.preventDefault(); e.stopPropagation();
-            if (abertos.has(chave)) abertos.delete(chave); else abertos.add(chave);
-            desenhar();
-          });
-          el.title = [
-            `${item.nome}`,
-            `Você recebe ${M.reais(recebe)} (o ML já tirou tarifa e envio do Full)`,
-            `− custo ${M.reais(item.custo)} (custo médio vigente, do Dash)`,
-            `− imposto ${M.pct(item.impostoPct)} sobre ${M.reais(precoFinal)} = ${M.reais(r.imposto)}`,
-            `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} do preço final`,
-            `Meta do mês: ${M.pct(meta)}`,
-            st !== "saudavel" && falta != null ? `Pra bater a meta neste preço, o "você recebe" teria de ser ${M.reais(falta)} (faltam ${M.reais(falta - recebe)}).` : "",
-            "Clique pra abrir ou fechar a conta.",
-          ].filter(Boolean).join("\n");
-        }
+      let info = linha ? porLinha.get(linha) : null;
+      if (linha && !info) {
+        const desc = linha.querySelector(".sc-list-description") || linha;
+        const texto = desc.innerText;
+        info = { mlb: M.mlbDaLinha(texto), nome: (texto.split("\n").find((s) => s.trim()) || "").trim(), caixas: [] };
+        porLinha.set(linha, info);
       }
-      col4.appendChild(el);
+      const valorRecebe = col4.querySelector(".ps-total-charges-with-tooltip__value-container");
+      const c = {
+        box,
+        col4,
+        mlb: info ? info.mlb : null,
+        precoFinal: precoDaColuna(col3),
+        recebe: M.lerReais(valorRecebe ? valorRecebe.textContent : col4.innerText),
+        situacao: "outra",
+        titulo: "",
+      };
+      if (col1) {
+        const cab = col1.innerText;
+        const botoes = [...box.querySelectorAll("button,a")].filter((b) => !b.closest(NOSSO)).map((b) => b.innerText).join(" | ");
+        c.situacao = M.situacaoDaPromocao(cab, botoes);
+        c.titulo = cab.replace(/\s+/g, " ").replace(/\b(ATIVA|PROGRAMADA)\b/g, "").replace(/Nova proposta!?/i, "").trim();
+      }
+      caixas.push(c);
+      if (info) info.caixas.push(c);
     }
+    return { caixas, linhas: [...porLinha.values()] };
+  }
+
+  // ── Marca de margem: uma por caixa, reaproveitada ──
+  const marcas = new WeakMap(); // caixa → { el, assinatura }
+  const abertos = new Set(); // contas abertas com um clique na marca (anúncio + preço)
+  const BASE = "margin-top:6px;padding:3px 8px;border-radius:6px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;";
+
+  function novaMarca() {
+    const el = document.createElement("div");
+    el.className = "zxp-margem";
+    /**
+     * Clicar abre a conta da promoção (pedido do dono, 25/11/2026): preço,
+     * você recebe, custo, imposto e o resultado. Fica aberta mesmo se a lista
+     * for redesenhada (a chave é o anúncio + o preço).
+     */
+    el.addEventListener("click", (e) => {
+      const ctx = el.zxp;
+      if (!ctx || !ctx.chave) return;
+      e.preventDefault(); e.stopPropagation();
+      if (abertos.has(ctx.chave)) abertos.delete(ctx.chave); else abertos.add(ctx.chave);
+      ctx.desenhar();
+    });
+    return el;
+  }
+
+  function desenharMarca(el, c) {
+    el.zxp = null;
+    el.title = "";
+    const item = c.mlb ? dados.itens[c.mlb] : null;
+    if (!item) {
+      el.textContent = "ZXP: anúncio sem cadastro no Estoque";
+      el.style.cssText = BASE + "cursor:help;background:#f0f0f0;color:#666;";
+      el.title = `${c.mlb || "MLB?"} não está ligado a nenhum produto do Estoque do Dash.`;
+      return;
+    }
+    const { precoFinal, recebe } = c;
+    const r = M.margemDaPromocao({ recebe, precoFinal, custo: item.custo, impostoPct: item.impostoPct });
+    if (!r) {
+      const estranho = M.custoSuspeito(item.custo);
+      el.textContent = estranho ? `ZXP: custo ${M.reais(item.custo)} parece errado` : "ZXP: produto sem custo no Estoque";
+      el.style.cssText = BASE + "cursor:help;background:#f0f0f0;color:#666;";
+      el.title = `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`;
+      return;
+    }
+    const meta = Number(dados.metaMargem) || 10;
+    const st = M.statusDaMargem(r.margem, meta);
+    el.style.cssText = BASE + `background:${FUNDO[st]};color:${COR[st]};cursor:pointer;`;
+    const falta = M.repasseParaMeta(precoFinal, item.custo, item.impostoPct, meta);
+    const chave = `${c.mlb}|${precoFinal}`;
+    // Texto corrido ("− Custo R$ 13,00"): a coluna do ML é estreita, e rótulo e valor lado a lado eram cortados.
+    const linhaConta = (rot, val, forte) => `<div style="${forte ? "font-weight:700;border-top:1px solid currentColor;margin-top:3px;padding-top:3px" : "font-weight:500"}">${rot} <b>${val}</b></div>`;
+    const desenhar = () => {
+      const aberto = abertos.has(chave);
+      el.innerHTML = `<div>Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)} <span style="font-weight:500;opacity:.7">${aberto ? "▴" : "▾"}</span></div>`
+        + (aberto ? `<div style="margin-top:5px">`
+          + linhaConta("Preço final", M.reais(precoFinal))
+          + linhaConta("Você recebe", M.reais(recebe))
+          + linhaConta("− Custo", M.reais(item.custo))
+          + linhaConta(`− Imposto ${M.pct(item.impostoPct)}`, M.reais(r.imposto))
+          + linhaConta("= Lucro", M.reais(r.lucro), true)
+          + `<div style="font-weight:500;opacity:.8;margin-top:3px">meta ${M.pct(meta)}${st !== "saudavel" && falta != null ? `<br>pra bater: receber ${M.reais(falta)}` : ""}</div>`
+          + `</div>` : "");
+    };
+    el.zxp = { chave, desenhar };
+    desenhar();
+    el.title = [
+      `${item.nome}`,
+      `Você recebe ${M.reais(recebe)} (o ML já tirou tarifa e envio do Full)`,
+      `− custo ${M.reais(item.custo)} (custo médio vigente, do Dash)`,
+      `− imposto ${M.pct(item.impostoPct)} sobre ${M.reais(precoFinal)} = ${M.reais(r.imposto)}`,
+      `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} do preço final`,
+      `Meta do mês: ${M.pct(meta)}`,
+      st !== "saudavel" && falta != null ? `Pra bater a meta neste preço, o "você recebe" teria de ser ${M.reais(falta)} (faltam ${M.reais(falta - recebe)}).` : "",
+      "Clique pra abrir ou fechar a conta.",
+    ].filter(Boolean).join("\n");
+  }
+
+  /** Nossas marcas sempre no fim da coluna, nesta ordem — mexe só se não estiverem. */
+  function noFim(pai, nos) {
+    const quer = nos.filter(Boolean);
+    if (!quer.length) return;
+    const atual = [...pai.childNodes].slice(-quer.length);
+    if (quer.every((n, i) => atual[i] === n)) return;
+    for (const n of quer) pai.appendChild(n);
+  }
+
+  // ── Oportunidades de margem: outra promoção, preço parecido, lucro maior ──
+  let oportunidades = []; // [{ box, nome, ganho, ativa, candidata }]
+  let analisados = 0; // anúncios com promoção ativa nesta tela
+  let popupJaMostrado = false;
+  let navIdx = -1;
+  let assinaturaOps = "";
+  const tags = new WeakMap(); // caixa → { el, texto }
+  const comDestaque = new Set(); // caixas com data-zxp-op
+
+  function procurarOportunidades(linhas) {
+    const achadas = [];
+    let n = 0;
+    for (const info of linhas) {
+      const promos = info.caixas.filter((p) => p.precoFinal != null && p.recebe != null);
+      const ativa = promos.find((p) => p.situacao === "ativa");
+      if (!ativa) continue;
+      n += 1;
+      const item = info.mlb && temItens(dados) ? dados.itens[info.mlb] : null;
+      let melhor = null;
+      for (const p of promos) {
+        if (p === ativa || p.situacao !== "oferecida") continue;
+        const op = M.oportunidadeDeMargem(ativa, p, item ? item.impostoPct : 0);
+        if (op && (!melhor || op.ganho > melhor.op.ganho)) melhor = { p, op };
+      }
+      if (melhor) achadas.push({ box: melhor.p.box, nome: info.nome || info.mlb || "Anúncio", ganho: melhor.op.ganho, difPreco: melhor.op.difPreco, ativa, candidata: melhor.p });
+    }
+    return { achadas, analisados: n };
+  }
+
+  // ── A passada: lê tudo, depois escreve só o que mudou ──
+  function passada() {
+    const { caixas, linhas } = lerTela();
+    const { achadas, analisados: n } = procurarOportunidades(linhas);
+
+    // Destaque das oportunidades (atributo: o ML reescreve a classe da caixa).
+    const novas = new Map(achadas.map((o) => [o.box, o]));
+    for (const box of [...comDestaque]) {
+      if (novas.has(box) && box.isConnected) continue;
+      box.removeAttribute("data-zxp-op");
+      box.removeAttribute("data-zxp-atual");
+      const t = tags.get(box);
+      if (t) t.el.remove();
+      tags.delete(box);
+      comDestaque.delete(box);
+    }
+    for (const o of achadas) {
+      if (!o.box.hasAttribute("data-zxp-op")) o.box.setAttribute("data-zxp-op", "");
+      comDestaque.add(o.box);
+      let t = tags.get(o.box);
+      if (!t) { t = { el: document.createElement("div"), texto: "" }; t.el.className = "zxp-op-tag"; tags.set(o.box, t); }
+      const texto = `▲ +${M.reais(o.ganho)} por venda vs. a ativa`;
+      if (t.texto !== texto) {
+        t.el.textContent = texto;
+        t.el.title = `Ativa: ${M.reais(o.ativa.precoFinal)}, você recebe ${M.reais(o.ativa.recebe)}.\nEsta: ${M.reais(o.candidata.precoFinal)}, você recebe ${M.reais(o.candidata.recebe)}.\nLucro por venda sobe ${M.reais(o.ganho)} (já descontada a diferença de imposto).`;
+        t.texto = texto;
+      }
+    }
+
+    // Margem de cada promoção.
+    const comCustos = temItens(dados);
+    for (const c of caixas) {
+      let m = marcas.get(c.box);
+      if (comCustos && c.precoFinal != null && c.recebe != null) {
+        const assinatura = `${versaoDados}|${c.mlb}|${c.precoFinal}|${c.recebe}`;
+        if (!m) { m = { el: novaMarca(), assinatura: "" }; marcas.set(c.box, m); }
+        if (m.assinatura !== assinatura) { desenharMarca(m.el, c); m.assinatura = assinatura; }
+      }
+      // Sem números agora (o ML está recarregando a caixa): a marca anterior fica.
+      noFim(c.col4, [m && m.el, tags.get(c.box)?.el]);
+    }
+
+    // Navegação: a caixa da vez pode ter sido trocada pelo ML.
+    oportunidades = achadas;
+    analisados = n;
+    if (navIdx >= 0 && oportunidades.length) {
+      const atual = oportunidades[Math.min(navIdx, oportunidades.length - 1)].box;
+      if (!atual.hasAttribute("data-zxp-atual")) {
+        document.querySelectorAll("[data-zxp-atual]").forEach((b) => b.removeAttribute("data-zxp-atual"));
+        atual.setAttribute("data-zxp-atual", "");
+      }
+    }
+
+    // Card, botão e aviso: só quando a lista de oportunidades muda de verdade.
+    const assinatura = `${versaoDados}#${n}#` + achadas.map((o) => `${o.nome}|${o.candidata.precoFinal}|${o.candidata.recebe}`).join("¦");
+    if (assinatura !== assinaturaOps) {
+      assinaturaOps = assinatura;
+      atualizarBotao();
+      atualizarNav();
+      if (achadas.length && !popupJaMostrado) { popupJaMostrado = true; mostrarPopup(); }
+    }
+
+    marcarModal();
+  }
+
+  let quadro = 0;
+  function agendar() {
+    if (quadro) return;
+    quadro = requestAnimationFrame(() => { quadro = 0; passada(); });
   }
 
   // ── Botão flutuante: estado e "atualizar custos" ──
@@ -152,53 +328,58 @@
     else if (acao === "min") { cardMinimizado = true; desenharCard(); }
     else if (cardMinimizado) { cardMinimizado = false; desenharCard(); }
   });
+  let htmlCard = "";
   function desenharCard() {
     const n = oportunidades.length;
     card.classList.toggle("zxp-card-verde", n > 0);
+    let html;
     if (cardMinimizado) {
-      card.innerHTML = n ? `▲ ${n} oportunidade${n === 1 ? "" : "s"}` : "ZXP ✓";
+      html = n ? `▲ ${n} oportunidade${n === 1 ? "" : "s"}` : "ZXP ✓";
       card.title = "Clique pra abrir";
       card.style.cursor = "pointer";
-      return;
-    }
-    card.style.cursor = "default";
-    card.title = "";
-    if (!dados) { card.innerHTML = `<b>ZXP</b> · procurando oportunidades de margem…`; return; }
-    if (n > 0) {
-      const total = oportunidades.reduce((s, o) => s + o.ganho, 0);
-      card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+    } else {
+      card.style.cursor = "default";
+      card.title = "";
+      if (!dados) html = `<b>ZXP</b> · procurando oportunidades de margem…`;
+      else if (n > 0) {
+        const total = oportunidades.reduce((s, o) => s + o.ganho, 0);
+        html = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
           <div><div style="font-size:15px">▲ ${n} oportunidade${n === 1 ? "" : "s"} de melhoria na margem</div>
           <div style="font-weight:500;opacity:.95">+${M.reais(total)} por venda somando todas · preço parecido, lucro maior</div></div>
           <button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
         <div style="display:flex;gap:8px;margin-top:8px">
           <button type="button" class="zxp-btn zxp-btn-branco" data-acao="ir">Ir aos anúncios →</button>
           <button type="button" class="zxp-btn zxp-btn-contorno" data-acao="lista">Ver lista</button></div>`;
-    } else {
-      card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+      } else {
+        html = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
           <div><div><b>ZXP</b> · nenhuma oportunidade de margem agora</div>
           <div style="font-weight:500;color:#666">Conferi ${analisados} anúncio${analisados === 1 ? "" : "s"} com promoção ativa: nenhuma outra oferta de preço parecido paga mais. Quando aparecer, ela pisca em verde aqui.</div></div>
           <button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
         <div style="font-weight:500;color:#999;font-size:11px;margin-top:4px">extensão ${VERSAO}</div>`;
+      }
     }
+    // Reescrever igual apagava o botão debaixo do mouse no meio do clique.
+    if (html !== htmlCard) { card.innerHTML = html; htmlCard = html; }
   }
 
   function atualizarBotao() {
-    if (!dados) { botao.textContent = "ZXP · carregando custos…"; return; }
-    if (dados.erro) { botao.textContent = `ZXP · ${dados.erro}`; botao.style.color = "#f23d4f"; return; }
+    if (!dados) { botao.textContent = "ZXP · carregando custos…"; desenharCard(); return; }
+    if (dados.erro) { botao.textContent = `ZXP · ${dados.erro}`; botao.style.color = "#f23d4f"; desenharCard(); return; }
     const hora = new Date(dados.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    botao.style.color = "#333";
-    botao.textContent = `ZXP · margem com custos de ${hora} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
+    botao.style.color = erroAgora ? "#b37400" : "#333";
+    botao.textContent = erroAgora
+      ? `ZXP · custos de ${hora} (não atualizou: ${erroAgora}) ↻`
+      : `ZXP · margem com custos de ${hora} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
     botao.title = "Clique pra buscar de novo os custos do Dash (depois de mudar custo ou imposto no Estoque).";
     desenharCard();
   }
 
-  // ── Oportunidades de margem: outra promoção, preço parecido, lucro maior ──
   const estilo = document.createElement("style");
   estilo.textContent = `
     @keyframes zxpPisca { 0%,100% { box-shadow: 0 0 0 3px rgba(0,166,80,.95), 0 0 14px rgba(0,166,80,.55); background-color: rgba(0,166,80,.10); }
                           50%     { box-shadow: 0 0 0 3px rgba(0,166,80,.25), 0 0 0 rgba(0,166,80,0);   background-color: rgba(0,166,80,.02); } }
-    .zxp-oportunidade { animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
-    .zxp-oportunidade-atual { outline: 3px dashed #00a650; outline-offset: 4px; }
+    [data-zxp-op] { animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
+    [data-zxp-atual] { outline: 3px dashed #00a650; outline-offset: 4px; }
     .zxp-op-tag { margin-top:6px;padding:3px 8px;border-radius:6px;font:700 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;background:#00a650;color:#fff; }
     .zxp-modal-fundo { position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100000;display:flex;align-items:center;justify-content:center; }
     .zxp-modal { background:#fff;color:#333;border-radius:12px;max-width:520px;width:calc(100% - 32px);max-height:80vh;overflow:auto;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,sans-serif; }
@@ -214,73 +395,6 @@
     .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:#fff;border:2px solid #00a650;border-radius:24px;padding:6px 8px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);font:600 13px system-ui,-apple-system,sans-serif;color:#333; }
   `;
   document.documentElement.appendChild(estilo);
-
-  let oportunidades = []; // [{ box, nome, ganho, ativa, candidata, titulo }]
-  let analisados = 0; // anúncios com promoção ativa nesta tela
-  let popupJaMostrado = false;
-  let navIdx = -1;
-  let assinaturaOps = "";
-
-  function lerBox(box) {
-    const col1 = colunaDe(box, 1);
-    const col3 = colunaDe(box, 3);
-    const col4 = colunaDe(box, 4);
-    if (!col1 || !col3 || !col4) return null;
-    const valorRecebe = col4.querySelector(".ps-total-charges-with-tooltip__value-container");
-    const botoes = [...box.querySelectorAll("button,a")].map((b) => b.innerText).join(" | ");
-    return {
-      box,
-      titulo: col1.innerText.replace(/\s+/g, " ").replace(/\b(ATIVA|PROGRAMADA)\b/g, "").replace(/Nova proposta!?/i, "").trim(),
-      situacao: M.situacaoDaPromocao(col1.innerText, botoes),
-      precoFinal: precoDaColuna(col3),
-      recebe: M.lerReais(valorRecebe ? valorRecebe.textContent : col4.innerText),
-    };
-  }
-
-  function procurarOportunidades() {
-    const achadas = [];
-    analisados = 0;
-    for (const linha of document.querySelectorAll(".sc-list-row")) {
-      const promos = [...linha.querySelectorAll(".sc-list-collapsible-row__promotion-box")].map(lerBox).filter((p) => p && p.precoFinal != null && p.recebe != null);
-      const ativa = promos.find((p) => p.situacao === "ativa");
-      if (!ativa) continue;
-      analisados += 1;
-      const desc = linha.querySelector(".sc-list-description") || linha;
-      const mlb = M.mlbDaLinha(desc.innerText);
-      const item = mlb && dados && !dados.erro ? dados.itens[mlb] : null;
-      const nome = (desc.innerText.split("\n").find((s) => s.trim()) || mlb || "Anúncio").trim();
-      let melhor = null;
-      for (const p of promos) {
-        if (p === ativa || p.situacao !== "oferecida") continue;
-        const op = M.oportunidadeDeMargem(ativa, p, item ? item.impostoPct : 0);
-        if (op && (!melhor || op.ganho > melhor.op.ganho)) melhor = { p, op };
-      }
-      if (melhor) achadas.push({ box: melhor.p.box, nome, ganho: melhor.op.ganho, difPreco: melhor.op.difPreco, ativa, candidata: melhor.p });
-    }
-    return achadas;
-  }
-
-  function aplicarOportunidades() {
-    const achadas = procurarOportunidades();
-    const assinatura = analisados + "#" + achadas.map((o) => `${o.nome}|${o.candidata.precoFinal}|${o.candidata.recebe}`).join("¦");
-    if (assinatura === assinaturaOps && achadas.every((o) => o.box.classList.contains("zxp-oportunidade"))) return;
-    assinaturaOps = assinatura;
-    document.querySelectorAll(".zxp-oportunidade").forEach((b) => b.classList.remove("zxp-oportunidade", "zxp-oportunidade-atual"));
-    document.querySelectorAll(".zxp-op-tag").forEach((e) => e.remove());
-    oportunidades = achadas;
-    for (const o of achadas) {
-      o.box.classList.add("zxp-oportunidade");
-      const tag = document.createElement("div");
-      tag.className = "zxp-op-tag";
-      tag.textContent = `▲ +${M.reais(o.ganho)} por venda vs. a ativa`;
-      tag.title = `Ativa: ${M.reais(o.ativa.precoFinal)}, você recebe ${M.reais(o.ativa.recebe)}.\nEsta: ${M.reais(o.candidata.precoFinal)}, você recebe ${M.reais(o.candidata.recebe)}.\nLucro por venda sobe ${M.reais(o.ganho)} (já descontada a diferença de imposto).`;
-      const col4 = colunaDe(o.box, 4);
-      (col4 || o.box).appendChild(tag);
-    }
-    atualizarBotao();
-    atualizarNav();
-    if (achadas.length && !popupJaMostrado) { popupJaMostrado = true; mostrarPopup(); }
-  }
 
   function mostrarPopup() {
     document.querySelector(".zxp-modal-fundo")?.remove();
@@ -334,10 +448,11 @@
     for (let t = 0; t < 15 && !caixaVisivel(box); t++) await new Promise((r) => setTimeout(r, 120));
   }
 
+  const tirarAtual = () => document.querySelectorAll("[data-zxp-atual]").forEach((b) => b.removeAttribute("data-zxp-atual"));
   let navToken = 0;
   async function irPara(i) {
     const token = ++navToken;
-    document.querySelectorAll(".zxp-oportunidade-atual").forEach((b) => b.classList.remove("zxp-oportunidade-atual"));
+    tirarAtual();
     if (i >= oportunidades.length) { navIdx = -1; atualizarNav(true); return; }
     navIdx = i;
     atualizarNav();
@@ -349,8 +464,8 @@
     o = oportunidades[Math.min(i, oportunidades.length - 1)] || o;
     if (!caixaVisivel(o.box)) await abrirLinha(o.box);
     if (token !== navToken) return;
-    document.querySelectorAll(".zxp-oportunidade-atual").forEach((b) => b.classList.remove("zxp-oportunidade-atual"));
-    o.box.classList.add("zxp-oportunidade-atual");
+    tirarAtual();
+    o.box.setAttribute("data-zxp-atual", "");
     /**
      * Rolagem direta, e de novo logo depois: a lista carrega imagens e abre
      * linhas no caminho, o que empurra a caixa pra fora do centro. A rolagem
@@ -382,7 +497,7 @@
     const acao = e.target?.dataset?.acao;
     if (acao === "prox") irPara(navIdx + 1);
     if (acao === "ant" && navIdx > 0) irPara(navIdx - 1);
-    if (acao === "sair") { navIdx = -1; nav.style.display = "none"; document.querySelectorAll(".zxp-oportunidade-atual").forEach((b) => b.classList.remove("zxp-oportunidade-atual")); }
+    if (acao === "sair") { navIdx = -1; nav.style.display = "none"; tirarAtual(); }
   });
 
   // ── Margem dentro da janela "Altere os detalhes da promoção" (pedido do dono, 25/11/2026) ──
@@ -429,6 +544,7 @@
 
   function janelaDaPromocao() {
     for (const d of document.querySelectorAll('[role="dialog"], .andes-modal, [class*="modal"]')) {
+      if (d.closest(".zxp-modal-fundo")) continue;
       if (d.offsetParent === null && getComputedStyle(d).position !== "fixed") continue;
       if (/Você recebe/i.test(d.innerText) && /Preço final/i.test(d.innerText)) return d;
     }
@@ -471,16 +587,18 @@
       if (linha) mlb = M.mlbDaLinha((linha.querySelector(".sc-list-description") || linha).innerText);
     }
 
-    const assinatura = `${mlb}|${preco}|${recebe}|${dados ? (dados.em || dados.erro) : ""}`;
+    const assinatura = `${mlb}|${preco}|${recebe}|${versaoDados}|${dados ? (dados.em || dados.erro) : ""}`;
     const existente = dlg.querySelector(".zxp-margem-modal");
-    if (assinatura === assinaturaModal && existente) return;
+    if (assinatura === assinaturaModal && existente) {
+      if (existente.parentElement !== valRecebe.parentElement || existente.nextSibling) valRecebe.parentElement.appendChild(existente);
+      return;
+    }
     assinaturaModal = assinatura;
-    dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => e.remove());
-
-    const el = document.createElement("div");
+    const el = existente || document.createElement("div");
     el.className = "zxp-margem-modal";
     el.style.cssText = "margin-top:6px;padding:4px 9px;border-radius:7px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
-    const item = mlb && dados && !dados.erro ? dados.itens[mlb] : null;
+    el.title = "";
+    const item = mlb && temItens(dados) ? dados.itens[mlb] : null;
     const r = item && preco > 0 && recebe != null ? M.margemDaPromocao({ recebe, precoFinal: preco, custo: item.custo, impostoPct: item.impostoPct }) : null;
     if (!dados || dados.erro) { el.textContent = dados ? `ZXP · ${dados.erro}` : "ZXP · carregando custos…"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
     else if (!item) { el.textContent = "ZXP · anúncio sem cadastro no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
@@ -496,18 +614,39 @@
         `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} · meta ${M.pct(meta)}`,
       ].join("\n");
     }
-    valRecebe.parentElement.appendChild(el);
+    dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => { if (e !== el) e.remove(); });
+    if (el.parentElement !== valRecebe.parentElement || el.nextSibling) valRecebe.parentElement.appendChild(el);
   }
-  // Digitar no preço/desconto muda o valor do campo sem mexer no DOM: escuta o input também.
+  // Digitar no preço/desconto muda o valor do campo sem mexer no DOM: escuta o input também
+  // (com folga, pra não mostrar a margem de "R$ 2" no meio de digitar "R$ 25,90").
   let pendenteModal = 0;
-  document.addEventListener("input", () => { clearTimeout(pendenteModal); pendenteModal = setTimeout(marcarModal, 400); }, true);
+  document.addEventListener("input", () => { clearTimeout(pendenteModal); pendenteModal = setTimeout(agendar, 400); }, true);
 
-  let pendente = 0;
-  new MutationObserver(() => {
-    clearTimeout(pendente);
-    pendente = setTimeout(() => { marcar(); aplicarOportunidades(); }, 300);
-    clearTimeout(pendenteModal);
-    pendenteModal = setTimeout(marcarModal, 150);
+  /**
+   * Mudança que é só nossa (escrever a marca, abrir a conta) não pede outra
+   * passada. Marca nossa que SUMIU da página (o ML apagou) pede.
+   */
+  const ehNosso = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest?.(NOSSO) != null;
+  /**
+   * Só a lista de promoções e a janela da promoção interessam: mudança no resto
+   * da página (cabeçalho, chat, avisos) não refaz nada.
+   */
+  const AREA = '.sc-list-row, .sc-list-collapsible-row__promotion-box, [role="dialog"], .andes-modal, [class*="modal"]';
+  const dentroDaArea = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest?.(AREA) != null;
+  const trazArea = (n) => n.nodeType === 1 && (n.matches(AREA) || n.querySelector(AREA) != null);
+  function precisaPassada(rec) {
+    if (ehNosso(rec.target)) return false;
+    const naArea = dentroDaArea(rec.target);
+    if (rec.type === "characterData") return naArea; // um número do ML mudou no lugar
+    for (const n of rec.addedNodes) if (!ehNosso(n) && (naArea || trazArea(n))) return true;
+    for (const n of rec.removedNodes) {
+      if (ehNosso(n)) { if (!n.isConnected) return true; continue; }
+      if (naArea || trazArea(n)) return true;
+    }
+    return false;
+  }
+  new MutationObserver((recs) => {
+    if (recs.some(precisaPassada)) agendar();
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
   atualizarBotao();
