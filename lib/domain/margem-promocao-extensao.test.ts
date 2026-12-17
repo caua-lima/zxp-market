@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { custoSuspeito, lerReais, margemDaPromocao, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
+import { ajusteDeFrete, custoSuspeito, freteDoDetalhe, lerReais, margemDaPromocao, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
 import { simularPreco } from "./preco-simulacao";
 
 describe("leitura dos números da página de promoções", () => {
@@ -135,5 +135,37 @@ describe("custo que não pode ser verdade", () => {
     expect(custoSuspeito(3)).toBe(false);
     expect(custoSuspeito(0)).toBe(false); // zero é "sem custo", outra mensagem
     expect(margemDaPromocao({ recebe: 15, precoFinal: 20, custo: 0.01, impostoPct: 4 })).toBeNull();
+  });
+});
+
+describe("frete da página × frete real (Sertanejo, 17/12/2026)", () => {
+  // Texto real do ⓘ do "Você recebe", lido da página de promoções.
+  const sertanejo = "Preço* Preço original R$ 95,92 R$ 74,83 Tarifa de venda** Clássico -R$ 4,19 Custo de envio do Mercado Livre Você oferece frete grátis -R$ 16,45 Você recebe R$ 54,19 *Calculamos os custos sobre o preço em promoção. **Você tem uma redução de R$ 6,29 aplicada aos seus custos.";
+  const full = "Preço* R$ 22,90 Tarifa de venda Clássico -R$ 3,21 Custo de envio Full Você não oferece frete grátis -R$ 2,40 Você recebe R$ 17,29";
+
+  it("lê o envio do detalhe, e não a tarifa nem o recebe", () => {
+    expect(freteDoDetalhe(sertanejo)).toBe(16.45);
+    expect(freteDoDetalhe(full)).toBe(2.4);
+    expect(freteDoDetalhe("Preço* R$ 20,00 Tarifa de venda -R$ 2,00 Você recebe R$ 18,00")).toBeNull();
+    expect(freteDoDetalhe("")).toBeNull();
+  });
+
+  it("troca o envio só quando a diferença é grande", () => {
+    expect(ajusteDeFrete(16.45, 9.15)).toBe(7.3); // Sertanejo: recebe 54,19 → 61,49
+    expect(ajusteDeFrete(7.15, 7.15)).toBe(0); // Agências bate
+    expect(ajusteDeFrete(2.4, 2.38)).toBe(0); // Full bate
+    expect(ajusteDeFrete(5.65, 6.68)).toBe(0); // meia: o envio da página muda com o preço
+    expect(ajusteDeFrete(8.65, 8.14)).toBe(0);
+    expect(ajusteDeFrete(2, 9)).toBe(-7); // página otimista: desce
+    expect(ajusteDeFrete(null, 9)).toBe(0);
+    expect(ajusteDeFrete(16.45, undefined)).toBe(0);
+  });
+
+  it("com o frete real, a margem do Sertanejo bate com as vendas (≈14%, não 4,6%)", () => {
+    const pagina = margemDaPromocao({ recebe: 54.19, precoFinal: 74.83, custo: 47.7801, impostoPct: 4 })!;
+    expect(pagina.lucro).toBeCloseTo(3.42, 2);
+    const real = margemDaPromocao({ recebe: 54.19 + ajusteDeFrete(16.45, 9.15), precoFinal: 74.83, custo: 47.7801, impostoPct: 4 })!;
+    expect(real.lucro).toBeCloseTo(10.72, 2);
+    expect(real.margem).toBeCloseTo(14.3, 1);
   });
 });

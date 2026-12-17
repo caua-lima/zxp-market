@@ -100,12 +100,18 @@
         porLinha.set(linha, info);
       }
       const valorRecebe = col4.querySelector(".ps-total-charges-with-tooltip__value-container");
+      // O detalhe do ⓘ (escondido na página): de onde sai o envio que o ML descontou.
+      const detalhe = col4.querySelector(".ps-simulator-detail-content");
       const c = {
         box,
         col4,
         mlb: info ? info.mlb : null,
         precoFinal: precoDaColuna(col3),
         recebe: M.lerReais(valorRecebe ? valorRecebe.textContent : col4.innerText),
+        fretePagina: detalhe ? M.freteDoDetalhe(detalhe.textContent) : null,
+        recebeML: null,
+        ajusteFrete: 0,
+        freteReal: null,
         situacao: "outra",
         titulo: "",
       };
@@ -170,12 +176,18 @@
     const chave = `${c.mlb}|${precoFinal}`;
     // Texto corrido ("− Custo R$ 13,00"): a coluna do ML é estreita, e rótulo e valor lado a lado eram cortados.
     const linhaConta = (rot, val, forte) => `<div style="${forte ? "font-weight:700;border-top:1px solid currentColor;margin-top:3px;padding-top:3px" : "font-weight:500"}">${rot} <b>${val}</b></div>`;
+    const ajustado = !!c.ajusteFrete;
     const desenhar = () => {
       const aberto = abertos.has(chave);
       el.innerHTML = `<div>Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)} <span style="font-weight:500;opacity:.7">${aberto ? "▴" : "▾"}</span></div>`
+        + (ajustado ? `<div style="font-weight:500;font-size:11px;opacity:.85">com frete real ${M.reais(c.freteReal)} (ML conta ${M.reais(c.fretePagina)})</div>` : "")
         + (aberto ? `<div style="margin-top:5px">`
           + linhaConta("Preço final", M.reais(precoFinal))
-          + linhaConta("Você recebe", M.reais(recebe))
+          + (ajustado
+            ? linhaConta("Você recebe (ML)", M.reais(c.recebeML))
+              + linhaConta(c.ajusteFrete > 0 ? "+ Frete a menos" : "− Frete a mais", M.reais(Math.abs(c.ajusteFrete)))
+              + linhaConta("= Recebe de verdade", M.reais(recebe))
+            : linhaConta("Você recebe", M.reais(recebe)))
           + linhaConta("− Custo", M.reais(item.custo))
           + linhaConta(`− Imposto ${M.pct(item.impostoPct)}`, M.reais(r.imposto))
           + linhaConta("= Lucro", M.reais(r.lucro), true)
@@ -186,7 +198,9 @@
     desenhar();
     el.title = [
       `${item.nome}`,
-      `Você recebe ${M.reais(recebe)} (o ML já tirou tarifa e envio do Full)`,
+      ajustado
+        ? `Você recebe ${M.reais(recebe)}: o ML mostra ${M.reais(c.recebeML)} descontando ${M.reais(c.fretePagina)} de envio, mas nas suas vendas reais deste anúncio o envio sai ${M.reais(c.freteReal)} (mediana)`
+        : `Você recebe ${M.reais(recebe)} (o ML já tirou tarifa e envio)`,
       `− custo ${M.reais(item.custo)} (custo médio vigente, do Dash)`,
       `− imposto ${M.pct(item.impostoPct)} sobre ${M.reais(precoFinal)} = ${M.reais(r.imposto)}`,
       `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} do preço final`,
@@ -234,9 +248,32 @@
     return { achadas, analisados: n };
   }
 
+  /**
+   * Troca o envio da página pelo frete real do anúncio (margem-promocao.js ›
+   * ajusteDeFrete), antes de qualquer conta — margem E oportunidades usam o
+   * "você recebe" já corrigido. Guarda o envio da página por anúncio pra
+   * janela da promoção, que não traz o detalhe.
+   */
+  const fretePaginaPorMlb = new Map();
+  function corrigirFrete(caixas) {
+    if (!temItens(dados)) return;
+    for (const c of caixas) {
+      const item = c.mlb ? dados.itens[c.mlb] : null;
+      if (c.mlb && c.fretePagina != null) fretePaginaPorMlb.set(c.mlb, c.fretePagina);
+      if (!item || c.recebe == null || item.freteReal == null) continue;
+      const ajuste = M.ajusteDeFrete(c.fretePagina, item.freteReal);
+      if (!ajuste) continue;
+      c.recebeML = c.recebe;
+      c.ajusteFrete = ajuste;
+      c.freteReal = item.freteReal;
+      c.recebe = Math.round((c.recebe + ajuste) * 100) / 100;
+    }
+  }
+
   // ── A passada: lê tudo, depois escreve só o que mudou ──
   function passada() {
     const { caixas, linhas } = lerTela();
+    corrigirFrete(caixas);
     const { achadas, analisados: n } = procurarOportunidades(linhas);
 
     // Destaque das oportunidades (atributo: o ML reescreve a classe da caixa).
@@ -268,7 +305,7 @@
     for (const c of caixas) {
       let m = marcas.get(c.box);
       if (comCustos && c.precoFinal != null && c.recebe != null) {
-        const assinatura = `${versaoDados}|${c.mlb}|${c.precoFinal}|${c.recebe}`;
+        const assinatura = `${versaoDados}|${c.mlb}|${c.precoFinal}|${c.recebe}|${c.fretePagina}`;
         if (!m) { m = { el: novaMarca(), assinatura: "" }; marcas.set(c.box, m); }
         if (m.assinatura !== assinatura) { desenharMarca(m.el, c); m.assinatura = assinatura; }
       }
@@ -577,7 +614,7 @@
         return maisPerto === campoPreco;
       });
     if (!valRecebe) { dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => e.remove()); assinaturaModal = ""; return; }
-    const recebe = M.soReais(valRecebe.textContent);
+    const recebeML = M.soReais(valRecebe.textContent);
     const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.soReais(campoPreco.textContent);
 
     let mlb = mlbDoUltimoClique;
@@ -587,6 +624,10 @@
       if (linha) mlb = M.mlbDaLinha((linha.querySelector(".sc-list-description") || linha).innerText);
     }
 
+    // Mesma troca do envio que a lista faz (a janela não traz o detalhe do ⓘ: usa o da lista).
+    const itemFrete = mlb && temItens(dados) ? dados.itens[mlb] : null;
+    const ajusteModal = itemFrete && recebeML != null ? M.ajusteDeFrete(fretePaginaPorMlb.get(mlb), itemFrete.freteReal) : 0;
+    const recebe = recebeML != null ? Math.round((recebeML + ajusteModal) * 100) / 100 : null;
     const assinatura = `${mlb}|${preco}|${recebe}|${versaoDados}|${dados ? (dados.em || dados.erro) : ""}`;
     const existente = dlg.querySelector(".zxp-margem-modal");
     if (assinatura === assinaturaModal && existente) {
@@ -606,13 +647,14 @@
     else {
       const meta = Number(dados.metaMargem) || 10;
       const st = M.statusDaMargem(r.margem, meta);
-      el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}`;
+      el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajusteModal ? ` · frete real ${M.reais(itemFrete.freteReal)}` : ""}`;
       el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};`;
       el.title = [
         item.nome,
+        ajusteModal ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePaginaPorMlb.get(mlb))} de envio; nas vendas reais o envio sai ${M.reais(itemFrete.freteReal)}.` : "",
         `Você recebe ${M.reais(recebe)} − custo ${M.reais(item.custo)} − imposto ${M.pct(item.impostoPct)} sobre ${M.reais(preco)} (${M.reais(r.imposto)})`,
         `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} · meta ${M.pct(meta)}`,
-      ].join("\n");
+      ].filter(Boolean).join("\n");
     }
     dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => { if (e !== el) e.remove(); });
     if (el.parentElement !== valRecebe.parentElement || el.nextSibling) valRecebe.parentElement.appendChild(el);

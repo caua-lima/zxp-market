@@ -61,6 +61,43 @@ export function mlbDaLinha(texto) {
 }
 
 /**
+ * FRETE DA PÁGINA × FRETE REAL (17/12/2026, Sertanejo).
+ *
+ * Cada promoção traz, escondido no ⓘ do "Você recebe", o detalhe da conta do
+ * ML: "Tarifa de venda -R$ 4,19 · Custo de envio do Mercado Livre · Você
+ * oferece frete grátis · -R$ 16,45 · Você recebe R$ 54,19". Nos anúncios com
+ * frete grátis oferecido, esse envio é bem maior do que o vendedor paga nos
+ * pedidos reais (R$ 9,15) — a margem aparecia 4,6% e era 14%. Nos outros
+ * anúncios a página bate com os pedidos.
+ *
+ * `freteDoDetalhe` lê o envio desse texto; `ajusteDeFrete` diz quanto somar ao
+ * "Você recebe" pra trocar o envio da página pelo real — só quando a diferença
+ * é grande (R$ 2 e 20% do frete da página), porque no item barato o envio da
+ * página muda com o preço (meia: 5,65 a R$ 14,45; 6,85 a R$ 19) e a mediana
+ * real não tem essa precisão.
+ */
+export function freteDoDetalhe(texto) {
+  const t = String(texto || "").replace(/\s+/g, " ");
+  const i = t.search(/Custo de envio/i);
+  if (i < 0) return null;
+  const resto = t.slice(i);
+  const fim = resto.search(/Você recebe/i);
+  const m = (fim >= 0 ? resto.slice(0, fim) : resto).match(/-\s*R\$\s*([\d.]+(?:,\d{1,2})?)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+export function ajusteDeFrete(fretePagina, freteReal, { minimo = 2, proporcao = 0.2 } = {}) {
+  const p = Number(fretePagina);
+  const r = Number(freteReal);
+  if (fretePagina == null || freteReal == null || !Number.isFinite(p) || !Number.isFinite(r) || p < 0 || r < 0) return 0;
+  const dif = p - r;
+  if (Math.abs(dif) < Math.max(minimo, p * proporcao)) return 0;
+  return Math.round(dif * 100) / 100;
+}
+
+/**
  * @param {{ recebe: number, precoFinal: number, custo: number, impostoPct: number }} e
  * @returns {{ lucro: number, margem: number, imposto: number } | null}
  */
