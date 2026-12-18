@@ -226,7 +226,8 @@ export type MapaDeProdutos = ReadonlyMap<string, string>;
  * As reservas que os envios do ML pedem, comparadas com as que existem.
  *
  * - envio AGENDADO ou TRAVADO → uma reserva por produto, com a quantidade
- *   declarada e o dia da coleta; mudou no ML, muda aqui;
+ *   declarada e o dia da coleta; mudou no ML, muda aqui; produto que saiu do
+ *   envio tem a reserva cancelada;
  * - envio CANCELADO ou VENCIDO → a reserva dele sai (cancelada);
  * - RECEBENDO/FINALIZADO → não mexe: a baixa consome a reserva sozinha
  *   (reservasPorProduto abate saida_full);
@@ -276,6 +277,23 @@ export function planejarReservas(
       if (!r) acoes.push({ tipo: "criar", inboundId: e.id, productId, quantidade, data });
       else if (r.quantidade !== quantidade || r.data !== data || r.inboundId !== e.id) {
         acoes.push({ tipo: "atualizar", id: r.id, inboundId: e.id, quantidade, data });
+      }
+    }
+    /**
+     * Produto que SAIU do envio (editado no ML antes do prazo): a reserva dele
+     * também sai. Sem isto ela ficava "agendada" pra sempre — em 16/12/2026 o
+     * #84644748 trocou 140 Limão Caipira por 180 Menta Stronger e o #84371512
+     * tirou 60 Menta Limão, e o Dash seguiu reservando 380 LC e 60 ML.
+     * Só quando TODA linha do envio tem cadastro: um produto sem vínculo não
+     * pode ser confundido com um produto que saiu.
+     */
+    const todasComCadastro = e.produtos.every((p) => produtoPorMlb.has(p.itemId));
+    if (todasComCadastro && e.produtos.length) {
+      for (const r of existentes) {
+        if (r.status !== "agendado" || porProduto.has(r.productId)) continue;
+        if (r.inboundId === e.id || (!r.inboundId && (r.obs ?? "").includes(`#${e.id}`))) {
+          acoes.push({ tipo: "encerrar", id: r.id, inboundId: e.id, status: "cancelado" });
+        }
       }
     }
   }

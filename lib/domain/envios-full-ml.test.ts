@@ -94,6 +94,22 @@ describe("reservas a partir dos envios do ML", () => {
     expect(acoes).toContainEqual({ tipo: "atualizar", id: "env1", inboundId: "80517703", quantidade: 220, data: "2026-11-25" });
   });
 
+  it("produto que saiu do envio (editado no ML) tem a reserva cancelada", () => {
+    // 16/12/2026: o #84644748 trocou Limão Caipira por Menta Stronger e a reserva de LC ficou.
+    const saiu: ReservaExistente = { id: "ml-80517703-sumiu", productId: "produtoQueSaiu", quantidade: 140, data: "2026-11-25", status: "agendado", inboundId: "80517703", anuncioJaBaixado: true };
+    const deOutro: ReservaExistente = { id: "outro", productId: "produtoQueSaiu", quantidade: 40, data: "2026-11-25", status: "agendado", inboundId: "99999999" };
+    const { acoes } = planejarReservas([agendado], produtos, [saiu, deOutro], HOJE);
+    expect(acoes).toContainEqual({ tipo: "encerrar", id: "ml-80517703-sumiu", inboundId: "80517703", status: "cancelado" });
+    expect(acoes.some((x) => x.tipo === "encerrar" && x.id === "outro")).toBe(false);
+  });
+
+  it("linha sem cadastro: não cancela nada (pode ser o produto que perdeu o vínculo)", () => {
+    const saiu: ReservaExistente = { id: "r1", productId: "produtoQueSaiu", quantidade: 140, data: "2026-11-25", status: "agendado", inboundId: "80517703" };
+    const semUm = new Map([...produtos].slice(1));
+    const { acoes } = planejarReservas([agendado], semUm, [saiu], HOJE);
+    expect(acoes.some((x) => x.tipo === "encerrar")).toBe(false);
+  });
+
   it("envio cancelado no ML solta a reserva", () => {
     const r: ReservaExistente = { id: "env9", productId: "mentaLimao", quantidade: 50, data: "2026-11-28", status: "agendado", inboundId: "80958851" };
     const { acoes } = planejarReservas([porId("80958851")], produtos, [r], HOJE);
