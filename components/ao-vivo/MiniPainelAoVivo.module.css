@@ -1,0 +1,111 @@
+/*
+ * O Ao vivo em miniatura (janela destacada). Fundo ameixa, números brancos,
+ * secundário lilás, ritmo menta, progresso rosa → coral — os tokens tropicais
+ * do app (globals.css), cada um com o valor de partida caso a janela abra antes do CSS.
+ *
+ * Tudo é medido pela janela, não pela tela: `vw`/`vh` aqui são a janela flutuante.
+ * Nunca rola na horizontal, nunca corta número.
+ */
+
+.mini{
+  position:relative;isolation:isolate;box-sizing:border-box;
+  display:flex;flex-direction:column;
+  width:100vw;height:100vh;min-width:0;overflow:hidden;
+  padding:calc(clamp(14px,4.4vw,17px) - 4px) clamp(14px,4.4vw,17px) clamp(14px,4.4vw,17px);
+  background:var(--tp-surface,#180A2A);color:var(--tp-text,#FFF8FC);
+  font-family:var(--font-body,system-ui,sans-serif);font-size:13px;line-height:1.3;
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+.mini *,.mini *::before,.mini *::after{box-sizing:border-box}
+.mini p{margin:0}
+
+/* O detalhe tropical: um pôr do sol bem discreto no canto. Não compete com o número. */
+.brilho{
+  position:absolute;z-index:-1;top:-40%;right:-24%;width:66%;aspect-ratio:1;
+  /* closest-side: o degradê some antes da borda — sem aro. */
+  background:radial-gradient(closest-side,rgba(255,123,57,.16),rgba(255,41,133,.08) 55%,transparent);
+  pointer-events:none;
+}
+
+.topo{display:flex;align-items:center;gap:8px;min-width:0;min-height:32px}
+.marca{
+  flex:0 0 auto;font-family:var(--font-display,system-ui,sans-serif);font-weight:600;
+  font-size:11px;letter-spacing:.14em;color:var(--tp-pink,#FF2985);
+}
+.estado{
+  flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;
+  font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;
+  color:var(--tp-mint,#58E0C4);
+}
+.estado[data-tom="parado"]{color:var(--tp-text-2,#C3B2D3)}
+.estado[data-tom="alerta"]{color:var(--tp-sun,#FFD166)}
+.ponto{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:currentColor}
+.estado[data-tom="vivo"] .ponto{animation:pisca 1.8s ease-in-out infinite}
+.rotulo{flex:0 0 auto}
+.detalhe{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--tp-text-2,#C3B2D3)}
+
+.acoes{flex:0 0 auto;display:flex;gap:4px;margin-right:-6px}
+.icone{
+  display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;
+  border:0;border-radius:50%;background:transparent;color:var(--tp-text-2,#C3B2D3);cursor:pointer;
+}
+.icone:hover{background:rgba(255,255,255,.08);color:var(--tp-text,#FFF8FC)}
+.icone[aria-pressed="true"]{color:var(--tp-text,#FFF8FC);background:rgba(255,255,255,.1)}
+.icone:focus-visible{outline:2px solid var(--tp-cyan,#00F0FF);outline-offset:1px}
+
+.corpo{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0}
+.titulo{font-size:11.5px;font-weight:700;color:var(--tp-text-2,#C3B2D3)}
+.valor{min-width:0;line-height:1.05}
+.valorTexto{
+  display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:var(--font-display,system-ui,sans-serif);font-weight:600;letter-spacing:.005em;
+  font-size:min(36px,10.6vw);border-radius:8px;
+}
+.valorTexto[data-pulso]{animation:venda 1.6s ease-out}
+.ritmo{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ritmo[data-tom="bom"]{color:var(--tp-mint,#58E0C4)}
+.ritmo[data-tom="ruim"]{color:var(--tp-salmon,#FF8B80)}
+.ritmo[data-tom="neutro"]{color:var(--tp-text-2,#C3B2D3)}
+.contagem{font-size:12px;color:var(--tp-text-2,#C3B2D3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.meta{display:flex;align-items:center;gap:10px;min-width:0;margin-top:4px}
+.trilho{position:relative;flex:1 1 auto;min-width:0;height:5px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.preenchido{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:linear-gradient(90deg,var(--tp-pink,#FF2985),var(--tp-coral,#FF7B39))}
+.pct{flex:0 0 auto;min-width:3ch;text-align:right;font-size:12px;font-weight:800;color:var(--tp-text,#FFF8FC)}
+.meta[data-batida] .pct{color:var(--tp-mint,#58E0C4)}
+.conquista{margin-top:4px;font-size:12px;font-weight:800;color:var(--tp-mint,#58E0C4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.rodape{margin-top:4px;font-size:11px;color:var(--tp-text-2,#C3B2D3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ─── Tamanhos (pela janela de verdade) ─── */
+.mini[data-tamanho="compacto"]{padding:8px 12px 12px}
+.mini[data-tamanho="compacto"] .corpo{gap:2px}
+.mini[data-tamanho="compacto"] .valorTexto{font-size:min(30px,10vw)}
+.mini[data-tamanho="compacto"] .topo{min-height:28px}
+.mini[data-tamanho="compacto"] .icone{width:28px;height:28px}
+.mini[data-tamanho="amplo"] .valorTexto{font-size:min(44px,11vw)}
+.mini[data-tamanho="amplo"] .titulo{font-size:12.5px}
+.mini[data-tamanho="amplo"] .ritmo{font-size:13.5px}
+.mini[data-tamanho="amplo"] .contagem{font-size:13px}
+.mini[data-tamanho="amplo"] .trilho{height:6px}
+
+/* Bem baixa (zoom alto ou janela esmagada): só o essencial. */
+@media(max-height:140px){
+  .ritmo,.contagem,.rodape,.titulo{display:none}
+}
+
+@keyframes pisca{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes venda{
+  0%{background:rgba(88,224,196,.22);box-shadow:0 0 0 6px rgba(88,224,196,.22)}
+  100%{background:transparent;box-shadow:0 0 0 6px transparent}
+}
+@media(prefers-reduced-motion:reduce){
+  .estado[data-tom="vivo"] .ponto,.valorTexto[data-pulso]{animation:none}
+}
+@media(forced-colors:active){
+  .preenchido{background:Highlight}
+  .trilho{border:1px solid CanvasText}
+}

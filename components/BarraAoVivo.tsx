@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { onForegroundPush } from "@/lib/firebase/push";
 import { watchSinalAoVivo } from "@/lib/firebase/data";
+import { lerConfigDeDados } from "@/lib/firebase/caminhos";
 import { fmtBRL } from "@/lib/domain/calc";
 import { relogioBR, ritmoVsOntem } from "@/lib/domain/ao-vivo";
-import { comVendasNovas, vendasAindaPendentes, type VendaNova } from "@/lib/domain/ao-vivo-tempo-real";
+import { comVendasNovas, type VendaNova } from "@/lib/domain/ao-vivo-tempo-real";
+import type { DonoAoVivo, EstadoDaRede, HostDeTimer, JanelaDestacada, VisibilidadeAoVivo } from "@/lib/ao-vivo/dono-ao-vivo";
+import { criarBuscaAoVivo, EVENTO_PDV_MUDOU as PDV_MUDOU, ligarAoVivo } from "@/lib/ao-vivo/ligar-ao-vivo";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
+import { useAccess } from "@/components/tabs/AccessGuard";
 import PainelAoVivo, { type DadosAoVivo } from "@/components/PainelAoVivo";
+import MiniPainelAoVivo from "@/components/ao-vivo/MiniPainelAoVivo";
+import { useJanelaDestacada } from "@/components/ao-vivo/useJanelaDestacada";
+import { AvisoDoDestaque, BotaoDestacar, SeloDestacado } from "@/components/ao-vivo/Destaque";
 import s from "./BarraAoVivo.module.css";
 
 /**
@@ -28,35 +36,78 @@ import s from "./BarraAoVivo.module.css";
  *
  * Some enquanto não há dado: uma faixa com "R$ 0,00" por falha de rede seria
  * pior que faixa nenhuma.
+ *
+ * ─── QUEM BUSCA ─────────────────────────────────────────────────────────
+ *
+ * Só esta barra, e por um "dono" único (lib/ao-vivo/dono-ao-vivo.ts): uma
+ * busca no ar por vez, um timer só, os eventos agrupados. A janela destacada
+ * (o Ao vivo em janela flutuante, como o miniplayer do Spotify) não busca
+ * nada — é desenhada daqui, por portal, com o mesmo número.
  */
 
-const CICLO_MS = 30_000;
-const INTERVALO_BARRA_MS = 55_000;
 const CHAVE_RECOLHIDA = "ao-vivo-recolhida";
 /** O app abre direto no painel ao vivo com ?tipo=ao_vivo (é pra onde o toque no widget do iPhone leva). */
 export const EVENTO_ABRIR_AO_VIVO = "zxp:abrir-ao-vivo";
 /** O PDV avisa que registrou ou cancelou uma venda presencial: a barra relê na hora. */
-export const EVENTO_PDV_MUDOU = "zxp:pdv-mudou";
+export const EVENTO_PDV_MUDOU = PDV_MUDOU;
 
-type PedidoQueMudou = { orderId: string; valida: boolean };
+/** A empresa deste navegador, pra chave da sessão do Ao vivo. */
+function empresaAtual(): string {
+  try {
+    const c = lerConfigDeDados();
+    return c.modo === "raiz" ? "raiz" : c.tenantId;
+  } catch {
+    return "?";
+  }
+}
+
+/** Timers de cada janela, um objeto estável por janela (o dono compara por identidade). */
+const hosts = new WeakMap<Window, HostDeTimer>();
+function hostDe(w: Window): HostDeTimer {
+  let h = hosts.get(w);
+  if (!h) {
+    h = { setTimeout: (fn, ms) => w.setTimeout(fn, ms), clearTimeout: (id) => w.clearTimeout(id as number) };
+    hosts.set(w, h);
+  }
+  return h;
+}
 
 /**
  * `fixo`: em vez da barra, o painel aberto o tempo todo — é a tela inteira
  * do acesso Partner ("só o dashboard do dia"). Mesmos números, mesmo tempo real.
+ *
+ * Trocou quem está logado, a empresa, o papel ou o "Ver como": tudo recomeça
+ * do zero (dados, assinaturas, janela destacada) — nada da sessão anterior fica.
  */
-export default function BarraAoVivo({ fixo = false, extras }: { fixo?: boolean; extras?: React.ReactNode } = {}) {
+export default function BarraAoVivo(props: { fixo?: boolean; extras?: React.ReactNode } = {}) {
+  const { email, papel, emailVisto } = useAccess();
+  const chave = `${email}|${papel}|${emailVisto}|${empresaAtual()}`;
+  return <BarraAoVivoDaSessao key={chave} {...props} />;
+}
+
+function BarraAoVivoDaSessao({ fixo = false, extras }: { fixo?: boolean; extras?: React.ReactNode }) {
   const [dadosServidor, setDadosServidor] = useState<DadosAoVivo | null>(null);
   /** Vendas que chegaram pelo sinal/push e que a rota ainda não confirmou. */
   const [pendentes, setPendentes] = useState<VendaNova[]>([]);
+  const [conexao, setConexao] = useState<EstadoDaRede>("ok");
   const [aberto, setAberto] = useState(false);
-  const abertoRef = useRef(false);
   const [recolhida, setRecolhida] = useState(() => lerChaveApp(CHAVE_RECOLHIDA) === "1");
   /** Sobe a cada venda nova: reinicia a animação e alimenta o aviso do leitor de tela. */
   const [venda, setVenda] = useState<{ n: number; texto: string }>({ n: 0, texto: "" });
   const pedidosAntes = useRef<{ dia: string; pedidos: number } | null>(null);
   const abrirQuandoChegar = useRef(false);
+  /** O olho da janela destacada: só enquanto ela está aberta, volta a mostrar na próxima. */
+  const [oculto, setOculto] = useState(false);
+  const [origemVisivel, setOrigemVisivel] = useState(true);
 
-  useEffect(() => { abertoRef.current = aberto; }, [aberto]);
+  // A janela abriu: só AGORA o painel (se foi de lá que veio o clique) fecha.
+  const aoPronta = useCallback(() => { setOculto(false); setAberto(false); }, []);
+  const destaque = useJanelaDestacada({ aoPronta });
+  const { aberta: janela, fechar: fecharJanela } = destaque;
+
+  const dono = useRef<DonoAoVivo | null>(null);
+  const vis = useRef<VisibilidadeAoVivo>({ origem: true, janela: "fechada", painelAberto: false });
+  const janelaRef = useRef<Window | null>(null);
 
   // O número na tela: o oficial + o que chegou depois dele.
   const dados = useMemo(
@@ -64,94 +115,52 @@ export default function BarraAoVivo({ fixo = false, extras }: { fixo?: boolean; 
     [dadosServidor, pendentes],
   );
 
+  // UMA assinatura por aba: não remonta quando a janela abre, fecha ou muda de tamanho.
   useEffect(() => {
-    let vivo = true;
-    let ultima = 0;
-    let buscando = false;
-    /** Um pedido que mudou enquanto outra leitura estava em curso: relê de novo ao terminar. */
-    let deNovo: PedidoQueMudou | null = null;
-
-    const buscar = (urgente = false, pedido: PedidoQueMudou | null = null) => {
-      if (buscando) { if (pedido) deNovo = pedido; return; }
-      buscando = true;
-      const q = new URLSearchParams();
-      if (urgente) q.set("fresh", "1");
-      if (pedido) { q.set("pedido", pedido.orderId); q.set("valida", pedido.valida ? "1" : "0"); }
-      authedFetch(`/api/ml/ao-vivo${q.toString() ? `?${q}` : ""}`, { cache: "no-store" })
-        .then((r) => (r.ok ? (r.json() as Promise<DadosAoVivo>) : null))
-        .then((j) => {
-          if (!vivo || !j || !j.hoje) return;
-          ultima = Date.now();
-          setDadosServidor(j);
-          setPendentes((p) => vendasAindaPendentes(p, j, Date.now()));
-        })
-        .catch(() => { /* sem rede: fica o último número */ })
-        .finally(() => {
-          buscando = false;
-          if (deNovo && vivo) { const p = deNovo; deNovo = null; buscar(true, p); }
-        });
-    };
-
-    const chegouVenda = (v: VendaNova) => {
-      setPendentes((p) => (p.some((x) => x.orderId === v.orderId) ? p : [...p, v]));
-    };
-
-    buscar();
-    // Aba escondida não busca: ninguém está olhando, e cada busca custa uma ida ao ML.
-    const ciclo = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      if (abertoRef.current || Date.now() - ultima >= INTERVALO_BARRA_MS) buscar();
-    }, CICLO_MS);
-    const aoVoltar = () => {
-      if (document.visibilityState === "visible" && Date.now() - ultima > INTERVALO_BARRA_MS / 2) buscar();
-    };
-    document.addEventListener("visibilitychange", aoVoltar);
-    // Venda no balcão (PDV): o número dela entra na próxima leitura (fora do cache do ML).
-    const aoVenderNoBalcao = () => buscar(true);
-    window.addEventListener(EVENTO_PDV_MUDOU, aoVenderNoBalcao);
-
-    // O sinal em tempo real. A primeira leitura é só a referência (é o sinal da
-    // ÚLTIMA venda, que a rota já conta); daí em diante, cada `seq` novo é uma mudança.
-    let seqVisto: number | null = null;
-    const pararSinal = watchSinalAoVivo((sinal) => {
-      if (!sinal) { seqVisto = seqVisto ?? 0; return; }
-      if (seqVisto === null) { seqVisto = sinal.seq; return; }
-      if (sinal.seq === seqVisto) return;
-      seqVisto = sinal.seq;
-      if (sinal.valida) {
-        chegouVenda({
-          orderId: sinal.orderId, valor: sinal.valor, unidades: sinal.unidades, titulo: sinal.titulo,
-          dateCreated: sinal.dateCreated, recebidaEm: Date.now(),
-        });
-      }
-      buscar(true, { orderId: sinal.orderId, valida: sinal.valida });
-    }, () => { /* sem o sinal (regras ainda não publicadas, sem rede): a barra segue relendo sozinha */ });
-
-    // O aviso de venda com o app aberto: mesma soma na hora, pra quem não tem o sinal.
-    const cancelarAviso = onForegroundPush((evt) => {
-      if (evt.type.startsWith("return_") || evt.type === "sale_cancelled") { buscar(true, evt.orderId ? { orderId: evt.orderId, valida: false } : null); return; }
-      if (!evt.type.startsWith("sale_")) return;
-      const valor = Number(evt.grossAmount);
-      if (evt.orderId && Number.isFinite(valor) && valor > 0) {
-        let unidades = 1;
-        try {
-          const itens = JSON.parse(evt.itensJson ?? "[]") as { quantity?: number }[];
-          if (Array.isArray(itens) && itens.length) unidades = itens.reduce((t, it) => t + (Number(it.quantity) || 0), 0) || 1;
-        } catch { /* fica 1 */ }
-        chegouVenda({ orderId: evt.orderId, valor, unidades, titulo: evt.productName ?? "", dateCreated: evt.timestamp, recebidaEm: Date.now() });
-      }
-      buscar(true, evt.orderId ? { orderId: evt.orderId, valida: true } : null);
+    const { dono: d, desligar } = ligarAoVivo<DadosAoVivo>({
+      fontes: { watchSinal: watchSinalAoVivo, onPush: onForegroundPush, alvo: window },
+      buscar: criarBuscaAoVivo<DadosAoVivo>((url, init) => authedFetch(url, init)),
+      agora: () => Date.now(),
+      online: () => navigator.onLine !== false,
+      // Com só a janela destacada na tela, os timers são os dela (a aba escondida é estrangulada).
+      host: () => {
+        const w = janelaRef.current;
+        return !vis.current.origem && vis.current.janela === "visivel" && w && !w.closed ? hostDe(w) : hostDe(window);
+      },
+      aoDados: setDadosServidor,
+      aoPendentes: setPendentes,
+      aoRede: setConexao,
+      // Sessão que não vale mais: nada do que foi mostrado fica na tela.
+      aoRevogado: () => {
+        setDadosServidor(null);
+        fecharJanela();
+      },
     });
-
+    dono.current = d;
+    d.definirVisibilidade(vis.current);
+    d.iniciar();
     return () => {
-      vivo = false;
-      clearInterval(ciclo);
-      document.removeEventListener("visibilitychange", aoVoltar);
-      window.removeEventListener(EVENTO_PDV_MUDOU, aoVenderNoBalcao);
-      pararSinal();
-      cancelarAviso();
+      desligar();
+      dono.current = null;
     };
+  }, [fecharJanela]);
+
+  // A aba do ZXP na tela ou não.
+  useEffect(() => {
+    const ler = () => setOrigemVisivel(document.visibilityState === "visible");
+    ler();
+    document.addEventListener("visibilitychange", ler);
+    return () => document.removeEventListener("visibilitychange", ler);
   }, []);
+
+  // O que está na tela (aba, janela, painel) → a política de releitura. Abrir, fechar ou
+  // esconder a janela não busca nada quando o dado está em dia.
+  const estadoJanela: JanelaDestacada = janela ? (janela.visivel ? "visivel" : "oculta") : "fechada";
+  useEffect(() => {
+    janelaRef.current = janela?.janela ?? null;
+    vis.current = { origem: origemVisivel, janela: estadoJanela, painelAberto: aberto };
+    dono.current?.definirVisibilidade(vis.current);
+  }, [origemVisivel, estadoJanela, aberto, janela]);
 
   // Venda NOVA (pelo sinal, pelo aviso ou pela releitura): pulso no valor e aviso pro leitor de tela.
   // Não na primeira leitura nem na virada do dia.
@@ -181,11 +190,51 @@ export default function BarraAoVivo({ fixo = false, extras }: { fixo?: boolean; 
     if (dados && abrirQuandoChegar.current) { abrirQuandoChegar.current = false; setAberto(true); }
   }, [dados]);
 
+  // "Voltar ao painel" (dentro da janela): traz o ZXP pra frente, fecha a janela e mostra o painel.
+  // No acesso Partner o painel já é a tela: só volta.
+  const voltarDaJanela = () => {
+    destaque.voltar();
+    if (!fixo) setAberto(true);
+  };
+
+  // A janela destacada: o MESMO estado React, desenhado no documento dela.
+  const mini = janela && dados
+    ? createPortal(
+      <MiniPainelAoVivo
+        dados={dados}
+        janela={janela.janela}
+        conexao={conexao}
+        pulso={venda.n}
+        anuncio={venda.texto}
+        oculto={oculto}
+        onAlternarOculto={() => setOculto((o) => !o)}
+        onVoltar={voltarDaJanela}
+      />,
+      janela.alvo,
+    )
+    : null;
+
+  // No painel completo: o botão ao lado de Tela cheia, e os avisos dentro dele (o diálogo deixa o resto inerte).
+  const destaqueNoPainel = {
+    botao: <BotaoDestacar controle={destaque} className={s.destacarNoPainel} />,
+    aviso: (
+      <>
+        {janela && <div className={s.avisoNoPainel}><SeloDestacado /></div>}
+        <AvisoDoDestaque controle={destaque} />
+      </>
+    ),
+  };
+
   if (fixo) {
     if (!dados) {
       return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>Carregando as vendas de hoje…</div>;
     }
-    return <PainelAoVivo dados={dados} onFechar={() => {}} fixo extras={extras} />;
+    return (
+      <>
+        <PainelAoVivo dados={dados} onFechar={() => {}} fixo extras={extras} destaque={destaqueNoPainel} />
+        {mini}
+      </>
+    );
   }
 
   if (!dados) return null;
@@ -231,8 +280,12 @@ export default function BarraAoVivo({ fixo = false, extras }: { fixo?: boolean; 
               {hoje.pedidos} {hoje.pedidos === 1 ? "venda" : "vendas"} · {hoje.unidades} un
             </span>
           )}
-          <span className={s.abrir} aria-hidden>Ver painel ›</span>
+          {janela
+            ? <SeloDestacado className={s.abrir} />
+            : <span className={s.abrir} aria-hidden>Ver painel ›</span>}
         </button>
+
+        <BotaoDestacar controle={destaque} className={s.destacar} />
 
         <button
           type="button"
@@ -247,10 +300,13 @@ export default function BarraAoVivo({ fixo = false, extras }: { fixo?: boolean; 
           </svg>
         </button>
 
-        <span className="sr-only" role="status" aria-live="polite">{venda.texto}</span>
+        {/* Um anúncio por venda: com a janela destacada aberta, ele mora nela. */}
+        <span className="sr-only" role="status" aria-live="polite">{janela ? "" : venda.texto}</span>
       </section>
+      {!aberto && <AvisoDoDestaque controle={destaque} />}
 
-      {aberto && <PainelAoVivo dados={dados} onFechar={() => setAberto(false)} />}
+      {aberto && <PainelAoVivo dados={dados} onFechar={() => setAberto(false)} destaque={destaqueNoPainel} />}
+      {mini}
     </>
   );
 }

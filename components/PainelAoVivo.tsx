@@ -157,7 +157,14 @@ function Tile({ rotulo, valor, dica }: { rotulo: string; valor: string; dica?: s
  * `fixo`: o painel É a tela (acesso Partner — só as vendas do dia): sem botão
  * de fechar, e `extras` (notificação, Sair) no lugar dele.
  */
-export default function PainelAoVivo({ dados, onFechar, fixo = false, extras }: { dados: DadosAoVivo; onFechar: () => void; fixo?: boolean; extras?: React.ReactNode }) {
+export default function PainelAoVivo({ dados, onFechar, fixo = false, extras, destaque }: {
+  dados: DadosAoVivo;
+  onFechar: () => void;
+  fixo?: boolean;
+  extras?: React.ReactNode;
+  /** "Destacar painel" (janela flutuante): o botão vai ao lado de Tela cheia; o aviso, logo abaixo do topo. */
+  destaque?: { botao: React.ReactNode; aviso: React.ReactNode };
+}) {
   const painel = useRef<HTMLDivElement | null>(null);
   // Fixo (acesso Partner) o painel É a tela: não é diálogo — não trava o resto da página
   // (a faixa do "Ver como" do Master ficava sem clique) nem prende o foco.
@@ -203,6 +210,7 @@ export default function PainelAoVivo({ dados, onFechar, fixo = false, extras }: 
               </svg>
             </button>
           )}
+          {destaque?.botao}
           {extras}
           {!fixo && (
             <button type="button" className={s.iconeBtn} onClick={onFechar} aria-label="Fechar o painel ao vivo" title="Fechar (Esc)">
@@ -223,6 +231,8 @@ export default function PainelAoVivo({ dados, onFechar, fixo = false, extras }: 
           {dados.metaDoDia && <MetaDeHoje m={dados.metaDoDia} vendido={hoje.vendas} />}
         </div>
       </div>
+
+      {destaque?.aviso}
 
       {dados.fonte === "banco" && (
         <div className={s.aviso} role="status">

@@ -37,3 +37,17 @@
   .recolher{min-width:44px}
 }
 @media(prefers-reduced-motion:reduce){.ponto,.valor[data-pulso]{animation:none}}
+
+/* "Destacar painel": só o ícone, ao lado da seta de recolher (irmão do corpo, nunca dentro dele). */
+.destacar{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:0 10px;background:none;border:0;border-left:1px solid var(--border);color:var(--muted);cursor:pointer}
+.destacar:hover{color:var(--text)}
+.destacar[data-destacado]{color:var(--tp-sky)}
+.destacar:disabled{opacity:.5;cursor:progress}
+.destacar:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+/* No painel completo: o mesmo círculo dos botões do topo (Tela cheia, Fechar). */
+.destacarNoPainel{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#1A0614;cursor:pointer}
+.destacarNoPainel:hover{background:#fff}
+.destacarNoPainel:disabled{opacity:.6;cursor:progress}
+.destacarNoPainel:focus-visible{outline:3px solid #1A0614;outline-offset:2px}
+.destacarNoPainel svg{width:18px;height:18px}
+.avisoNoPainel{padding:10px max(24px,env(safe-area-inset-left));background:var(--tp-raised);border-bottom:1px solid var(--border)}
