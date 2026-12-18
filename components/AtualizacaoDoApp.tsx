@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INTERVALO_DE_CHECAGEM_MS, decidirAtualizacao, type DecisaoDeAtualizacao } from "@/lib/domain/atualizacao-app";
 import { haEdicaoEmAndamento } from "@/lib/edicao-em-andamento";
+import { haJanelaDestacada } from "@/lib/janela-destacada";
 
 const VERSAO_CARREGADA = process.env.NEXT_PUBLIC_VERSAO_DO_APP ?? "desconhecida";
 
@@ -35,6 +36,7 @@ export default function AtualizacaoDoApp() {
       versaoPublicada: publicada.current,
       editando: haEdicaoEmAndamento(),
       visivel: document.visibilityState === "visible",
+      emUsoForaDaAba: haJanelaDestacada(),
       adiadaPelaPessoa: adiada.current != null && adiada.current === publicada.current,
     });
     if (d === "recarregar") { window.location.reload(); return; }

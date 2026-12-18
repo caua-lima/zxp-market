@@ -14,7 +14,9 @@
  *  - versão nova com o app NA tela: oferece (aviso discreto, "Atualizar" /
  *    "Depois") — recarregar debaixo do dedo de alguém não é seguro;
  *  - editando: nunca recarrega sozinho; o aviso diz que dá pra atualizar
- *    depois de salvar.
+ *    depois de salvar;
+ *  - aba escondida com a janela destacada do Ao vivo aberta: conta como na
+ *    tela (oferece) — recarregar fecharia a janela. Fechou, volta ao normal.
  *
  * Sessão (Firebase Auth no IndexedDB), dados locais (localStorage) e inscrição
  * de push (Service Worker) sobrevivem a recarregar a página: nada disso é
@@ -29,12 +31,18 @@ export function decidirAtualizacao(p: {
   visivel: boolean;
   /** A pessoa clicou "Depois" nesta versão: não insiste com aviso, mas ainda aplica fora da tela. */
   adiadaPelaPessoa: boolean;
+  /**
+   * A aba está escondida, mas em uso por fora: a janela destacada do Ao vivo
+   * (outro monitor) depende dela. Recarregar fecharia a janela.
+   */
+  emUsoForaDaAba?: boolean;
 }): DecisaoDeAtualizacao {
   const { versaoCarregada, versaoPublicada } = p;
+  const visivel = p.visivel || p.emUsoForaDaAba === true;
   if (!versaoPublicada || versaoPublicada === "desconhecida" || versaoPublicada === versaoCarregada) return "nada";
   if (versaoCarregada.startsWith("local-")) return "nada"; // desenvolvimento: cada build local tem versão própria
   if (p.editando) return p.adiadaPelaPessoa ? "nada" : "oferecer_depois_de_salvar";
-  if (!p.visivel) return "recarregar";
+  if (!visivel) return "recarregar";
   return p.adiadaPelaPessoa ? "nada" : "oferecer";
 }
 

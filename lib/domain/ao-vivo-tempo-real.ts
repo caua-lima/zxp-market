@@ -164,3 +164,35 @@ export function vendasAindaPendentes(
   const contados = new Set(dados.idsHoje ?? []);
   return pendentes.filter((v) => !contados.has(v.orderId) && diaBRDe(v.dateCreated) === dados.dia && agoraMs - v.recebidaEm < validadeMs);
 }
+
+/** Quanto tempo um cancelamento barra o push atrasado da MESMA venda. */
+export const CANCELADO_VALE_MS = 10 * 60_000;
+
+/**
+ * Um pedido mudou (pelo sinal ou pelo push): o que fica nas vendas pendentes.
+ *
+ *  - cancelada/devolvida → sai das pendentes NA HORA (antes ficava somada até a
+ *    rota confirmar, ou por 5 min se a rota nunca a listasse) e fica marcada;
+ *  - venda pelo PUSH de um pedido que o sinal já deu como cancelado → ignorada:
+ *    o push chega fora de ordem e reintroduzia a venda cancelada;
+ *  - venda pelo SINAL → vale (o `seq` do sinal é a ordem verdadeira) e tira a marca.
+ *
+ * O PDV não passa por aqui: ele nunca é somado no cliente (vem só pela rota).
+ */
+export function pendentesComMudanca(
+  pendentes: readonly VendaNova[],
+  cancelados: ReadonlyMap<string, number>,
+  m: { orderId: string; valida: boolean; venda?: VendaNova | null; fonte: "sinal" | "push" },
+  agoraMs: number,
+): { pendentes: VendaNova[]; cancelados: Map<string, number> } {
+  const marcas = new Map([...cancelados].filter(([, em]) => agoraMs - em < CANCELADO_VALE_MS));
+  if (!m.valida) {
+    marcas.set(m.orderId, agoraMs);
+    return { pendentes: pendentes.filter((v) => v.orderId !== m.orderId), cancelados: marcas };
+  }
+  if (m.fonte === "push" && marcas.has(m.orderId)) return { pendentes: [...pendentes], cancelados: marcas };
+  if (m.fonte === "sinal") marcas.delete(m.orderId);
+  const v = m.venda;
+  if (!v || pendentes.some((x) => x.orderId === v.orderId)) return { pendentes: [...pendentes], cancelados: marcas };
+  return { pendentes: [...pendentes, v], cancelados: marcas };
+}
