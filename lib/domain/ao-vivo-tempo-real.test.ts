@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comVendasNovas, sinalDoPedido, vendasAindaPendentes, type VendaNova } from "./ao-vivo-tempo-real";
+import { comVendasNovas, pendentesComMudanca, sinalDoPedido, vendasAindaPendentes, type VendaNova } from "./ao-vivo-tempo-real";
 
 // 23/10/2026 14:40 em São Paulo
 const AGORA = Date.parse("2026-10-23T14:40:00.000-03:00");
@@ -87,5 +87,32 @@ describe("vendasAindaPendentes", () => {
   it("some a que a rota já contou, a de outro dia e a velha demais", () => {
     const pend = [venda({ orderId: "a" }), venda({ orderId: "x" }), venda({ orderId: "y", recebidaEm: AGORA - 6 * 60_000 }), venda({ orderId: "z", dateCreated: "2026-10-22T10:00:00.000-03:00" })];
     expect(vendasAindaPendentes(pend, dados(), AGORA).map((v) => v.orderId)).toEqual(["x"]);
+  });
+});
+
+describe("pendências quando um pedido muda", () => {
+  const venda = (id: string): VendaNova => ({ orderId: id, valor: 50, unidades: 1, titulo: "x", dateCreated: "2026-10-23T14:39:00.000-03:00", recebidaEm: AGORA });
+
+  it("cancelamento tira a venda pendente na hora", () => {
+    const r = pendentesComMudanca([venda("1"), venda("2")], new Map(), { orderId: "1", valida: false, fonte: "sinal" }, AGORA);
+    expect(r.pendentes.map((v) => v.orderId)).toEqual(["2"]);
+    expect(r.cancelados.has("1")).toBe(true);
+  });
+
+  it("push atrasado da venda cancelada não a traz de volta", () => {
+    const c = pendentesComMudanca([], new Map(), { orderId: "1", valida: false, fonte: "sinal" }, AGORA).cancelados;
+    expect(pendentesComMudanca([], c, { orderId: "1", valida: true, venda: venda("1"), fonte: "push" }, AGORA + 5000).pendentes).toEqual([]);
+  });
+
+  it("o sinal (ordem verdadeira) pode reativar; a marca vence em 10 min", () => {
+    const c = pendentesComMudanca([], new Map(), { orderId: "1", valida: false, fonte: "sinal" }, AGORA).cancelados;
+    expect(pendentesComMudanca([], c, { orderId: "1", valida: true, venda: venda("1"), fonte: "sinal" }, AGORA + 5000).pendentes).toHaveLength(1);
+    expect(pendentesComMudanca([], c, { orderId: "1", valida: true, venda: venda("1"), fonte: "push" }, AGORA + 11 * 60_000).pendentes).toHaveLength(1);
+  });
+
+  it("sinal e push da mesma venda: entra uma vez", () => {
+    const a = pendentesComMudanca([], new Map(), { orderId: "1", valida: true, venda: venda("1"), fonte: "sinal" }, AGORA);
+    const b = pendentesComMudanca(a.pendentes, a.cancelados, { orderId: "1", valida: true, venda: venda("1"), fonte: "push" }, AGORA);
+    expect(b.pendentes).toHaveLength(1);
   });
 });

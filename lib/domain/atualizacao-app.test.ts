@@ -24,6 +24,12 @@ describe("quando aplicar a versão nova", () => {
     expect(decidirAtualizacao({ ...base, adiadaPelaPessoa: true, visivel: false })).toBe("recarregar");
     expect(decidirAtualizacao({ ...base, adiadaPelaPessoa: true, editando: true, visivel: false })).toBe("nada");
   });
+  it("aba escondida com a janela destacada aberta: oferece, não recarrega (fecharia a janela)", () => {
+    expect(decidirAtualizacao({ ...base, visivel: false, emUsoForaDaAba: true })).toBe("oferecer");
+    expect(decidirAtualizacao({ ...base, visivel: false, emUsoForaDaAba: true, editando: true })).toBe("oferecer_depois_de_salvar");
+    // Fechou a janela: volta ao comportamento normal.
+    expect(decidirAtualizacao({ ...base, visivel: false, emUsoForaDaAba: false })).toBe("recarregar");
+  });
   it("build local nunca dispara", () => {
     expect(decidirAtualizacao({ ...base, versaoCarregada: "local-123", visivel: false })).toBe("nada");
   });
