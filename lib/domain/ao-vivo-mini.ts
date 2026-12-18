@@ -57,8 +57,11 @@ export function estadoDoMini(e: {
 }
 
 export type MetaDoMini =
-  | { tipo: "progresso"; texto: string; preenchimento: number; batida: boolean; acessivel: string }
+  | { tipo: "progresso"; rotulo: string; texto: string; preenchimento: number; batida: boolean; acessivel: string }
   | { tipo: "conquista"; texto: string; acessivel: string };
+
+/** "R$ 5.000" — o alvo do dia em reais inteiros (a legenda é de relance; o exato vai no leitor de tela). */
+export const fmtReaisInteiros = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
 
 /**
  * A linha da meta. Sem meta, nada (null). Mês já batido: a conquista, sem
@@ -77,11 +80,24 @@ export function metaDoMini(
   const texto = `${Math.round(pct)}%`;
   return {
     tipo: "progresso",
+    rotulo: `Meta de hoje · ${fmtReaisInteiros(m.alvo)}`,
     texto,
     preenchimento: Math.min(pct, 100),
     batida: m.batida,
     acessivel: `${texto} da meta de hoje: ${fmtBRL(vendido)} de ${fmtBRL(m.alvo)}${m.batida ? ", batida" : ""}`,
   };
+}
+
+/** "R$ 3.842,50" → o "R$" pequeno e o número grande, como na tela. */
+export function partesDoValor(formatado: string): { moeda: string; numero: string } {
+  const m = /^(R\$)\s*(.*)$/.exec(formatado.trim());
+  return m ? { moeda: m[1], numero: m[2] } : { moeda: "", numero: formatado };
+}
+
+/** "↑ 18% vs ontem até 15:42" → o "↑ 18%" em destaque e o resto discreto. */
+export function partesDoRitmo(texto: string): { destaque: string; resto: string } {
+  const m = /^(.+?)\s((?:vs|a)\s.+)$/.exec(texto);
+  return m ? { destaque: m[1], resto: m[2] } : { destaque: texto, resto: "" };
 }
 
 /** O que o modo privado põe no lugar de cada número (texto e leitor de tela). */

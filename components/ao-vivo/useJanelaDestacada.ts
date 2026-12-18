@@ -32,6 +32,28 @@ export type AvisoDoDestaque = "tela-cheia" | "sem-suporte" | "falhou" | "bloquea
 export type JanelaAberta = { tipo: "pip" | "comum"; janela: Window; alvo: HTMLElement; visivel: boolean };
 
 export const TAMANHO_INICIAL = { width: 340, height: 230 } as const;
+
+/**
+ * O Chrome desconta a faixa de cima dele da altura pedida: no Chrome 159 do
+ * Mac, pedir 230 dá 174 de área útil (sempre 56 a menos). Então a primeira
+ * abertura pede com essa folga e, aberta a janela, mede a folga de verdade
+ * deste navegador pra acertar as próximas. Só em memória: nada gravado.
+ */
+const FOLGA_DE_PARTIDA = 56;
+const FOLGA_MAXIMA = 120;
+let folgaMedida: number | null = null;
+
+/** A altura a pedir pra sobrar `TAMANHO_INICIAL.height` de área útil. */
+export function alturaAPedir(folga: number | null = folgaMedida): number {
+  return TAMANHO_INICIAL.height + (folga ?? FOLGA_DE_PARTIDA);
+}
+
+/** Aprende a folga a partir do que o navegador entregou. Valor estranho (zoom, tela pequena) não é aprendido. */
+export function aprenderFolga(pedida: number, entregue: number): number | null {
+  const folga = pedida - entregue;
+  if (Number.isFinite(folga) && folga >= 0 && folga <= FOLGA_MAXIMA) folgaMedida = folga;
+  return folgaMedida;
+}
 const FUNDO = "#180A2A";
 const NOME_DA_JANELA_COMUM = "zxp-ao-vivo";
 
@@ -154,8 +176,9 @@ export function useJanelaDestacada(o: { aoPronta?: () => void } = {}) {
     // Em tela cheia o navegador recusa ou tira da tela cheia: a pessoa decide e clica de novo.
     if (document.fullscreenElement) { setAviso("tela-cheia"); return; }
     let pedido: Promise<Window>;
+    const altura = alturaAPedir();
     try {
-      pedido = api.requestWindow({ ...TAMANHO_INICIAL });
+      pedido = api.requestWindow({ width: TAMANHO_INICIAL.width, height: altura });
     } catch {
       setAviso("falhou");
       return;
@@ -168,6 +191,7 @@ export function useJanelaDestacada(o: { aoPronta?: () => void } = {}) {
         abrindoRef.current = false;
         if (!montado.current) { try { w.close(); } catch { /* nada */ } return; }
         setAbrindo(false);
+        aprenderFolga(altura, w.innerHeight);
         try { preparar(w, "pip"); } catch { try { w.close(); } catch { /* nada */ } setAviso("falhou"); }
       },
       () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estadoDoMini, metaDoMini, tamanhoDoMini, VENCIDO_MS } from "./ao-vivo-mini";
+import { estadoDoMini, metaDoMini, partesDoRitmo, partesDoValor, tamanhoDoMini, VENCIDO_MS } from "./ao-vivo-mini";
 
 // 18/12/2026 14:00 em Brasília.
 const AGORA = Date.parse("2026-12-18T17:00:00.000Z");
@@ -41,8 +41,9 @@ describe("linha da meta", () => {
     expect(metaDoMini(null, 100)).toBeNull();
     expect(metaDoMini(undefined, 100)).toBeNull();
   });
-  it("progresso normal", () => {
-    expect(metaDoMini(m, 454)).toMatchObject({ tipo: "progresso", texto: "45%", preenchimento: 45.4 });
+  it("progresso normal, com a legenda do alvo em reais inteiros", () => {
+    expect(metaDoMini(m, 454)).toMatchObject({ tipo: "progresso", texto: "45%", preenchimento: 45.4, rotulo: "Meta de hoje · R$ 1.000" });
+    expect(metaDoMini({ ...m, alvo: 4987.35 }, 454)).toMatchObject({ rotulo: "Meta de hoje · R$ 4.987" });
   });
   it("203%: o texto diz 203%, a barra para em 100%", () => {
     const r = metaDoMini({ ...m, pct: 203, batida: true }, 2030);
@@ -51,5 +52,18 @@ describe("linha da meta", () => {
   });
   it("mês já batido: a conquista, sem dividir por zero", () => {
     expect(metaDoMini({ ...m, alvo: 0, pct: Infinity, mesBatido: true, metaIndex: 2 }, 500)).toEqual({ tipo: "conquista", texto: "Meta 2 do mês batida ✓", acessivel: "Meta 2 do mês batida ✓" });
+  });
+});
+
+describe("partes do texto", () => {
+  it("valor: R$ pequeno, número grande", () => {
+    expect(partesDoValor("R$ 3.842,50")).toEqual({ moeda: "R$", numero: "3.842,50" });
+    expect(partesDoValor("R$ •••")).toEqual({ moeda: "R$", numero: "•••" });
+  });
+  it("ritmo: o destaque e o resto, em todos os formatos de ritmoVsOntem", () => {
+    expect(partesDoRitmo("↑ 18% vs ontem até 15:42")).toEqual({ destaque: "↑ 18%", resto: "vs ontem até 15:42" });
+    expect(partesDoRitmo("↓ 5% vs ontem até 09:10")).toEqual({ destaque: "↓ 5%", resto: "vs ontem até 09:10" });
+    expect(partesDoRitmo("novo vs ontem até 08:00")).toEqual({ destaque: "novo", resto: "vs ontem até 08:00" });
+    expect(partesDoRitmo("= igual a ontem até 10:00")).toEqual({ destaque: "= igual", resto: "a ontem até 10:00" });
   });
 });
