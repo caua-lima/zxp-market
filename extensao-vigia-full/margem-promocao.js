@@ -167,6 +167,38 @@ export function oportunidadeDeMargem(ativa, candidata, impostoPct = 0, { toleran
 }
 
 /**
+ * COLUNAS DA JANELA DA PROMOÇÃO.
+ *
+ * A janela põe as opções lado a lado: "Promoção" e "Exclusivo meli+" ao
+ * alterar uma promoção; "Atual" e "Nova proposta!" na contraproposta. Antes a
+ * margem saía só da primeira coluna — na contraproposta, a margem do preço
+ * ATUAL, e nada na proposta que se está digitando (dono, 20/12/2026).
+ *
+ * Os rótulos ficam numa coluna à esquerda e os valores na mesma altura; o que
+ * diz de que coluna é um "Você recebe" é o preço final mais perto dele na
+ * horizontal. Preço que não está em uso (campo desabilitado) também conta como
+ * vizinho: assim o "Você recebe" de uma coluna nunca vai parar na outra.
+ *
+ * @param {{ x: number, usavel: boolean }[]} precos  o que está na linha "Preço final", com o centro na horizontal
+ * @param {{ x: number }[]} recebes  os valores da linha "Você recebe"
+ * @returns {{ preco: number, recebe: number }[]}  pares de índices, um por coluna, na ordem de `recebes`
+ */
+export function parearColunas(precos, recebes) {
+  const pares = [];
+  const usados = new Set();
+  recebes.forEach((r, j) => {
+    let perto = -1;
+    precos.forEach((p, i) => {
+      if (perto < 0 || Math.abs(p.x - r.x) < Math.abs(precos[perto].x - r.x)) perto = i;
+    });
+    if (perto < 0 || !precos[perto].usavel || usados.has(perto)) return;
+    usados.add(perto);
+    pares.push({ preco: perto, recebe: j });
+  });
+  return pares;
+}
+
+/**
  * Situação de uma promoção pelo texto do cabeçalho dela: "ATIVA", "PROGRAMADA"
  * ou "oferecida" (as de "Participar", que o ML propõe).
  */

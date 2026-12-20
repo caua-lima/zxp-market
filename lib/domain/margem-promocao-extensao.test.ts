@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusteDeFrete, custoSuspeito, freteDoDetalhe, lerReais, margemDaPromocao, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
+import { ajusteDeFrete, custoSuspeito, freteDoDetalhe, lerReais, margemDaPromocao, parearColunas, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
 import { simularPreco } from "./preco-simulacao";
 
 describe("leitura dos números da página de promoções", () => {
@@ -167,5 +167,34 @@ describe("frete da página × frete real (Sertanejo, 17/12/2026)", () => {
     const real = margemDaPromocao({ recebe: 54.19 + ajusteDeFrete(16.45, 9.15), precoFinal: 74.83, custo: 47.7801, impostoPct: 4 })!;
     expect(real.lucro).toBeCloseTo(10.72, 2);
     expect(real.margem).toBeCloseTo(14.3, 1);
+  });
+});
+
+describe("colunas da janela da promoção", () => {
+  it("contraproposta: uma margem na Atual e outra na Nova proposta (meia, 20/12/2026)", () => {
+    // Preço final R$ 14,45 (Atual) e R$ 13,45 (Nova proposta); você recebe R$ 8,22 e R$ 7,00.
+    const pares = parearColunas([{ x: 690, usavel: true }, { x: 1010, usavel: true }], [{ x: 690 }, { x: 1013 }]);
+    expect(pares).toEqual([{ preco: 0, recebe: 0 }, { preco: 1, recebe: 1 }]);
+    const atual = margemDaPromocao({ recebe: 8.22, precoFinal: 14.45, custo: 3, impostoPct: 4 })!;
+    const proposta = margemDaPromocao({ recebe: 7, precoFinal: 13.45, custo: 3, impostoPct: 4 })!;
+    expect(pct(atual.margem)).toBe("32,1%");
+    expect(reais(atual.lucro)).toBe("R$ 4,64");
+    expect(pct(proposta.margem)).toBe("25,7%");
+    expect(reais(proposta.lucro)).toBe("R$ 3,46");
+  });
+
+  it("alterar promoção: a coluna meli+ com campo desabilitado não ganha margem", () => {
+    expect(parearColunas([{ x: 400, usavel: true }, { x: 700, usavel: false }], [{ x: 400 }, { x: 700 }]))
+      .toEqual([{ preco: 0, recebe: 0 }]);
+  });
+
+  it("'-' na coluna em uso: o você recebe da vizinha não vai parar nela", () => {
+    expect(parearColunas([{ x: 400, usavel: true }, { x: 700, usavel: false }], [{ x: 702 }])).toEqual([]);
+  });
+
+  it("uma coluna só, ou nada na tela", () => {
+    expect(parearColunas([{ x: 500, usavel: true }], [{ x: 520 }])).toEqual([{ preco: 0, recebe: 0 }]);
+    expect(parearColunas([], [{ x: 520 }])).toEqual([]);
+    expect(parearColunas([{ x: 500, usavel: true }], [])).toEqual([]);
   });
 });

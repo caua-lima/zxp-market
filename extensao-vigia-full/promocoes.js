@@ -588,76 +588,84 @@
     return null;
   }
 
-  let assinaturaModal = "";
+  /**
+   * Uma margem POR COLUNA da janela (M.parearColunas): ao alterar, a de
+   * "Promoção" (e a do meli+ quando o campo dele está em uso); na
+   * contraproposta, a da "Atual" e a da "Nova proposta!", que muda conforme o
+   * desconto digitado (dono, 20/12/2026: só a Atual tinha margem).
+   */
   function marcarModal() {
     const dlg = janelaDaPromocao();
-    if (!dlg) { assinaturaModal = ""; return; }
+    if (!dlg) return;
     const fs = folhas(dlg);
     const rotRecebe = fs.find((el) => /^Você recebe$/i.test(el.textContent.trim()));
     const rotPreco = fs.find((el) => /^Preço final$/i.test(el.textContent.trim()));
     if (!rotRecebe || !rotPreco) return;
-    const campoPreco = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT" ? /\d/.test(el.value) && !el.disabled : M.soReais(el.textContent) != null, true)[0];
-    if (!campoPreco) return;
-    /**
-     * A janela tem DUAS colunas (Promoção e "Exclusivo meli+"). O "Você recebe"
-     * que vale é o da MESMA coluna do preço final em uso: o valor cujo campo de
-     * preço mais próximo (na horizontal) é o nosso. Quando o ML mostra "-" na
-     * nossa coluna (desconto fora da regra da campanha), não pega o da vizinha.
-     */
-    const camposDaLinha = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT");
     const centro = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+    // Em uso: campo habilitado com número, ou um valor em reais alinhado ao rótulo.
+    const emUso = new Set(naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT" ? /\d/.test(el.value) && !el.disabled : M.soReais(el.textContent) != null, true));
+    if (!emUso.size) return;
+    // Vizinhos: também os campos desabilitados, pra o "Você recebe" de uma coluna não ir pra outra.
+    const linhaPreco = naMesmaLinha(dlg, rotPreco, (el) => el.tagName === "INPUT").filter((el) => !emUso.has(el)).concat([...emUso]);
+    const precos = linhaPreco.map((el) => ({ el, x: centro(el), usavel: emUso.has(el) }));
     // Só o valor puro: a frase "Inclui redução de R$ 0,30…" fica na mesma altura e já foi lida como "Você recebe".
-    const valRecebe = naMesmaLinha(dlg, rotRecebe, (el) => el.tagName !== "INPUT" && M.soReais(el.textContent) != null, true)
-      .find((v) => {
-        const cx = centro(v);
-        const maisPerto = camposDaLinha.reduce((a, b) => (Math.abs(centro(b) - cx) < Math.abs(centro(a) - cx) ? b : a), camposDaLinha[0] || campoPreco);
-        return maisPerto === campoPreco;
-      });
-    if (!valRecebe) { dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => e.remove()); assinaturaModal = ""; return; }
-    const recebeML = M.soReais(valRecebe.textContent);
-    const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.soReais(campoPreco.textContent);
+    const recebes = naMesmaLinha(dlg, rotRecebe, (el) => el.tagName !== "INPUT" && M.soReais(el.textContent) != null, true);
+    const pares = M.parearColunas(precos, recebes.map((el) => ({ x: centro(el) })))
+      .map(({ preco, recebe }) => ({ campoPreco: precos[preco].el, valRecebe: recebes[recebe] }))
+      .sort((a, b) => centro(a.valRecebe) - centro(b.valRecebe));
+    if (!pares.length) { dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => e.remove()); return; }
 
     let mlb = mlbDoUltimoClique;
     if (!mlb) {
-      const titulo = folhas(dlg).map((e) => e.textContent.trim()).find((t) => t.length > 20 && !/R\$/.test(t)) || "";
+      const titulo = fs.map((e) => e.textContent.trim()).find((t) => t.length > 20 && !/R\$/.test(t)) || "";
       const linha = [...document.querySelectorAll(".sc-list-row")].find((l) => titulo && (l.querySelector(".sc-list-description") || l).innerText.includes(titulo.slice(0, 30)));
       if (linha) mlb = M.mlbDaLinha((linha.querySelector(".sc-list-description") || linha).innerText);
     }
+    const item = mlb && temItens(dados) ? dados.itens[mlb] : null;
 
-    // Mesma troca do envio que a lista faz (a janela não traz o detalhe do ⓘ: usa o da lista).
-    const itemFrete = mlb && temItens(dados) ? dados.itens[mlb] : null;
-    const ajusteModal = itemFrete && recebeML != null ? M.ajusteDeFrete(fretePaginaPorMlb.get(mlb), itemFrete.freteReal) : 0;
-    const recebe = recebeML != null ? Math.round((recebeML + ajusteModal) * 100) / 100 : null;
-    const assinatura = `${mlb}|${preco}|${recebe}|${versaoDados}|${dados ? (dados.em || dados.erro) : ""}`;
-    const existente = dlg.querySelector(".zxp-margem-modal");
-    if (assinatura === assinaturaModal && existente) {
-      if (existente.parentElement !== valRecebe.parentElement || existente.nextSibling) valRecebe.parentElement.appendChild(existente);
-      return;
-    }
-    assinaturaModal = assinatura;
-    const el = existente || document.createElement("div");
+    const existentes = [...dlg.querySelectorAll(".zxp-margem-modal")];
+    const usadas = [];
+    const porPai = new Map();
+    pares.forEach(({ campoPreco, valRecebe }, i) => {
+      const recebeML = M.soReais(valRecebe.textContent);
+      const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.soReais(campoPreco.textContent);
+      // Mesma troca do envio que a lista faz (a janela não traz o detalhe do ⓘ: usa o da lista).
+      const ajuste = item && item.freteReal != null && recebeML != null ? M.ajusteDeFrete(fretePaginaPorMlb.get(mlb), item.freteReal) : 0;
+      const recebe = recebeML != null ? Math.round((recebeML + ajuste) * 100) / 100 : null;
+      const el = existentes.find((e) => e.dataset.zxpColuna === String(i) && !usadas.includes(e)) || document.createElement("div");
+      el.dataset.zxpColuna = String(i);
+      usadas.push(el);
+      const assinatura = `${mlb}|${preco}|${recebe}|${versaoDados}|${dados ? (dados.em || dados.erro) : ""}`;
+      if (el.zxpAssinatura !== assinatura) {
+        el.zxpAssinatura = assinatura;
+        desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, fretePagina: fretePaginaPorMlb.get(mlb) });
+      }
+      const pai = valRecebe.parentElement;
+      if (!porPai.has(pai)) porPai.set(pai, []);
+      porPai.get(pai).push(el);
+    });
+    existentes.forEach((e) => { if (!usadas.includes(e)) e.remove(); });
+    for (const [pai, els] of porPai) noFim(pai, els);
+  }
+
+  function desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, fretePagina }) {
     el.className = "zxp-margem-modal";
     el.style.cssText = "margin-top:6px;padding:4px 9px;border-radius:7px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
     el.title = "";
-    const item = mlb && temItens(dados) ? dados.itens[mlb] : null;
     const r = item && preco > 0 && recebe != null ? M.margemDaPromocao({ recebe, precoFinal: preco, custo: item.custo, impostoPct: item.impostoPct }) : null;
-    if (!dados || dados.erro) { el.textContent = dados ? `ZXP · ${dados.erro}` : "ZXP · carregando custos…"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
-    else if (!item) { el.textContent = "ZXP · anúncio sem cadastro no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
-    else if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; }
-    else {
-      const meta = Number(dados.metaMargem) || 10;
-      const st = M.statusDaMargem(r.margem, meta);
-      el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajusteModal ? ` · frete real ${M.reais(itemFrete.freteReal)}` : ""}`;
-      el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};`;
-      el.title = [
-        item.nome,
-        ajusteModal ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePaginaPorMlb.get(mlb))} de envio; nas vendas reais o envio sai ${M.reais(itemFrete.freteReal)}.` : "",
-        `Você recebe ${M.reais(recebe)} − custo ${M.reais(item.custo)} − imposto ${M.pct(item.impostoPct)} sobre ${M.reais(preco)} (${M.reais(r.imposto)})`,
-        `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} · meta ${M.pct(meta)}`,
-      ].filter(Boolean).join("\n");
-    }
-    dlg.querySelectorAll(".zxp-margem-modal").forEach((e) => { if (e !== el) e.remove(); });
-    if (el.parentElement !== valRecebe.parentElement || el.nextSibling) valRecebe.parentElement.appendChild(el);
+    if (!dados || dados.erro) { el.textContent = dados ? `ZXP · ${dados.erro}` : "ZXP · carregando custos…"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
+    if (!item) { el.textContent = "ZXP · anúncio sem cadastro no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
+    if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
+    const meta = Number(dados.metaMargem) || 10;
+    const st = M.statusDaMargem(r.margem, meta);
+    el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajuste ? ` · frete real ${M.reais(item.freteReal)}` : ""}`;
+    el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};`;
+    el.title = [
+      item.nome,
+      ajuste ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePagina)} de envio; nas vendas reais o envio sai ${M.reais(item.freteReal)}.` : "",
+      `Você recebe ${M.reais(recebe)} − custo ${M.reais(item.custo)} − imposto ${M.pct(item.impostoPct)} sobre ${M.reais(preco)} (${M.reais(r.imposto)})`,
+      `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} · meta ${M.pct(meta)}`,
+    ].filter(Boolean).join("\n");
   }
   // Digitar no preço/desconto muda o valor do campo sem mexer no DOM: escuta o input também
   // (com folga, pra não mostrar a margem de "R$ 2" no meio de digitar "R$ 25,90").
