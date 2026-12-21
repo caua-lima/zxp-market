@@ -59,6 +59,7 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   fin_movimentos: { destino: "tenant", motivo: "Financeiro privado do owner: entradas, saídas e transferências" },
   fin_obrigacoes: { destino: "tenant", motivo: "Financeiro privado do owner: contas a pagar e baixas" },
   fin_recorrencias: { destino: "tenant", motivo: "Financeiro privado do owner: despesas que se repetem" },
+  fin_config: { destino: "tenant", motivo: "Financeiro privado do owner: ajustes da DRE Real e receita por mês" },
   metas: { destino: "tenant", motivo: "metas em vigor" },
   metasHistorico: { destino: "tenant", motivo: "metas de períodos passados" },
   tarefas: { destino: "tenant", motivo: "tarefas da operação" },

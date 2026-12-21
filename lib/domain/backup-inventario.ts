@@ -110,6 +110,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "As contas do mês seguinte deixam de aparecer sozinhas.",
   },
   {
+    colecao: "fin_config",
+    classe: "irrecuperavel",
+    conteudo: "Financeiro (só o owner): ajustes da DRE Real (empréstimo, custos pagos por fora, receita de serviços) e a receita por mês.",
+    perda: "Os ajustes foram digitados à mão: sem eles a DRE Real perde os juros e o imposto real fica baixo. A receita por mês se refaz dos pedidos.",
+  },
+  {
     colecao: "metas",
     classe: "irrecuperavel",
     conteudo: "Metas de faturamento e margem em vigor.",
@@ -377,6 +383,7 @@ export const ORDEM_DE_RESTAURACAO: readonly string[] = [
   "fin_movimentos",
   "fin_obrigacoes",
   "fin_recorrencias",
+  "fin_config",
   "metas",
   "metasHistorico",
   "dias",

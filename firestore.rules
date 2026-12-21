@@ -368,6 +368,12 @@ service cloud.firestore {
         && request.resource.data.centavos is int && request.resource.data.centavos > 0;
       allow delete: if isOwner();
     }
+    // Ajustes da DRE Real (empréstimo, pago por fora, serviços) e a receita de
+    // cada mês. Só o servidor grava (/api/financeiro/dre-real).
+    match /fin_config/{docId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
 
     // Vigia da AGENDA do Full: envios sem data no ML que o app confere a cada
     // poucos minutos e avisa quando abrir vaga (lib/ml/vigia-agenda-full.ts).
@@ -967,6 +973,10 @@ service cloud.firestore {
         allow write: if escritaLiberadaT() && (isOwnerT() && request.resource.data.id == docId
           && request.resource.data.centavos is int && request.resource.data.centavos > 0);
         allow delete: if escritaLiberadaT() && (isOwnerT());
+      }
+      match /fin_config/{docId} {
+        allow read: if isOwnerT();
+        allow write: if escritaLiberadaT() && (false);
       }
       match /tarefas/{docId} {
         allow read: if veOperacaoT() && (isOwnerT()

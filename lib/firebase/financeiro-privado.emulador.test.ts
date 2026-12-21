@@ -69,6 +69,12 @@ describe("Financeiro privado — só o owner", () => {
       }
     });
   }
+  it("fin_config (ajustes da DRE Real): só o owner lê, e ninguém grava pelo navegador", async () => {
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "fin_config", "dre"), { id: "dre" }); });
+    await assertSucceeds(getDoc(doc(ctx(DONO), "fin_config", "dre")));
+    await assertFails(setDoc(doc(ctx(DONO), "fin_config", "dre"), { id: "dre" }));
+    for (const q of [SOCIO, PARTNER, COLAB, REMOVIDO]) await assertFails(getDoc(doc(ctx(q), "fin_config", "dre")));
+  });
   it("sem sessão não lê", async () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as unknown as Firestore, "fin_movimentos", "c1")));
   });

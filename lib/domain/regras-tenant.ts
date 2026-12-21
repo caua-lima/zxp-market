@@ -40,6 +40,7 @@ export const BLOCOS_DO_TENANT = [
   "/fin_movimentos/{docId}",
   "/fin_obrigacoes/{docId}",
   "/fin_recorrencias/{docId}",
+  "/fin_config/{docId}",
   "/tarefas/{docId}",
   "/ao_vivo/{docId}",
   "/alertasDispensados/{docId}",
