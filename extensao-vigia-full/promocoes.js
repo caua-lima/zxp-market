@@ -49,7 +49,15 @@
 
   const temItens = (d) => d && !d.erro && d.itens;
 
+  /**
+   * A extensão se recarregou (recarga.js) com esta página aberta: o que está
+   * aqui é a versão antiga e não fala mais com o fundo. As margens já na tela
+   * continuam certas; o botão avisa e recarrega a página no clique.
+   */
+  const extensaoTrocada = () => { try { return !chrome.runtime?.id; } catch { return true; } };
+
   async function carregar(forcar = false) {
+    if (extensaoTrocada()) { atualizarBotao(); return; }
     // 1) O que já está guardado aparece na hora (mesmo se tiver mais de 10 min).
     if (!forcar && !dados) {
       try {
@@ -346,7 +354,12 @@
   const botao = document.createElement("button");
   botao.type = "button";
   botao.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99999;padding:8px 12px;border-radius:20px;border:1px solid #ddd;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);font:600 12px system-ui,-apple-system,sans-serif;cursor:pointer;color:#333;";
-  botao.addEventListener("click", () => { botao.textContent = "ZXP · atualizando custos…"; carregar(true); });
+  botao.addEventListener("click", () => {
+    if (extensaoTrocada()) { location.reload(); return; }
+    botao.textContent = "ZXP · atualizando custos…";
+    carregar(true);
+  });
+  const vigiaDaTroca = setInterval(() => { if (extensaoTrocada()) { clearInterval(vigiaDaTroca); atualizarBotao(); } }, 5000);
   document.documentElement.appendChild(botao);
   /**
    * O CARD DO TOPO — sempre visível (pedido do dono, 23/11/2026: "não aparece
@@ -400,6 +413,12 @@
   }
 
   function atualizarBotao() {
+    if (extensaoTrocada()) {
+      botao.textContent = "ZXP · extensão atualizada: clique pra recarregar a página ↻";
+      botao.style.color = "#b37400";
+      botao.title = "A extensão ganhou uma versão nova. Recarregue a página pra usar.";
+      return;
+    }
     if (!dados) { botao.textContent = "ZXP · carregando custos…"; desenharCard(); return; }
     if (dados.erro) { botao.textContent = `ZXP · ${dados.erro}`; botao.style.color = "#f23d4f"; desenharCard(); return; }
     const hora = new Date(dados.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });

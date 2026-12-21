@@ -20,7 +20,11 @@
 
   let dados = null;
   async function carregar(forcar = false) {
-    dados = await chrome.runtime.sendMessage({ tipo: "custos", forcar }).catch(() => ({ erro: "Extensão sem resposta — recarregue a página." }));
+    try {
+      dados = await chrome.runtime.sendMessage({ tipo: "custos", forcar });
+    } catch { // inclusive quando a extensão se recarregou com esta página aberta (recarga.js)
+      dados = { erro: "sem resposta da extensão: recarregue a página" };
+    }
     ultima = "";
     marcar();
   }

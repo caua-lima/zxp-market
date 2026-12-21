@@ -1,5 +1,6 @@
 import { caminhoDasDatasDaColeta, ESCOLHA_O_ENDERECO, lerRespostaDaColeta } from "./leitura.js";
 import { proximoHorario } from "./horario.js";
+import { arquivosDoManifesto, decidirRecarga, lerManifesto } from "./recarga.js";
 import {
   SITE, caminhoDaLista, caminhoDoDetalhe, enderecoDosEnvios, enxugarDetalhe, enxugarLinha,
   lerDetalhe, lerLista,
@@ -493,13 +494,43 @@ async function agendarEnvios() {
   await chrome.alarms.create(ALARME_ENVIOS, { delayInMinutes: 1, periodInMinutes: MINUTOS_ENVIOS });
 }
 
+/**
+ * RECARGA SOZINHA quando a pasta da extensão é atualizada (recarga.js). Roda
+ * no fim de cada volta da vigia, nunca no meio: recarregar encerra o que
+ * estiver em andamento. O que a extensão guarda (endereço, estados, vigias)
+ * fica no chrome.storage e atravessa a recarga.
+ */
+const doDisco = (arquivo) => fetch(chrome.runtime.getURL(arquivo), { cache: "no-store" });
+
+async function recarregarSeMudou() {
+  try {
+    const manifesto = lerManifesto(await (await doDisco("manifest.json")).text());
+    const noDisco = manifesto && manifesto.version;
+    if (!noDisco || noDisco === VERSAO) return;
+    const { recarga = {} } = await chrome.storage.local.get("recarga");
+    // Alarme tocando (offscreen) ou janelinha aberta (popup): espera a próxima volta.
+    const emUso = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT", "POPUP"] });
+    const decisao = decidirRecarga({ emUso: VERSAO, noDisco, vistaAntes: recarga.vista, tentada: recarga.tentada, ocupada: emUso.length > 0 });
+    if (decisao === "nada") return;
+    if (decisao === "esperar") { await chrome.storage.local.set({ recarga: { ...recarga, vista: noDisco } }); return; }
+    // Versão nova pela metade deixaria a vigia desligada: só vai com todos os arquivos na pasta.
+    for (const arquivo of arquivosDoManifesto(manifesto)) if (!(await doDisco(arquivo)).ok) return;
+    await chrome.storage.local.set({ recarga: { vista: noDisco, tentada: noDisco, de: VERSAO, em: Date.now() } });
+    chrome.runtime.reload();
+  } catch { /* disco ilegível agora: tenta na próxima volta */ }
+}
+
 chrome.runtime.onInstalled.addListener(() => { agendar(); agendarEnvios(); });
 chrome.runtime.onStartup.addListener(() => { agendar(); agendarEnvios(); });
+// Rede de segurança: a extensão subiu (inclusive depois de se recarregar) sem a próxima volta marcada.
+chrome.alarms.get(ALARME).then((a) => { if (!a) agendar(); });
+chrome.alarms.get(ALARME_ENVIOS).then((a) => { if (!a) agendarEnvios(); });
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name === ALARME_ENVIOS) { sincronizarEnvios(); return; }
   if (a.name !== ALARME) return;
   await agendar(); // já deixa a próxima marcada (se a volta falhar no meio, a vigia não para)
-  conferir();
+  await conferir().catch(() => {});
+  await recarregarSeMudou();
 });
 chrome.notifications.onClicked.addListener((nid) => {
   silenciarTudo();
