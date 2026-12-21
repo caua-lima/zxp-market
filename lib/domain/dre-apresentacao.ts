@@ -38,7 +38,19 @@ export type DadosDre = {
   despesasEmpresa: DespesaNomeada[];
   coletaFull: number;
   resultadoLiquido: number;
+  /** Do resultado operacional até o lucro da operação (lib/domain/dre-real.ts). */
+  ajusteImposto?: number;
+  custosFull?: number;
+  embalagens?: number;
+  /** Positivo = custou. */
+  devolucoes?: number;
+  lucroOperacao?: number;
+  juros?: number;
+  /** O nome da última linha: "DRE Real", ou "Lucro da operação" pra quem não vê a de baixo. */
+  rotuloResultado?: string;
 };
+
+export const nomeDoResultado = (d: DadosDre) => d.rotuloResultado ?? "Resultado líquido";
 
 export type BlocoCascata = {
   id: string;
@@ -72,15 +84,19 @@ export function montarCascata(d: DadosDre): BlocoCascata[] {
     { id: "taxas", rotulo: "Taxas do Mercado Livre", valor: d.taxasML },
     { id: "frete", rotulo: "Frete", valor: d.frete },
     { id: "cmv", rotulo: "Custo da mercadoria", valor: d.cmv },
-    { id: "imposto", rotulo: "Impostos sobre vendas", valor: d.imposto },
+    // O imposto real inteiro numa barra: o do cadastro mais a diferença.
+    { id: "imposto", rotulo: "Impostos sobre vendas", valor: d.imposto + (d.ajusteImposto ?? 0) },
     { id: "ads", rotulo: "Marketing (ADS)", valor: d.ads },
     { id: "operacionais", rotulo: "Despesas operacionais", valor: d.despesasOperacionais },
+    { id: "coleta", rotulo: "Coleta e custos do Full", valor: d.coletaFull + (d.custosFull ?? 0) },
+    { id: "embalagens", rotulo: "Embalagens e frete de compra", valor: d.embalagens ?? 0 },
+    { id: "devolucoes", rotulo: "Devoluções e reembolsos", valor: d.devolucoes ?? 0 },
     {
       id: "empresa",
       rotulo: "Despesas da empresa",
       valor: (d.despesasEmpresa ?? []).reduce((s, x) => s + (Number(x.valor) || 0), 0),
     },
-    { id: "coleta", rotulo: "Coleta pro Full", valor: d.coletaFull },
+    { id: "juros", rotulo: "Juros do empréstimo", valor: d.juros ?? 0 },
   ];
 
   const blocos: BlocoCascata[] = [{
@@ -116,7 +132,7 @@ export function montarCascata(d: DadosDre): BlocoCascata[] {
   const resultado = centavo(d.resultadoLiquido);
   blocos.push({
     id: "resultado",
-    rotulo: "Resultado líquido",
+    rotulo: nomeDoResultado(d),
     valor: resultado,
     tipo: "fechamento",
     antes: 0,

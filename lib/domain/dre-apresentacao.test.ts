@@ -29,6 +29,25 @@ const MES: DadosDre = {
   resultadoLiquido: 5_000,
 };
 
+describe("DRE Real na apresentação", () => {
+  // O mesmo mês com tudo que fica entre o resultado operacional e a DRE Real.
+  const REAL: DadosDre = {
+    ...MES, ajusteImposto: 700, custosFull: 100, embalagens: 200, devolucoes: 150, juros: 350,
+    lucroOperacao: 8_350, resultadoLiquido: 3_500, rotuloResultado: "DRE Real",
+  };
+  it("a cascata fecha sem resíduo com imposto real, Full, embalagem, devoluções e juros", () => {
+    const blocos = montarCascata(REAL);
+    expect(residuoDaCascata(blocos)).toBe(0);
+    expect(blocos.find((b) => b.id === "imposto")!.valor).toBe(2_700);
+    expect(blocos[blocos.length - 1].rotulo).toBe("DRE Real");
+  });
+  it("sem os campos novos, nada muda", () => {
+    const blocos = montarCascata(MES);
+    expect(residuoDaCascata(blocos)).toBe(0);
+    expect(blocos[blocos.length - 1].rotulo).toBe("Resultado líquido");
+  });
+});
+
 describe("montarCascata", () => {
   it("abre na receita LÍQUIDA — cancelamento não é custo, é venda que não houve", () => {
     const [primeiro] = montarCascata(MES);

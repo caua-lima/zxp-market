@@ -1,7 +1,7 @@
 "use client";
 
 import InfoDica from "@/components/InfoDica";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtBRL, isFullMonth, prevPeriod, todayStr, fmtPct } from "@/lib/domain/calc";
 import { linhaCsvSegura } from "@/lib/domain/csv-seguro";
 import { authedFetch } from "@/lib/api/authed-fetch";
@@ -14,7 +14,9 @@ import ApresentacaoDre from "@/components/tabs/dre/ApresentacaoDre";
 import CustoForm from "@/components/custos/CustoForm";
 import TelaHeader from "@/components/TelaHeader";
 import { useAccess } from "@/components/tabs/AccessGuard";
+import AjustesDreReal, { type ConfigDreReal } from "@/components/tabs/dre/AjustesDreReal";
 import type { DadosDre } from "@/lib/domain/dre-apresentacao";
+import { montarDreReal, type DreReal, type ItemFixo, type ParteDoFinanceiro } from "@/lib/domain/dre-real";
 import {
   lerConferencia, pendenciasDaColetaFull, pendenciaDeProjecao, estadoGeral,
   rotuloDoResultado,
@@ -47,6 +49,51 @@ type Metrics = {
   /** Vendas presenciais (PDV), já somadas na receita e no CMV pela rota — sem taxa, frete nem imposto. */
   presencial?: { faturamento: number; vendas: number };
 };
+
+/** A resposta de /api/financeiro/dre-real. `privado` só vem pro owner. */
+type RespReal = {
+  aliquota: number;
+  operacaoDoFinanceiro: number;
+  privado?: {
+    meses: { mes: string; rbt12: number; aliquota: number; outra: number; semVenda: string[] }[];
+    temMesInteiro: boolean;
+    financeiro: ParteDoFinanceiro;
+    juros: number;
+    principal: number;
+    impostoDosServicos: number;
+    config: ConfigDreReal;
+  };
+};
+
+async function buscarReal(de: string, ate: string): Promise<RespReal | null> {
+  try {
+    const r = await authedFetch(`/api/financeiro/dre-real?from=${de}&to=${ate}`, { cache: "no-store" });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+/** As duas DREs a partir das métricas do ML e do que veio do Financeiro. */
+function dreRealDe(m: Metrics, real: RespReal | null, coletaFull: number, ajusteDevolucoes: number): DreReal {
+  return montarDreReal({
+    resultadoOperacional: m.lucroComCustos,
+    // Presencial fica fora: o cadastro também não cobra imposto dele.
+    baseDoImposto: m.faturamentoLiquido - (m.presencial?.faturamento ?? 0),
+    impostoDoCadastro: m.totalImposto,
+    aliquota: real ? real.aliquota : null,
+    coletaFull, ajusteDevolucoes,
+    custos: m.custosDreDetalhe,
+    financeiro: real?.privado?.financeiro ?? null,
+    operacaoDoFinanceiro: real?.operacaoDoFinanceiro ?? 0,
+    juros: real?.privado?.juros ?? 0,
+    principal: real?.privado?.principal ?? 0,
+  });
+}
+
+type Periodo = { from: string; to: string };
+const mesmoPeriodo = (a: Periodo | undefined, b: Periodo) => a?.from === b.from && a?.to === b.to;
+
+const descreverItens = (itens: readonly ItemFixo[]) => itens.map((i) =>
+  `${i.nome} ${fmtBRL(i.valor)}${i.origem === "por_fora" ? " (pago por fora)" : ""}${i.juntou ? " (também está em Custos: contei uma vez)" : ""}`).join(" · ");
 
 function monthRange() {
   const d = new Date();
@@ -88,9 +135,11 @@ function Linha({ rotulo, valor, nota, tipo, base, tooltip, indisponivel }: Linha
   const ehResultado = tipo === "resultado";
   const ehSub = tipo === "subtotal" || ehResultado;
   const ehDed = tipo === "deducao";
+  // Dedução negativa é dinheiro que VOLTA: com "−" na frente, lia-se como custo.
+  const credito = ehDed && valor < 0;
   const cor = ehResultado
     ? (valor >= 0 ? "var(--green)" : "var(--red)")
-    : ehDed ? "var(--red)" : "var(--text)";
+    : credito ? "var(--green)" : ehDed ? "var(--red)" : "var(--text)";
   // % sobre a receita: é o que torna a DRE comparável entre meses de tamanhos
   // diferentes — R$ 3 mil de taxa significa coisas distintas em 20k e em 60k.
   const pct = indisponivel ? null : base && base !== 0 ? (valor / base) * 100 : null;
@@ -102,16 +151,16 @@ function Linha({ rotulo, valor, nota, tipo, base, tooltip, indisponivel }: Linha
       style={{
         padding: ehSub ? "11px 12px" : "7px 12px 7px 26px",
         marginTop: ehSub ? 4 : 0,
-        background: ehResultado
+        background: ehResultado && !indisponivel
           ? (valor >= 0 ? "rgba(88,224,196,.1)" : "rgba(242,92,110,.1)")
           : tipo === "subtotal" ? "var(--surface2)" : undefined,
-        border: ehResultado
+        border: ehResultado && !indisponivel
           ? `1px solid ${valor >= 0 ? "rgba(88,224,196,.4)" : "rgba(242,92,110,.4)"}`
           : undefined,
       }}
     >
       <div className="dre-lbl" style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
-        {ehDed && <span style={{ color: "var(--muted)", fontSize: ".8rem", flexShrink: 0 }}>−</span>}
+        {ehDed && <span style={{ color: "var(--muted)", fontSize: ".8rem", flexShrink: 0 }}>{credito ? "+" : "−"}</span>}
         <div style={{ minWidth: 0 }}>
           <span style={{
             fontSize: ehSub ? ".9rem" : ".84rem",
@@ -134,7 +183,7 @@ function Linha({ rotulo, valor, nota, tipo, base, tooltip, indisponivel }: Linha
         fontWeight: ehSub ? 800 : 600,
         whiteSpace: "nowrap", color: indisponivel ? "var(--muted)" : cor, fontVariantNumeric: "tabular-nums",
       }}>
-        {indisponivel ? "—" : <>{ehDed ? "−" : ""}{fmtBRL(Math.abs(valor))}</>}
+        {indisponivel ? "—" : <>{credito ? "+" : ehDed || (ehSub && valor < 0) ? "−" : ""}{fmtBRL(Math.abs(valor))}</>}
       </span>
 
       {/* % sobre a receita, com mini-barra para leitura rápida */}
@@ -150,7 +199,7 @@ function Linha({ rotulo, valor, nota, tipo, base, tooltip, indisponivel }: Linha
           <div style={{ height: 3, borderRadius: 2, background: "var(--border)", overflow: "hidden", minWidth: 54 }}>
             <div style={{
               width: `${larguraBarra}%`, height: "100%", borderRadius: 2,
-              background: ehDed ? "var(--red)" : "var(--green)", opacity: ehDed ? .55 : .7,
+              background: ehDed && !credito ? "var(--red)" : "var(--green)", opacity: ehDed ? .55 : .7,
             }} />
           </div>
         )}
@@ -207,13 +256,15 @@ export default function DreTab() {
    * simplesmente não é a resposta deste. A decisão acontece no render, sem
    * setState e sem quadro intermediário.
    */
-  type Periodo = { from: string; to: string };
-  const mesmoPeriodo = (a: Periodo | undefined, b: Periodo) => a?.from === b.from && a?.to === b.to;
-
   const [resp, setResp] = useState<{ periodo: Periodo; m: Metrics | null } | null>(null);
   const [respPrev, setRespPrev] = useState<{ periodo: Periodo; m: Metrics | null } | null>(null);
   const [respColeta, setRespColeta] = useState<{ periodo: Periodo; c: CustoColetaFull | null } | null>(null);
   /** Devoluções e reembolsos com o dinheiro real (aba Devoluções). null = ainda sem leitura do ML. */
+  /** Alíquota real e despesas fixas. `r: null` = a busca falhou. */
+  const [respReal, setRespReal] = useState<{ periodo: Periodo; r: RespReal | null; anterior: RespReal | null } | null>(null);
+  /** O último pedido: a primeira conta de um mês demora, e resposta velha não pode cobrir a nova. */
+  const pedidoReal = useRef<Periodo | null>(null);
+  const [ajustando, setAjustando] = useState(false);
   const [respDevol, setRespDevol] = useState<{ periodo: Periodo; d: { ajuste: number; casos: number; pendentes: number } | null } | null>(null);
 
   const daVez = resp && mesmoPeriodo(resp.periodo, range) ? resp : null;
@@ -221,6 +272,7 @@ export default function DreTab() {
   const m = daVez?.m ?? null;
   const mPrev = respPrev && mesmoPeriodo(respPrev.periodo, range) ? respPrev.m : null;
   const coletaFull = respColeta && mesmoPeriodo(respColeta.periodo, range) ? respColeta.c : null;
+  const realDaVez = respReal && mesmoPeriodo(respReal.periodo, range) ? respReal : null;
   const devolucoesDre = respDevol && mesmoPeriodo(respDevol.periodo, range) ? respDevol.d : null;
   const [apresentando, setApresentando] = useState(false);
   /**
@@ -231,7 +283,9 @@ export default function DreTab() {
    * Mesma permissão da aba de Custos: quem não edita custo lá não edita aqui.
    */
   const [novoCusto, setNovoCusto] = useState<false | "geral" | "full">(false);
-  const { canEditTab } = useAccess();
+  const { canEditTab, podeVer } = useAccess();
+  // A DRE Real tem salário e empréstimo: mesma porta da aba Financeiro.
+  const veDreReal = podeVer("financeiro");
   const podeCadastrarCusto = canEditTab("custos");
 
   const load = useCallback(async (forcar = false) => {
@@ -253,6 +307,18 @@ export default function DreTab() {
     } finally {
       // nada a fazer: `loading` sai do render.
     }
+
+    // Um depois do outro: os dois períodos dividem quase os mesmos meses de receita,
+    // e em paralelo o servidor somaria os pedidos de cada mês duas vezes.
+    void (async () => {
+      pedidoReal.current = pedido;
+      const prev = prevPeriod(pedido.from, pedido.to);
+      const r = await buscarReal(pedido.from, pedido.to);
+      if (pedidoReal.current !== pedido) return;
+      setRespReal({ periodo: pedido, r, anterior: null });
+      const anterior = r ? await buscarReal(prev.from, prev.to) : null;
+      if (pedidoReal.current === pedido) setRespReal({ periodo: pedido, r, anterior });
+    })();
 
     // Coleta pro Full: best-effort, nunca trava a DRE. A base é o que está salvo
     // (custos digitados e baixas) e o ML é complemento — ver lib/coleta-full-cliente.ts.
@@ -347,11 +413,11 @@ export default function DreTab() {
   const custoColetaFull = coletaFull ? coletaFull.total : 0;
   // Devoluções e reembolsos entram aqui embaixo, como a coleta: o Dashboard não os conhece.
   const ajusteDevolucoes = devolucoesDre ? devolucoesDre.ajuste : 0;
-  const resultadoLiquido = resultadoOperacional - m.custosDre - custoColetaFull + ajusteDevolucoes;
-  // Os custos do Full cadastrados (armazenagem, armazenamento prolongado, retirada…) — categoria "full".
-  // Já estão dentro de custosDre; aqui só ganham linha própria pra não sumir no meio do pró-labore.
-  const custosFullCadastrados = m.custosDreDetalhe.filter((c) => c.categoria === "full").reduce((s, c) => s + c.valor, 0);
-  const despesasSemFull = m.custosDre - custosFullCadastrados;
+  const real = realDaVez?.r ?? null;
+  const calculandoReal = realDaVez === null;
+  const dre = dreRealDe(m, real, custoColetaFull, ajusteDevolucoes);
+  const privado = veDreReal ? real?.privado ?? null : null;
+  const dreRealPronta = Boolean(privado?.temMesInteiro);
 
   /**
    * ─── O ESTADO DA APURAÇÃO (FIN-03) ───────────────────────────────────
@@ -390,6 +456,18 @@ export default function DreTab() {
         "A verba de anúncios do período não pôde ser lida, e entra como zero no cálculo. O resultado está otimista pelo valor investido.",
       efeito: "otimista" as const,
     }] : []),
+    ...(!calculandoReal && !real ? [{
+      chave: "imposto-real",
+      titulo: "Não consegui calcular o imposto real",
+      detalhe: "O resultado usa a alíquota do cadastro dos produtos, que costuma ser menor que a do Simples. As despesas fixas do Financeiro também ficaram de fora.",
+      efeito: "otimista" as const,
+    }] : []),
+    ...(privado?.financeiro.temEmprestimo && !privado.config.emprestimo ? [{
+      chave: "juros-do-emprestimo",
+      titulo: "Faltam os juros do empréstimo",
+      detalhe: "Há parcela de empréstimo no Financeiro, mas o contrato não foi informado em Ajustes da DRE Real. Os juros não estão descontados.",
+      efeito: "otimista" as const,
+    }] : []),
     ...conferencia.pendencias,
   ];
 
@@ -405,7 +483,24 @@ export default function DreTab() {
     ? mPrev.totalRetorno - mPrev.totalTaxasML - mPrev.totalEnvio - mPrev.totalCMV
     : null;
   const resultadoOperacionalPrev = mPrev?.lucroComCustos ?? null;
-  const resultadoLiquidoPrev = mPrev ? mPrev.lucroComCustos - mPrev.custosDre : null;
+  // Sem coleta nem devoluções do período anterior (ver `anteriorApres`).
+  const realPrev = realDaVez?.anterior ?? null;
+  const drePrev = mPrev && realPrev ? dreRealDe(mPrev, realPrev, 0, 0) : null;
+
+  /** Do resultado operacional pra baixo, igual nos dois períodos da apresentação. */
+  const parteFinal = (d: DreReal) => ({
+    ajusteImposto: d.ajusteImposto,
+    custosFull: d.custosFull,
+    embalagens: d.embalagens,
+    coletaFull: d.coletaFull,
+    devolucoes: -d.ajusteDevolucoes,
+    lucroOperacao: d.lucroOperacao,
+    despesasEmpresa: dreRealPronta ? d.grupos.filter((g) => g.valor !== 0).map((g) => ({ nome: g.rotulo, valor: g.valor })) : [],
+    juros: dreRealPronta ? d.juros : 0,
+    // Quem não vê a DRE Real (ou escolheu um pedaço de mês) termina no lucro da operação.
+    resultadoLiquido: dreRealPronta ? d.dreReal : d.lucroOperacao,
+    rotuloResultado: dreRealPronta ? "DRE Real" : "Lucro da operação",
+  });
 
   /**
    * Os dados da apresentação saem EXATAMENTE dos valores já calculados acima.
@@ -428,9 +523,7 @@ export default function DreTab() {
     ads: metrics.totalAds,
     despesasOperacionais: metrics.custosOperacionais,
     resultadoOperacional,
-    despesasEmpresa: metrics.custosDreDetalhe.map((c) => ({ nome: c.nome, valor: c.valor })),
-    coletaFull: custoColetaFull,
-    resultadoLiquido,
+    ...parteFinal(dre),
   };
 
   /**
@@ -440,7 +533,7 @@ export default function DreTab() {
    * por uma linha que costuma valer pouco. O efeito é a comparação sair
    * levemente otimista pro mês anterior; é dito no rodapé da apresentação.
    */
-  const anteriorApres: DadosDre | null = mPrev ? {
+  const anteriorApres: DadosDre | null = mPrev && drePrev ? {
     pedidos: mPrev.ordersCount,
     receitaBruta: mPrev.faturamentoBruto,
     canceladas: mPrev.vendasCanceladas + mPrev.vendasDevolvidas,
@@ -454,9 +547,7 @@ export default function DreTab() {
     ads: mPrev.totalAds,
     despesasOperacionais: mPrev.custosOperacionais,
     resultadoOperacional: mPrev.lucroComCustos,
-    despesasEmpresa: mPrev.custosDreDetalhe.map((c) => ({ nome: c.nome, valor: c.valor })),
-    coletaFull: 0,
-    resultadoLiquido: mPrev.lucroComCustos - mPrev.custosDre,
+    ...parteFinal(drePrev),
   } : null;
 
   function exportarCsv() {
@@ -474,13 +565,20 @@ export default function DreTab() {
       { rotulo: "Marketing (ADS)", valor: metrics.totalAds, ded: true },
       { rotulo: "Despesas operacionais", valor: metrics.custosOperacionais, ded: true },
       { rotulo: "Resultado operacional", valor: resultadoOperacional },
-      ...metrics.custosDreDetalhe.map((c) => ({ rotulo: `Despesa da empresa: ${c.nome}`, valor: c.valor, ded: true })),
+      { rotulo: real ? `Imposto: diferença pra alíquota real do Simples (${num(real.aliquota)}%)` : "Imposto: diferença pra alíquota real (NÃO CALCULADA)", valor: dre.ajusteImposto, ded: true },
+      { rotulo: "Custos do Full (armazenagem e tarifas)", valor: dre.custosFull, ded: true },
       { rotulo: "Coleta pro Full (taxa de envio ao centro)", valor: custoColetaFull, ded: true },
+      { rotulo: "Embalagens e frete de compra", valor: dre.embalagens, ded: true },
       { rotulo: devolucoesDre ? "Devoluções e reembolsos (frete, tarifa e produto perdido)" : "Devoluções e reembolsos (NÃO LIDOS)", valor: -ajusteDevolucoes, ded: true },
-      { rotulo: "Resultado líquido", valor: resultadoLiquido },
+      { rotulo: "Lucro da operação", valor: dre.lucroOperacao },
+      ...(dreRealPronta ? [
+        ...dre.grupos.flatMap((g) => g.itens.map((i) => ({ rotulo: `${g.rotulo}: ${i.nome}`, valor: i.valor, ded: true }))),
+        { rotulo: "Juros do empréstimo", valor: dre.juros, ded: true },
+        { rotulo: "DRE Real", valor: dre.dreReal },
+      ] : []),
     ];
     const header = ["Linha", "Valor (R$)", "% receita líquida"];
-    const linhasCsv = linhas.map((l) => [l.rotulo, `${l.ded ? "-" : ""}${num(l.valor)}`, num(margem(l.valor), 1)]);
+    const linhasCsv = linhas.map((l) => [l.rotulo, num(l.ded ? -l.valor : l.valor), num(margem(l.valor), 1)]);
 
     /**
      * O contexto vai ANTES dos números, não em rodapé.
@@ -607,18 +705,30 @@ export default function DreTab() {
           <div className="k-sub">margem de {fmtPct(margem(lucroBruto), 1)}</div>
           <Delta current={lucroBruto} previous={lucroBrutoPrev} mode="pct" label={prevLabel} />
         </div>
+        {!veDreReal && (
+          <div className="kpi k-warn">
+            <div className="k-lbl">Resultado operacional</div>
+            <div className="k-val" style={{ color: resultadoOperacional >= 0 ? "var(--green)" : "var(--red)" }}>{fmtBRL(resultadoOperacional)}</div>
+            <div className="k-sub">é o lucro do Dashboard</div>
+            <Delta current={resultadoOperacional} previous={resultadoOperacionalPrev} mode="pct" label={prevLabel} />
+          </div>
+        )}
         <div className="kpi k-warn">
-          <div className="k-lbl">Resultado operacional</div>
-          <div className="k-val" style={{ color: resultadoOperacional >= 0 ? "var(--green)" : "var(--red)" }}>{fmtBRL(resultadoOperacional)}</div>
-          <div className="k-sub">é o lucro do Dashboard</div>
-          <Delta current={resultadoOperacional} previous={resultadoOperacionalPrev} mode="pct" label={prevLabel} />
+          <div className="k-lbl">{rotuloDoResultado(estado, "Lucro da operação")}</div>
+          <div className="k-val" style={{ color: calculandoReal ? "var(--muted)" : dre.lucroOperacao >= 0 ? "var(--green)" : "var(--red)" }}>
+            {calculandoReal ? "…" : fmtBRL(dre.lucroOperacao)}
+          </div>
+          <div className="k-sub">{calculandoReal ? "calculando o imposto real" : `margem de ${fmtPct(margem(dre.lucroOperacao), 1)}, com imposto real`}</div>
         </div>
-        <div className="kpi k-neg">
-          <div className="k-lbl">{rotuloDoResultado(estado)}</div>
-          <div className="k-val" style={{ color: resultadoLiquido >= 0 ? "var(--green)" : "var(--red)" }}>{fmtBRL(resultadoLiquido)}</div>
-          <div className="k-sub">margem de {fmtPct(margem(resultadoLiquido), 1)}</div>
-          <Delta current={resultadoLiquido} previous={resultadoLiquidoPrev} mode="pct" label={prevLabel} />
-        </div>
+        {veDreReal && (
+          <div className="kpi k-neg">
+            <div className="k-lbl">{rotuloDoResultado(estado, "DRE Real")}</div>
+            <div className="k-val" style={{ color: !dreRealPronta ? "var(--muted)" : dre.dreReal >= 0 ? "var(--green)" : "var(--red)" }}>
+              {calculandoReal ? "…" : dreRealPronta ? fmtBRL(dre.dreReal) : "—"}
+            </div>
+            <div className="k-sub">{calculandoReal ? "somando as despesas fixas" : dreRealPronta ? `margem de ${fmtPct(margem(dre.dreReal), 1)}, depois de tudo` : real ? "escolha um mês inteiro" : "não consegui carregar"}</div>
+          </div>
+        )}
       </div>
 
       <div className="panel">
@@ -676,7 +786,7 @@ export default function DreTab() {
         />
 
         <GrupoDre>Impostos e despesas operacionais</GrupoDre>
-        <Linha rotulo="Impostos sobre vendas" valor={m.totalImposto} tipo="deducao" base={base} />
+        <Linha rotulo="Impostos sobre vendas" valor={m.totalImposto} tipo="deducao" base={base} nota="pela alíquota cadastrada em cada produto" />
         <Linha rotulo="Marketing (ADS)" valor={m.totalAds} tipo="deducao" base={base} />
         <Linha rotulo="Despesas operacionais" valor={m.custosOperacionais} tipo="deducao" base={base} nota="custos da aba Custos que descontam no Dashboard" />
         <Linha
@@ -684,12 +794,26 @@ export default function DreTab() {
           valor={resultadoOperacional}
           tipo="subtotal"
           nota="daqui pra cima é exatamente o lucro líquido do Dashboard"
-          tooltip="Lucro bruto menos impostos sobre vendas, ADS e despesas operacionais (as da aba Custos com escopo 'Dash'). Não inclui pró-labore, contador nem retirada — essas só entram no Resultado líquido, abaixo."
+          tooltip="Lucro bruto menos impostos sobre vendas, ADS e despesas operacionais (as da aba Custos com escopo 'Dash'). O imposto aqui é o do cadastro dos produtos; a diferença pro imposto real entra logo abaixo."
         />
 
-        <GrupoDre>Despesas da empresa</GrupoDre>
-        <Linha rotulo="Pró-labore, contador, retirada" valor={despesasSemFull} tipo="deducao" base={base} nota="só aparecem aqui, fora do lucro do Dashboard" />
-        <Linha rotulo="Custos do Full (armazenagem e tarifas)" valor={custosFullCadastrados} tipo="deducao" base={base} nota="o que o ML cobra pelo Full fora de cada venda — cadastre em ＋ Custo do Full" />
+        <GrupoDre>O que falta descontar da operação</GrupoDre>
+        <Linha
+          rotulo="Imposto: diferença pra alíquota real"
+          valor={dre.ajusteImposto}
+          tipo="deducao"
+          base={base}
+          indisponivel={!real}
+          nota={calculandoReal ? "calculando…" : !real ? "não consegui calcular: o resultado usa o imposto do cadastro" : [
+            `Simples a ${fmtPct(real.aliquota, 2)} = ${fmtBRL(dre.impostoReal)}`,
+            ...(privado?.meses.length === 1 ? [
+              `receita de 12 meses: ${fmtBRL(privado.meses[0].rbt12)}${privado.meses[0].outra ? `, com ${fmtBRL(privado.meses[0].outra)} de serviços` : ""}`,
+              ...(privado.meses[0].semVenda.length ? [`${privado.meses[0].semVenda.length} mês(es) sem venda registrada`] : []),
+            ] : []),
+          ].join(" · ")}
+          tooltip="O Simples cobra pela receita dos 12 meses anteriores do CNPJ inteiro, e a alíquota sobe conforme a empresa cresce. Esta linha é o que falta entre o imposto cadastrado nos produtos e o que o DAS cobra de verdade."
+        />
+        <Linha rotulo="Custos do Full (armazenagem e tarifas)" valor={dre.custosFull} tipo="deducao" base={base} nota="o que o ML cobra pelo Full fora de cada venda — cadastre em ＋ Custo do Full" />
         {coletaFull && (() => {
           // O texto e o "—" são decididos em lib/domain/coleta-full.ts (com teste):
           // zero com remessa sem custo NÃO é "coleta de graça".
@@ -715,6 +839,10 @@ export default function DreTab() {
             ? "ainda não lido: abra a aba Devoluções neste período (o resultado abaixo não considera)"
             : `${devolucoesDre.casos} caso(s): frete e tarifa que não voltaram, produto perdido e dinheiro coberto pelo ML${devolucoesDre.pendentes ? ` · INCOMPLETO, faltam ${devolucoesDre.pendentes}` : ""}`}
         />
+        <Linha
+          rotulo="Embalagens e frete de compra" valor={dre.embalagens} tipo="deducao" base={base}
+          nota={dre.embalagens ? "categorias Embalagem e Logística (Custos) e Embalagens e Fretes (Financeiro)" : "nada lançado no período: o lucro sai otimista se você comprou embalagem"}
+        />
         {/* Preencher o custo aqui mesmo. A API publica do ML nao expoe a taxa
             da coleta (a doc de Fulfillment e explicita: so estoque e
             operacoes), e sem esse numero o Resultado liquido fica otimista —
@@ -731,30 +859,70 @@ export default function DreTab() {
         )}
 
         <div style={{ marginTop: 10 }}>
-          {/*
-            O rótulo carrega o estado. "Resultado líquido" afirmava fechamento
-            mesmo com coleta pro Full fora da janela e Ads faltando — e era o
-            rótulo que ia pro CSV e pro PDF mandados pra fora.
-          */}
+          {/* O rótulo carrega o estado: "parcial" vai junto pro CSV e pro PDF mandados pra fora. */}
           <Linha
-            rotulo={rotuloDoResultado(estado)}
-            valor={resultadoLiquido}
+            rotulo={rotuloDoResultado(estado, "Lucro da operação")}
+            valor={dre.lucroOperacao}
             tipo="resultado"
             base={base}
-            nota={estado === "conciliado" ? undefined : `${pendencias.length} pendência(s) de informação — veja abaixo`}
-            tooltip="Resultado operacional menos as despesas da empresa marcadas 'Só na DRE' (pró-labore, contador, retirada) e a taxa de coleta pro Full. É o número final de tudo que saiu, inclusive o que o Dashboard não desconta."
+            indisponivel={calculandoReal}
+            nota={pendencias.length ? `Falta: ${pendencias.map((p) => p.titulo).join(" · ")}` : undefined}
+            tooltip="Quanto a venda deixou depois de taxas, frete, mercadoria, Ads, imposto real, Full, embalagem e devoluções. Ainda sem salários, aluguel e o resto da empresa."
           />
         </div>
+
+        {veDreReal && (
+          <>
+            <GrupoDre>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                DRE Real: a operação paga a empresa?
+                {privado && <button type="button" className="btn btn-xs btn-ghost" onClick={() => setAjustando(true)}>Ajustes</button>}
+              </span>
+            </GrupoDre>
+            {!dreRealPronta ? (
+              <div style={{ fontSize: ".82rem", color: "var(--muted)", padding: "4px 12px 10px" }}>
+                {calculandoReal ? "Somando as despesas fixas…"
+                  : real ? "Salário e aluguel são por mês. Escolha um mês inteiro pra ver a DRE Real."
+                    : "Não consegui carregar as despesas do Financeiro. Atualize a página pra tentar de novo."}
+              </div>
+            ) : (
+              <>
+                {dre.grupos.filter((g) => g.valor !== 0 || g.id !== "outras").map((g) => (
+                  <Linha key={g.id} rotulo={g.rotulo} valor={g.valor} tipo="deducao" base={base} nota={g.itens.length ? descreverItens(g.itens) : "nada lançado neste mês"} />
+                ))}
+                <Linha
+                  rotulo="Juros do empréstimo" valor={dre.juros} tipo="deducao" base={base}
+                  nota={privado!.config.emprestimo ? "só o juro da parcela; a devolução do principal está em “só no caixa”" : privado!.financeiro.temEmprestimo ? "falta informar o contrato em Ajustes" : "nenhum empréstimo informado"}
+                />
+                <div style={{ marginTop: 10 }}>
+                  <Linha
+                    rotulo={rotuloDoResultado(estado, "DRE Real")} valor={dre.dreReal} tipo="resultado" base={base}
+                    tooltip="Lucro da operação menos salários, escritório, contador, sistemas e juros. É o que a empresa ganhou ou perdeu de verdade no mês."
+                  />
+                </div>
+                {(dre.fora.length > 0 || privado!.impostoDosServicos > 0) && (
+                  <>
+                    <GrupoDre>Só no caixa: fora do resultado</GrupoDre>
+                    {dre.fora.map((f) => <Linha key={f.nome} rotulo={f.nome} valor={f.valor} />)}
+                    {privado!.impostoDosServicos > 0 && (
+                      <Linha rotulo="Imposto dos serviços (mesmo DAS da loja)" valor={privado!.impostoDosServicos} nota="estimado pela média mensal informada em Ajustes; não é custo da loja" />
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        )}
       </div>
 
       <div className="panel">
         <div className="panel-head" style={{ marginBottom: 8 }}>
           <span className="panel-title" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            Despesas da empresa no período
+            Cadastrados na aba Custos
             {podeCadastrarCusto && (
               <button
                 type="button" className="btn btn-xs btn-primary" onClick={() => setNovoCusto("geral")}
-                title="Cadastra um custo aqui mesmo — pró-labore, contador, aluguel — e a DRE recalcula na hora"
+                title="Cadastra um custo aqui mesmo e a DRE recalcula na hora"
               >
                 ＋ Adicionar custo
               </button>
@@ -768,12 +936,14 @@ export default function DreTab() {
               </button>
             )}
           </span>
-          <span className="panel-sub">cadastre na aba Custos marcando <b>Só na DRE</b></span>
+          <span className="panel-sub">
+            marcados como <b>Só na DRE</b>{veDreReal && " · aluguel, luz, contador e salário vêm do Financeiro, não precisa repetir aqui"}
+          </span>
         </div>
         {m.custosDreDetalhe.length === 0 ? (
           <div style={{ fontSize: ".82rem", color: "var(--muted)", lineHeight: 1.6 }}>
             Nenhuma despesa marcada como <b>Só na DRE</b> neste período. {podeCadastrarCusto
-              ? <>Use <b>＋ Adicionar custo</b> aqui em cima — pró-labore, contador, retirada — e ele entra na DRE sem mexer no lucro que aparece no Dashboard.</>
+              ? <>Use <b>＋ Adicionar custo</b> aqui em cima e ele entra na DRE sem mexer no lucro que aparece no Dashboard.</>
               : <>Quem administra os custos pode cadastrar a despesa como <b>Despesa da empresa</b>, e ela passa a aparecer aqui.</>}
             <div style={{ marginTop: 6, fontSize: ".82rem" }}>
               Lembre que custo <b>mensal</b> só entra quando o período é um mês inteiro.
@@ -815,6 +985,14 @@ export default function DreTab() {
             // até um minuto pra aparecer, e parecia não ter salvo.
             load(true);
           }}
+        />
+      )}
+
+      {ajustando && privado && (
+        <AjustesDreReal
+          config={privado.config}
+          onFechar={() => setAjustando(false)}
+          onSalvo={() => { setAjustando(false); load(); }}
         />
       )}
 

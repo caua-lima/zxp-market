@@ -7,6 +7,7 @@ import { MARCA_DOURADO, MARCA_ONYX } from "@/lib/marca";
 import {
   lerODoMes,
   montarCascata,
+  nomeDoResultado,
   residuoDaCascata,
   type DadosDre,
 } from "@/lib/domain/dre-apresentacao";
@@ -79,6 +80,10 @@ function Variacao({ v }: { v: number | null }) {
   );
 }
 
+/** Há uma linha abaixo do lucro da operação? Sem ela, ele É o resultado final. */
+const temDreReal = (d: DadosDre) => d.lucroOperacao != null && nomeDoResultado(d) !== "Lucro da operação";
+const seHouver = (rotulo: string, valor: number | undefined) => (valor ? [{ rotulo, valor, ded: true }] : []);
+
 /** As linhas do demonstrativo, na ordem em que a DRE as apresenta. */
 function montarLinhasDre(dados: DadosDre): { rotulo: string; valor: number; ded?: boolean; forte?: boolean }[] {
   return [
@@ -94,9 +99,15 @@ function montarLinhasDre(dados: DadosDre): { rotulo: string; valor: number; ded?
     { rotulo: "Marketing (ADS)", valor: dados.ads, ded: true },
     { rotulo: "Despesas operacionais", valor: dados.despesasOperacionais, ded: true },
     { rotulo: "Resultado operacional", valor: dados.resultadoOperacional, forte: true },
+    ...seHouver("Imposto: diferença pra alíquota real", dados.ajusteImposto),
+    ...seHouver("Custos do Full", dados.custosFull),
+    ...seHouver("Coleta pro Full", dados.coletaFull),
+    ...seHouver("Embalagens e frete de compra", dados.embalagens),
+    ...seHouver("Devoluções e reembolsos", dados.devolucoes),
+    ...(temDreReal(dados) ? [{ rotulo: "Lucro da operação", valor: dados.lucroOperacao!, forte: true }] : []),
     ...dados.despesasEmpresa.map((c) => ({ rotulo: c.nome, valor: c.valor, ded: true })),
-    ...(dados.coletaFull > 0 ? [{ rotulo: "Coleta pro Full", valor: dados.coletaFull, ded: true }] : []),
-    { rotulo: "Resultado líquido", valor: dados.resultadoLiquido, forte: true },
+    ...seHouver("Juros do empréstimo", dados.juros),
+    { rotulo: nomeDoResultado(dados), valor: dados.resultadoLiquido, forte: true },
   ];
 }
 
@@ -276,16 +287,26 @@ export function Folhas({ dados, anterior, periodo, geradoEm }: {
                 <Variacao v={delta(dados.receitaLiquida, anterior?.receitaLiquida)} />
               </div>
               <div>
-                <div className="apres-num-lbl">Resultado líquido</div>
+                <div className="apres-num-lbl">{nomeDoResultado(dados)}</div>
                 <div className={`apres-num-val ${dados.resultadoLiquido >= 0 ? "bom" : "ruim"}`}>
                   {fmtBRL(dados.resultadoLiquido)}
                 </div>
                 <Variacao v={delta(dados.resultadoLiquido, anterior?.resultadoLiquido)} />
               </div>
               <div>
-                <div className="apres-num-lbl">Margem líquida</div>
-                <div className={`apres-num-val ${margemLiquida >= 0 ? "bom" : "ruim"}`}>{pct1(margemLiquida)}</div>
-                <span className="apres-var neutra">de cada R$ 100 vendidos</span>
+                {temDreReal(dados) ? (
+                  <>
+                    <div className="apres-num-lbl">Lucro da operação</div>
+                    <div className={`apres-num-val ${dados.lucroOperacao! >= 0 ? "bom" : "ruim"}`}>{fmtBRL(dados.lucroOperacao!)}</div>
+                    <span className="apres-var neutra">antes de salários, escritório e juros</span>
+                  </>
+                ) : (
+                  <>
+                    <div className="apres-num-lbl">Margem líquida</div>
+                    <div className={`apres-num-val ${margemLiquida >= 0 ? "bom" : "ruim"}`}>{pct1(margemLiquida)}</div>
+                    <span className="apres-var neutra">de cada R$ 100 vendidos</span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -348,7 +369,7 @@ export function Folhas({ dados, anterior, periodo, geradoEm }: {
                 <tr key={`${l.rotulo}-${i}`} className={l.forte ? "forte" : l.ded ? "ded" : ""}>
                   <td>{l.rotulo}</td>
                   <td style={{ textAlign: "right" }}>
-                    {l.ded ? "−" : ""}{fmtBRL(Math.abs(l.valor))}
+                    {l.ded ? (l.valor < 0 ? "+" : "−") : l.valor < 0 ? "−" : ""}{fmtBRL(Math.abs(l.valor))}
                   </td>
                   <td style={{ textAlign: "right" }}>{pct1(pctReceita(l.valor))}</td>
                 </tr>

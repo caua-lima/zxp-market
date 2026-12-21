@@ -387,8 +387,8 @@ export function cabecalhoDeExportacao(ctx: ContextoDeExportacao): string[][] {
  * número precisa de outro nome — não de uma nota de rodapé em cinza que
  * ninguém lê ao lado de um título que afirma fechamento.
  */
-export function rotuloDoResultado(e: EstadoApuracao): string {
-  if (e === "conciliado") return "Resultado da empresa";
-  if (e === "parcial") return "Resultado da empresa (parcial)";
-  return "Resultado da empresa (estimado)";
+export function rotuloDoResultado(e: EstadoApuracao, nome = "Resultado da empresa"): string {
+  if (e === "conciliado") return nome;
+  if (e === "parcial") return `${nome} (parcial)`;
+  return `${nome} (estimado)`;
 }
