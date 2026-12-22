@@ -541,7 +541,13 @@ export default function DreTab() {
    * por uma linha que costuma valer pouco. O efeito é a comparação sair
    * levemente otimista pro mês anterior; é dito no rodapé da apresentação.
    */
-  const anteriorApres: DadosDre | null = mPrev && drePrev ? {
+  /**
+   * Comparar só o que tem a mesma régua. A DRE Real de um mês inteiro (com
+   * salário e juros) contra um pedaço do mês anterior (sem nada disso) dizia
+   * que o mês piorou quando só a conta era outra.
+   */
+  const anteriorComparavel = !dreRealPronta || Boolean(realPrev?.privado?.temMesInteiro);
+  const anteriorApres: DadosDre | null = mPrev && drePrev && anteriorComparavel ? {
     pedidos: mPrev.ordersCount,
     receitaBruta: mPrev.faturamentoBruto,
     canceladas: mPrev.vendasCanceladas + mPrev.vendasDevolvidas,

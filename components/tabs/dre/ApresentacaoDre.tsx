@@ -356,7 +356,7 @@ export function Folhas({ dados, anterior, periodo, geradoEm }: {
           <p className="apres-lead">
             Todas as linhas, com o peso de cada uma sobre a receita líquida.
           </p>
-          <table className="apres-tabela">
+          <table className={`apres-tabela${linhasDre.length > 16 ? " densa" : ""}`}>
             <thead>
               <tr>
                 <th>Linha</th>

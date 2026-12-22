@@ -1352,6 +1352,10 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .apres-tabela tr.ded td{color:var(--muted)}
 .apres-tabela tr.forte td{font-weight:800;border-bottom:1px solid var(--border)}
 .apres-tabela tr.forte:last-child td{color:var(--accent);font-size:11pt}
+/* Com a DRE Real a tabela passa de 20 linhas: mais justa, pra caber na folha. */
+.apres-tabela.densa{font-size:8.5pt}
+.apres-tabela.densa td{padding:.75mm 0}
+.apres-tabela.densa tr.forte:last-child td{font-size:10pt}
 .apres-nota{margin-top:auto;padding-top:6mm;font-size:8.5pt;color:var(--muted);line-height:1.5}
 
 /* ── Impressão ────────────────────────────────────────────────────────
