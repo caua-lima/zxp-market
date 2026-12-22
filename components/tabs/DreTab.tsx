@@ -53,6 +53,8 @@ type Metrics = {
 /** A resposta de /api/financeiro/dre-real. `privado` só vem pro owner. */
 type RespReal = {
   aliquota: number;
+  /** Meses da conta do Simples que não deu pra ler: a alíquota sai baixa. */
+  mesesSemLeitura?: number;
   operacaoDoFinanceiro: number;
   privado?: {
     meses: { mes: string; rbt12: number; aliquota: number; outra: number; semVenda: string[] }[];
@@ -462,6 +464,12 @@ export default function DreTab() {
       detalhe: "O resultado usa a alíquota do cadastro dos produtos, que costuma ser menor que a do Simples. As despesas fixas do Financeiro também ficaram de fora.",
       efeito: "otimista" as const,
     }] : []),
+    ...(real?.mesesSemLeitura ? [{
+      chave: "receita-12-meses",
+      titulo: `Faltou ler ${real.mesesSemLeitura} mês(es) de venda pra alíquota do Simples`,
+      detalhe: "O Mercado Livre não respondeu pelos meses antigos. A alíquota real está menor do que deveria; abra a DRE de novo mais tarde.",
+      efeito: "otimista" as const,
+    }] : []),
     ...(privado?.financeiro.temEmprestimo && !privado.config.emprestimo ? [{
       chave: "juros-do-emprestimo",
       titulo: "Faltam os juros do empréstimo",
@@ -831,7 +839,7 @@ export default function DreTab() {
         })()}
         <Linha
           rotulo="Devoluções e reembolsos"
-          valor={-ajusteDevolucoes}
+          valor={0 - ajusteDevolucoes}
           tipo="deducao"
           base={base}
           indisponivel={!devolucoesDre}

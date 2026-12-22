@@ -8,6 +8,8 @@ import {
   receitaGuardadaVale, somarMeses, ultimoDiaDoMes,
 } from "@/lib/domain/simples-nacional";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { fetchOrdersLive } from "@/lib/ml/orders";
+import { getMlAccessToken } from "@/app/api/ml/token";
 import { paraCentavos } from "@/lib/financeiro/dinheiro";
 import type { Obrigacao, Recorrencia } from "@/lib/financeiro/modelo";
 
@@ -23,7 +25,12 @@ import type { Obrigacao, Recorrencia } from "@/lib/financeiro/modelo";
  * A receita de cada mês é somada UMA vez dos pedidos e guardada em
  * `fin_config/receita_mensal`: 12 meses de pedidos a cada abertura estourariam
  * a cota diária do Firestore.
+ *
+ * Mês sem pedido no banco NÃO é mês sem venda: o banco começa quando o app foi
+ * ligado, e a loja vendia antes. Esses meses (e o primeiro com pedidos, que
+ * pode ter começado no meio) são conferidos no Mercado Livre, só leitura.
  */
+export const maxDuration = 60;
 
 const SEM_CACHE = { "Cache-Control": "private, no-store" };
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,42 +44,64 @@ type ConfigGravada = {
   porFora?: { descricao: string; categoria: string; centavos: number; desde: string; ate?: string }[];
   emprestimo?: { valor: number; parcela: number; parcelas: number; primeira: string } | null;
 };
-type ReceitaGuardada = Record<string, { centavos: number; em: number }>;
+/** `v`: registro sem a versão atual foi somado só do banco e é refeito. */
+const VERSAO = 2;
+type ReceitaGuardada = Record<string, { centavos: number; em: number; v?: number }>;
 type Db = ReturnType<typeof getAdminDb>;
 
-async function somarMes(db: Db, mes: string): Promise<number> {
-  // Folga na borda: a data vem com fuso variado; quem decide o mês é o dia de Brasília.
-  const snap = await db.collection("ml_orders")
-    .where("date_created", ">=", `${mes}-01T00:00:00`)
-    .where("date_created", "<", `${somarMeses(mes, 1)}-01T06`)
-    .select("order_id", "status", "total_amount", "date_created").get();
+/** Soma sem cancelado, sem repetido e só do mês (pelo dia de Brasília: a data vem com fuso variado). */
+function somarPedidos(pedidos: readonly FirebaseFirestore.DocumentData[], mes: string): { centavos: number; pedidos: number } {
   const porPedido = new Map<string, number>();
-  for (const d of snap.docs) {
-    const o = d.data();
+  for (const o of pedidos) {
     const status = String(o.status ?? "").toLowerCase();
     if (status === "cancelled" || status === "invalid") continue;
     if (diaBRDe(String(o.date_created ?? "")).slice(0, 7) !== mes) continue;
-    porPedido.set(String(o.order_id ?? d.id), Number(o.total_amount ?? 0));
+    porPedido.set(String(o.order_id), Number(o.total_amount ?? 0));
   }
-  return Math.round([...porPedido.values()].reduce((s, v) => s + v, 0) * 100);
+  return { centavos: Math.round([...porPedido.values()].reduce((s, v) => s + v, 0) * 100), pedidos: porPedido.size };
 }
 
-async function receitaDosMeses(db: Db, meses: readonly string[], hoje: string): Promise<Record<string, number>> {
+const doBanco = async (db: Db, mes: string) => somarPedidos((await db.collection("ml_orders")
+  .where("date_created", ">=", `${mes}-01T00:00:00`)
+  .where("date_created", "<", `${somarMeses(mes, 1)}-01T06`)
+  .select("order_id", "status", "total_amount", "date_created").get()).docs.map((d) => ({ order_id: d.id, ...d.data() })), mes);
+
+/** `semLeitura`: meses vazios no banco que o Mercado Livre também não respondeu. */
+async function receitaDosMeses(db: Db, meses: readonly string[], hoje: string): Promise<{ receita: Record<string, number>; semLeitura: string[] }> {
   const ref = db.collection("fin_config").doc("receita_mensal");
   const guardada = ((await ref.get()).data()?.meses ?? {}) as ReceitaGuardada;
   const agora = Date.now();
-  const out: Record<string, number> = {};
-  const novas: ReceitaGuardada = {};
-  for (const mes of meses) {
-    if (`${mes}-01` > hoje) continue; // mês que ainda não começou não tem venda
+  const receita: Record<string, number> = {};
+  const semLeitura: string[] = [];
+  const faltam = meses.filter((mes) => {
+    if (`${mes}-01` > hoje) return false; // mês que ainda não começou não tem venda
     const g = guardada[mes];
-    if (g && receitaGuardadaVale(mes, g.em, agora)) { out[mes] = reais(g.centavos); continue; }
-    const centavos = await somarMes(db, mes);
-    novas[mes] = { centavos, em: agora };
-    out[mes] = reais(centavos);
+    if (g?.v !== VERSAO || !receitaGuardadaVale(mes, g.em, agora)) return true;
+    receita[mes] = reais(g.centavos);
+    return false;
+  });
+  if (!faltam.length) return { receita, semLeitura };
+
+  const banco = new Map(await Promise.all(faltam.map(async (mes) => [mes, await doBanco(db, mes)] as const)));
+  const vazio = (mes: string) => banco.get(mes)?.pedidos === 0;
+  const conferir = faltam.filter((mes) => vazio(mes) || vazio(somarMeses(mes, -1)));
+  const token = conferir.length ? await getMlAccessToken().catch(() => null) : null;
+  const doMl = new Map(await Promise.all(conferir.map(async (mes) => {
+    const r = token ? await fetchOrdersLive(token, `${mes}-01T00:00:00.000-03:00`, `${ultimoDiaDoMes(mes)}T23:59:59.999-03:00`) : null;
+    return [mes, r ? somarPedidos(r, mes).centavos : null] as const;
+  })));
+
+  const novas: ReceitaGuardada = {};
+  for (const mes of faltam) {
+    const ml = doMl.get(mes);
+    const centavos = Math.max(banco.get(mes)!.centavos, ml ?? 0);
+    receita[mes] = reais(centavos);
+    // Sem resposta do ML não se guarda: um zero gravado viraria imposto baixo pra sempre.
+    if (conferir.includes(mes) && ml == null) semLeitura.push(mes);
+    else novas[mes] = { centavos, em: agora, v: VERSAO };
   }
   if (Object.keys(novas).length) await ref.set({ meses: novas }, { merge: true });
-  return out;
+  return { receita, semLeitura };
 }
 
 const lerEmprestimo = (c: ConfigGravada): Emprestimo | null => {
@@ -97,7 +126,7 @@ export async function GET(req: Request) {
     const outra = reais(config.outraReceitaMensal);
     // O próprio mês só pesa na média quando o período tem mais de um.
     const precisos = [...new Set([...meses.flatMap(janelaDoRbt12), ...(meses.length > 1 ? meses : [])])].sort();
-    const receita = await receitaDosMeses(db, precisos, hoje);
+    const { receita, semLeitura } = await receitaDosMeses(db, precisos, hoje);
     const imposto = impostoDoPeriodo(ANEXO_I, meses, receita, outra);
 
     // A competência costuma ser o mês do vencimento ou o anterior: 62 dias de folga cobrem.
@@ -115,7 +144,7 @@ export async function GET(req: Request) {
     const porFora: PagoPorFora[] = (config.porFora ?? []).map((p) => ({ ...p, valor: reais(p.centavos) }));
     const financeiro = lerFinanceiro(contas, porFora, inteiros);
 
-    const corpo: Record<string, unknown> = { aliquota: imposto.aliquota, operacaoDoFinanceiro: financeiro.operacao };
+    const corpo: Record<string, unknown> = { aliquota: imposto.aliquota, mesesSemLeitura: semLeitura.length, operacaoDoFinanceiro: financeiro.operacao };
     if (gate.pode("ver_financeiro_privado")) {
       const emprestimo = lerEmprestimo(config);
       const parcela = parcelasNosMeses(emprestimo, inteiros);
