@@ -10,7 +10,9 @@
  */
 const ML_API = "https://api.mercadolibre.com";
 
-export const caminhoDeItens = (ids: readonly string[], atributos: string) => `/items/bulk?ids=${ids.join(",")}&attributes=${atributos}`;
+/** Na rota nova o campo é pedido como `body.campo`: sem o prefixo o ML responde 200 com as linhas vazias. */
+export const caminhoDeItens = (ids: readonly string[], atributos: string) =>
+  `/items/bulk?ids=${ids.join(",")}&attributes=${atributos.split(",").map((a) => `body.${a.trim()}`).join(",")}`;
 export const urlDeItens = (ids: readonly string[], atributos: string) => `${ML_API}${caminhoDeItens(ids, atributos)}`;
 
 export type LinhaDoLote<T = Record<string, unknown>> = { code?: number; status_code?: number; body?: T | null };
