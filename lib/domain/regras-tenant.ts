@@ -26,6 +26,7 @@ export const BLOCOS_DO_TENANT = [
   "/estoque/{docId}",
   "/estoque_movimentos/{docId}",
   "/ads_alteracoes/{docId}",
+  "/ads_campanhas_foto/{docId}",
   "/full_remessas/{docId}",
   "/full_envios_agendados/{docId}",
   "/full_agenda_vigias/{docId}",

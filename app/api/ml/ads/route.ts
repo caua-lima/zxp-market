@@ -5,6 +5,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdsFullByItem, getAdsSettingsByItem, getItemStatusByItem, probeAds, verificarConsolidacao, type AdSettings } from "@/lib/ml/ads";
 import { contarAnunciosPorCampanha } from "@/lib/domain/ads-consolidacao";
+import { registrarAlteracoesDeCampanha } from "@/lib/ml/ads-alteracoes-auto";
+import { log } from "@/lib/log";
 
 /**
  * Etiqueta é sobre a CAMPANHA (o que o vendedor pediu), não o anúncio no
@@ -275,8 +277,10 @@ export async function GET(req: Request) {
     const porMlb = new Map<string, ProdutoData>();
     const porSku = new Map<string, ProdutoData>();
     const skusAtuais = new Set<string>();
+    const nomeDoProduto = new Map<string, string>();
     for (const doc of prodSnap.docs) {
       const d = doc.data();
+      nomeDoProduto.set(String(d.id ?? doc.id), String(d.name ?? ""));
       const entry: ProdutoData = {
         custoMedio: Number(d.custoMedio ?? d.custo ?? 0),
         // As faixas são o histórico: cada uma diz a partir de quando aquele
@@ -353,7 +357,7 @@ export async function GET(req: Request) {
         porItem: {} as Record<string, AdSettings>, amostraCampanha: null,
         tentativas: [] as { url: string; status: number }[], campanhasEncontradas: 0,
         campanhasTotal: 0,
-        campanhasResumo: [] as { id: string; name: string; status: string; gasto: number; totalAds: number }[],
+        campanhasResumo: [] as { id: string; name: string; status: string; gasto: number; totalAds: number; dailyBudget?: number; roasTarget?: number; atualizadaEm?: number; strategy?: string }[],
         anunciosTotal: 0, anunciosNoPeriodo: 0, anunciosContagemFalhou: false,
         campanhasOrfas: [] as string[], gastoOrfao: 0, gastoSemVinculo: 0,
         amostraCampanhaOrfa: null,
@@ -522,6 +526,25 @@ export async function GET(req: Request) {
        */
       if (v.semCusto) { receitaSemCusto += v.receita; continue; }
       lucroContaAntesAds += v.receita - v.cmv - v.imposto - v.taxaML - v.envio;
+    }
+
+    /**
+     * Alteração de campanha vira registro sozinha (lib/ml/ads-alteracoes-auto.ts).
+     * Roda em toda leitura — inclusive a do resumo diário (cron), então não
+     * depende de alguém abrir a aba. Falhar aqui não derruba a tela.
+     */
+    if (cfg.campanhasResumo.length > 0) {
+      const produtoDaCampanha = new Map<string, { id: string; nome: string }>();
+      for (const [itemId, s] of Object.entries(cfg.porItem)) {
+        const pid = porMlb.get(normId(itemId))?.produtoId;
+        if (s.campaignId && pid && !produtoDaCampanha.has(s.campaignId)) {
+          produtoDaCampanha.set(s.campaignId, { id: pid, nome: nomeDoProduto.get(pid) || pid });
+        }
+      }
+      await registrarAlteracoesDeCampanha(db, cfg.campanhasResumo.map((c) => ({
+        id: String(c.id), nome: c.name, atualizadaEm: c.atualizadaEm ?? 0,
+        orcamento: c.dailyBudget ?? 0, roas: c.roasTarget ?? 0, status: c.status ?? "", estrategia: c.strategy ?? "",
+      })), produtoDaCampanha).catch((erro) => log.error("ads", { mensagem: "registro automático de alteração de campanha falhou", erro }));
     }
 
     // amostraCampanha: primeira campanha crua devolvida pelo ML — se

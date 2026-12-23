@@ -12,6 +12,8 @@ import { formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import type { AdsAlteracao, Product } from "@/lib/domain/types";
 import { watchAdsAlteracoes } from "@/lib/firebase/data";
 import AdsChangelogPanel from "@/components/tabs/ads/AdsChangelogPanel";
+import AdsAprendizado from "@/components/tabs/ads/AdsAprendizado";
+import { aprendizadoDaCampanha, type Aprendizado } from "@/lib/domain/ads-aprendizado";
 import AdsModeDescription from "@/components/tabs/ads/AdsModeDescription";
 import AdsOverview, { type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
 import { visaoDaContaToda } from "@/lib/domain/ads-conta-toda";
@@ -167,6 +169,8 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
     dailyBudget?: number;
     roasTarget?: number;
     real?: MetricasReais | null;
+    /** `last_updated` da campanha no ML (ms) — de onde sai o "Aprendendo". */
+    atualizadaEm?: number;
   }[]>([]);
   /** O ML ainda não consolidou ONTEM na API pública (ver lib/domain/ads-consolidacao.ts). */
   const [consolidacao, setConsolidacao] = useState<Consolidacao | null>(null);
@@ -203,6 +207,18 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
   const [changelogCampanhaInicial, setChangelogCampanhaInicial] = useState<string | undefined>(undefined);
   const [changelog, setChangelog] = useState<AdsAlteracao[]>([]);
   useEffect(() => watchAdsAlteracoes(setChangelog), []);
+
+  /** Campanhas alteradas há menos de 7 dias no ML (lib/domain/ads-aprendizado.ts), contadas da hora da leitura. */
+  const aprendizadoPorCampanha = useMemo(() => {
+    const m = new Map<string, Aprendizado>();
+    const agora = atualizadoEm ? atualizadoEm.getTime() : 0;
+    if (!agora) return m;
+    for (const c of campanhasResumo) {
+      const a = aprendizadoDaCampanha(c.atualizadaEm, agora);
+      if (a) m.set(String(c.id), a);
+    }
+    return m;
+  }, [campanhasResumo, atualizadoEm]);
 
   const load = useCallback(async (forcar = false) => {
     setLoading(true); setErro(null); setDiag(null);
@@ -586,7 +602,9 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} />
+                      <AdsAprendizado campanhas={campanhasResumo} aprendizado={aprendizadoPorCampanha} historico={changelog} />
+
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de

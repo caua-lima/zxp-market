@@ -4,6 +4,7 @@ import { fetchML } from "./fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { METRICAS_CAMPANHA, metricasDaCampanha, type MetricasCampanha } from "@/lib/domain/ads-metricas-campanha";
 import { avaliarConsolidacao, periodoIncluiOntem, type Consolidacao } from "@/lib/domain/ads-consolidacao";
+import { lerDataDoMl } from "@/lib/domain/ads-aprendizado";
 
 const ML_API = "https://api.mercadolibre.com";
 
@@ -605,6 +606,8 @@ export type AdSettings = {
   roasTarget: number;    // meta de ROAS (direta do ML ou derivada de ACOS); 0 = não informado
   strategy: string;      // estratégia da campanha (texto do ML)
   status: string;        // status da CAMPANHA (active/paused/...), não do anúncio
+  /** `last_updated` da campanha no ML (ms); 0 = não veio. Ver lib/domain/ads-aprendizado.ts. */
+  atualizadaEm?: number;
 };
 
 // número tolerante: aceita 12, "12", "12.5" e objetos { amount } / { value }.
@@ -635,6 +638,7 @@ function campanhaDe(id: string, c: Record<string, unknown>): AdSettings {
     roasTarget: roasDireto > 0 ? roasDireto : (acos > 0 ? 100 / acos : 0),
     strategy: texto(primeiro(c, ["strategy", "campaign_strategy", "goal"])),
     status: texto(primeiro(c, ["status"])),
+    atualizadaEm: lerDataDoMl(primeiro(c, ["last_updated", "date_updated", "updated_at"])),
   };
 }
 
@@ -683,6 +687,9 @@ export async function getAdsSettingsByItem(
     real: MetricasCampanha | null;
     dailyBudget: number;
     roasTarget: number;
+    /** `last_updated` da campanha (ms); 0 = o ML não mandou. */
+    atualizadaEm: number;
+    strategy: string;
   }[];
   anunciosTotal: number;
   anunciosNoPeriodo: number;
@@ -1003,6 +1010,9 @@ export async function getAdsSettingsByItem(
       dailyBudget: c.dailyBudget,
       roasTarget: c.roasTarget,
       status: c.status,
+      /** Última alteração no ML: é dela que sai o "APRENDENDO" (ads-aprendizado.ts). */
+      atualizadaEm: c.atualizadaEm ?? 0,
+      strategy: c.strategy,
       /**
        * Gasto REAL da campanha quando o ML respondeu com métricas. O valor
        * derivado dos anúncios fica só como fallback — ele soma o anúncio

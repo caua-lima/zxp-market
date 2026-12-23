@@ -303,6 +303,12 @@ service cloud.firestore {
       allow write: if podeEditar('ads');
     }
 
+    // Última foto de cada campanha de Ads, pra o servidor registrar sozinho o
+    // que mudou (lib/ml/ads-alteracoes-auto.ts). Só o servidor lê e grava.
+    match /ads_campanhas_foto/{docId} {
+      allow read, write: if false;
+    }
+
     // Remessas do Full marcadas como resolvidas (sem gerar baixa)
     match /full_remessas/{docId} {
       allow read: if veOperacao();
@@ -905,6 +911,9 @@ service cloud.firestore {
       match /ads_alteracoes/{docId} {
         allow read: if veOperacaoT();
         allow write: if escritaLiberadaT() && (podeEditarT('ads'));
+      }
+      match /ads_campanhas_foto/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /full_remessas/{docId} {
         allow read: if veOperacaoT();

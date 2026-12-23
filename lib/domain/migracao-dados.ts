@@ -64,6 +64,7 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   metasHistorico: { destino: "tenant", motivo: "metas de períodos passados" },
   tarefas: { destino: "tenant", motivo: "tarefas da operação" },
   ads_alteracoes: { destino: "tenant", motivo: "registro de mudanças de campanha" },
+  ads_campanhas_foto: { destino: "tenant", motivo: "última foto de cada campanha, pra registrar sozinho o que mudou (só o servidor)" },
   auditLog: { destino: "tenant", motivo: "trilha de auditoria da empresa" },
   dias: { destino: "tenant", motivo: "fechamento e anotação por dia" },
   rascunho: { destino: "tenant", motivo: "texto em edição" },

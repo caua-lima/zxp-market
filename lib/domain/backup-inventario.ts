@@ -206,6 +206,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "A aba relê o ML e o Mercado Pago no próximo \"Atualizar\"; só a marca manual de avariado se perde.",
   },
   {
+    colecao: "ads_campanhas_foto",
+    classe: "efemero",
+    conteudo: "Última configuração lida de cada campanha de Ads (orçamento, ROAS, status, data da alteração).",
+    perda: "A próxima leitura da aba Ads grava de novo; só a próxima alteração sai sem o valor de antes.",
+  },
+  {
     colecao: "trava_estoque",
     classe: "efemero",
     conteudo: "Trava de devolução: última quantidade lida de cada anúncio de agência e aumentos ainda sem explicação.",

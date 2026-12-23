@@ -16,6 +16,10 @@ function fmtQuando(ts: number): string {
 }
 
 /**
+ * Desde 23/12/2026 o Dash também grava aqui SOZINHO o que mudou na campanha
+ * do ML (orçamento, ROAS, status…), marcado "automático" — ver
+ * lib/ml/ads-alteracoes-auto.ts. O formulário continua pro que o ML não conta.
+ *
  * Registro MANUAL de alterações de campanha — não é dado do Mercado Livre, é
  * a equipe documentando a PRÓPRIA mudança pra saber quando mexeu da última
  * vez. Estruturado (tipo + valor anterior/novo) desde a Fase 6 da reforma:
@@ -245,6 +249,11 @@ export default function AdsChangelogPanel({
                     {e.tipo && (
                       <span style={{ fontSize: ".75rem", fontWeight: 700, color: "var(--brand)", background: "var(--brand-soft)", borderRadius: 6, padding: "1px 7px" }}>
                         {ADS_ALTERACAO_TIPO_LABEL[e.tipo]}
+                      </span>
+                    )}
+                    {e.origem === "automatico" && (
+                      <span title="O Dash viu esta mudança na campanha do Mercado Livre e registrou sozinho." style={{ fontSize: ".72rem", fontWeight: 700, color: "var(--aprendendo, #0f5e5a)", background: "var(--aprendendo-soft, #d3f3f1)", borderRadius: 6, padding: "1px 7px", cursor: "help" }}>
+                        automático
                       </span>
                     )}
                   </div>

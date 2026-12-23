@@ -7,6 +7,8 @@ import { agregarPorCampanha, rotuloCampanha, type CampanhaAgregada, type ItemPar
 import type { Consolidacao } from "@/lib/domain/ads-consolidacao";
 import { corMargem, corRoas, num, type Modo } from "./ads-types";
 import AdsFunnel from "./AdsFunnel";
+import { SeloAprendendo } from "./AdsAprendizado";
+import type { Aprendizado } from "@/lib/domain/ads-aprendizado";
 import t from "./AdsTable.module.css";
 
 /**
@@ -15,7 +17,7 @@ import t from "./AdsTable.module.css";
  * campanha tem seu próprio "Ver performance", que abre o mesmo funil aplicado
  * só a ela — mesmas fórmulas, mesmo componente, só o recorte muda.
  */
-export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao }: {
+export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado }: {
   itens: ItemParaCampanha[];
   modo: Modo;
   /**
@@ -31,6 +33,8 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
    * quase toda campanha (ver lib/domain/ads-consolidacao.ts).
    */
   consolidacao?: Consolidacao | null;
+  /** Campanhas alteradas há menos de 7 dias no ML: ganham o selo "Aprendendo" (ads-aprendizado.ts). */
+  aprendizado?: ReadonlyMap<string, Aprendizado>;
 }) {
   // "log" (logística) não tem recorte próprio de campanha — cai no geral.
   const modoAgg: "pub" | "geral" = modo === "pub" ? "pub" : "geral";
@@ -88,7 +92,8 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
             {campanhas.map((c) => (
               <tr key={c.campaignId} className={t.linha} data-tom={c.lucroAposAds != null && c.lucroAposAds < 0 ? "ruim" : undefined} onClick={() => setAberta(c)}>
                 <td className={t.campanha}>
-                  <span className={t.topo}><span className={t.nome} title={c.campaignName || c.campaignId}>{rotuloCampanha(c.campaignName)}</span></span>
+                  <span className={t.topo}><span className={t.nome} title={c.campaignName || c.campaignId}>{rotuloCampanha(c.campaignName)}</span>
+                    {aprendizado?.get(c.campaignId) && <SeloAprendendo a={aprendizado.get(c.campaignId)!} />}</span>
                   <span className={t.produto}>
                     {/* Cadastrados = o que o painel do ML mostra HOJE; "gastaram" = quem entrou na conta do período.
                         Diferem quando um anúncio saiu da campanha no meio do período (Pura Folha - Full: 0 hoje, 1 gastou). */}
