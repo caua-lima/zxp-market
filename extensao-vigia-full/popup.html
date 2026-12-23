@@ -26,7 +26,7 @@
 <body>
   <button id="pararAlarme" class="alarme" hidden>⏰ PARAR O ALARME</button>
   <h1>Vigia da agenda do Full</h1>
-  <p>Confere de 2 em 2 min, nos minutos pares (12:00, 12:02…), com o seu login do ML neste Chrome. Com data aberta, todo minuto. Funciona com o Chrome aberto.</p>
+  <p>Confere de 30 em 30 segundos, com o seu login do ML neste Chrome. Funciona com o Chrome aberto.</p>
   <label for="endereco">Endereço da vigia (copie no app › aba Full)</label>
   <input id="endereco" type="url" placeholder="https://…/api/widget/vigias?t=…" autocomplete="off">
   <div class="acoes">
@@ -38,7 +38,9 @@
     <input id="numeros" type="text" inputmode="numeric" placeholder="80517703, 80517704, 80517705" autocomplete="off">
     <button id="vigiar" class="pri">Vigiar</button>
   </div>
-  <p class="mudo" style="margin-top:-4px">Ou abra a página de agendamento do envio no ML neste Chrome: ele entra sozinho.</p>
+  <label for="limite">Só avisar se abrir até o dia (opcional)</label>
+  <input id="limite" type="date" style="color-scheme:dark;margin-bottom:10px">
+  <p class="mudo" style="margin-top:-4px">Com o dia preenchido, vaga depois dele não toca. Vazio: qualquer data toca. Ou abra a página de agendamento do envio no ML neste Chrome: ele entra sozinho.</p>
   <p class="mudo">O alarme só toca com data na <b>Coleta a domicílio</b>, nos endereços marcados abaixo. Veículo particular, transportadora e fornecedor não contam.</p>
   <label>Endereço da coleta (marque o seu)</label>
   <div id="enderecos" class="mudo" style="margin-bottom:10px">Clique em “Conferir agora” pra carregar os endereços.</div>

@@ -19,3 +19,45 @@ export function datasPorExtenso(datas: readonly string[]): string {
   if (curtas.length <= 1) return (curtas[0] ?? "") + extra;
   return `${curtas.slice(0, -1).join(", ")} e ${curtas[curtas.length - 1]}${extra}`;
 }
+
+/**
+ * O DIA LIMITE (pedido do dono, 22/12/2026): a agenda tinha data, mas só pra
+ * 06/01, e ele precisava de antes. Com limite, a vigia só toca se abrir vaga
+ * NAQUELE DIA OU ANTES; vaga só depois vira "datas_depois" (aparece no cartão,
+ * não toca). Sem limite, qualquer data toca, como sempre foi.
+ *
+ * A extensão tem a mesma conta em extensao-vigia-full/leitura.js
+ * (`estadoComLimite`), pro alarme do PC; um teste garante que as duas batem.
+ */
+
+/** "2026-12-28", ou "" pra qualquer data. Data que não existe: null. */
+export function limiteValido(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
+}
+
+/**
+ * Os dias com vaga que a extensão escreveu no trecho ("com horário: coleta no
+ * endereço escolhido · 2026-12-24, 2027-01-06 · {…}"). Só o pedaço das datas:
+ * o que vem depois é o horário como o ML mandou e pode citar outras datas.
+ */
+export function datasDoTrecho(trecho: unknown): string[] {
+  const m = /^com hor[aá]rio: coleta no endere[cç]o escolhido · (\d{4}-\d{2}-\d{2}(?:, \d{4}-\d{2}-\d{2})*)/i.exec(String(trecho ?? ""));
+  return m ? m[1].split(", ") : [];
+}
+
+/** Os dias que servem: até o limite (inclusive), ou todos quando não há limite. */
+export function datasAteOLimite(datas: readonly string[], limite: string): string[] {
+  return limite ? datas.filter((d) => d <= limite) : [...datas];
+}
+
+/**
+ * Tem vaga: toca ou não? Vaga sem dia legível TOCA mesmo com limite: perder a
+ * vaga custa mais que um aviso a mais.
+ */
+export function estadoComLimite(datas: readonly string[], limite: string): "datas" | "datas_depois" {
+  return !limite || datas.length === 0 || datasAteOLimite(datas, limite).length > 0 ? "datas" : "datas_depois";
+}

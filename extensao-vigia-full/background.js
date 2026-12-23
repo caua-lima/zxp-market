@@ -1,4 +1,4 @@
-import { caminhoDasDatasDaColeta, ESCOLHA_O_ENDERECO, lerRespostaDaColeta } from "./leitura.js";
+import { caminhoDasDatasDaColeta, diaCurto, ESCOLHA_O_ENDERECO, estadoComLimite, lerRespostaDaColeta } from "./leitura.js";
 import { proximoHorario } from "./horario.js";
 import { arquivosDoManifesto, decidirRecarga, lerManifesto } from "./recarga.js";
 import {
@@ -16,6 +16,9 @@ import {
  * lê se abriu data (leitura.js). Abriu: notificação e ALARME aqui no PC e aviso
  * ao app, que faz o celular tocar a cada ~1 min até alguém parar. Nada da conta
  * do ML sai deste navegador.
+ *
+ * Envio com DIA LIMITE (2.11) só toca com vaga até aquele dia; vaga só depois
+ * dele fica no estado "datas_depois": aparece na janelinha e no app, sem alarme.
  */
 
 const ALARME = "vigia-agenda-full";
@@ -175,14 +178,14 @@ const ENDERECO_VENCIDO = "O endereço da vigia não vale mais. No app (aba Full)
  * mudar a lista por aqui (`listaVelha`).
  */
 async function listaDaRodada(endereco) {
-  const { idsVigiados = null, listaVelha = true } = await chrome.storage.local.get(["idsVigiados", "listaVelha"]);
-  if (Array.isArray(idsVigiados) && !listaVelha) return { ids: idsVigiados };
+  const { idsVigiados = null, limites = {}, listaVelha = true } = await chrome.storage.local.get(["idsVigiados", "limites", "listaVelha"]);
+  if (Array.isArray(idsVigiados) && !listaVelha) return { ids: idsVigiados, limites };
   const r = await fetch(endereco, { cache: "no-store" });
   if (r.status === 401) return { vencido: true };
   const j = await r.json();
   const ids = (j.ids || []).map(String);
-  await chrome.storage.local.set({ idsVigiados: ids, listaVelha: false });
-  return { ids };
+  await chrome.storage.local.set({ idsVigiados: ids, limites: j.limites || {}, listaVelha: false });
+  return { ids, limites: j.limites || {} };
 }
 
 export async function conferir() {
@@ -190,6 +193,7 @@ export async function conferir() {
   if (!endereco) return { ok: false, motivo: "sem_endereco" };
 
   let ids = [];
+  let limites = {};
   try {
     const lista = await listaDaRodada(endereco);
     if (lista.vencido) {
@@ -197,6 +201,7 @@ export async function conferir() {
       return { ok: false, motivo: "codigo_invalido" };
     }
     ids = lista.ids;
+    limites = lista.limites;
   } catch {
     await chrome.storage.local.set({ ultimo: { em: Date.now(), erro: "Sem conexão com o app." } });
     return { ok: false, motivo: "sem_rede" };
@@ -215,8 +220,10 @@ export async function conferir() {
     if (leitura.estado === "login" && antes !== "login") {
       notificar(id, "Vigia do Full: entre no Mercado Livre", "Este Chrome saiu da conta do ML. Entre de novo pra vigia continuar.");
     }
-    lote.push({ inboundId: String(id), estado: leitura.estado, trecho: String(leitura.trecho || "").slice(0, 300) });
-    linhas.push({ id, estado: leitura.estado, antes, datas: leitura.datas || [] });
+    const datas = leitura.datas || [];
+    const estado = estadoComLimite(leitura.estado, datas, limites[id]);
+    lote.push({ inboundId: String(id), estado, trecho: String(leitura.trecho || "").slice(0, 300) });
+    linhas.push({ id, estado, antes, datas });
   }
 
   /**
@@ -233,26 +240,30 @@ export async function conferir() {
       let segunda = { estado: "indefinido", datas: [], trecho: "" };
       try { segunda = await lerEnvio(l.id); } catch { /* rede: não confirma */ }
       const item = lote.find((x) => x.inboundId === String(l.id));
+      const visto = item ? item.trecho : "";
+      const confirmado = estadoComLimite(segunda.estado, segunda.datas, limites[l.id]);
       if (segunda.estado === "datas") {
-        l.datas = segunda.datas || l.datas;
-        const quando = l.datas.length ? ` Datas: ${l.datas.map((d) => d.slice(8, 10) + "/" + d.slice(5, 7)).join(", ")}.` : "";
-        notificar(l.id, `Agenda do Full liberada · envio #${l.id}`, `Tem horário livre pra agendar.${quando} Abra o Mercado Livre e agende já.`);
+        // O app tira os dias do trecho: vale o da segunda leitura.
+        l.datas = segunda.datas || [];
+        if (item) item.trecho = String(segunda.trecho || "").slice(0, 300);
+      }
+      if (confirmado === "datas") continue;
+      if (confirmado === "datas_depois") {
+        // A vaga até o limite sumiu e sobrou só a de depois: não toca.
+        l.estado = confirmado;
+        if (item) item.estado = confirmado;
         continue;
       }
       // Sumiu na segunda pergunta: não toca. O trecho guarda o que a primeira viu.
-      const visto = item ? item.trecho : "";
       l.estado = segunda.estado === "indefinido" ? "sem_datas" : segunda.estado;
+      l.datas = [];
       if (item) { item.estado = l.estado; item.trecho = `horário sumiu na conferência (${CONFERENCIA_MS / 1000} s) · antes: ${visto}`.slice(0, 300); }
       const { descartes = [] } = await chrome.storage.local.get("descartes");
       descartes.unshift({ em: Date.now(), id: String(l.id), visto });
       await chrome.storage.local.set({ descartes: descartes.slice(0, 20) });
     }
   }
-  let mudou = false;
-  for (const l of linhas) { if (estados[l.id] !== l.estado) mudou = true; estados[l.id] = l.estado; delete l.antes; delete l.datas; }
-  // Envio que saiu da vigia (parado no app) não conta mais pra nada aqui — nem pro alarme.
-  const conferidos = new Set(linhas.map((l) => String(l.id)));
-  for (const k of Object.keys(estados)) if (!conferidos.has(k)) delete estados[k];
+  const mudou = linhas.some((l) => l.antes !== l.estado);
 
   // A rodada inteira numa requisição só (com data, é ela que faz o celular tocar de novo).
   // A resposta traz a lista da próxima rodada e os envios com alarme parado no app.
@@ -278,14 +289,32 @@ export async function conferir() {
     }
     const j = await r.json();
     silenciados = (j.silenciados || []).map(String);
-    if (Array.isArray(j.ids)) await chrome.storage.local.set({ idsVigiados: j.ids.map(String) });
+    if (Array.isArray(j.ids)) {
+      limites = j.limites || {};
+      await chrome.storage.local.set({ idsVigiados: j.ids.map(String), limites });
+      // O limite pode ter mudado no app desde a última conversa: vale o de agora.
+      for (const l of linhas) l.estado = estadoComLimite(l.estado, l.datas, limites[l.id]);
+    }
   } catch { /* sem rede: o alarme do PC segue pelo que se leu aqui; a próxima rodada conta ao app */ }
 
   const algumaData = linhas.some((l) => l.estado === "datas");
+  // Abriu AGORA (já conferido duas vezes e com o limite de agora): avisa no PC.
+  const abriram = linhas.filter((l) => l.estado === "datas" && l.antes !== "datas");
+  for (const l of abriram) {
+    const limite = limites[l.id];
+    const servem = limite ? l.datas.filter((d) => d <= limite) : l.datas;
+    const quando = servem.length ? ` Datas: ${servem.map(diaCurto).join(", ")}.` : "";
+    notificar(l.id, `Agenda do Full liberada · envio #${l.id}`, `Tem horário livre pra agendar.${quando} Abra o Mercado Livre e agende já.`);
+  }
+  for (const l of linhas) { estados[l.id] = l.estado; l.limite = limites[l.id] || ""; delete l.antes; }
+  // Envio que saiu da vigia (parado no app) não conta mais pra nada aqui — nem pro alarme.
+  const conferidos = new Set(linhas.map((l) => String(l.id)));
+  for (const k of Object.keys(estados)) if (!conferidos.has(k)) delete estados[k];
 
   // Alarme do PC: toca enquanto houver data que ninguém parou (aqui ou no app).
   const { alarmeParado = {} } = await chrome.storage.local.get("alarmeParado");
-  for (const l of linhas) if (l.estado !== "datas") delete alarmeParado[l.id]; // fechou: a próxima abertura toca de novo
+  // Fechou, ou acabou de abrir: o "parado" de antes não vale pra esta abertura.
+  for (const l of linhas) if (l.estado !== "datas" || abriram.includes(l)) delete alarmeParado[l.id];
   for (const id of silenciados) alarmeParado[id] = true;
   await chrome.storage.local.set({ alarmeParado });
   const deveTocar = linhas.some((l) => l.estado === "datas" && !alarmeParado[l.id]);
@@ -293,7 +322,7 @@ export async function conferir() {
 
   // Sinal de vida: tudo conferido e ainda sem data → "ainda sem data" no celular, uma vez por hora.
   const { pulso = true, ultimoPulso = 0 } = await chrome.storage.local.get(["pulso", "ultimoPulso"]);
-  const semData = linhas.filter((l) => l.estado === "sem_datas").map((l) => String(l.id));
+  const semData = linhas.filter((l) => l.estado === "sem_datas" || l.estado === "datas_depois").map((l) => String(l.id));
   if (pulso && !algumaData && semData.length > 0 && horaDe(Date.now()) !== horaDe(ultimoPulso)) {
     try {
       await fetch(endereco, {
@@ -321,9 +350,10 @@ const vistosAgora = new Set();
 
 /**
  * Passa a vigiar um envio. Pela aba aberta (automático) ou pelo campo da
- * janelinha (`manual`, que responde o que aconteceu com cada número).
+ * janelinha (`manual`, que responde o que aconteceu com cada número). Com
+ * `limite`, entra também o envio que tem data, mas só depois daquele dia.
  */
-async function vigiarEnvio(id, { manual = false } = {}) {
+async function vigiarEnvio(id, { manual = false, limite = "" } = {}) {
   if (!manual) {
     if (vistosAgora.has(id)) return { ok: false };
     vistosAgora.add(id);
@@ -334,25 +364,39 @@ async function vigiarEnvio(id, { manual = false } = {}) {
   try {
     const lista = await fetch(endereco, { cache: "no-store" });
     if (!lista.ok) return { ok: false, texto: "O endereço da vigia não vale mais: copie o do app e Salvar." };
-    if (((await lista.json()).ids || []).includes(id)) return { ok: true, texto: `#${id}: já está sendo vigiado.` };
+    const ate = limite ? ` Só toca com vaga até ${diaCurto(limite)}.` : "";
+    if (((await lista.json()).ids || []).includes(id)) {
+      if (!limite) return { ok: true, texto: `#${id}: já está sendo vigiado.` };
+      const troca = await fetch(endereco, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ definirLimite: true, inboundId: id, limite }),
+      });
+      if (!troca.ok) return { ok: false, texto: `#${id}: não consegui mudar o limite. Tente de novo.` };
+      await chrome.storage.local.set({ listaVelha: true });
+      return { ok: true, texto: `#${id}: já está sendo vigiado.${ate}` };
+    }
     const leitura = await lerEnvio(id);
-    if (leitura.estado === "datas") return { ok: false, texto: `#${id}: JÁ TEM DATA na coleta do seu endereço — agende agora no ML.` };
+    const estado = estadoComLimite(leitura.estado, leitura.datas, limite);
+    if (estado === "datas") {
+      const dias = leitura.datas.length ? ` (${leitura.datas.map(diaCurto).join(", ")})` : "";
+      return { ok: false, texto: `#${id}: JÁ TEM DATA${dias} na coleta do seu endereço — agende agora no ML.${limite ? "" : " Se precisa de antes, preencha o dia limite."}` };
+    }
     if (leitura.estado === "login") return { ok: false, texto: `#${id}: entre no Mercado Livre neste Chrome e tente de novo.` };
     if (leitura.trecho === ESCOLHA_O_ENDERECO) return { ok: false, texto: `#${id}: marque primeiro o endereço da coleta aqui embaixo.` };
-    if (leitura.estado !== "sem_datas") return { ok: false, texto: `#${id}: não consegui ler esse envio no ML. Confira o número e tente de novo.` };
+    if (estado !== "sem_datas" && estado !== "datas_depois") return { ok: false, texto: `#${id}: não consegui ler esse envio no ML. Confira o número e tente de novo.` };
     const resp = await fetch(endereco, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ inboundId: id, estado: "sem_datas", trecho: "", novo: true }),
+      body: JSON.stringify({ inboundId: id, estado, trecho: String(leitura.trecho || "").slice(0, 300), novo: true, limite }),
     });
     if (resp.status === 409) {
       if (!manual) notificar(id, `Vigia do Full: limite de ${MAX_ENVIOS} envios`, `Pare um envio no app (aba Full) pra vigiar o #${id}.`);
       return { ok: false, texto: `#${id}: já são ${MAX_ENVIOS} envios vigiados. Pare um no app (aba Full).` };
     }
     if (!resp.ok) return { ok: false, texto: `#${id}: o app recusou. Tente de novo.` };
-    estados[id] = "sem_datas";
+    estados[id] = estado;
     await chrome.storage.local.set({ estados, listaVelha: true });
     if (!manual) notificar(id, `Vigiando o envio #${id}`, "Está sem data. Quando o ML abrir agenda, chega o aviso aqui e no celular.");
-    return { ok: true, texto: `#${id}: vigiando.` };
+    return { ok: true, novo: true, texto: `#${id}: vigiando.${ate}` };
   } catch {
     vistosAgora.delete(id);
     return { ok: false, texto: `#${id}: sem conexão. Tente de novo.` };
@@ -361,15 +405,15 @@ async function vigiarEnvio(id, { manual = false } = {}) {
 
 async function vigiarSeEstiverSemData(id) {
   const r = await vigiarEnvio(id);
-  if (r.ok && r.texto && r.texto.endsWith("vigiando.")) conferir();
+  if (r.novo) conferir();
 }
 
 /** O campo da janelinha: vários números de uma vez ("80517703, 80517704 80517705"). */
-async function vigiarVarios(texto) {
+async function vigiarVarios(texto, limite = "") {
   const ids = [...new Set(String(texto || "").match(/\d{5,15}/g) || [])].slice(0, MAX_ENVIOS);
   if (ids.length === 0) return { linhas: ["Digite o número do envio (ex.: 80517703)."] };
   const linhas = [];
-  for (const id of ids) linhas.push((await vigiarEnvio(id, { manual: true })).texto);
+  for (const id of ids) linhas.push((await vigiarEnvio(id, { manual: true, limite })).texto);
   await conferir();
   return { linhas };
 }
@@ -539,11 +583,12 @@ chrome.notifications.onClicked.addListener((nid) => {
 });
 // A janelinha pede "conferir agora".
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
-  if (msg && msg.tipo === "conferir") { conferir().then(responder); return true; }
+  // Pedido na mão: busca a lista e os limites de agora no app, em vez dos guardados.
+  if (msg && msg.tipo === "conferir") { chrome.storage.local.set({ listaVelha: true }).then(conferir).then(responder); return true; }
   if (msg && msg.tipo === "envios") { sincronizarEnvios().then(responder); return true; }
   if (msg && msg.tipo === "custos") { custosDoDash(!!msg.forcar).then(responder); return true; }
   if (msg && msg.tipo === "simular") { simularVaga().then(responder); return true; }
-  if (msg && msg.tipo === "vigiar") { vigiarVarios(msg.texto).then(responder); return true; }
+  if (msg && msg.tipo === "vigiar") { vigiarVarios(msg.texto, msg.limite || "").then(responder); return true; }
   if (msg && msg.tipo === "parar_alarme") { silenciarTudo().then(() => responder({ ok: true })); return true; }
   if (msg && msg.tipo === "proxima") { chrome.alarms.get(ALARME).then((a) => responder({ em: a ? a.scheduledTime : 0 })); return true; }
   if (msg && msg.tipo === "alarme_tocando") { alarmeTocando().then((t) => responder({ tocando: t })); return true; }

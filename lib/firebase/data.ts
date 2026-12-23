@@ -1258,7 +1258,9 @@ export type VigiaAgendaFull = {
   avisadoEm?: number;
   consultas?: number;
   /** O que a extensão do Chrome (logada no ML) viu na última vez. O nome ficou da tentativa com o iPhone. */
-  iphone?: { estado: "datas" | "sem_datas" | "login" | "indefinido"; em: number; trecho?: string };
+  iphone?: { estado: "datas" | "datas_depois" | "sem_datas" | "login" | "indefinido"; em: number; trecho?: string };
+  /** Só toca com vaga até este dia (AAAA-MM-DD); vazio = qualquer data. */
+  limite?: string;
   /** Modo despertador: quantas vezes o celular já tocou por esta data e se alguém parou. */
   alarme?: { toques?: number; ultimoToqueEm?: number; silenciadoEm?: number; desde?: number };
 };

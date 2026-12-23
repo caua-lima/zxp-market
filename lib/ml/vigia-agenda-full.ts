@@ -25,9 +25,13 @@ export const MAX_VIGIAS = 25;
  */
 export const DOC_DA_EXTENSAO = "_extensao";
 
-/** O push "Agenda do Full liberada". Sem datas (o iPhone só vê que abriu), o texto não as cita. */
+/**
+ * O push "Agenda do Full liberada", com os dias que servem. `marca` separa um
+ * aviso do outro (o dia de hoje + a data que abriu): a mesma vaga que fecha e
+ * reabre amanhã avisa de novo.
+ */
 export async function avisarAgendaLiberada(id: string, datas: string[], marca = ""): Promise<number> {
-  const dedupeKey = `full_agenda:${id}:${datas[0] ?? marca}`;
+  const dedupeKey = `full_agenda:${id}:${[marca, datas[0]].filter(Boolean).join(":")}`;
   const titulo = `Agenda do Full liberada · envio #${id}`;
   const corpo = datas.length
     ? `Data livre: ${datasPorExtenso(datas)}. Abra o Mercado Livre e agende o envio já — vaga some rápido.`
@@ -58,10 +62,10 @@ export async function avisarAgendaLiberada(id: string, datas: string[], marca = 
 export const MAX_TOQUES = 20;
 export const INTERVALO_DO_TOQUE_MS = 50_000;
 
-export async function repetirAlarmeDaAgenda(id: string, toque: number, desde: number): Promise<number> {
+export async function repetirAlarmeDaAgenda(id: string, toque: number, desde: number, datas: string[] = []): Promise<number> {
   const pushId = `full_agenda:${id}:toque:${desde}:${toque}`;
   const titulo = `⏰ ACORDA! Abriu data no Full (${toque}/${MAX_TOQUES})`;
-  const corpo = `Envio #${id}: agende antes que a vaga suma. Abra o app e toque em "Parar o alarme".`;
+  const corpo = `Envio #${id}${datas.length ? ` · ${datasPorExtenso(datas)}` : ""}: agende antes que a vaga suma. Abra o app e toque em "Parar o alarme".`;
   return enviarEPersistirEntrega(pushId, "full_agenda", {
     // Tag nova a cada toque: o sistema trata como aviso novo e toca de novo.
     ...buildPayload(pushId, "full_agenda", titulo, corpo, { orderId: "", tag: `full-agenda-${id}-toque-${toque}` }),
@@ -77,13 +81,15 @@ export const JANELA_DO_PULSO_MS = 5 * 60_000;
  * Leve de propósito: só o push (sem evento na Central), a MESMA tag (um
  * substitui o outro, nunca empilha), validade curta e sem furar o horário
  * silencioso. O id por janela de 5 min faz a repetição dentro dela não sair.
+ * `notas` explica o envio com dia limite ("até 28/12; só abriu 06/01").
  */
-export async function avisarAindaSemData(ids: string[], dono: string, agora = Date.now()): Promise<number> {
+export async function avisarAindaSemData(ids: string[], dono: string, agora = Date.now(), notas: Record<string, string> = {}): Promise<number> {
   const janela = Math.floor(agora / JANELA_DO_PULSO_MS);
   const pushId = `full_agenda_status:${dono.replace(/[^A-Za-z0-9_-]/g, "_")}:${janela}`;
   const hora = new Date(agora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
   const titulo = "Vigia do Full: ainda sem data";
-  const lista = ids.length <= 4 ? ids.map((i) => `#${i}`).join(", ") : `${ids.slice(0, 3).map((i) => `#${i}`).join(", ")} e mais ${ids.length - 3}`;
+  const nome = (i: string) => `#${i}${notas[i] ? ` (${notas[i]})` : ""}`;
+  const lista = ids.length <= 4 ? ids.map(nome).join(", ") : `${ids.slice(0, 3).map(nome).join(", ")} e mais ${ids.length - 3}`;
   const corpo = `${lista} · conferido às ${hora}. Quando abrir data, chega outro aviso.`;
   return enviarEPersistirEntrega(pushId, "full_agenda_status", {
     ...buildPayload(pushId, "full_agenda_status", titulo, corpo, { orderId: "", tag: "full-agenda-status" }),

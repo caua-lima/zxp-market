@@ -1,5 +1,15 @@
+import { diaCurto } from "./leitura.js";
+
 const ROTULO = { datas: "DATA LIBERADA — agende já", sem_datas: "sem data", login: "entre no ML neste Chrome", indefinido: "não deu pra ler" };
 const $ = (id) => document.getElementById(id);
+
+/** O estado do envio em palavras, com os dias que abriram e o limite. */
+function situacao(l) {
+  const dias = (l.datas || []).map(diaCurto).join(", ");
+  if (l.estado === "datas_depois") return `só ${dias} (você quer até ${diaCurto(l.limite)})`;
+  if (l.estado === "datas" && dias) return `${ROTULO.datas} (${dias})`;
+  return (ROTULO[l.estado] || l.estado) + (l.limite ? ` até ${diaCurto(l.limite)}` : "");
+}
 
 function mostrar(ultimo) {
   const lista = $("lista");
@@ -11,7 +21,7 @@ function mostrar(ultimo) {
     const a = document.createElement("span");
     a.textContent = `#${l.id}`;
     const b = document.createElement("span");
-    b.textContent = ROTULO[l.estado] || l.estado;
+    b.textContent = situacao(l);
     b.className = l.estado;
     li.append(a, b);
     lista.append(li);
@@ -104,7 +114,7 @@ $("vigiar").addEventListener("click", async () => {
   $("vigiar").disabled = true;
   $("msg").textContent = "Conferindo no ML…";
   $("msg").className = "mudo";
-  const r = await chrome.runtime.sendMessage({ tipo: "vigiar", texto: $("numeros").value }).catch(() => null);
+  const r = await chrome.runtime.sendMessage({ tipo: "vigiar", texto: $("numeros").value, limite: $("limite").value }).catch(() => null);
   $("vigiar").disabled = false;
   $("msg").textContent = r && r.linhas ? r.linhas.join("  ·  ") : "Não consegui agora. Tente de novo.";
   if (r && r.linhas && r.linhas.every((l) => /vigiando|já está/.test(l))) $("numeros").value = "";

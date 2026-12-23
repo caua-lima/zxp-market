@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { caminhoDasDatasDaColeta, ESCOLHA_O_ENDERECO, lerRespostaDaColeta, temHorarioLivre } from "../../extensao-vigia-full/leitura.js";
+import { caminhoDasDatasDaColeta, ESCOLHA_O_ENDERECO, estadoComLimite as estadoNaExtensao, lerRespostaDaColeta, temHorarioLivre } from "../../extensao-vigia-full/leitura.js";
 import { proximoHorario } from "../../extensao-vigia-full/horario.js";
+import { datasAteOLimite, datasDoTrecho, estadoComLimite, limiteValido } from "./agenda-full";
 
 /**
  * O formato real de schedule-availability?shipment_type=pickup (03/11/2026):
@@ -120,5 +121,45 @@ describe("proximoHorario (extensão do Chrome)", () => {
 
   it("com data aberta, todo minuto cheio", () => {
     expect(proximoHorario(1, as(21, 47, 12))).toBe(as(21, 48));
+  });
+});
+
+describe("dia limite: só toca com vaga até aquele dia", () => {
+  it("o app lê os dias do trecho que a extensão de verdade escreve, sem pegar datas do horário", () => {
+    const comHorario = { availability: [{ address: { ...end(33, "Rua Dois", "81", "Mogi Guaçu"), errors: [] }, schedule_slots: [
+      { date: "2027-01-06T00:00:00.000-03:00", available_slots: [{ from: "2026-12-01T08:00" }] },
+      { date: "2026-12-28T00:00:00.000-03:00", available_slots: [{ from: "2026-12-01T08:00" }] },
+    ] }] };
+    const { trecho } = lerRespostaDaColeta(200, URL_API, comHorario, ["33"]);
+    expect(datasDoTrecho(trecho)).toEqual(["2026-12-28", "2027-01-06"]);
+    expect(datasDoTrecho("sem horário na coleta (endereço escolhido)")).toEqual([]);
+    expect(datasDoTrecho(undefined)).toEqual([]);
+  });
+
+  it("limite 28/12: 28/12 toca, 29/12 e 06/01 não; e o app e a extensão dão a mesma resposta", () => {
+    const casos: [string[], string, string][] = [
+      [["2027-01-06"], "2026-12-28", "datas_depois"],
+      [["2026-12-29"], "2026-12-28", "datas_depois"],
+      [["2026-12-28"], "2026-12-28", "datas"],
+      [["2026-12-24", "2027-01-06"], "2026-12-28", "datas"],
+      [["2027-01-06"], "", "datas"], // sem limite: qualquer data
+      [[], "2026-12-28", "datas"], // tem vaga, mas o dia não veio: melhor tocar que perder
+    ];
+    for (const [datas, limite, esperado] of casos) {
+      expect(estadoComLimite(datas, limite)).toBe(esperado);
+      expect(estadoNaExtensao("datas", datas, limite)).toBe(esperado);
+    }
+    for (const e of ["sem_datas", "login", "indefinido"]) expect(estadoNaExtensao(e, [], "2026-12-28")).toBe(e);
+  });
+
+  it("no aviso só entram os dias que servem", () => {
+    expect(datasAteOLimite(["2026-12-24", "2027-01-06"], "2026-12-28")).toEqual(["2026-12-24"]);
+    expect(datasAteOLimite(["2026-12-24", "2027-01-06"], "")).toHaveLength(2);
+  });
+
+  it("limite: dia de verdade ou vazio; o resto é recusado", () => {
+    expect(limiteValido("2026-12-28")).toBe("2026-12-28");
+    for (const vazio of ["", null, undefined]) expect(limiteValido(vazio)).toBe("");
+    for (const torto of ["28/12", "2026-02-31", "2026-13-01", "amanhã"]) expect(limiteValido(torto)).toBeNull();
   });
 });

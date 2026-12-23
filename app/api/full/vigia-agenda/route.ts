@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { inboundValido } from "@/lib/domain/agenda-full";
-import { COLECAO_VIGIAS, testarAvisoDaAgenda } from "@/lib/ml/vigia-agenda-full";
+import { inboundValido, limiteValido } from "@/lib/domain/agenda-full";
+import { COLECAO_VIGIAS, MAX_VIGIAS, testarAvisoDaAgenda } from "@/lib/ml/vigia-agenda-full";
 
 export const maxDuration = 30;
 
@@ -27,15 +27,35 @@ export async function POST(req: Request) {
     const ok = await getAdminDb().collection(COLECAO_VIGIAS).doc(alvo).update({ "alarme.silenciadoEm": Date.now() }).then(() => true, () => false);
     return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
   }
-  const corpo = (await req.json().catch(() => null)) as { inboundId?: unknown } | null;
+  const corpo = (await req.json().catch(() => null)) as { inboundId?: unknown; limite?: unknown } | null;
   const id = inboundValido(corpo?.inboundId);
   if (!id) return NextResponse.json({ error: "envio_invalido", mensagem: "Use o número do envio como o ML mostra, ex.: 80517703." }, { status: 400 });
 
+  const limite = limiteValido(corpo?.limite);
+  if (limite === null) return NextResponse.json({ error: "limite_invalido", mensagem: "Escolha um dia válido pro limite." }, { status: 400 });
+  // A extensão confere até MAX_VIGIAS: além disso o envio ficaria na lista sem ninguém olhar.
+  const ativas = await getAdminDb().collection(COLECAO_VIGIAS).where("ativa", "==", true).limit(MAX_VIGIAS).get();
+  if (ativas.docs.length >= MAX_VIGIAS && !ativas.docs.some((d) => d.id === id)) {
+    return NextResponse.json({ error: "limite_de_vigias", mensagem: `Já são ${MAX_VIGIAS} envios vigiados. Pare um pra vigiar outro.` }, { status: 409 });
+  }
+
   await getAdminDb().collection(COLECAO_VIGIAS).doc(id).set({
     inboundId: id, ativa: true, criadoEm: Date.now(), criadoPor: gate.email.toLowerCase(),
-    ultimaConsulta: 0, estado: "aguardando", datas: [], detalhe: "", avisadoDatas: "",
+    ultimaConsulta: 0, estado: "aguardando", datas: [], detalhe: "", avisadoDatas: "", limite,
   }, { merge: false });
   return NextResponse.json({ ok: true, inboundId: id });
+}
+
+/** O dia limite de um envio já vigiado ("só tocar se abrir até…"; vazio = qualquer data). */
+export async function PATCH(req: Request) {
+  const gate = await requireAccess(req, { capacidade: "editar_estoque" });
+  if (gate instanceof NextResponse) return gate;
+  const corpo = (await req.json().catch(() => null)) as { inboundId?: unknown; limite?: unknown } | null;
+  const id = inboundValido(corpo?.inboundId);
+  const limite = limiteValido(corpo?.limite);
+  if (!id || limite === null) return NextResponse.json({ error: "invalido" }, { status: 400 });
+  const ok = await getAdminDb().collection(COLECAO_VIGIAS).doc(id).update({ limite }).then(() => true, () => false);
+  return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
 }
 
 export async function DELETE(req: Request) {

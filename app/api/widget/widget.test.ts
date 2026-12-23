@@ -40,12 +40,12 @@ vi.mock("@/lib/firebase/admin", () => {
   };
 });
 vi.mock("server-only", () => ({}));
-const avisosVigia = vi.hoisted(() => ({ lista: [] as string[], pulsos: [] as string[][], toques: [] as string[] }));
+const avisosVigia = vi.hoisted(() => ({ lista: [] as string[], pulsos: [] as string[][], toques: [] as string[], datas: [] as string[][], notas: [] as Record<string, string>[] }));
 vi.mock("@/lib/ml/vigia-agenda-full", () => ({
   COLECAO_VIGIAS: "full_agenda_vigias",
-  avisarAgendaLiberada: vi.fn(async (id: string) => { avisosVigia.lista.push(id); return 1; }),
+  avisarAgendaLiberada: vi.fn(async (id: string, datas: string[]) => { avisosVigia.lista.push(id); avisosVigia.datas.push(datas); return 1; }),
   testarAvisoDaAgenda: vi.fn(async () => 2),
-  avisarAindaSemData: vi.fn(async (ids: string[]) => { avisosVigia.pulsos.push(ids); return 1; }),
+  avisarAindaSemData: vi.fn(async (ids: string[], _dono: string, _agora: number, notas: Record<string, string>) => { avisosVigia.pulsos.push(ids); avisosVigia.notas.push(notas); return 1; }),
   repetirAlarmeDaAgenda: vi.fn(async (id: string, toque: number) => { avisosVigia.toques.push(`${id}#${toque}`); return 1; }),
   MAX_TOQUES: 3,
   MAX_VIGIAS: 5,
@@ -159,14 +159,14 @@ describe("vigia pela extensão do Chrome (/api/widget/vigias)", () => {
     docs.m.set("full_agenda_vigias/80517703", { inboundId: "80517703", ativa: true });
     docs.m.set("full_agenda_vigias/90000001", { inboundId: "90000001", ativa: false });
     const { url } = await gerarVigia();
-    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: [] });
+    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: [], limites: {} });
   });
 
   it("parar o alarme pela extensão: o GET passa a dizer que está silenciado", async () => {
     docs.m.set("full_agenda_vigias/80517703", { inboundId: "80517703", ativa: true, alarme: { toques: 2 } });
     const { url } = await gerarVigia();
     expect((await postar(url, { silenciar: true, inboundId: "80517703" })).status).toBe(200);
-    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"] });
+    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"], limites: {} });
   });
 
   it("iPhone viu data: avisa UMA vez; fechou e abriu de novo: avisa de novo", async () => {
@@ -186,7 +186,7 @@ describe("vigia pela extensão do Chrome (/api/widget/vigias)", () => {
     const { url } = await gerarVigia();
     expect((await postar(url, { inboundId: "80517703", estado: "sem_datas", novo: true })).status).toBe(200);
     expect(docs.m.get("full_agenda_vigias/80517703")).toMatchObject({ ativa: true, estado: "sem_datas", origem: "extensao", criadoPor: "dono@a.com" });
-    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: [] });
+    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: [], limites: {} });
     // com data aberta não entra sozinho (a pessoa provavelmente está agendando)
     expect((await postar(url, { inboundId: "80517704", estado: "datas", novo: true })).status).toBe(404);
     for (const n of [1, 2, 3, 4]) docs.m.set(`full_agenda_vigias/9000000${n}`, { inboundId: `9000000${n}`, ativa: true });
@@ -254,11 +254,11 @@ describe("vigia pela extensão do Chrome (/api/widget/vigias)", () => {
     expect(avisosVigia.lista).toEqual([]);
     expect(avisosVigia.toques).toEqual([]);
     expect(docs.m.get("full_agenda_vigias/80517703")).toMatchObject({ iphone: { estado: "indefinido" }, avisadoDatas: "" });
-    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"] });
+    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"], limites: {} });
     // a 1.8 (horário em veículo particular/transportadora/fornecedor) também não toca
     await postar(url, { inboundId: "80517703", estado: "datas", trecho: "com horário: ftl, ftlp, supplier · 2026-11-04" });
     expect(avisosVigia.lista).toEqual([]);
-    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"] });
+    expect(await (await listar(req(url))).json()).toEqual({ ids: ["80517703"], silenciados: ["80517703"], limites: {} });
     // a 1.9 (coleta em QUALQUER endereço, até um antigo em outra cidade) também não toca
     await postar(url, { inboundId: "80517703", estado: "datas", trecho: "com horário: coleta · 2026-11-05" });
     expect(avisosVigia.lista).toEqual([]);
@@ -279,13 +279,101 @@ describe("vigia pela extensão do Chrome (/api/widget/vigias)", () => {
       { inboundId: "99999999", estado: "datas", trecho: COLETA }, // não vigiado: ignora
     ] });
     const j = await resp.json();
-    expect(j).toMatchObject({ ok: true, avisos: 1, silenciados: ["80000004"] });
+    expect(j).toMatchObject({ ok: true, avisos: 1 });
+    // a parada no app e a da versão antiga, que o PC deixa de bipar já nesta rodada
+    expect([...j.silenciados].sort()).toEqual(["80000003", "80000004"]);
     expect([...j.ids].sort()).toEqual(["80000001", "80000002", "80000003", "80000004"]);
     expect(avisosVigia.lista).toEqual(["80000002"]);
     expect(docs.m.get("full_agenda_vigias/80000001")).toMatchObject({ iphone: { em: 1 } });
     expect(docs.m.get("full_agenda_vigias/80000002")).toMatchObject({ estado: "datas_liberadas", iphone: { estado: "datas" } });
     expect(docs.m.get("full_agenda_vigias/80000003")).toMatchObject({ iphone: { estado: "indefinido" } });
     expect(docs.m.get("full_agenda_vigias/_extensao")).toMatchObject({ envios: 4 });
+  });
+
+  describe("dia limite (22/12: abriu 06/01 e ele precisava até 28/12)", () => {
+    const comDatas = (...d: string[]) => `com horário: coleta no endereço escolhido · ${d.join(", ")} · {"from":"2026-12-01"}`;
+    const ID = "84700001";
+    const CHAVE = `full_agenda_vigias/${ID}`;
+    const zerar = () => { for (const l of Object.values(avisosVigia)) l.length = 0; };
+    const ler = async (url: string, trecho: string, estado = "datas") => (await postar(url, { lote: [{ inboundId: ID, estado, trecho }] })).json();
+
+    it("vaga só depois do limite: não toca no celular, manda o PC calar e guarda o dia que abriu", async () => {
+      zerar();
+      docs.m.set(CHAVE, { inboundId: ID, ativa: true, limite: "2026-12-28" });
+      const { url } = await gerarVigia();
+      const j = await ler(url, comDatas("2027-01-06"));
+      expect(avisosVigia.lista).toEqual([]);
+      expect(j).toMatchObject({ avisos: 0, limites: { [ID]: "2026-12-28" }, silenciados: [ID] });
+      expect(docs.m.get(CHAVE)).toMatchObject({ iphone: { estado: "datas_depois", trecho: comDatas("2027-01-06") } });
+    });
+
+    it("abriu no próprio dia limite: toca, dizendo só os dias que servem, e o PC não fica calado", async () => {
+      zerar();
+      docs.m.set(CHAVE, { inboundId: ID, ativa: true, limite: "2026-12-28" });
+      const { url } = await gerarVigia();
+      await ler(url, comDatas("2027-01-06"));
+      const j = await ler(url, comDatas("2026-12-28", "2027-01-06"));
+      expect(avisosVigia.lista).toEqual([ID]);
+      expect(avisosVigia.datas).toEqual([["2026-12-28"]]);
+      expect(j).toMatchObject({ avisos: 1, silenciados: [] });
+    });
+
+    it("a vaga boa sumiu e sobrou só a de depois: para de tocar; se voltar, toca de novo", async () => {
+      zerar();
+      docs.m.set(CHAVE, { inboundId: ID, ativa: true, limite: "2026-12-28" });
+      const { url } = await gerarVigia();
+      await ler(url, comDatas("2026-12-24", "2027-01-06"));
+      await ler(url, comDatas("2027-01-06"), "datas_depois");
+      expect(docs.m.get(CHAVE)).toMatchObject({ estado: "sem_datas", avisadoDatas: "", alarme: { toques: 0 } });
+      await ler(url, comDatas("2026-12-26", "2027-01-06"));
+      expect(avisosVigia.lista).toEqual([ID, ID]);
+    });
+
+    it("quem decide é o limite gravado no app, mesmo se a extensão estiver com o antigo", async () => {
+      zerar();
+      docs.m.set(CHAVE, { inboundId: ID, ativa: true, limite: "" });
+      const { url } = await gerarVigia();
+      await ler(url, comDatas("2027-01-06"), "datas_depois");
+      expect(avisosVigia.lista).toEqual([ID]);
+    });
+
+    it("envio que já tem data pra 06/01 entra na vigia quando vem com limite; sem limite, não", async () => {
+      zerar();
+      docs.m.delete(CHAVE);
+      const { url } = await gerarVigia();
+      const corpo = { inboundId: ID, estado: "datas_depois", trecho: comDatas("2027-01-06"), novo: true };
+      expect((await postar(url, corpo)).status).toBe(404);
+      expect((await postar(url, { ...corpo, limite: "28/12" })).status).toBe(400);
+      expect((await postar(url, { ...corpo, limite: "2026-12-28" })).status).toBe(200);
+      expect(docs.m.get(CHAVE)).toMatchObject({ ativa: true, limite: "2026-12-28", iphone: { estado: "datas_depois" } });
+      expect(avisosVigia.lista).toEqual([]);
+    });
+
+    it("a extensão muda o limite de um envio vigiado; dia torto é recusado", async () => {
+      docs.m.set(CHAVE, { inboundId: ID, ativa: true });
+      const { url } = await gerarVigia();
+      expect((await postar(url, { definirLimite: true, inboundId: ID, limite: "2026-12-28" })).status).toBe(200);
+      expect(docs.m.get(CHAVE)).toMatchObject({ limite: "2026-12-28" });
+      expect((await postar(url, { definirLimite: true, inboundId: ID, limite: "2026-02-31" })).status).toBe(400);
+      expect(docs.m.get(CHAVE)).toMatchObject({ limite: "2026-12-28" });
+    });
+
+    it("o 'ainda sem data' explica: até quando, o que abriu depois e se o limite já passou", async () => {
+      zerar();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date("2026-12-23T15:00:00Z"));
+        docs.m.set(CHAVE, { inboundId: ID, ativa: true, limite: "2026-12-28", iphone: { estado: "datas_depois", em: 1, trecho: comDatas("2027-01-06") } });
+        const { url } = await gerarVigia();
+        await postar(url, { pulso: true, ids: [ID] });
+        expect(avisosVigia.notas.at(-1)).toEqual({ [ID]: "até 28/12; só abriu 06/01" });
+        vi.setSystemTime(new Date("2026-12-29T15:00:00Z"));
+        await postar(url, { pulso: true, ids: [ID] });
+        expect(avisosVigia.notas.at(-1)).toEqual({ [ID]: "o limite 28/12 já passou, mude no app" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("recusa código torto, envio não vigiado e estado inventado", async () => {

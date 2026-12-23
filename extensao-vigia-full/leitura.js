@@ -107,3 +107,22 @@ export function lerRespostaDaColeta(status, urlFinal, json, escolhidos = []) {
   }
   return { estado: "sem_datas", datas: [], trecho: "sem horário na coleta (endereço escolhido)", enderecos };
 }
+
+/**
+ * O DIA LIMITE ("só tocar se abrir até 28/12"): vaga até o limite, inclusive,
+ * é "datas" (toca); vaga só depois é "datas_depois" (mostra, não toca). Vaga
+ * sem dia legível toca. A mesma conta do app (lib/domain/agenda-full.ts), que
+ * é quem decide no celular; aqui ela vale pro alarme do PC.
+ *
+ * @param {string} estado o que lerRespostaDaColeta disse
+ * @param {string[]} datas
+ * @param {string} limite "AAAA-MM-DD", ou vazio pra qualquer data
+ */
+export function estadoComLimite(estado, datas, limite) {
+  if (estado !== "datas" && estado !== "datas_depois") return estado;
+  if (!limite || !datas || datas.length === 0) return "datas";
+  return datas.some((d) => d <= limite) ? "datas" : "datas_depois";
+}
+
+/** "2026-12-28" → "28/12". */
+export const diaCurto = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;

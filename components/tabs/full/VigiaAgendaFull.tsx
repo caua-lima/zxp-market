@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { watchVigiasAgendaFull, type ConferenciaDaExtensao, type VigiaAgendaFull } from "@/lib/firebase/data";
-import { datasPorExtenso } from "@/lib/domain/agenda-full";
+import { datasAteOLimite, datasDoTrecho, datasPorExtenso, inboundValido } from "@/lib/domain/agenda-full";
+import { hojeNaOperacao } from "@/lib/domain/periodos";
 
 /**
  * "Avise quando abrir data": o envio pro Full foi criado no ML mas está sem
@@ -28,6 +29,26 @@ const ROTULO_CHROME: Record<string, { texto: string; cor: string }> = {
   login: { texto: "Entre no Mercado Livre no Chrome do PC", cor: "var(--red-text)" },
   indefinido: { texto: "A extensão não conseguiu ler a página", cor: "var(--warning)" },
 };
+
+const dia = (d: string) => datasPorExtenso([d]);
+
+/** A situação do envio em palavras: o que a extensão viu, com os dias que abriram e o dia limite. */
+function situacao(v: VigiaAgendaFull, hoje: string): { texto: string; cor: string } {
+  const limite = v.limite ?? "";
+  if (limite && limite < hoje) return { texto: `O limite (${dia(limite)}) já passou: nada vai tocar. Mude o dia ou pare de vigiar`, cor: "var(--red-text)" };
+  const datas = datasDoTrecho(v.iphone?.trecho);
+  if (v.iphone?.estado === "datas_depois") return { texto: `Só abriu ${datasPorExtenso(datas)}, depois do limite: não toca`, cor: "var(--warning)" };
+  if (v.iphone?.estado === "datas" && datas.length) {
+    const servem = datasAteOLimite(datas, limite);
+    // O limite acabou de mudar e a extensão ainda não conferiu com ele.
+    if (servem.length === 0) return { texto: `Só abriu ${datasPorExtenso(datas)}, depois do limite: não toca`, cor: "var(--warning)" };
+    return { texto: `DATA LIBERADA (${datasPorExtenso(servem)}) — agende já`, cor: "var(--green)" };
+  }
+  const base = (v.iphone && ROTULO_CHROME[v.iphone.estado]) ?? (v.estado === "datas_liberadas" ? ROTULO.datas_liberadas : ESPERANDO_A_EXTENSAO);
+  return v.iphone?.estado === "sem_datas" && limite ? { ...base, texto: `${base.texto} até ${dia(limite)}` } : base;
+}
+
+const ESTILO_DO_CAMPO = { background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", font: "inherit", fontSize: ".85rem", padding: "6px 8px" } as const;
 
 const PASTA_DA_EXTENSAO = "zxp-market\\extensao-vigia-full";
 
@@ -65,7 +86,7 @@ function VigiaPeloChrome() {
       {aberto && (
         <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", gap: 8, fontSize: ".88rem" }}>
           <p style={{ margin: 0, color: "var(--muted)" }}>
-            O ML só mostra a agenda pra quem está logado no navegador. Uma extensão no seu Chrome confere de 2 em 2 minutos (12:00, 12:02, 12:04…), em segundo plano,
+            O ML só mostra a agenda pra quem está logado no navegador. Uma extensão no seu Chrome confere de 30 em 30 segundos, em segundo plano,
             e quando abrir data o app manda push pro celular. Basta o PC ligado com o Chrome aberto (pode minimizar e apagar a tela; não pode suspender).
           </p>
           <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.55 }}>
@@ -90,7 +111,22 @@ function VigiaPeloChrome() {
   );
 }
 
-/** O modo despertador está tocando: data aberta, alguém tocou e ninguém parou. */
+/** O dia limite de um envio na lista. Só salva no botão: o campo de data passa por dias errados enquanto se digita. */
+function LimiteDoEnvio({ limite, hoje, ocupado, salvar }: { limite: string; hoje: string; ocupado: boolean; salvar: (limite: string) => Promise<boolean> }) {
+  const [valor, setValor] = useState(limite);
+  return (
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+      <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: ".8rem", color: "var(--muted)" }}>
+        Só tocar até
+        <input type="date" value={valor} min={hoje} onChange={(e) => setValor(e.target.value)} style={{ ...ESTILO_DO_CAMPO, padding: "4px 6px", fontSize: ".8rem" }} />
+      </label>
+      {valor !== limite && <button type="button" className="btn btn-primary btn-xs" disabled={ocupado} onClick={() => void salvar(valor)}>Salvar</button>}
+      {limite && valor === limite && <button type="button" className="btn btn-ghost btn-xs" disabled={ocupado} onClick={() => void salvar("")}>Qualquer data</button>}
+    </span>
+  );
+}
+
+/** O modo despertador está tocando: data aberta (até o limite), alguém tocou e ninguém parou. */
 const tocando = (v: VigiaAgendaFull) =>
   v.estado === "datas_liberadas" && v.iphone?.estado === "datas" && (v.alarme?.toques ?? 0) > 0 && !v.alarme?.silenciadoEm;
 
@@ -123,6 +159,38 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
     }
   };
 
+  // O dia limite: só toca com vaga até ele. O caso real: a agenda abriu, mas só pra 06/01.
+  const [numero, setNumero] = useState("");
+  const [limiteNovo, setLimiteNovo] = useState("");
+  const hoje = hojeNaOperacao();
+
+  const mandar = async (metodo: "POST" | "PATCH", inboundId: string, limite: string, certo: string) => {
+    setOcupado(true);
+    setMsg(null);
+    try {
+      const r = await authedFetch("/api/full/vigia-agenda", { method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ inboundId, limite }) });
+      const j = (await r.json().catch(() => ({}))) as { mensagem?: string };
+      if (!r.ok) { setMsg(j.mensagem ?? "Não consegui salvar agora. Tente de novo."); return false; }
+      setMsg(certo);
+      return true;
+    } catch {
+      setMsg("Não consegui salvar agora. Tente de novo.");
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const PRAZO = "A extensão pega em até 10 min; pra valer já, clique em “Conferir agora” nela.";
+  const ate = (limite: string) => (limite ? `só toca com vaga até ${dia(limite)}` : "toca com qualquer data");
+
+  const vigiar = async () => {
+    const id = inboundValido(numero);
+    if (!id) { setMsg("Use o número do envio como o ML mostra, ex.: 80517703."); return; }
+    // Já vigiado: muda só o limite, sem zerar o que a extensão já viu.
+    const metodo = (vigias ?? []).some((v) => v.inboundId === id) ? "PATCH" : "POST";
+    if (await mandar(metodo, id, limiteNovo, `Envio #${id}: ${ate(limiteNovo)}. ${PRAZO}`)) { setNumero(""); setLimiteNovo(""); }
+  };
+
   const silenciar = async (id: string) => {
     setOcupado(true);
     try { await authedFetch(`/api/full/vigia-agenda?silenciar=${encodeURIComponent(id)}`, { method: "POST" }); } finally { setOcupado(false); }
@@ -137,11 +205,24 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
     <section className="panel" aria-labelledby="vigia-agenda-titulo" style={{ marginBottom: 16 }}>
       <div className="panel-head">
         <span className="panel-title" id="vigia-agenda-titulo">Avise quando abrir data no Full</span>
-        <span className="panel-sub">a extensão no Chrome do PC confere de 2 em 2 min (minutos pares); sem data, um aviso discreto de hora em hora; abriu data, o celular toca a cada ~1 min até você parar</span>
+        <span className="panel-sub">a extensão no Chrome do PC confere de 30 em 30 s; sem data, um aviso discreto de hora em hora; abriu data, o celular toca a cada ~1 min até você parar. Com um dia limite, só toca se a vaga for até aquele dia</span>
       </div>
 
       <VigiaPeloChrome />
 
+      {podeEditar && (
+        <form onSubmit={(e) => { e.preventDefault(); void vigiar(); }} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: ".8rem", color: "var(--muted)" }}>
+            Número do envio
+            <input value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="numeric" placeholder="80517703" autoComplete="off" style={{ ...ESTILO_DO_CAMPO, width: 130 }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: ".8rem", color: "var(--muted)" }}>
+            Só tocar se abrir até (opcional)
+            <input type="date" value={limiteNovo} min={hoje} onChange={(e) => setLimiteNovo(e.target.value)} style={ESTILO_DO_CAMPO} />
+          </label>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={ocupado || !numero.trim()}>Vigiar</button>
+        </form>
+      )}
       {podeEditar && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
           <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={testarCelular}>{ocupado ? "Mandando…" : "Testar aviso no celular"}</button>
@@ -154,7 +235,7 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
       {podeEditar && (vigias ?? []).filter(tocando).map((v) => (
         <div key={`alarme-${v.inboundId}`} role="alert" style={{ background: "var(--red-text)", color: "#1A0614", borderRadius: 12, padding: "14px 16px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: "1.05rem" }}>⏰ Abriu data no Full — envio #{v.inboundId}</div>
+            <div style={{ fontWeight: 800, fontSize: "1.05rem" }}>⏰ Abriu data no Full{datasDoTrecho(v.iphone?.trecho).length ? ` (${datasPorExtenso(datasAteOLimite(datasDoTrecho(v.iphone?.trecho), v.limite ?? ""))})` : ""} — envio #{v.inboundId}</div>
             <div style={{ fontSize: ".85rem", opacity: 0.9 }}>O celular toca de novo a cada ~1 min ({v.alarme?.toques ?? 1}/20) até você parar.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -171,25 +252,26 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
         </div>
       ))}
 
-      {vigias && vigias.length === 0 && !erroLeitura &&<p style={{ margin: 0, color: "var(--muted)", fontSize: ".88rem" }}>Nenhum envio vigiado. Abra a página de agendamento do envio no ML, no Chrome com a extensão, e ele aparece aqui.</p>}
+      {vigias && vigias.length === 0 && !erroLeitura &&<p style={{ margin: 0, color: "var(--muted)", fontSize: ".88rem" }}>Nenhum envio vigiado. Digite o número do envio aqui em cima ou abra a página de agendamento dele no ML, no Chrome com a extensão: sem data, ele entra sozinho.</p>}
       {vigias && vigias.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {vigias.map((v) => {
-            // Com a extensão vigiando, é ela que vale (o ML recusa a consulta do servidor).
-            const iph = v.iphone ? ROTULO_CHROME[v.iphone.estado] : null;
-            const r = iph ?? (v.estado === "datas_liberadas" ? ROTULO.datas_liberadas : ESPERANDO_A_EXTENSAO);
+            const r = situacao(v, hoje);
             return (
               <li key={v.inboundId} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700 }}>Envio #{v.inboundId}</div>
                   <div style={{ color: r.cor, fontWeight: 700, fontSize: ".88rem" }}>
-                    {r.texto}{!iph && v.estado === "datas_liberadas" && v.datas.length ? `: ${datasPorExtenso(v.datas)}` : ""}
+                    {r.texto}
                   </div>
                   <div style={{ color: "var(--muted)", fontSize: ".75rem" }}>
                     {v.iphone ? `Chrome conferiu ${hora(Math.max(v.iphone.em, extensao?.conferidoEm ?? 0))}` : "a extensão ainda não conferiu"}{v.avisadoEm ? ` · avisado ${hora(v.avisadoEm)}` : ""}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  {podeEditar
+                    ? <LimiteDoEnvio key={v.limite ?? ""} limite={v.limite ?? ""} hoje={hoje} ocupado={ocupado} salvar={(l) => mandar("PATCH", v.inboundId, l, `Envio #${v.inboundId}: ${ate(l)}. ${PRAZO}`)} />
+                    : <span style={{ color: "var(--muted)", fontSize: ".8rem" }}>{ate(v.limite ?? "")}</span>}
                   <a className="btn btn-ghost btn-xs" href={`https://vendedores.mercadolivre.com.br/shipping/inbounds/${v.inboundId}/appointment-v2`} target="_blank" rel="noreferrer">Abrir no ML</a>
                   {podeEditar && <button type="button" className="btn btn-danger btn-xs" disabled={ocupado} onClick={() => parar(v.inboundId)}>Parar de vigiar</button>}
                 </div>
