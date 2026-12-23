@@ -188,6 +188,29 @@ export async function requireAccess(
 }
 
 /**
+ * Acesso de um e-mail que NÃO veio de um login: só pra integração de servidor
+ * que já provou quem é por outro meio e tem o e-mail fixo na configuração
+ * (app/api/ponte/tarefas). Nunca passe aqui um e-mail recebido na requisição.
+ *
+ * Entra na empresa da pessoa, como o `requireAccess`. `null` = sem acesso ou sem
+ * a capacidade.
+ */
+export async function acessoPorEmail(
+  req: Request,
+  email: string,
+  capacidade: Capacidade,
+): Promise<{ email: string; nome: string } | null> {
+  // Antes de QUALQUER await — ver abrirContextoDaRequisicao.
+  const definirEmpresa = abrirContextoDaRequisicao(req.headers.get("x-vercel-id") ?? undefined);
+  const acesso = await lerAcesso(email, definirEmpresa);
+  if (!acesso) return null;
+  const { role, permissoesEdicao, displayName } = acesso.dados;
+  const permissoes: PermissionTab[] = Array.isArray(permissoesEdicao) ? permissoesEdicao : [];
+  if (!podeCapacidade(papelDe(role as Parameters<typeof papelDe>[0]), permissoes, capacidade)) return null;
+  return { email, nome: typeof displayName === "string" && displayName ? displayName : email };
+}
+
+/**
  * Só a identidade do token, SEM exigir acesso a empresa nenhuma (S24): o
  * cadastro self-service é justamente de quem ainda não tem empresa. Nada aqui
  * libera dado — quem usa isto decide o que a pessoa pode fazer.
