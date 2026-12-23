@@ -12,6 +12,14 @@ export function inboundValido(v: unknown): string | null {
   return /^\d{5,15}$/.test(s) ? s : null;
 }
 
+/**
+ * A extensão fala com o app pelo menos de 10 em 10 min (INTERVALO_DO_APP_MS em
+ * extensao-vigia-full/background.js). Passou de 15 sem sinal: o PC está
+ * desligado, suspenso ou com o Chrome fechado, e ninguém está olhando a agenda.
+ */
+export const EXTENSAO_CALADA_MS = 15 * 60_000;
+export const extensaoCalada = (conferidoEm: number | undefined, agora: number) => agora - (conferidoEm ?? 0) > EXTENSAO_CALADA_MS;
+
 /** A data em texto curto pro aviso: "30/10" ou "30/10, 31/10 e 03/11". */
 export function datasPorExtenso(datas: readonly string[]): string {
   const curtas = datas.slice(0, 4).map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`);

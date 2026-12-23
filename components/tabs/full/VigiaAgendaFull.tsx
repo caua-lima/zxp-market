@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { watchVigiasAgendaFull, type ConferenciaDaExtensao, type VigiaAgendaFull } from "@/lib/firebase/data";
-import { datasAteOLimite, datasDoTrecho, datasPorExtenso, inboundValido } from "@/lib/domain/agenda-full";
+import { datasAteOLimite, datasDoTrecho, datasPorExtenso, extensaoCalada, inboundValido } from "@/lib/domain/agenda-full";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 
 /**
@@ -141,6 +141,11 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
   const [extensao, setExtensao] = useState<ConferenciaDaExtensao | null>(null);
   useEffect(() => watchVigiasAgendaFull((v, ext) => { setVigias(v); setExtensao(ext); setErroLeitura(false); }, () => setErroLeitura(true)), []);
 
+  // Relógio da tela: sem ele, a extensão pararia e o cartão seguiria dizendo que está tudo bem.
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  const calada = !!vigias?.length && extensaoCalada(extensao?.conferidoEm, agora);
+
   // Manda o MESMO aviso (tipo e prioridade) marcado como teste: se chegar, o de verdade chega.
   const testarCelular = async () => {
     setOcupado(true);
@@ -231,6 +236,12 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
       )}
       {msg && <div className="note" role="status" style={{ marginBottom: 10 }}>{msg}</div>}
       {erroLeitura && <div className="note" role="alert">Não consegui ler as vigias. Se é a primeira vez, as regras do Firestore precisam ser publicadas.</div>}
+
+      {calada && (
+        <div className="note" role="alert" style={{ marginBottom: 12, color: "var(--red-text)", fontWeight: 700 }}>
+          {extensao?.conferidoEm ? `A extensão não dá sinal desde ${hora(extensao.conferidoEm)}.` : "A extensão ainda não deu sinal."} Ninguém está olhando a agenda: deixe o PC ligado, sem suspender, com o Chrome aberto.
+        </div>
+      )}
 
       {podeEditar && (vigias ?? []).filter(tocando).map((v) => (
         <div key={`alarme-${v.inboundId}`} role="alert" style={{ background: "var(--red-text)", color: "#1A0614", borderRadius: 12, padding: "14px 16px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>

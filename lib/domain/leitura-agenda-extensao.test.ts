@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { caminhoDasDatasDaColeta, ESCOLHA_O_ENDERECO, estadoComLimite as estadoNaExtensao, lerRespostaDaColeta, temHorarioLivre } from "../../extensao-vigia-full/leitura.js";
 import { proximoHorario } from "../../extensao-vigia-full/horario.js";
-import { datasAteOLimite, datasDoTrecho, estadoComLimite, limiteValido } from "./agenda-full";
+import { datasAteOLimite, datasDoTrecho, estadoComLimite, extensaoCalada, limiteValido } from "./agenda-full";
 
 /**
  * O formato real de schedule-availability?shipment_type=pickup (03/11/2026):
@@ -121,6 +121,15 @@ describe("proximoHorario (extensão do Chrome)", () => {
 
   it("com data aberta, todo minuto cheio", () => {
     expect(proximoHorario(1, as(21, 47, 12))).toBe(as(21, 48));
+  });
+});
+
+describe("extensão calada: o cartão avisa que ninguém está olhando", () => {
+  it("fala de 10 em 10 min; passou de 15 (ou nunca falou), está parada", () => {
+    const agora = 1_797_994_800_000;
+    expect(extensaoCalada(agora - 10 * 60_000, agora)).toBe(false);
+    expect(extensaoCalada(agora - 16 * 60_000, agora)).toBe(true);
+    expect(extensaoCalada(undefined, agora)).toBe(true);
   });
 });
 
