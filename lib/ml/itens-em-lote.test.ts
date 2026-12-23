@@ -15,7 +15,7 @@ describe("leitura de anúncios em lote", () => {
     expect(anuncioDaLinha({ body: {} as { id?: string } })).toBeNull();
     expect(anuncioDaLinha(null)).toBeNull();
   });
-  it("ninguém volta pra rota desligada (a trava de devolução é a exceção conhecida: escreve no ML)", () => {
+  it("ninguém volta pra rota desligada", () => {
     const usam: string[] = [];
     const varrer = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -25,6 +25,6 @@ describe("leitura de anúncios em lote", () => {
       }
     };
     varrer("lib"); varrer("app");
-    expect(usam).toEqual(["lib/ml/trava-devolucao.ts"]);
+    expect(usam).toEqual([]);
   });
 });

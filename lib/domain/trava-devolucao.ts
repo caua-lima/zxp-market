@@ -29,6 +29,14 @@
 export const JANELA_DEVOLUCAO_DIAS = 30;
 /** Aumento sem explicação fica guardado este tempo, caso a devolução apareça depois. */
 export const GUARDA_SOBRA_MS = 72 * 3600 * 1000;
+/**
+ * Maior tempo sem ler um anúncio em que a conta ainda vale: é até onde a rodada
+ * relê os pedidos. Acima disso faltam vendas e cancelamentos na conta, e uma
+ * mudança feita pelo dono poderia passar por devolução.
+ */
+export const LACUNA_MAXIMA_MS = 3 * 86400000;
+/** A leitura anterior ainda serve de base? Se não, a rodada só registra a quantidade de agora. */
+export const baseAindaVale = (lidaEm: unknown, agora: number): boolean => Number(lidaEm) > 0 && agora - Number(lidaEm) <= LACUNA_MAXIMA_MS;
 /** Folga entre o cancelamento e o aumento que ele pode ter causado. */
 export const FOLGA_ANTES_DO_CANCELAMENTO_MS = 2 * 3600 * 1000;
 

@@ -2,10 +2,11 @@ import "server-only";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
+import { anuncioDaLinha, urlDeItens, type LinhaDoLote } from "@/lib/ml/itens-em-lote";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { buildPayload } from "@/lib/ml/notificar-venda";
 import {
-  atribuirAumentos, aumentoSemExplicacao, dentroDaJanela, ehRetornoACaminho, faltaAjustar,
+  LACUNA_MAXIMA_MS, atribuirAumentos, aumentoSemExplicacao, baseAindaVale, dentroDaJanela, ehRetornoACaminho, faltaAjustar,
   movimentoDesde, planejarRetirada, registrarChegada, type Devolucao, type PedidoDaTrava, type Sobra,
 } from "@/lib/domain/trava-devolucao";
 
@@ -18,8 +19,9 @@ import {
  * de agência, atribui o que subiu sem explicação e TIRA o que subiu por
  * devolução que ainda não chegou. Subir, só no "Chegou" (chegouDevolucao).
  *
- * Na primeira rodada de um anúncio só grava a quantidade (não mexe em nada), e
- * só entram cancelamentos de depois da ativação.
+ * Na primeira rodada de um anúncio, e depois de mais de 3 dias sem conseguir
+ * lê-lo, só grava a quantidade (não mexe em nada). Só entram cancelamentos de
+ * depois da ativação.
  */
 export const COLECAO_TRAVA = "trava_estoque";
 export const COLECAO_DEVOLUCOES = "devolucoes_a_caminho";
@@ -39,6 +41,20 @@ const quandoBR = (ms: number) => new Date(ms - 3 * 3600000).toISOString().slice(
 
 type Anuncio = { mlb: string; quantidade: number; pool: string; variacoes: boolean; titulo: string };
 
+const ATRIBUTOS = "id,title,available_quantity,shipping,item_relations,variations";
+
+/** Anúncio do Full (o estoque é do ML) ou sem quantidade informada fica de fora: null, nunca zero. */
+function paraAnuncio(b: Record<string, unknown>): Anuncio | null {
+  const mlb = String(b.id ?? "").toUpperCase();
+  if (!mlb || b.available_quantity == null) return null;
+  if ((b.shipping as { logistic_type?: string } | undefined)?.logistic_type === "fulfillment") return null;
+  const rel = Array.isArray(b.item_relations) ? (b.item_relations as { id?: string }[]).map((r) => String(r?.id ?? "").toUpperCase()).filter(Boolean) : [];
+  return {
+    mlb, quantidade: Number(b.available_quantity), pool: rel.length ? [mlb, ...rel].sort().join("+") : mlb,
+    variacoes: Array.isArray(b.variations) && b.variations.length > 0, titulo: String(b.title ?? ""),
+  };
+}
+
 async function cabecalhos() {
   const token = await getValidMlAccessToken();
   return { Authorization: `Bearer ${token}`, Accept: "application/json" };
@@ -48,28 +64,22 @@ async function cabecalhos() {
 async function lerAnuncios(mlbs: string[], semLeitura?: string[]): Promise<Map<string, Anuncio>> {
   const headers = await cabecalhos();
   const out = new Map<string, Anuncio>();
-  const um = (b: Record<string, unknown>) => {
-    const mlb = String(b.id ?? "").toUpperCase();
-    if (!mlb || b.available_quantity == null) return;
-    if ((b.shipping as { logistic_type?: string } | undefined)?.logistic_type === "fulfillment") return;
-    const rel = Array.isArray(b.item_relations) ? (b.item_relations as { id?: string }[]).map((r) => String(r?.id ?? "").toUpperCase()).filter(Boolean) : [];
-    out.set(mlb, {
-      mlb, quantidade: Number(b.available_quantity), pool: rel.length ? [mlb, ...rel].sort().join("+") : mlb,
-      variacoes: Array.isArray(b.variations) && b.variations.length > 0, titulo: String(b.title ?? ""),
-    });
-  };
   /**
    * NENHUM BLOCO SOME CALADO (mesma regra de /api/ml/estoque-ml): bloco que
    * falha é refeito em metades até o anúncio sozinho. Em 29/11, na primeira
    * rodada, um bloco perdido deixou a trava vigiando 6 de 20 anúncios.
    */
   async function bloco(ids: string[]): Promise<void> {
-    const r = await fetchML(`${ML_API}/items?ids=${ids.join(",")}&attributes=id,title,available_quantity,shipping,item_relations,variations`, { headers, cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
+    const r = await fetchML(urlDeItens(ids, ATRIBUTOS), { headers, cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
     const vieram = new Set<string>();
     if (r?.ok) {
-      const linhas = (await r.json().catch(() => [])) as { code?: number; body?: Record<string, unknown> }[];
-      for (const row of Array.isArray(linhas) ? linhas : []) {
-        if (row?.body?.id && (row.code ?? 200) === 200) { um(row.body); vieram.add(String(row.body.id).toUpperCase()); }
+      const linhas = (await r.json().catch(() => [])) as LinhaDoLote[];
+      for (const linha of Array.isArray(linhas) ? linhas : []) {
+        const b = anuncioDaLinha(linha);
+        if (!b) continue;
+        const a = paraAnuncio(b);
+        if (a) out.set(a.mlb, a);
+        vieram.add(String(b.id).toUpperCase());
       }
     }
     const resto = ids.filter((id) => !vieram.has(id));
@@ -83,6 +93,12 @@ async function lerAnuncios(mlbs: string[], semLeitura?: string[]): Promise<Map<s
   return out;
 }
 
+/** Um anúncio só, direto nele: é a leitura que confere o que acabou de ser gravado. */
+async function lerUm(mlb: string): Promise<Anuncio | null> {
+  const r = await fetchML(`${ML_API}/items/${mlb}?attributes=${ATRIBUTOS}`, { headers: await cabecalhos(), cache: "no-store" }, { maxTentativas: 2 }).catch(() => null);
+  return r?.ok ? paraAnuncio((await r.json().catch(() => ({}))) as Record<string, unknown>) : null;
+}
+
 /** Grava a quantidade no anúncio e RELÊ pra conferir (o ML pode responder 200 sem mudar nada). */
 async function gravarQuantidade(a: Anuncio, novo: number, motivo: string): Promise<{ ok: boolean; texto: string }> {
   if (a.variacoes) return { ok: false, texto: "anúncio com variações — ajuste à mão no ML" };
@@ -92,7 +108,7 @@ async function gravarQuantidade(a: Anuncio, novo: number, motivo: string): Promi
     body: JSON.stringify({ available_quantity: novo }), cache: "no-store",
   }, { maxTentativas: 1 }).catch(() => null);
   if (put && !put.ok) return { ok: false, texto: `o ML recusou ${a.quantidade} → ${novo} (HTTP ${put.status})` };
-  const relido = (await lerAnuncios([a.mlb]).catch(() => null))?.get(a.mlb);
+  const relido = await lerUm(a.mlb).catch(() => null);
   /**
    * Errar pra "não mudou" quando mudou faria a próxima rodada mudar DE NOVO
    * (tirar em dobro). Então:
@@ -154,10 +170,10 @@ function paraTrava(id: string, d: FirebaseFirestore.DocumentData): PedidoDaTrava
   };
 }
 
-export type ResultadoDaTrava = { rodou: boolean; novas: number; retiradas: string[]; falhas: string[]; anuncios: number };
+export type ResultadoDaTrava = { rodou: boolean; novas: number; retiradas: string[]; falhas: string[]; anuncios: number; rearmados: string[] };
 
 export async function rodarTravaDeDevolucao(opcoes: { respeitarIntervalo?: boolean } = {}): Promise<ResultadoDaTrava> {
-  const vazio: ResultadoDaTrava = { rodou: false, novas: 0, retiradas: [], falhas: [], anuncios: 0 };
+  const vazio: ResultadoDaTrava = { rodou: false, novas: 0, retiradas: [], falhas: [], anuncios: 0, rearmados: [] };
   return (await comTrava(() => rodar(), opcoes)) ?? vazio;
 }
 
@@ -194,7 +210,7 @@ async function rodar(): Promise<ResultadoDaTrava> {
   const estadoSnap = await db.collection(COLECAO_TRAVA).get();
   const leituras = estadoSnap.docs.filter((d) => !d.id.startsWith("_")).map((d) => Number(d.get("lidaEm") ?? 0)).filter((t) => t > 0);
   const ultimaRodada = Number(cfg.get("ultimaRodada") ?? 0) || desde;
-  const aPartirDe = Math.max(Math.min(ultimaRodada, ...(leituras.length ? leituras : [ultimaRodada])), agora - 3 * 86400000) - 10 * 60000;
+  const aPartirDe = Math.max(Math.min(ultimaRodada, ...(leituras.length ? leituras : [ultimaRodada])), agora - LACUNA_MAXIMA_MS) - 10 * 60000;
   const desdeDia = new Date(desde - 86400000).toISOString().slice(0, 10);
   const [ordSnap, retSnap, devSnap] = await Promise.all([
     db.collection("ml_orders").where("updatedAt", ">=", new Date(aPartirDe).toISOString()).get(),
@@ -241,6 +257,7 @@ async function rodar(): Promise<ResultadoDaTrava> {
   for (const a of anuncios.values()) pools.set(a.pool, [...(pools.get(a.pool) ?? []), a]);
   const estados = new Map(estadoSnap.docs.filter((d) => !d.id.startsWith("_")).map((d) => [d.id, d.data() as { quantidade: number; lidaEm: number; sobras?: Sobra[] }]));
   const retiradas: string[] = [];
+  const rearmados: string[] = [];
   // Anúncio que o ML não devolveu fica com a leitura anterior (não vira zero) e aparece na tela.
   const falhas: string[] = semLeitura.length ? [`o ML não devolveu ${semLeitura.length} anúncio(s) nesta rodada: ${semLeitura.slice(0, 6).join(", ")}`] : [];
 
@@ -249,6 +266,11 @@ async function rodar(): Promise<ResultadoDaTrava> {
     const atual = lista[0].quantidade;
     const base = estados.get(pool);
     if (!base) { await ref.set({ quantidade: atual, lidaEm, sobras: [] }); continue; }
+    if (!baseAindaVale(base.lidaEm, lidaEm)) {
+      await ref.set({ quantidade: atual, lidaEm, sobras: [] });
+      rearmados.push(`${produtoDoMlb.get(lista[0].mlb)?.name ?? lista[0].mlb}: ${base.quantidade} → ${atual}`);
+      continue;
+    }
 
     const mlbs = new Set(pool.split("+"));
     const mov = movimentoDesde(pedidos, mlbs, base.lidaEm, lidaEm);
@@ -292,7 +314,7 @@ async function rodar(): Promise<ResultadoDaTrava> {
   }
 
   await cfgRef.set({ ultimaRodada: Date.now(), anuncios: anuncios.size, falhas }, { merge: true });
-  return { rodou: true, novas, retiradas, falhas, anuncios: anuncios.size };
+  return { rodou: true, novas, retiradas, falhas, anuncios: anuncios.size, rearmados };
 }
 
 export type RespostaDaChegada = { ok: boolean; texto: string };
