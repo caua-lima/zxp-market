@@ -594,10 +594,12 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
               <div className="config-field" style={{ margin: 0 }}>
                 <label htmlFor="acesso-3">Perfil</label>
                 <select id="acesso-3"
-                  /* papelDe normaliza o legado: "colaborador" gravado por versões
-                     anteriores não casa com nenhuma option e deixaria o campo em
-                     branco, fazendo o owner salvar sem perceber a troca. */
-                  value={editingEntry ? papelDe(editingEntry.role) : role}
+                  /* O valor é o ESCOLHIDO (role), não o gravado: preso ao gravado,
+                     a caixa voltava sozinha ao perfil antigo a cada troca e não
+                     dava pra mudar o perfil de ninguém (23/12/2026, Luiza).
+                     O legado ("colaborador") já chega normalizado por papelDe
+                     no startEdit, então casa com uma option. */
+                  value={role}
                   onChange={(e) => setRole(e.target.value as AccessEntry["role"]) }
                   disabled={editingEntry?.role === "owner"}
                 >
@@ -628,7 +630,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
 
             {/* Só Partner tem edição granular: owner edita tudo e member não
                 edita nada, então a seção não faz sentido pros dois. */}
-            {papelDe(editingEntry ? editingEntry.role : role) === "partner" && (
+            {papelDe(role) === "partner" && (
               <div className="config-field" style={{ margin: 0 }}>
                 <label>Pode editar (além de só ver)</label>
                 <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
