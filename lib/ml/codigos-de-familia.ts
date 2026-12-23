@@ -1,4 +1,5 @@
 import "server-only";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 
@@ -21,7 +22,7 @@ export async function codigosDeFamilia(mlbs: readonly string[]): Promise<Record<
   try {
     const token = await getValidMlAccessToken();
     for (let i = 0; i < mlbs.length; i += 20) {
-      const r = await fetchML(`https://api.mercadolibre.com/items?ids=${mlbs.slice(i, i + 20).join(",")}&attributes=id,family_id`, {
+      const r = await fetchML(urlDeItens(mlbs.slice(i, i + 20), "id,family_id"), {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store",
       }, { maxTentativas: 2 }).catch(() => null);
       if (!r?.ok) continue;

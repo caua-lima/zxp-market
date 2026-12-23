@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
 import { getMlAccessToken } from "../token";
@@ -101,7 +102,7 @@ export async function GET(req: Request) {
     for (let i = 0; i < todosMlb.length; i += 20) {
       const chunk = todosMlb.slice(i, i + 20);
       const res = await fetch(
-        `${ML_API}/items?ids=${chunk.join(",")}&attributes=id,title,seller_custom_field,attributes,variations,status,shipping,available_quantity,price`,
+        urlDeItens(chunk, "id,title,seller_custom_field,attributes,variations,status,shipping,available_quantity,price"),
         { headers, cache: "no-store" },
       );
       if (!res.ok) continue;

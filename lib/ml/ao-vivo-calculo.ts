@@ -1,4 +1,5 @@
 import "server-only";
+import { anuncioDaLinha, urlDeItens } from "@/lib/ml/itens-em-lote";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { devolucaoConcluida } from "@/lib/domain/devolucao-estado";
 import { diaBRDe, recortarPorDiaBR } from "@/lib/domain/periodo-br";
@@ -70,14 +71,14 @@ async function detalhesDosAnuncios(token: string, ids: string[]): Promise<Map<st
   const mapa = new Map<string, { imagem: string | null; estoque: number | null }>();
   if (ids.length === 0) return mapa;
   try {
-    const r = await fetch(`${ML_API}/items?ids=${ids.join(",")}&attributes=id,thumbnail,secure_thumbnail,available_quantity`, {
+    const r = await fetch(urlDeItens(ids, "id,thumbnail,secure_thumbnail,available_quantity"), {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store",
       signal: AbortSignal.timeout(6000),
     });
     if (!r.ok) return mapa;
     const lista = (await r.json()) as { code?: number; body?: { id?: string; thumbnail?: string; secure_thumbnail?: string; available_quantity?: number } }[];
     for (const e of lista) {
-      if (e.code !== 200 || !e.body?.id) continue;
+      if (!anuncioDaLinha(e) || !e.body?.id) continue;
       const foto = String(e.body.secure_thumbnail || e.body.thumbnail || "");
       mapa.set(e.body.id, {
         // Só https: a foto vai pra <img> numa página https.

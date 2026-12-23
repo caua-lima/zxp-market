@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
@@ -9,7 +10,6 @@ import {
 } from "@/lib/domain/estoque-consulta";
 
 export const maxDuration = 30;
-const ML_API = "https://api.mercadolibre.com";
 const DIAS = 30;
 
 /**
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
   const token = await getMlAccessToken().catch(() => null);
   if (!token) return NextResponse.json({ respostas: ["A conta do Mercado Livre está desconectada — sem ela não sei o estoque dos anúncios."] });
   const lidos = new Set<string>();
-  const lerLote = (ids: string[]) => fetchML(`${ML_API}/items?ids=${ids.join(",")}&attributes=id,available_quantity,status,shipping,inventory_id,item_relations`, {
+  const lerLote = (ids: string[]) => fetchML(urlDeItens(ids, "id,available_quantity,status,shipping,inventory_id,item_relations"), {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store",
   }).catch(() => null);
   for (let i = 0; i < mlbs.length; i += 20) {

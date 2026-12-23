@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { remessasParaDatar } from "@/lib/domain/coleta-full";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -104,7 +105,7 @@ export async function GET(req: Request) {
     const inventoryIds = new Set<string>();
     for (let i = 0; i < arr.length; i += 20) {
       const chunk = arr.slice(i, i + 20);
-      const res = await fetchML(`${ML_API}/items?ids=${chunk.join(",")}&attributes=id,title,available_quantity,sold_quantity,status,inventory_id,shipping,variations`, { headers, cache: "no-store" });
+      const res = await fetchML(urlDeItens(chunk, "id,title,available_quantity,sold_quantity,status,inventory_id,shipping,variations"), { headers, cache: "no-store" });
       if (!res.ok) continue;
       const rows = (await res.json()) as { body?: Record<string, unknown> }[];
       for (const row of rows) {

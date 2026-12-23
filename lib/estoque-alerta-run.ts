@@ -1,4 +1,5 @@
 import { log } from "@/lib/log";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import "server-only";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -59,7 +60,7 @@ async function buscarEstoqueML(
     const chunk = ids.slice(i, i + 20);
     try {
       const res = await fetchML(
-        `${ML_API}/items?ids=${chunk.join(",")}&attributes=id,available_quantity,status,shipping,inventory_id`,
+        urlDeItens(chunk, "id,available_quantity,status,shipping,inventory_id"),
         { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store" },
       );
       if (!res.ok) { chunk.forEach((id) => naoLidos.add(id)); continue; }

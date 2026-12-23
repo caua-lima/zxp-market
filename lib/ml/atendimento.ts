@@ -1,4 +1,5 @@
 import "server-only";
+import { anuncioDaLinha, caminhoDeItens } from "@/lib/ml/itens-em-lote";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
@@ -111,12 +112,12 @@ export async function resumirAnuncios(ids: string[]): Promise<Map<string, Resumo
   const mapa = new Map<string, ResumoDoAnuncio>();
   for (let i = 0; i < unicos.length; i += 20) {
     const lote = unicos.slice(i, i + 20);
-    const r = await ml(`/items?ids=${lote.join(",")}&attributes=id,title,thumbnail,permalink`).catch(() => null);
+    const r = await ml(caminhoDeItens(lote, "id,title,thumbnail,permalink")).catch(() => null);
     if (!r || r.status !== 200 || !Array.isArray(r.corpo)) continue;
     for (const x of r.corpo as { code?: number; body?: Record<string, unknown> }[]) {
       const b = x?.body;
       const id = String(b?.id ?? "");
-      if (x?.code !== 200 || !id) continue;
+      if (!anuncioDaLinha(x) || !id) continue;
       mapa.set(id, {
         id,
         titulo: String(b?.title ?? id),

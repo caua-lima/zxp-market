@@ -1,4 +1,5 @@
 import "server-only";
+import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { fetchML } from "./fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { METRICAS_CAMPANHA, metricasDaCampanha, type MetricasCampanha } from "@/lib/domain/ads-metricas-campanha";
@@ -578,7 +579,7 @@ export async function getItemStatusByItem(mlbs: string[]): Promise<Record<string
   for (let i = 0; i < uniq.length; i += 20) {
     const chunk = uniq.slice(i, i + 20);
     try {
-      const res = await fetchML(`${ML_API}/items?ids=${chunk.join(",")}&attributes=id,status`, {
+      const res = await fetchML(urlDeItens(chunk, "id,status"), {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         cache: "no-store",
       });

@@ -104,7 +104,7 @@ beforeEach(async () => {
   banco.set("controleAcesso/colab@loja.com", { email: "colab@loja.com", role: "equipe" });
   rotas = (c) => {
     if (c.url.startsWith(`/questions/${PERGUNTA}`)) return { status: 200, corpo: pergunta() };
-    if (c.url.startsWith("/items?ids=")) return { status: 200, corpo: [{ code: 200, body: { id: "MLB1234567890", title: "Erva-Mate 1kg", thumbnail: "http://x/a.jpg" } }] };
+    if (c.url.startsWith("/items/bulk?ids=")) return { status: 200, corpo: [{ status_code: 200, body: { id: "MLB1234567890", title: "Erva-Mate 1kg", thumbnail: "http://x/a.jpg" } }] };
     if (c.metodo === "POST" && c.url === "/answers") return { status: 200, corpo: pergunta({ status: "ANSWERED", answer: { text: "Tem sim", status: "ACTIVE" } }) };
     if (c.metodo === "GET" && c.url.startsWith(`/messages/packs/${PACK}`)) return { status: 200, corpo: conversa() };
     if (c.metodo === "POST" && c.url.startsWith(`/messages/packs/${PACK}`)) return { status: 201, corpo: mensagem("0000000000000002", LOJA, AGENTE, "2026-12-08T10:00:00Z", "Já foi") };

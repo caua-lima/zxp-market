@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { anuncioDaLinha, urlDeItens, type LinhaDoLote } from "@/lib/ml/itens-em-lote";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
@@ -85,13 +86,14 @@ export async function GET(req: Request) {
     async function buscarBloco(chunk: string[]): Promise<void> {
       let res: Response | null = null;
       try {
-        res = await fetchML(`${ML_API}/items?ids=${chunk.join(",")}&attributes=${ATRIBUTOS}`, { headers: headersMl, cache: "no-store" });
+        res = await fetchML(urlDeItens(chunk, ATRIBUTOS), { headers: headersMl, cache: "no-store" });
       } catch { res = null; }
       if (res?.ok) {
-        const rows = (await res.json().catch(() => [])) as { code?: number; body?: Record<string, unknown> }[];
+        const rows = (await res.json().catch(() => [])) as LinhaDoLote[];
         const vieram = new Set<string>();
         for (const row of Array.isArray(rows) ? rows : []) {
-          if (row?.body && (row.code == null || row.code === 200) && row.body.id) { guardar(row.body); vieram.add(String(row.body.id).toUpperCase()); }
+          const b = anuncioDaLinha(row);
+          if (b) { guardar(b); vieram.add(String(b.id).toUpperCase()); }
         }
         const naoVieram = chunk.filter((id) => !vieram.has(id));
         if (!naoVieram.length) return;
