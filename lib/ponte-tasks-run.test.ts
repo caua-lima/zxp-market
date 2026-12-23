@@ -51,10 +51,13 @@ describe("ponte com o ZXP Tasks", () => {
 
   it("excluir apaga só o que ela criou; o que outra pessoa pediu fica", async () => {
     const { db, docs } = firestoreDeMemoria({
-      minha: tarefa({ id: "minha" }), pedida: tarefa({ id: "pedida", createdBy: "gabriela@zxp.com" }),
+      minha: tarefa({ id: "minha" }), pedida: tarefa({ id: "pedida", createdBy: "gabriela@zxp.com", status: "done" }),
     });
-    await sincronizarPonteTasks(db, EU, { ...vazio, excluir: ["minha", "pedida", "nem-existe"] });
+    const r = await sincronizarPonteTasks(db, EU, { ...vazio, excluir: ["minha", "pedida", "nem-existe"] });
     expect([...docs.keys()]).toEqual(["pedida"]);
+    // Mesmo concluída, avisa que continua aqui.
+    expect(r.tarefas.map((t) => t.id)).toEqual(["pedida"]);
+    expect(r.ausentes).toEqual(["minha", "nem-existe"]);
   });
 
   it("editar uma que foi apagada aqui não a ressuscita: avisa que sumiu", async () => {

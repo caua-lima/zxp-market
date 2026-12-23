@@ -70,7 +70,10 @@ export async function sincronizarPonteTasks(
     .get();
   const porId = new Map<string, Task>(abertas.docs.map((d) => [d.id, d.data() as Task]));
 
-  const citadas = [...new Set([...pedido.enviar.map((e) => e.id), ...pedido.conferir])].filter((id) => !porId.has(id));
+  // As excluídas também: a que sobrou é de outra pessoa, e o Tasks precisa saber
+  // disso pra não trazê-la de volta quando alguém a reabrir.
+  const citadas = [...new Set([...pedido.enviar.map((e) => e.id), ...pedido.conferir, ...pedido.excluir])]
+    .filter((id) => !porId.has(id));
   const ausentes: string[] = [];
   if (citadas.length > 0) {
     for (const snap of await db.getAll(...citadas.map((id) => col.doc(id)))) {
