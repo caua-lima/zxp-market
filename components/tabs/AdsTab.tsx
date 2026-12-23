@@ -12,7 +12,6 @@ import { formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import type { AdsAlteracao, Product } from "@/lib/domain/types";
 import { watchAdsAlteracoes } from "@/lib/firebase/data";
 import AdsChangelogPanel from "@/components/tabs/ads/AdsChangelogPanel";
-import AdsAprendizado from "@/components/tabs/ads/AdsAprendizado";
 import { aprendizadoDaCampanha, type Aprendizado } from "@/lib/domain/ads-aprendizado";
 import AdsModeDescription from "@/components/tabs/ads/AdsModeDescription";
 import AdsOverview, { type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
@@ -602,8 +601,6 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsAprendizado campanhas={campanhasResumo} aprendizado={aprendizadoPorCampanha} historico={changelog} />
-
                       <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} />
 
                       <div className="note" style={{ marginTop: 12 }}>

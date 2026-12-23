@@ -7,7 +7,7 @@ import { agregarPorCampanha, rotuloCampanha, type CampanhaAgregada, type ItemPar
 import type { Consolidacao } from "@/lib/domain/ads-consolidacao";
 import { corMargem, corRoas, num, type Modo } from "./ads-types";
 import AdsFunnel from "./AdsFunnel";
-import { SeloAprendendo } from "./AdsAprendizado";
+import { SeloAprendendo } from "./SeloAprendendo";
 import type { Aprendizado } from "@/lib/domain/ads-aprendizado";
 import t from "./AdsTable.module.css";
 
