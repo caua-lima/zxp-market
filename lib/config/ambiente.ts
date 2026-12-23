@@ -56,6 +56,9 @@ export const OPCIONAIS = [
   "SENHAS_COFRE_CHAVE",
   "GITHUB_REPO",
   "GITHUB_BRANCH",
+  // Ponte com o ZXP Tasks (app/api/ponte/tarefas) — sem as duas, fica desligada.
+  "ZXP_PONTE_SEGREDO",
+  "ZXP_PONTE_EMAIL",
   // Cobrança (S25) — sem as duas primeiras, a cobrança fica desligada.
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
