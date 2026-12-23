@@ -5,7 +5,7 @@ import { firestoreDeMemoria } from "@/lib/test/firestore-de-memoria";
 import { sincronizarPonteTasks } from "./ponte-tasks-run";
 
 const EU = { email: "dono@zxp.com", nome: "Dono" };
-const vazio = { enviar: [], excluir: [], conferir: [] };
+const vazio = { enviar: [], excluir: [], retirar: [], conferir: [] };
 const tarefa = (over: Partial<Task>): Task => ({
   id: "t", title: "Tarefa", status: "todo", assignedTo: EU.email, createdBy: EU.email, ...over,
 });
@@ -41,7 +41,7 @@ describe("ponte com o ZXP Tasks", () => {
     const { db, docs } = firestoreDeMemoria({ g: dela, p: pedi });
     const r = await sincronizarPonteTasks(db, EU, {
       enviar: [{ id: "g", nova: false, campos: { title: "invadida" } }, { id: "p", nova: true, campos: { title: "invadida" } }],
-      excluir: ["g", "p"], conferir: ["g", "p"],
+      excluir: ["g", "p"], retirar: ["g", "p"], conferir: ["g", "p"],
     });
     expect(docs.get("g")).toEqual(dela);
     expect(docs.get("p")).toEqual(pedi);
@@ -49,11 +49,21 @@ describe("ponte com o ZXP Tasks", () => {
     expect(JSON.stringify(r)).not.toContain("Gabriela");
   });
 
-  it("excluir apaga só o que ela criou; o que outra pessoa pediu fica", async () => {
+  it("excluir no Tasks exclui aqui, mesmo o que outra pessoa pediu pra ela", async () => {
+    const { db, docs } = firestoreDeMemoria({
+      minha: tarefa({ id: "minha" }), pedida: tarefa({ id: "pedida", createdBy: "gabriela@zxp.com" }),
+      dela: tarefa({ id: "dela", assignedTo: "gabriela@zxp.com", createdBy: "gabriela@zxp.com" }),
+    });
+    const r = await sincronizarPonteTasks(db, EU, { ...vazio, excluir: ["minha", "pedida", "dela", "nem-existe"] });
+    expect([...docs.keys()]).toEqual(["dela"]);
+    expect(r).toEqual({ tarefas: [], ausentes: [] });
+  });
+
+  it("levar pra outro projeto tira daqui só o que ela criou", async () => {
     const { db, docs } = firestoreDeMemoria({
       minha: tarefa({ id: "minha" }), pedida: tarefa({ id: "pedida", createdBy: "gabriela@zxp.com", status: "done" }),
     });
-    const r = await sincronizarPonteTasks(db, EU, { ...vazio, excluir: ["minha", "pedida", "nem-existe"] });
+    const r = await sincronizarPonteTasks(db, EU, { ...vazio, retirar: ["minha", "pedida", "nem-existe"] });
     expect([...docs.keys()]).toEqual(["pedida"]);
     // Mesmo concluída, avisa que continua aqui.
     expect(r.tarefas.map((t) => t.id)).toEqual(["pedida"]);
@@ -96,7 +106,7 @@ describe("lerPedidoDaPonte", () => {
   });
   it.each([
     [null], [[]], ["x"],
-    [{ excluir: ["a/b"] }], [{ conferir: [1] }], [{ enviar: "x" }],
+    [{ excluir: ["a/b"] }], [{ retirar: [null] }], [{ conferir: [1] }], [{ enviar: "x" }],
     [{ conferir: Array.from({ length: 201 }, (_, i) => `i${i}`) }],
     [{ enviar: [{ id: "a", nova: true, campos: {} }] }],
     [{ enviar: [{ id: "a", nova: false, campos: { status: "feito" } }] }],

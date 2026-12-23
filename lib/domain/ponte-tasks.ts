@@ -28,7 +28,14 @@ export type EnvioDaPonte = {
   campos: Partial<CamposDaPonte>;
 };
 
-export type PedidoDaPonte = { enviar: EnvioDaPonte[]; excluir: string[]; conferir: string[] };
+export type PedidoDaPonte = {
+  enviar: EnvioDaPonte[];
+  /** Excluídas no Tasks: somem daqui também, tenha quem for criado. */
+  excluir: string[];
+  /** Levadas pra outro projeto lá: só saem daqui as que ela mesma criou. */
+  retirar: string[];
+  conferir: string[];
+};
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,8 +84,9 @@ export function lerPedidoDaPonte(corpo: unknown): PedidoDaPonte | null {
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) return null;
   const c = corpo as Record<string, unknown>;
   const excluir = lerIds(c.excluir);
+  const retirar = lerIds(c.retirar);
   const conferir = lerIds(c.conferir);
-  if (!excluir || !conferir) return null;
+  if (!excluir || !retirar || !conferir) return null;
 
   const brutos = c.enviar ?? [];
   if (!Array.isArray(brutos) || brutos.length > MAX_ITENS_DA_PONTE) return null;
@@ -90,14 +98,18 @@ export function lerPedidoDaPonte(corpo: unknown): PedidoDaPonte | null {
     if (!campos || (e.nova === true && !campos.title)) return null;
     enviar.push({ id: e.id, nova: e.nova === true, campos });
   }
-  return { enviar, excluir, conferir };
+  return { enviar, excluir, retirar, conferir };
 }
 
 const mesmo = (a: string | undefined, b: string) => (a ?? "").toLowerCase() === b;
 /** A lista dela: o que está atribuído a ela, tenha quem for criado. */
 export const ehDaPessoa = (t: Pick<Task, "assignedTo">, email: string) => mesmo(t.assignedTo, email);
-/** Excluir é de quem criou. O que outra pessoa pediu sai só do Tasks dela. */
-export const podeExcluirPelaPonte = (t: Task, email: string) => ehDaPessoa(t, email) && mesmo(t.createdBy, email);
+/**
+ * Mudar de projeto no Tasks não é excluir: o que outra pessoa pediu continua aqui.
+ * Já a exclusão vale pra qualquer tarefa atribuída a ela — a mesma permissão que
+ * ela tem na tela (firestore.rules › tarefas).
+ */
+export const podeRetirarPelaPonte = (t: Task, email: string) => ehDaPessoa(t, email) && mesmo(t.createdBy, email);
 
 export function camposDaTarefa(t: Task): CamposDaPonte {
   return {

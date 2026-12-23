@@ -5,7 +5,7 @@ import {
   camposDaTarefa,
   ehDaPessoa,
   mudancaDaPonte,
-  podeExcluirPelaPonte,
+  podeRetirarPelaPonte,
   tarefaNovaDaPonte,
   type CamposDaPonte,
   type PedidoDaPonte,
@@ -53,13 +53,15 @@ export async function sincronizarPonteTasks(
     });
   }
 
-  for (const id of pedido.excluir) {
+  const apagar = async (id: string, pode: (t: Task, email: string) => boolean) => {
     const ref = col.doc(id);
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists && podeExcluirPelaPonte(snap.data() as Task, pessoa.email)) tx.delete(ref);
+      if (snap.exists && pode(snap.data() as Task, pessoa.email)) tx.delete(ref);
     });
-  }
+  };
+  for (const id of pedido.excluir) await apagar(id, ehDaPessoa);
+  for (const id of pedido.retirar) await apagar(id, podeRetirarPelaPonte);
 
   // Só as abertas: reler o histórico inteiro de concluídas a cada consulta
   // gastaria a cota do Firestore à toa. Igualdade + "in" usa o índice automático.
@@ -70,9 +72,9 @@ export async function sincronizarPonteTasks(
     .get();
   const porId = new Map<string, Task>(abertas.docs.map((d) => [d.id, d.data() as Task]));
 
-  // As excluídas também: a que sobrou é de outra pessoa, e o Tasks precisa saber
-  // disso pra não trazê-la de volta quando alguém a reabrir.
-  const citadas = [...new Set([...pedido.enviar.map((e) => e.id), ...pedido.conferir, ...pedido.excluir])]
+  // As retiradas também: a que sobrou foi criada por outra pessoa, e o Tasks
+  // precisa saber disso pra não trazê-la de volta quando alguém a reabrir.
+  const citadas = [...new Set([...pedido.enviar.map((e) => e.id), ...pedido.conferir, ...pedido.retirar])]
     .filter((id) => !porId.has(id));
   const ausentes: string[] = [];
   if (citadas.length > 0) {
