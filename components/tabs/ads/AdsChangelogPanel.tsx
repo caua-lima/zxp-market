@@ -252,7 +252,7 @@ export default function AdsChangelogPanel({
                       </span>
                     )}
                     {e.origem === "automatico" && (
-                      <span title="O Dash viu esta mudança na campanha do Mercado Livre e registrou sozinho." style={{ fontSize: ".72rem", fontWeight: 700, color: "var(--aprendendo, #0f5e5a)", background: "var(--aprendendo-soft, #d3f3f1)", borderRadius: 6, padding: "1px 7px", cursor: "help" }}>
+                      <span title="O Dash viu esta mudança na campanha do Mercado Livre e registrou sozinho." style={{ fontSize: ".72rem", fontWeight: 700, color: "var(--aprendendo)", background: "var(--aprendendo-soft)", borderRadius: 6, padding: "1px 7px", cursor: "help" }}>
                         automático
                       </span>
                     )}

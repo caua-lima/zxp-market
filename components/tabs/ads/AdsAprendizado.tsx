@@ -16,7 +16,7 @@ export function SeloAprendendo({ a }: { a: Aprendizado }) {
       title={`Alterada em ${dataHora(a.alteradaEm)}. O Mercado Livre leva ${DIAS_DE_APRENDIZADO} dias pra estabilizar: até ${data(a.estabilizaEm)} os números oscilam e não valem pra decidir.`}
       style={{
         marginLeft: 6, fontSize: ".72rem", fontWeight: 700, whiteSpace: "nowrap", cursor: "help",
-        color: "var(--aprendendo, #0f5e5a)", background: "var(--aprendendo-soft, #d3f3f1)", borderRadius: 999, padding: "1px 8px",
+        color: "var(--aprendendo)", background: "var(--aprendendo-soft)", borderRadius: 999, padding: "1px 8px",
       }}
     >
       ◷ Aprendendo · {a.diasRestantes} dia{a.diasRestantes === 1 ? "" : "s"}
@@ -73,7 +73,7 @@ export default function AdsAprendizado({ campanhas, aprendizado, historico }: {
               <div key={c.id} style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 10, padding: "10px 14px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
                   <span style={{ fontWeight: 700, fontSize: ".88rem" }}>{rotuloCampanha(c.name)}</span>
-                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "var(--aprendendo, #0f5e5a)" }}>
+                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "var(--aprendendo)" }}>
                     estabiliza em {a.diasRestantes} dia{a.diasRestantes === 1 ? "" : "s"} · {data(a.estabilizaEm)}
                   </span>
                 </div>
@@ -82,7 +82,7 @@ export default function AdsAprendizado({ campanhas, aprendizado, historico }: {
                   aria-label={`Dia ${dia} de ${DIAS_DE_APRENDIZADO} do aprendizado`}
                   style={{ height: 6, borderRadius: 999, background: "var(--border)", margin: "8px 0 6px", overflow: "hidden" }}
                 >
-                  <div style={{ width: `${(dia / DIAS_DE_APRENDIZADO) * 100}%`, height: "100%", background: "var(--aprendendo, #0f5e5a)" }} />
+                  <div style={{ width: `${(dia / DIAS_DE_APRENDIZADO) * 100}%`, height: "100%", background: "var(--aprendendo)" }} />
                 </div>
                 <div style={{ fontSize: ".78rem", color: "var(--muted)" }}>
                   Alterada em {dataHora(a.alteradaEm)} ({a.diasDesde === 0 ? "hoje" : `há ${a.diasDesde} dia${a.diasDesde === 1 ? "" : "s"}`}) · dia {dia} de {DIAS_DE_APRENDIZADO}

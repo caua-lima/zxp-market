@@ -74,6 +74,9 @@
 
 /* ── Tokens semânticos ──────────────────────────────────────────────────── */
 :root{
+  /* Campanha de Ads em aprendizado (7 dias depois de alterar) — o teal do painel do ML, claro pro fundo escuro. */
+  --aprendendo:#5EEAD4;
+  --aprendendo-soft:rgba(94,234,212,.14);
   --surface-raised:#241039;
   --surface-hover:#301846;
   --border-strong:var(--tp-line-strong);
