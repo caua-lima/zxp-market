@@ -48,7 +48,7 @@ function situacao(v: VigiaAgendaFull, hoje: string): { texto: string; cor: strin
   return v.iphone?.estado === "sem_datas" && limite ? { ...base, texto: `${base.texto} até ${dia(limite)}` } : base;
 }
 
-const ESTILO_DO_CAMPO = { background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", font: "inherit", fontSize: ".85rem", padding: "6px 8px" } as const;
+const ESTILO_DO_CAMPO = { background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", font: "inherit", fontSize: ".85rem", padding: "6px 8px", colorScheme: "dark" } as const;
 
 const PASTA_DA_EXTENSAO = "zxp-market\\extensao-vigia-full";
 
