@@ -2,12 +2,16 @@ import "server-only";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
-import { chaveDoGrupo } from "@/lib/domain/grupo-produto";
+import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
+import { buildPayload } from "@/lib/ml/notificar-venda";
+import type { AvisoDaBaixa } from "@/lib/domain/baixa-full-automatica";
 import {
   custoAGravar, diaDaColeta, enviosParaDetalhar, lerDetalheDoEnvio, lerEnvioDaLista, mesclarEnvio,
   planejarReservas, planejarTravamento, situacaoDoEnvio,
   type EnvioFullML, type ReservaExistente,
 } from "@/lib/domain/envios-full-ml";
+import { lancarBaixasAutomaticas } from "@/lib/ml/baixa-full-automatica";
+import { carregarProdutos, irmaoDeAgencias, mapaPorMlb, type ProdutoDoFull } from "@/lib/ml/produtos-full";
 
 /**
  * O lado do servidor da sincronização dos envios pro Full.
@@ -20,11 +24,11 @@ import {
  *  2. reservas em `full_envios_agendados` (o "−220 pro Full · qua 25/11"),
  *     uma por produto, seguindo o que o ML diz;
  *  3. passou o prazo de editar → o anúncio de agência desce a quantidade
- *     reservada, e a reserva fica marcada "já fora do anúncio".
- *
- * A BAIXA do livro (saída pro Full + complemento quando o ML recebe mais
- * depois) fica na tela, com um clique: ela reusa a transferência das
- * Agências pro Full que só existe no cliente (envio-full-agencias.ts).
+ *     reservada, e a reserva fica marcada "já fora do anúncio";
+ *  4. o ML finalizou o envio (ou recebeu tudo) → a BAIXA do livro sai
+ *     sozinha, pelo enviado (baixa-full-automatica.ts, desde 24/12/2026 —
+ *     antes era um clique na tela, que continua lá pro que a automática não
+ *     cobre).
  */
 
 export const COLECAO_ENVIOS_ML = "full_envios_ml";
@@ -34,51 +38,10 @@ const COLECAO_REMESSAS = "full_remessas";
 const ML_API = "https://api.mercadolibre.com";
 
 const hojeBR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
-const normMlb = (s: unknown) => {
-  const up = String(s ?? "").trim().toUpperCase();
-  return up ? (up.startsWith("MLB") ? up : `MLB${up}`) : "";
-};
-
-type Produto = { id: string; name?: string; mlbs: string[]; grupo?: string; canal?: string; ativo?: boolean };
-
-/** Produtos do Estoque com os MLBs normalizados. */
-async function carregarProdutos(): Promise<Produto[]> {
-  const snap = await getAdminDb().collection("estoque").get();
-  return snap.docs.map((d) => {
-    const x = d.data();
-    const lista: unknown[] = Array.isArray(x.mlbs) && x.mlbs.length ? x.mlbs : x.mlb ? [x.mlb] : [];
-    return { id: String(x.id ?? d.id), name: x.name, mlbs: lista.map(normMlb).filter(Boolean), grupo: x.grupo, canal: x.canal, ativo: x.ativo };
-  });
-}
-
-/**
- * MLB do anúncio do Full → produto do Estoque. O envio traz o MLB do anúncio
- * do Full; um mesmo MLB em dois cadastros ativos é ambíguo e fica de fora
- * (vira "sem cadastro" na tela, em vez de reservar no produto errado).
- */
-function mapaPorMlb(produtos: readonly Produto[]): Map<string, string> {
-  const contagem = new Map<string, string[]>();
-  for (const p of produtos) {
-    if (p.ativo === false) continue;
-    for (const m of p.mlbs) contagem.set(m, [...(contagem.get(m) ?? []), p.id]);
-  }
-  const mapa = new Map<string, string>();
-  for (const [m, ids] of contagem) if (ids.length === 1) mapa.set(m, ids[0]);
-  return mapa;
-}
 
 /** O mapa MLB → produto que a sincronização usa — exposto pra tela usar o mesmo. */
 export async function mapaDeProdutosDoEstoque(): Promise<Map<string, string>> {
-  return mapaPorMlb(await carregarProdutos());
-}
-
-/** O cadastro "… Agências" do mesmo sabor — a mesma regra de irmaoDeAgencias (envio-full-agencias.ts). */
-function irmaoDeAgencias(produto: Produto, produtos: readonly Produto[]): Produto | null {
-  if (produto.canal === "agencias") return null;
-  const chave = chaveDoGrupo(produto as { id: string; grupo?: string });
-  if (chave.startsWith("produto:")) return null;
-  const irmaos = produtos.filter((p) => p.id !== produto.id && p.ativo !== false && p.canal === "agencias" && chaveDoGrupo(p as { id: string; grupo?: string }) === chave);
-  return irmaos.length === 1 ? irmaos[0] : null;
+  return mapaPorMlb(await carregarProdutos(getAdminDb()));
 }
 
 /**
@@ -87,7 +50,7 @@ function irmaoDeAgencias(produto: Produto, produtos: readonly Produto[]): Produt
  * auditLog. Devolve o texto do que aconteceu.
  */
 async function baixarAnuncioDeAgencias(
-  irmao: Produto, quantidade: number, motivo: string,
+  irmao: ProdutoDoFull, quantidade: number, motivo: string,
 ): Promise<{ ok: boolean; texto: string }> {
   const token = await getValidMlAccessToken().catch(() => null);
   if (!token) return { ok: false, texto: "sem token do ML" };
@@ -123,6 +86,8 @@ export type ResultadoDaSync = {
   semCadastro: { inboundId: string; itemId: string; sku: string }[];
   custos: number;
   anuncios: string[];
+  /** Baixas que a leitura lançou sozinha ("#84644748: 180 Menta Stronger"). */
+  baixas: string[];
   avisos: string[];
 };
 
@@ -182,7 +147,7 @@ export async function sincronizarEnvios(entrada: { lista?: unknown[]; detalhes?:
   }
 
   // ── 3. Reservas ──
-  const produtos = await carregarProdutos();
+  const produtos = await carregarProdutos(db);
   const porMlb = mapaPorMlb(produtos);
   const resSnap = await db.collection(COLECAO_RESERVAS).get();
   const reservas: ReservaExistente[] = resSnap.docs.map((d) => ({ ...(d.data() as ReservaExistente), id: d.id }));
@@ -220,15 +185,22 @@ export async function sincronizarEnvios(entrada: { lista?: unknown[]; detalhes?:
     const r = await baixarAnuncioDeAgencias(irmao, t.quantidade, `coleta Full #${t.inboundId} travou: ${t.quantidade} un vão pro Full`);
     if (r.ok) {
       await db.collection(COLECAO_RESERVAS).doc(t.reservaId).update({ anuncioJaBaixado: true, anuncioBaixadoEm: agora, anuncioBaixadoPor: "ml-sync" });
+      const reserva = reservas.find((x) => x.id === t.reservaId);
+      if (reserva) reserva.anuncioJaBaixado = true;
       anuncios.push(r.texto);
     } else {
       avisos.push(`#${t.inboundId}: ${r.texto}`);
     }
   }
 
+  // ── 5. O ML finalizou (ou recebeu tudo): a baixa do livro sai sozinha ──
+  const baixa = await lancarBaixasAutomaticas({ db, envios, produtos, porMlb, reservas, agora, avisar: avisarDaBaixa })
+    .catch((err) => ({ lancadas: [] as string[], avisos: [`baixa automática falhou (${String((err as Error)?.message ?? err).slice(0, 120)})`] }));
+  avisos.push(...baixa.avisos);
+
   const resultado: ResultadoDaSync = {
     envios: tocados.size, detalhar: enviosParaDetalhar(envios, agora),
-    reservas: contagem, semCadastro, custos, anuncios, avisos,
+    reservas: contagem, semCadastro, custos, anuncios, baixas: baixa.lancadas, avisos,
   };
   await col.doc(DOC_DA_SYNC).set({ ultimoResultado: { ...resultado, em: agora } }, { merge: true });
   return resultado;
@@ -242,3 +214,26 @@ export async function idsParaDetalhar(): Promise<string[]> {
 }
 
 export { situacaoDoEnvio };
+
+/**
+ * A notificação da baixa automática: o mesmo tipo e caminho do "Full começou
+ * a processar o envio" (lib/ml/entrada-full.ts) — é a mesma história, a
+ * entrada do estoque no Full, e a mesma preferência de aviso vale pras duas.
+ * A chave é por lançamento: repetir a leitura não avisa de novo.
+ */
+async function avisarDaBaixa(aviso: AvisoDaBaixa, severidade: "success" | "warning", inboundId: string): Promise<void> {
+  await criarEventoEPublicar({
+    type: "full_entrada",
+    severity: severidade,
+    entityType: "system",
+    entityId: inboundId,
+    dedupeKey: aviso.chave,
+    title: aviso.titulo,
+    body: aviso.corpo,
+    financialState: "confirmed",
+    deepLink: "/?tab=full",
+  }, especDoPush(aviso.chave, "full_entrada", {
+    ...buildPayload(aviso.chave, "full_entrada", aviso.titulo, aviso.corpo, { orderId: "", tag: aviso.chave }),
+    deepLink: "/?tab=full",
+  }, false, { validadeMs: 24 * 3600 * 1000, origem: "baixa-full" }));
+}

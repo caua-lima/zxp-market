@@ -66,7 +66,7 @@ export default function FullTab({ products }: { products: Product[] }) {
     <div className="dash">
       <TelaHeader
         titulo="Full"
-        subtitulo="baixa de estoque a partir do que o ML já recebeu"
+        subtitulo="a baixa do estoque sai sozinha quando o ML finaliza o envio"
       />
 
       <VigiaAgendaFull podeEditar={podeEditarEstoque} />

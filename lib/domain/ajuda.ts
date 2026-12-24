@@ -204,10 +204,13 @@ export const TOPICOS: Topico[] = [
     id: "envio-full",
     pergunta: "Como registro um envio pro Full?",
     aba: "full",
-    termos: ["envio", "enviar", "remessa", "mandar", "full", "coleta", "baixa"],
+    termos: ["envio", "enviar", "remessa", "mandar", "full", "coleta", "baixa", "automatica"],
     resposta:
-      "A aba Full lista as remessas que o ML recebeu. Quando uma chega, dê a baixa ali — isso tira as unidades do seu estoque em casa e passa pro Full.\n\n"
-      + "O app não cria a remessa; ele lê o que o Mercado Livre já registrou. Você agenda a coleta no Seller Center normalmente, e ela aparece aqui depois.",
+      "Você cria e agenda o envio no Seller Center normalmente; a extensão do Chrome lê a Gestão de envios Full e o app faz o resto sozinho. "
+      + "Ele reserva as unidades do envio, desce o anúncio de agência quando o prazo de editar passa e, quando o ML finaliza o envio "
+      + "(ou recebe tudo), dá a baixa: tira do estoque em casa o que foi enviado e passa pro Full. Chega um aviso no celular.\n\n"
+      + "Se faltar estoque em casa pra cobrir o envio, a baixa para e avisa: lance a compra que falta e ela sai sozinha na próxima leitura. "
+      + "O botão de baixa da aba Full continua valendo pro envio que o ML ainda está recebendo.",
     relacionados: ["custo-coleta-full", "estoque-minimo"],
   },
   {

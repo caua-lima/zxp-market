@@ -6,8 +6,9 @@ import type { EstoqueML } from "@/components/tabs/estoque/estoque-compartilhado"
 import { descontarDoAnuncioDeAgencias, irmaoDeAgencias, trazerDasAgencias } from "@/components/tabs/estoque/envio-full-agencias";
 import { useReservasFull } from "@/components/tabs/estoque/EnviosAgendados";
 import { aDescontarDoAnuncio } from "@/lib/domain/envio-full-agendado";
+import { AUTOR_DA_BAIXA } from "@/lib/domain/baixa-full-automatica";
 import {
-  diaDaColeta, planejarBaixas, situacaoDoEnvio, type BaixaPendente, type EnvioFullML, type SituacaoEnvio,
+  diaDaColeta, idDaBaixa, planejarBaixas, situacaoDoEnvio, type BaixaPendente, type EnvioFullML, type SituacaoEnvio,
 } from "@/lib/domain/envios-full-ml";
 import { addMovimento } from "@/lib/firebase/data";
 import { authedFetch } from "@/lib/api/authed-fetch";
@@ -21,9 +22,12 @@ import { fmtBRL } from "@/lib/domain/calc";
  * gente (lib/ml/envios-full-sync.ts): reserva por produto, anúncio de agência
  * descendo quando o prazo de editar passa, custo da coleta.
  *
- * O que sobra aqui é a BAIXA do livro: quando o ML recebe, a régua é o que
- * ele diz que recebeu AGORA. Recebeu mais depois (169 → 180), vira um
- * complemento de +11 — o caso que deixava o Dash parado em 169.
+ * A BAIXA do livro também sai sozinha desde 24/12/2026: o ML finalizou o
+ * envio (ou recebeu tudo), a leitura dos envios lança a saída pelo ENVIADO
+ * (lib/ml/baixa-full-automatica.ts). O botão daqui fica pro que a automática
+ * não cobre — envio ainda recebendo (a régua é o que o ML recebeu AGORA:
+ * 169 → 180 vira complemento de +11), envio antigo, baixa que parou por falta
+ * de estoque em casa.
  */
 
 const ROTULO: Record<SituacaoEnvio, { texto: string; cor: string }> = {
@@ -92,6 +96,10 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
   );
   const pendentesDe = (id: string) => baixas.pendentes.filter((p) => p.inboundId === id);
   const excessoDe = (id: string) => baixas.excesso.filter((p) => p.inboundId === id);
+  const emDiaDe = (id: string) => baixas.emDia.filter((p) => p.inboundId === id);
+  /** A baixa do envio foi lançada pela leitura dos envios, sem ninguém clicar. */
+  const foiAutomatica = (linhas: BaixaPendente[]) => linhas.length > 0
+    && linhas.every((l) => movimentos.some((m) => m.id === idDaBaixa(l.inboundId, l.productId) && m.createdBy === AUTOR_DA_BAIXA));
   const nomeDe = (productId: string) => products.find((p) => p.id === productId)?.name ?? productId;
 
   const ordenados = useMemo(() => {
@@ -115,7 +123,8 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
   async function darBaixa(e: EnvioFullML, pendentes: BaixaPendente[]) {
     if (!pendentes.length) return;
     const total = pendentes.reduce((s, p) => s + p.falta, 0);
-    if (!confirm(`Lançar a saída pro Full do envio #${e.id}: ${total} un em ${pendentes.length} produto(s), pelo que o Mercado Livre recebeu?`)) return;
+    const regua = pendentes.every((p) => p.automatica) ? "pelo que foi enviado" : "pelo que o Mercado Livre recebeu";
+    if (!confirm(`Lançar a saída pro Full do envio #${e.id}: ${total} un em ${pendentes.length} produto(s), ${regua}?`)) return;
     setSalvando(e.id);
     const avisos: string[] = [];
     try {
@@ -132,9 +141,13 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
         const complemento = p.baixado > 0;
         await addMovimento({
           id: p.idLancamento, productId: p.productId, tipo: "saida_full", quantidade: p.falta, data,
-          obs: complemento
-            ? `Envio Full #${e.id} · ML passou a ${p.recebido} recebidas: complemento de +${p.falta} (já baixadas ${p.baixado})`
-            : `Envio Full #${e.id} · ML recebeu ${p.recebido}`,
+          obs: p.automatica
+            ? complemento
+              ? `Envio Full #${e.id} · complemento de +${p.falta} até as ${p.alvo} enviadas (já baixadas ${p.baixado})`
+              : `Envio Full #${e.id} · ${p.enviado} enviadas, ML recebeu ${p.recebido}`
+            : complemento
+              ? `Envio Full #${e.id} · ML passou a ${p.recebido} recebidas: complemento de +${p.falta} (já baixadas ${p.baixado})`
+              : `Envio Full #${e.id} · ML recebeu ${p.recebido}`,
         });
         const tirar = aDescontarDoAnuncio(trazido, reservas.get(p.productId) ?? null);
         if (tirar > 0 && irmao) {
@@ -166,8 +179,9 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
       </div>
       <div style={{ fontSize: ".8rem", color: "var(--muted)", marginBottom: 10, lineHeight: 1.55 }}>
         Agenda, prazo de editar, recebido e custo da coleta vêm do painel do ML. O app já <b>reserva</b> as unidades de cada envio
-        agendado, <b>desce o anúncio de agência</b> quando o prazo de editar passa e preenche o <b>custo da coleta</b>. A saída do estoque
-        é lançada aqui, pelo que o ML recebeu — e se ele receber mais depois, aparece o complemento.
+        agendado, <b>desce o anúncio de agência</b> quando o prazo de editar passa e preenche o <b>custo da coleta</b>. Quando o ML
+        finaliza o envio (ou recebe tudo), a <b>baixa do estoque sai sozinha</b>, pelo que foi enviado, e chega um aviso no celular.
+        O botão de baixa daqui fica pro envio que ainda está sendo recebido ou que a baixa automática não conseguiu lançar.
       </div>
 
       {carregou && syncVelha && (
@@ -206,6 +220,9 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
               {ordenados.map(({ e, sit }) => {
                 const pend = pendentesDe(e.id);
                 const exc = excessoDe(e.id);
+                const ok = emDiaDe(e.id);
+                // Saíram de casa e o ML não registrou: no regime automático a baixa é pelo enviado, a diferença é pra cobrar.
+                const naoRecebidas = ok.filter((l) => l.automatica && l.recebido < l.enviado).reduce((s, l) => s + l.enviado - l.recebido, 0);
                 const faltaTotal = pend.reduce((s, p) => s + p.falta, 0);
                 const rot = ROTULO[sit];
                 return (
@@ -244,15 +261,21 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
                       <td data-label="Estoque" style={{ textAlign: "right" }} onClick={(ev) => ev.stopPropagation()}>
                         {faltaTotal > 0 ? (
                           podeEditar ? (
-                            <button type="button" className="btn btn-primary btn-xs" disabled={salvando === e.id} onClick={() => void darBaixa(e, pend)}>
-                              {salvando === e.id ? "Lançando…" : pend.some((p) => p.baixado > 0) ? `Complemento +${faltaTotal}` : `Dar baixa (${faltaTotal})`}
-                            </button>
+                            <>
+                              <button type="button" className="btn btn-primary btn-xs" disabled={salvando === e.id} onClick={() => void darBaixa(e, pend)}>
+                                {salvando === e.id ? "Lançando…" : pend.some((p) => p.baixado > 0) ? `Complemento +${faltaTotal}` : `Dar baixa (${faltaTotal})`}
+                              </button>
+                              {pend.every((p) => p.automatica) && <div style={{ fontSize: ".72rem", color: "var(--muted)", marginTop: 4 }}>ou espere: sai sozinha na próxima leitura</div>}
+                            </>
                           ) : <span style={{ color: "var(--warning)", fontSize: ".8rem" }}>{faltaTotal} un a baixar</span>
                         ) : sit === "agendado" || sit === "travado" ? (
                           <span style={{ fontSize: ".8rem", color: "var(--muted)" }}>reservado</span>
                         ) : sit === "finalizado" || sit === "recebendo" ? (
                           <span style={{ fontSize: ".8rem", color: exc.length ? "var(--red-text)" : "var(--green)" }}>
-                            {exc.length ? "baixado a mais — confira" : e.detalheLido ? "em dia" : "—"}
+                            {exc.length ? "baixado a mais — confira" : e.detalheLido ? (foiAutomatica(ok) ? "baixa automática ✓" : "em dia") : "—"}
+                            {!exc.length && naoRecebidas > 0 && (
+                              <div style={{ fontSize: ".72rem", color: "var(--warning)" }}>{naoRecebidas} não {naoRecebidas === 1 ? "registrada" : "registradas"} pelo ML: cobre</div>
+                            )}
                           </span>
                         ) : null}
                       </td>
@@ -272,7 +295,8 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
                                   const productId = mapa.get(p.itemId);
                                   const pe = pend.find((x) => x.productId === productId);
                                   const ex = exc.find((x) => x.productId === productId);
-                                  const baixado = pe?.baixado ?? ex?.baixado ?? (productId && (sit === "finalizado" || sit === "recebendo") ? p.recebido : null);
+                                  const bate = ok.find((x) => x.productId === productId);
+                                  const baixado = pe?.baixado ?? ex?.baixado ?? bate?.baixado ?? (productId && (sit === "finalizado" || sit === "recebendo") ? p.recebido : null);
                                   return (
                                     <tr key={`${p.itemId}-${p.inventoryId}`}>
                                       <td style={{ textAlign: "left" }}>{productId ? nomeDe(productId) : <span style={{ color: "var(--warning)" }}>{p.sku} (sem cadastro)</span>}</td>

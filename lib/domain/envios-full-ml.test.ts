@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import amostra from "./__fixtures__/envios-full-ml.json";
 import {
-  custoAGravar, diaDaColeta, enviosParaDetalhar, idDaBaixa, idDoComplemento, lerDetalheDoEnvio, lerEnvioDaLista,
-  mesclarEnvio, planejarBaixas, planejarReservas, planejarTravamento, situacaoDoEnvio,
+  BAIXA_AUTOMATICA_DESDE, baixaPeloEnviado, custoAGravar, diaDaColeta, enviosParaDetalhar, idDaBaixa, idDoComplemento,
+  lerDetalheDoEnvio, lerEnvioDaLista, mesclarEnvio, planejarBaixas, planejarReservas, planejarTravamento, situacaoDoEnvio,
   type EnvioFullML, type ReservaExistente,
 } from "./envios-full-ml";
 
@@ -211,5 +211,79 @@ describe("o que a extensão precisa abrir no detalhe", () => {
     expect(ids).not.toContain("80958851");
     expect(ids).not.toContain("81551147");
     expect(ids).not.toContain("78453533"); // finalizado há mais de 30 dias
+  });
+});
+
+describe("baixa automática: pelo enviado, quando o ML finaliza (pedido do dono, 24/12/2026)", () => {
+  // Um envio coletado depois do corte, como o #84644748 (180 Menta Stronger, coleta 21/12).
+  const NATAL = Date.parse("2026-12-24T15:00:00-03:00");
+  const envio = (over: Partial<EnvioFullML> = {}, recebido = 180): EnvioFullML => ({
+    ...fechado,
+    id: "84644748",
+    coletaEm: "2026-12-21T18:00:00-03:00",
+    editarAte: "2026-12-17T23:59:00-03:00",
+    recebidoEm: "2026-12-22T09:00:00-03:00",
+    produtos: [{ sku: "MentaStronger", inventoryId: "UEVB85403", itemId: "MLB4662183905", titulo: "Menta Stronger", declarado: 180, recebido, aVenda: recebido, diferenca: recebido - 180 }],
+    declarado: 180, recebido, aVenda: recebido,
+    ...over,
+  });
+
+  it("o corte inclui o #84644748 e deixa de fora o que foi coletado antes de 20/12", () => {
+    expect(BAIXA_AUTOMATICA_DESDE).toBe("2026-12-20");
+    expect(baixaPeloEnviado(envio(), NATAL)).toBe(true);
+    expect(baixaPeloEnviado(envio({ coletaEm: "2026-12-19T18:00:00-03:00" }), NATAL)).toBe(false);
+    // O envio antigo do fixture (09/11) segue na baixa à mão pelo recebido.
+    expect(baixaPeloEnviado(fechado, NATAL)).toBe(false);
+  });
+
+  it("finalizado com tudo recebido: baixa de 180, mesmo id da baixa manual", () => {
+    const { pendentes } = planejarBaixas([envio()], produtos, [], NATAL);
+    expect(pendentes).toEqual([expect.objectContaining({
+      inboundId: "84644748", productId: "mentaStronger", enviado: 180, recebido: 180, alvo: 180, automatica: true,
+      baixado: 0, falta: 180, idLancamento: idDaBaixa("84644748", "mentaStronger"),
+    })]);
+  });
+
+  it("finalizado com 178 de 180 registradas: a baixa é das 180 que saíram de casa", () => {
+    const { pendentes } = planejarBaixas([envio({}, 178)], produtos, [], NATAL);
+    expect(pendentes).toEqual([expect.objectContaining({ enviado: 180, recebido: 178, alvo: 180, falta: 180 })]);
+  });
+
+  it("ainda recebendo e com tudo recebido: já é baixa automática", () => {
+    const recebendo = envio({ statusML: "working", subStatusML: "" });
+    expect(situacaoDoEnvio(recebendo, NATAL)).toBe("recebendo");
+    expect(baixaPeloEnviado(recebendo, NATAL)).toBe(true);
+  });
+
+  it("ainda recebendo e com parte recebida: nada automático, a tela segue o que o ML recebeu", () => {
+    const parcial = envio({ statusML: "working", subStatusML: "" }, 169);
+    expect(baixaPeloEnviado(parcial, NATAL)).toBe(false);
+    const { pendentes } = planejarBaixas([parcial], produtos, [], NATAL);
+    expect(pendentes).toEqual([expect.objectContaining({ automatica: false, alvo: 169, falta: 169 })]);
+  });
+
+  it("baixa à mão de 169 durante o recebimento, depois finalizado: complemento até as 180 enviadas", () => {
+    const movs = [{ id: idDaBaixa("84644748", "mentaStronger"), productId: "mentaStronger", tipo: "saida_full", quantidade: 169 }];
+    const { pendentes } = planejarBaixas([envio({}, 178)], produtos, movs, NATAL);
+    expect(pendentes).toEqual([expect.objectContaining({ baixado: 169, falta: 11, idLancamento: idDoComplemento("84644748", "mentaStronger", 180) })]);
+  });
+
+  it("já baixado: em dia, nada pendente nem a mais", () => {
+    const movs = [{ id: idDaBaixa("84644748", "mentaStronger"), productId: "mentaStronger", tipo: "saida_full", quantidade: 180 }];
+    const r = planejarBaixas([envio({}, 178)], produtos, movs, NATAL);
+    expect(r.pendentes).toEqual([]);
+    expect(r.excesso).toEqual([]);
+    expect(r.emDia).toEqual([expect.objectContaining({ baixado: 180, alvo: 180, recebido: 178 })]);
+  });
+
+  it("sem o detalhe lido (sem a quantidade por produto), não há baixa automática", () => {
+    expect(baixaPeloEnviado(envio({ detalheLido: false }), NATAL)).toBe(false);
+  });
+
+  it("cancelado ou só agendado não entra", () => {
+    expect(baixaPeloEnviado(envio({ statusML: "cancelled" }), NATAL)).toBe(false);
+    const agendadoNoNatal = envio({ statusML: "ready_to_ship", recebidoEm: null, coletaEm: "2026-12-30T18:00:00-03:00", editarAte: "2026-12-29T23:59:00-03:00" }, 0);
+    expect(situacaoDoEnvio(agendadoNoNatal, NATAL)).toBe("agendado");
+    expect(baixaPeloEnviado(agendadoNoNatal, NATAL)).toBe(false);
   });
 });

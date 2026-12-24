@@ -325,16 +325,49 @@ export const idDoComplemento = (inboundId: string, productId: string, total: num
 
 export type MovimentoDaBaixa = { id: string; productId: string; tipo: string; quantidade: number };
 
+/**
+ * BAIXA AUTOMÁTICA, PELO ENVIADO (pedido do dono, 24/12/2026: "todo esse
+ * trâmite 100% automático").
+ *
+ * O ML finalizou o envio, ou já recebeu tudo o que foi enviado: a baixa sai
+ * sozinha, pelo servidor, na leitura dos envios (lib/ml/baixa-full-automatica.ts).
+ * A régua é o que SAIU DE CASA — o enviado (declarado no envio), não o que o
+ * ML contou: unidade que ele não registrou saiu do galpão do mesmo jeito e
+ * fica anotada pra cobrar dele, em vez de seguir "em casa" no Dash.
+ *
+ * Só envios coletados a partir de BAIXA_AUTOMATICA_DESDE. Os de antes já
+ * tiveram baixa à mão pelo que o ML recebeu (alguns por outro caminho, com
+ * outro id); refazê-los pelo enviado mexeria em estoque e custo já fechados.
+ * O #84644748 (coleta 21/12) entra: o dono pediu a baixa dele também.
+ */
+export const BAIXA_AUTOMATICA_DESDE = "2026-12-20";
+
+/** O envio está no regime da baixa automática: coletado a partir do corte, detalhe lido, e o ML finalizou (ou recebeu tudo). */
+export function baixaPeloEnviado(e: EnvioFullML, agoraMs: number): boolean {
+  if (!e.detalheLido || !e.produtos.length) return false;
+  const dia = diaDaColeta(e);
+  if (!dia || dia < BAIXA_AUTOMATICA_DESDE) return false;
+  const sit = situacaoDoEnvio(e, agoraMs);
+  if (sit === "finalizado") return true;
+  return sit === "recebendo" && e.produtos.every((p) => p.recebido >= p.declarado);
+}
+
 export type BaixaPendente = {
   inboundId: string;
   productId: string;
   itemId: string;
   titulo: string;
+  /** O que o envio declarou — o que saiu de casa. */
+  enviado: number;
   /** O que o Full recebeu, segundo o ML. */
   recebido: number;
+  /** A régua da baixa: o enviado (baixa automática) ou o recebido (envio antigo, baixa à mão). */
+  alvo: number;
+  /** Envio no regime da baixa automática (ver baixaPeloEnviado). */
+  automatica: boolean;
   /** O que o livro já baixou deste envio (baixa + complementos). */
   baixado: number;
-  /** Quanto falta lançar (recebido − baixado). */
+  /** Quanto falta lançar (alvo − baixado). */
   falta: number;
   /** Id do lançamento a gravar: a baixa (primeira vez) ou um complemento. */
   idLancamento: string;
@@ -345,28 +378,33 @@ export type BaixaPendente = {
  *
  * O caso que motivou: o ML registrou 169 de 180, o Dash baixou 169 e marcou a
  * remessa como resolvida; as 11 que entraram dias depois nunca chegavam ao
- * livro. Aqui a régua é sempre o que o ML diz que recebeu AGORA: faltou,
- * vira complemento.
+ * livro. Enquanto o ML recebe, a régua é o que ele diz que recebeu AGORA:
+ * faltou, vira complemento. Envio no regime automático (baixaPeloEnviado) vai
+ * até o ENVIADO — o que tiver sido baixado antes, à mão, ganha o complemento.
  *
- * Recebido MENOR que o baixado não é desfeito sozinho (`excesso`): o ML às
- * vezes recontabiliza e volta; uma pessoa decide.
+ * Baixado MAIOR que a régua não é desfeito sozinho (`excesso`): o ML às
+ * vezes recontabiliza e volta; uma pessoa decide. `emDia` é o que bate — a
+ * tela mostra o baixado de cada produto a partir dele.
  */
 export function planejarBaixas(
   envios: readonly EnvioFullML[],
   produtoPorMlb: MapaDeProdutos,
   movimentos: readonly MovimentoDaBaixa[],
   agoraMs: number,
-): { pendentes: BaixaPendente[]; excesso: BaixaPendente[] } {
+): { pendentes: BaixaPendente[]; excesso: BaixaPendente[]; emDia: BaixaPendente[] } {
   const pendentes: BaixaPendente[] = [];
   const excesso: BaixaPendente[] = [];
+  const emDia: BaixaPendente[] = [];
   for (const e of envios) {
     const sit = situacaoDoEnvio(e, agoraMs);
     if ((sit !== "recebendo" && sit !== "finalizado") || !e.detalheLido) continue;
-    const porProduto = new Map<string, { recebido: number; itemId: string; titulo: string }>();
+    const automatica = baixaPeloEnviado(e, agoraMs);
+    const porProduto = new Map<string, { enviado: number; recebido: number; itemId: string; titulo: string }>();
     for (const p of e.produtos) {
       const productId = produtoPorMlb.get(p.itemId);
       if (!productId) continue;
-      const a = porProduto.get(productId) ?? { recebido: 0, itemId: p.itemId, titulo: p.titulo || p.sku };
+      const a = porProduto.get(productId) ?? { enviado: 0, recebido: 0, itemId: p.itemId, titulo: p.titulo || p.sku };
+      a.enviado += p.declarado;
       a.recebido += p.recebido;
       porProduto.set(productId, a);
     }
@@ -375,16 +413,19 @@ export function planejarBaixas(
       const baixado = movimentos
         .filter((m) => m.tipo === "saida_full" && (m.id === base || m.id.startsWith(`${base}-ate-`)))
         .reduce((s, m) => s + Math.max(Number(m.quantidade) || 0, 0), 0);
+      const alvo = automatica ? a.enviado : a.recebido;
       const linha: BaixaPendente = {
         inboundId: e.id, productId, itemId: a.itemId, titulo: a.titulo,
-        recebido: a.recebido, baixado, falta: a.recebido - baixado,
-        idLancamento: baixado === 0 ? base : idDoComplemento(e.id, productId, a.recebido),
+        enviado: a.enviado, recebido: a.recebido, alvo, automatica,
+        baixado, falta: alvo - baixado,
+        idLancamento: baixado === 0 ? base : idDoComplemento(e.id, productId, alvo),
       };
       if (linha.falta > 0) pendentes.push(linha);
       else if (linha.falta < 0) excesso.push(linha);
+      else emDia.push(linha);
     }
   }
-  return { pendentes, excesso };
+  return { pendentes, excesso, emDia };
 }
 
 /**
