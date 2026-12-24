@@ -5,6 +5,7 @@ import { usePaginacaoProgressiva } from "@/components/usePaginacaoProgressiva";
 import { useDeepLinkConsumido } from "@/components/useDeepLinkConsumido";
 import Drawer from "@/components/Drawer";
 import CampoFaixa from "@/components/CampoFaixa";
+import css from "./PedidosTab.module.css";
 import { envioJaSaiu, rotuloDaLogistica, rotuloDoStatusDoPedido, statusDeEntrega } from "@/lib/domain/entrega-status";
 
 /** Hoje no fuso de Brasilia — base do "chega hoje/amanha" (ver entrega-status). */
@@ -13,7 +14,7 @@ function hojeBR(): string {
     timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
 }
-import { fmtBRL, getMarginStatus, fmtPct } from "@/lib/domain/calc";
+import { fmtBRL, formatDateBR, getMarginStatus, fmtPct } from "@/lib/domain/calc";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import DateRangePicker from "@/components/dashboard/DateRangePicker";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
@@ -119,9 +120,7 @@ function CancelDevolBadge({ pedido: p }: { pedido: Pedido }) {
   if (!p.cancelado && !p.devolvido) return null;
   const texto = p.devolvido ? "DEVOLVIDO" : "CANCELADO";
   return (
-    <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--danger,var(--red))", background: "var(--danger-soft,rgba(242,92,110,.12))", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
-      {texto}
-    </span>
+    <span className="ped-badge neg">{texto}</span>
   );
 }
 
@@ -176,7 +175,7 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
   // impressa ou não) ainda NÃO é — ver envioJaSaiu.
   const statusEnviado = envioJaSaiu({ status: p.shippingStatus, entregueEm: p.dateDelivered });
   const marcos: { label: string; feito: boolean; nota?: string }[] = [
-    { label: "Criado", feito: true, nota: `${p.data.split("-").reverse().join("/")} ${p.hora}` },
+    { label: "Criado", feito: true, nota: `${formatDateBR(p.data)} ${p.hora}` },
     // Notas em português; código que não sabemos traduzir não aparece.
     { label: "Pago", feito: statusPago || !!p.dateDelivered, nota: rotuloDoStatusDoPedido(p.status) || undefined },
     { label: "Enviado", feito: statusEnviado, nota: rotuloDaLogistica(p.logisticType) || undefined },
@@ -409,6 +408,11 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
   // porque a regra dele é outra: deixa de fora cancelado e sem cadastro, que é
   // o que faz a contagem na tela bater com a conta do dia (ver pedidos-margem).
   const [faixaMargem, setFaixaMargem] = useState<FaixaDeMargem>("");
+  // Só apresentação (não vão pra lugar nenhum): painel de filtros, resumo
+  // completo no celular e a legenda das contas.
+  const [maisAberto, setMaisAberto] = useState(false);
+  const [resumoAberto, setResumoAberto] = useState(false);
+  const [legendaAberta, setLegendaAberta] = useState(false);
   // Filtros frequentes salvos no navegador (localStorage) — não é modelo
   // global, não precisa de Firestore nem de rule nova.
   // Mesma leitura preguiçosa dos planejados em EstoqueTab: o efeito que
@@ -603,182 +607,256 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
     return s === "saudavel" ? "tag-g" : s === "atencao" ? "tag-y" : "tag-r";
   };
 
+  // ── Filtros ativos: o que está valendo, cada um removível ──
+  const rotuloStatus = (st: string) => rotuloDoStatusDoPedido(st) || "Outro status";
+  const rotuloLogistica = (l: string) => rotuloDaLogistica(l) || "Outra logística";
+  const faixaTexto = (min: string, max: string, un: "R$" | "%") => {
+    const f = (v: string) => (un === "R$" ? `R$ ${v}` : `${v}%`);
+    return min && max ? `${f(min)} a ${f(max)}` : min ? `a partir de ${f(min)}` : `até ${f(max)}`;
+  };
+  const ROTULO_RAPIDO = { todos: "Todos", lucro: "Lucrativos", prejuizo: "Prejuízo", semcad: "Sem cadastro", canceldevol: "Cancelado/Devolvido" } as const;
+  const avancados: { chave: string; rotulo: string; remover: () => void }[] = [
+    ...(valorMin || valorMax ? [{ chave: "valor", rotulo: `Valor ${faixaTexto(valorMin, valorMax, "R$")}`, remover: () => { setValorMin(""); setValorMax(""); } }] : []),
+    ...(margemMin || margemMax ? [{ chave: "margem", rotulo: `Margem ${faixaTexto(margemMin, margemMax, "%")}`, remover: () => { setMargemMin(""); setMargemMax(""); } }] : []),
+    ...(faixaMargem ? [{ chave: "faixa", rotulo: faixaMargem === "acima" ? `Margem ≥ meta (${fmtPct(metaMargem, 0)})` : `Margem < meta (${fmtPct(metaMargem, 0)})`, remover: () => setFaixaMargem("") }] : []),
+    ...(statusFiltro ? [{ chave: "status", rotulo: `Status: ${rotuloStatus(statusFiltro)}`, remover: () => setStatusFiltro("") }] : []),
+    ...(produtoFiltro ? [{ chave: "produto", rotulo: `Produto: ${produtoFiltro}`, remover: () => setProdutoFiltro("") }] : []),
+    ...(adsFiltro ? [{ chave: "ads", rotulo: adsFiltro === "com" ? "Com Ads" : "Sem Ads", remover: () => setAdsFiltro("") }] : []),
+    ...(logisticaFiltro ? [{ chave: "logistica", rotulo: `Logística: ${rotuloLogistica(logisticaFiltro)}`, remover: () => setLogisticaFiltro("") }] : []),
+  ];
+  const ativos = [
+    ...(busca.trim() ? [{ chave: "busca", rotulo: `Busca: “${busca.trim()}”`, remover: () => setBusca("") }] : []),
+    ...(filtro !== "todos" ? [{ chave: "rapido", rotulo: ROTULO_RAPIDO[filtro], remover: () => setFiltro("todos") }] : []),
+    ...avancados,
+  ];
+  function limparFiltros() {
+    setBusca(""); setFiltro("todos");
+    setValorMin(""); setValorMax(""); setMargemMin(""); setMargemMax("");
+    setStatusFiltro(""); setProdutoFiltro(""); setAdsFiltro(""); setLogisticaFiltro(""); setFaixaMargem("");
+  }
+  const statusDaMargem = margemDoFiltro == null ? null : getMarginStatus(margemDoFiltro, metaMargem);
+
   return (
-    <div className="dash">
-      {/* Topo */}
-      <div className="dash-top">
-        <div className="dash-top-left">
-          <h2 style={{ fontSize: "1.15rem", fontWeight: 800 }}>Pedidos</h2>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={atualizar} disabled={loading}>
-            {loading ? "Atualizando..." : "⟳ Atualizar"}
+    <div className={`dash ${css.raiz}`}>
+      {/* Cabeçalho: título e atualizar à esquerda, período à direita. */}
+      <div className={css.cab}>
+        <div className={css.cabTitulo}>
+          <h2 className={css.titulo}>Pedidos</h2>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={atualizar} disabled={loading} aria-busy={loading}>
+            {loading ? "Atualizando…" : "⟳ Atualizar"}
           </button>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div className={css.cabPeriodo}>
           <button
-            type="button" className="chip-filtro" aria-pressed={ehHoje}
+            type="button" className={`chip-filtro ${css.chip}`} aria-pressed={ehHoje}
             onClick={() => setRange(ehHoje ? monthRange() : { from: hoje, to: hoje })}
             title={ehHoje ? "Voltar pro mês" : "Só os pedidos de hoje"}
-            style={{
-              fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-              background: ehHoje ? "var(--accent)" : "var(--surface2)", color: ehHoje ? "#1A0614" : "var(--muted)",
-              border: `1px solid ${ehHoje ? "var(--accent)" : "var(--border)"}`,
-            }}
           >Hoje</button>
           <DateRangePicker from={range.from} to={range.to} onApply={(from, to) => setRange({ from, to })} />
         </div>
       </div>
 
-      {/* Resumo */}
-      <div className="kpi-grid">
-        <div className="kpi k-acc"><div className="k-lbl">Pedidos</div><div className="k-val">{filtrados.length}</div></div>
-        <div className="kpi k-acc"><div className="k-lbl">Faturamento</div><div className="k-val">{fmtBRL(totalValor)}</div><div className="k-sub">bruto</div></div>
-        <div className="kpi k-pos"><div className="k-lbl">Retorno</div><div className="k-val" style={{ color: "var(--green)" }}>{fmtBRL(totalRetorno)}</div><div className="k-sub">sem taxa e frete · sem cancelado/devolvido</div></div>
-        <div className={`kpi ${totalLucro >= 0 ? "k-pos" : "k-neg"}`}><div className="k-lbl">Lucro dos pedidos</div><div className="k-val" style={{ color: totalLucro >= 0 ? "var(--green)" : "var(--red)" }}>{fmtBRL(totalLucro)}</div><div className="k-sub">retorno − custos · antes do Ads</div></div>
-        <div className="kpi k-warn"><div className="k-lbl">Margem dos pedidos</div><div className="k-val" style={{ color: "var(--yellow)" }}>{margemDoFiltro == null ? "—" : fmtPct(margemDoFiltro, 1)}</div><div className="k-sub">por valor · antes do Ads</div></div>
-        <div className="kpi k-acc"><div className="k-lbl">Ticket médio</div><div className="k-val">{fmtBRL(filtrados.length ? totalValor / filtrados.length : 0)}</div><div className="k-sub">por pedido</div></div>
-      </div>
+      {/* Resumo compacto: uma faixa só, pra lista aparecer sem rolar. No
+          celular ficam Pedidos, Faturamento e Lucro; o resto abre no botão. */}
+      <section className={css.resumo} aria-label="Resumo do período" data-aberto={resumoAberto || undefined}>
+        <div className={css.res}>
+          <span className={css.resLbl}>Pedidos</span>
+          <b className={css.resVal}>{filtrados.length}</b>
+          <span className={css.resSub}>no filtro</span>
+        </div>
+        <div className={css.res}>
+          <span className={css.resLbl}>Faturamento</span>
+          <b className={css.resVal}>{fmtBRL(totalValor)}</b>
+          <span className={css.resSub}>bruto</span>
+        </div>
+        <div className={css.res} data-sec title="Valor menos taxa e frete, sem pedidos cancelados ou devolvidos">
+          <span className={css.resLbl}>Retorno</span>
+          <b className={css.resVal}>{fmtBRL(totalRetorno)}</b>
+          <span className={css.resSub}>sem taxa e frete</span>
+        </div>
+        <div className={css.res} title="Retorno menos custos, antes do Ads">
+          <span className={css.resLbl}>Lucro</span>
+          <b className={css.resVal} data-tom={totalLucro >= 0 ? "pos" : "neg"}>{fmtBRL(totalLucro)}</b>
+          <span className={css.resSub}>antes do Ads</span>
+        </div>
+        {/* Margem em cor de TEXTO: o tom só no ponto ao lado, contra a meta —
+            o número amarelo fixo parecia um alerta permanente. */}
+        <div className={css.res} data-sec title={`Lucro ÷ valor, ponderada por valor, antes do Ads. Meta: ${fmtPct(metaMargem, 0)}`}>
+          <span className={css.resLbl}>Margem</span>
+          <b className={css.resVal}>{margemDoFiltro == null ? "—" : fmtPct(margemDoFiltro, 1)}</b>
+          <span className={css.resSub}>
+            {statusDaMargem && <span className={css.ponto} data-tom={statusDaMargem} aria-hidden="true" />}
+            meta {fmtPct(metaMargem, 0)}
+            {statusDaMargem && <span className="sr-only">{statusDaMargem === "saudavel" ? " — na meta" : statusDaMargem === "atencao" ? " — abaixo da meta" : " — prejuízo"}</span>}
+          </span>
+        </div>
+        <div className={css.res} data-sec>
+          <span className={css.resLbl}>Ticket médio</span>
+          <b className={css.resVal}>{fmtBRL(filtrados.length ? totalValor / filtrados.length : 0)}</b>
+          <span className={css.resSub}>por pedido</span>
+        </div>
+        <button type="button" className={css.resumoMais} aria-expanded={resumoAberto} onClick={() => setResumoAberto((v) => !v)}>
+          {resumoAberto ? "Ver resumo curto" : "Ver resumo completo"}
+        </button>
+      </section>
 
-      {/* O resumo "X de Y pedidos com margem ≥ meta" saiu (pedido do dono, 27/11/2026). */}
-
-      {/* Busca + filtros */}
-      <input
-        type="search" className="campo-busca" placeholder="Buscar por produto ou nº do pedido…" value={busca}
-        aria-label="Buscar pedido por produto ou número" autoComplete="off"
-        onChange={(e) => setBusca(e.target.value)}
-        style={{ width: "100%", boxSizing: "border-box" }}
-      />
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {([
-          ["todos", `Todos (${pedidos.length})`, "var(--accent)"],
-          ["lucro", "Lucrativos", "var(--green)"],
-          ["prejuizo", `Prejuízo (${prejuizoN})`, "var(--red)"],
-          ["semcad", `Sem cadastro (${semCadN})`, "var(--yellow)"],
-          ["canceldevol", `Cancelado/Devolvido (${cancelDevolN})`, "var(--info,var(--accent))"],
-        ] as const).map(([id, label, cor]) => (
-          <button
-            key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="chip-filtro"
-            style={{
-              fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-              background: filtro === id ? cor : "var(--surface2)", color: filtro === id ? "#1A0614" : "var(--muted)",
-              border: `1px solid ${filtro === id ? cor : "var(--border)"}`,
-            }}
-          >{label}</button>
-        ))}
-      </div>
-
-      {/* Filtros avançados */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <CampoFaixa id="ped-valor" nome="Valor" unidade="R$" min={valorMin} max={valorMax} onMin={setValorMin} onMax={setValorMax} larg={96} />
-        {(valorMin || valorMax) && (
-          <button type="button" className="btn btn-xs btn-ghost" onClick={() => { setValorMin(""); setValorMax(""); }}>Limpar valor</button>
-        )}
-
-        <CampoFaixa id="ped-margem" nome="Margem" unidade="%" min={margemMin} max={margemMax} onMin={setMargemMin} onMax={setMargemMax} larg={80} />
-        {(margemMin || margemMax) && (
-          <button type="button" className="btn btn-xs btn-ghost" onClick={() => { setMargemMin(""); setMargemMax(""); }}>Limpar margem</button>
-        )}
-
-        {statusOptions.length > 1 && (
-          <>
-            <span style={{ fontSize: ".75rem", color: "var(--text-muted,var(--muted))", fontWeight: 600, marginLeft: 6 }}>Status:</span>
-            <select
-              value={statusFiltro}
-              onChange={(e) => setStatusFiltro(e.target.value)}
-              aria-label="Filtrar por status do pedido"
-              style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", color: "var(--text)", fontSize: ".82rem", outline: "none" }}
-            >
-              <option value="">Todos</option>
-              {statusOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </>
-        )}
-
-        {produtoOptions.length > 1 && (
-          <>
-            <span style={{ fontSize: ".75rem", color: "var(--text-muted,var(--muted))", fontWeight: 600, marginLeft: 6 }}>Produto:</span>
-            <select
-              value={produtoFiltro}
-              onChange={(e) => setProdutoFiltro(e.target.value)}
-              aria-label="Filtrar por produto"
-              style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", color: "var(--text)", fontSize: ".82rem", outline: "none", maxWidth: 200 }}
-            >
-              <option value="">Todos</option>
-              {produtoOptions.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </>
-        )}
-
-        <span style={{ fontSize: ".75rem", color: "var(--text-muted,var(--muted))", fontWeight: 600, marginLeft: 6 }}>Ads:</span>
-        <select
-          value={adsFiltro}
-          onChange={(e) => setAdsFiltro(e.target.value as "" | "com" | "sem")}
-          aria-label="Filtrar por investimento em Ads"
-          style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", color: "var(--text)", fontSize: ".82rem", outline: "none" }}
+      {/* Busca, filtros rápidos e o acesso aos demais filtros. */}
+      <div className={css.ferramentasCaixa}>
+      <div className={css.ferramentas}>
+        <input
+          type="search" className={`campo-busca ${css.busca}`} placeholder="Produto ou pedido" value={busca}
+          aria-label="Buscar pedido por produto ou número" autoComplete="off"
+          onChange={(e) => setBusca(e.target.value)}
+        />
+        <div className={css.rapidos} role="group" aria-label="Filtros rápidos">
+          {([
+            ["todos", `Todos (${pedidos.length})`, "neutro"],
+            ["lucro", "Lucrativos", "pos"],
+            ["prejuizo", `Prejuízo (${prejuizoN})`, "neg"],
+            ["semcad", `Sem cadastro (${semCadN})`, "aten"],
+            ["canceldevol", `Cancelado/Devolvido (${cancelDevolN})`, "info"],
+          ] as const).map(([id, label, tom]) => (
+            <button
+              key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id}
+              className={`chip-filtro ${css.chip}`} data-tom={tom}
+            >{label}</button>
+          ))}
+        </div>
+        <button
+          type="button" className={`btn btn-sm btn-ghost ${css.mais}`} aria-expanded={maisAberto} aria-controls="ped-mais-filtros"
+          aria-label={avancados.length ? `Mais filtros, ${avancados.length} ${avancados.length === 1 ? "ativo" : "ativos"}` : "Mais filtros"}
+          onClick={() => setMaisAberto((v) => !v)}
         >
-          <option value="">Todos</option>
-          <option value="com">Com Ads</option>
-          <option value="sem">Sem Ads</option>
-        </select>
-
-        {logisticaOptions.length > 1 && (
-          <>
-            <span style={{ fontSize: ".75rem", color: "var(--text-muted,var(--muted))", fontWeight: 600, marginLeft: 6 }}>Logística:</span>
-            <select
-              value={logisticaFiltro}
-              onChange={(e) => setLogisticaFiltro(e.target.value)}
-              aria-label="Filtrar por tipo de logística"
-              style={{ background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 10px", color: "var(--text)", fontSize: ".82rem", outline: "none" }}
-            >
-              <option value="">Todas</option>
-              {logisticaOptions.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
-          </>
-        )}
-
-        <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: "auto" }} onClick={salvarFiltroAtual}>
-          💾 Salvar filtro atual
+          <span className={css.rotuloLongo}>Mais filtros</span><span className={css.rotuloCurto}>Filtros</span>
+          {avancados.length > 0 && <span className={css.cont} aria-hidden="true">{avancados.length}</span>}
+          <span aria-hidden="true" className={css.maisSeta}>{maisAberto ? "▴" : "▾"}</span>
         </button>
       </div>
+      </div>
 
-      {filtrosSalvos.length > 0 && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: ".75rem", color: "var(--text-muted,var(--muted))" }}>Filtros salvos:</span>
+      {maisAberto && (
+        <div id="ped-mais-filtros" className={css.maisPainel}>
+          <div className={css.maisGrade}>
+            <CampoFaixa id="ped-valor" nome="Valor" unidade="R$" min={valorMin} max={valorMax} onMin={setValorMin} onMax={setValorMax} larg={96} />
+            <CampoFaixa id="ped-margem" nome="Margem" unidade="%" min={margemMin} max={margemMax} onMin={setMargemMin} onMax={setMargemMax} larg={80} />
+            <label className={css.campo}>
+              <span>Margem × meta</span>
+              <select value={faixaMargem} onChange={(e) => setFaixaMargem(e.target.value as FaixaDeMargem)}>
+                <option value="">Todas</option>
+                <option value="acima">Na meta (≥ {fmtPct(metaMargem, 0)})</option>
+                <option value="abaixo">Abaixo da meta</option>
+              </select>
+            </label>
+            {statusOptions.length > 1 && (
+              <label className={css.campo}>
+                <span>Status</span>
+                <select value={statusFiltro} onChange={(e) => setStatusFiltro(e.target.value)}>
+                  <option value="">Todos</option>
+                  {statusOptions.map((st) => <option key={st} value={st}>{rotuloStatus(st)}</option>)}
+                </select>
+              </label>
+            )}
+            {produtoOptions.length > 1 && (
+              <label className={`${css.campo} ${css.campoLargo}`}>
+                <span>Produto</span>
+                <select value={produtoFiltro} onChange={(e) => setProdutoFiltro(e.target.value)}>
+                  <option value="">Todos</option>
+                  {produtoOptions.map((pr) => <option key={pr} value={pr}>{pr}</option>)}
+                </select>
+              </label>
+            )}
+            <label className={css.campo}>
+              <span>Ads</span>
+              <select value={adsFiltro} onChange={(e) => setAdsFiltro(e.target.value as "" | "com" | "sem")}>
+                <option value="">Todos</option>
+                <option value="com">Com Ads</option>
+                <option value="sem">Sem Ads</option>
+              </select>
+            </label>
+            {logisticaOptions.length > 1 && (
+              <label className={css.campo}>
+                <span>Logística</span>
+                <select value={logisticaFiltro} onChange={(e) => setLogisticaFiltro(e.target.value)}>
+                  <option value="">Todas</option>
+                  {logisticaOptions.map((l) => <option key={l} value={l}>{rotuloLogistica(l ?? "")}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className={css.maisRodape}>
+            {filtrosSalvos.length > 0 && (
+              <div className={css.salvos}>
+                <span>Salvos:</span>
+                {filtrosSalvos.map((f) => (
+                  <span key={f.nome} className={css.salvo}>
+                    <button type="button" onClick={() => aplicarFiltroSalvo(f)}>{f.nome}</button>
+                    <button type="button" onClick={() => excluirFiltroSalvo(f.nome)} aria-label={`Excluir filtro ${f.nome}`}>✕</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: "auto" }} onClick={salvarFiltroAtual}>
+              Salvar filtro atual
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* O que está valendo agora — cada filtro sai no ✕, todos no "Limpar". */}
+      {ativos.length > 0 && (
+        <div className={css.ativos} role="group" aria-label="Filtros ativos">
+          {ativos.map((a) => (
+            <button key={a.chave} type="button" className={css.ativo} onClick={a.remover} aria-label={`Remover filtro ${a.rotulo}`}>
+              <span>{a.rotulo}</span><span aria-hidden="true">✕</span>
+            </button>
+          ))}
+          <button type="button" className="btn btn-xs btn-ghost" onClick={limparFiltros}>Limpar filtros</button>
+        </div>
+      )}
+
+      {!maisAberto && filtrosSalvos.length > 0 && ativos.length === 0 && (
+        <div className={css.salvos}>
+          <span>Filtros salvos:</span>
           {filtrosSalvos.map((f) => (
-            <span key={f.nome} className="severity-chip severity-info" style={{ cursor: "pointer" }}>
-              <button type="button" onClick={() => aplicarFiltroSalvo(f)} style={{ background: "none", border: "none", color: "inherit", font: "inherit", cursor: "pointer", padding: 0 }}>
-                {f.nome}
-              </button>
-              <button type="button" onClick={() => excluirFiltroSalvo(f.nome)} aria-label={`Excluir filtro ${f.nome}`} style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, opacity: .7 }}>✕</button>
+            <span key={f.nome} className={css.salvo}>
+              <button type="button" onClick={() => aplicarFiltroSalvo(f)}>{f.nome}</button>
+              <button type="button" onClick={() => excluirFiltroSalvo(f.nome)} aria-label={`Excluir filtro ${f.nome}`}>✕</button>
             </span>
           ))}
         </div>
       )}
 
-      {/* Tabela */}
-      <div className="panel">
-        {/* Alterna entre a lista de pedidos e o consolidado por produto */}
-        <div className="seg" style={{ alignSelf: "flex-start", marginBottom: 12 }}>
-          <button type="button" className={`seg-btn ${modo === "pedido" ? "active" : ""}`} onClick={() => setModo("pedido")}>
-            Por pedido ({filtrados.length})
-          </button>
-          <button type="button" className={`seg-btn ${modo === "produto" ? "active" : ""}`} onClick={() => setModo("produto")}>
-            Por produto ({porProduto.length})
+      {/* Lista */}
+      <div className={`panel ${css.lista}`}>
+        <div className={css.listaTopo}>
+          {/* Alterna entre a lista de pedidos e o consolidado por produto */}
+          <div className="seg" role="group" aria-label="Ver por">
+            <button type="button" className={`seg-btn ${modo === "pedido" ? "active" : ""}`} aria-pressed={modo === "pedido"} onClick={() => setModo("pedido")}>
+              Por pedido ({filtrados.length})
+            </button>
+            <button type="button" className={`seg-btn ${modo === "produto" ? "active" : ""}`} aria-pressed={modo === "produto"} onClick={() => setModo("produto")}>
+              Por produto ({porProduto.length})
+            </button>
+          </div>
+          {/* Sem este aviso, a soma das margens daqui nunca fecha com a do
+              Dashboard, e parece erro de cálculo quando é diferença de
+              escopo: publicidade é do dia, não do pedido. */}
+          <span className={css.nota}>Não inclui Ads — é gasto do dia, não do pedido</span>
+          <button type="button" className={css.legendaBtn} aria-expanded={legendaAberta} aria-controls="ped-legenda" onClick={() => setLegendaAberta((v) => !v)}>
+            Como calculamos
           </button>
         </div>
-
-        <div style={{ fontSize: ".8rem", color: "var(--muted)", marginBottom: 12 }}>
-          {modo === "produto"
-            ? <><b>Vendas</b> = nº de pedidos · <b>Un</b> = unidades vendidas · um pedido com 3 unidades conta como 1 venda e 3 unidades</>
-            : <>
-                <b>Retorno</b> = Valor − Taxa ML − Frete − Cupom · <b>Custos</b> = CMV + Frete + Taxa + Cupom + Imposto ·{" "}
-                <b>Lucro</b> = Valor − Custos · <b>Margem</b> = Lucro ÷ Valor ·{" "}
-                {/* Sem este aviso, a soma das margens daqui nunca fecha com a do
-                    Dashboard, e parece erro de cálculo quando é diferença de
-                    escopo: publicidade é do dia, não do pedido. */}
-                <b style={{ color: "var(--warning)" }}>não inclui ADS</b> (é gasto do dia, não do pedido) ·{" "}
-                <b style={{ color: "var(--text)" }}>clique num pedido</b> para ver a conta completa
-              </>}
-        </div>
+        {legendaAberta && (
+          <div id="ped-legenda" className={css.legenda}>
+            {modo === "produto"
+              ? <><b>Vendas</b> = nº de pedidos · <b>Un</b> = unidades vendidas · um pedido com 3 unidades conta como 1 venda e 3 unidades</>
+              : <>
+                  <b>Retorno</b> = Valor − Taxa ML − Frete − Cupom · <b>Custos</b> = CMV + Frete + Taxa + Cupom + Imposto ·{" "}
+                  <b>Lucro</b> = Valor − Custos · <b>Margem</b> = Lucro ÷ Valor · retorno, lucro e margem do resumo deixam de fora cancelado e devolvido ·{" "}
+                  <b>clique num pedido</b> para ver a conta completa
+                </>}
+          </div>
+        )}
         {loading ? (
           <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>Carregando pedidos…</div>
         ) : filtrados.length === 0 ? (
@@ -810,7 +888,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
             ))}
           </div>
           {/* Desktop: tabela */}
-          <div className="table-wrapper only-desktop" style={{ border: "none" }}>
+          <div className={`table-wrapper only-desktop ${css.tabela}`}>
             <table className="tbl-modern">
               <thead>
                 <tr>
@@ -826,11 +904,15 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
               </thead>
               <tbody>
                 {porProduto.map((r) => (
-                  <tr key={r.mlb || r.produto} style={{ boxShadow: `inset 3px 0 0 ${r.lucro >= 0 ? "var(--green)" : "var(--red)"}` }}>
-                    <td style={{ textAlign: "left", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      <span style={{ fontWeight: 600 }} title={r.produto}>{r.produto}</span>
-                      {r.semCadastro && <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--warning)", background: "var(--warning-soft)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>SEM CADASTRO</span>}
-                      {r.mlb && <span style={{ display: "block", fontSize: ".75rem", color: "var(--muted)" }}>{r.mlb}</span>}
+                  <tr key={r.mlb || r.produto} data-tom={r.lucro >= 0 ? "pos" : "neg"}>
+                    <td className={css.produto}>
+                      <span className={css.produtoNome} title={r.produto}>{r.produto}</span>
+                      {(r.mlb || r.semCadastro) && (
+                        <span className={css.produtoLinha}>
+                          {r.mlb && <span>{r.mlb}</span>}
+                          {r.semCadastro && <span className="ped-badge semcad">SEM CADASTRO</span>}
+                        </span>
+                      )}
                     </td>
                     <td style={{ textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{r.nVendas}</td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--accent)", whiteSpace: "nowrap" }}>{r.qtd}</td>
@@ -875,7 +957,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                     <span className="ped-card-lucro" style={{ color: p.lucro >= 0 ? "var(--green)" : "var(--red)" }}>{fmtBRL(p.lucro)}</span>
                   </div>
                   <div className="ped-card-meta">
-                    <span>{p.data.split("-").reverse().join("/")} {p.hora}</span>
+                    <span>{formatDateBR(p.data)} {p.hora}</span>
                     <span>#{p.order_id}</span>
                     <span>{p.qtd} un</span>
                     <span className={`tag ${margemTag(p.margem)}`} style={{ marginLeft: "auto" }}>{fmtPct(p.margem, 1)}</span>
@@ -891,7 +973,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
             })}
           </div>
           {/* Desktop: tabela */}
-          <div className="table-wrapper only-desktop" style={{ border: "none" }}>
+          <div className={`table-wrapper only-desktop ${css.tabela}`}>
             <table className="tbl-modern">
               <thead>
                 <tr>
@@ -913,26 +995,22 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                     <tr
                       key={p.order_id}
                       onClick={() => setDetalhe(p.order_id)}
-                      style={{
-                        background: prej ? "rgba(242,92,110,.05)" : undefined,
-                        boxShadow: `inset 3px 0 0 ${prej ? "var(--red)" : "var(--green)"}`,
-                        cursor: "pointer",
-                      }}
+                      data-tom={prej ? "neg" : "pos"}
+                      style={{ cursor: "pointer" }}
                     >
                       <td style={{ textAlign: "left", color: "var(--muted)", whiteSpace: "nowrap", fontSize: ".82rem" }}>
-                        {p.data.split("-").reverse().join("/")}<span style={{ fontSize: ".75rem", display: "block", opacity: .7 }}>{p.hora}</span>
+                        {formatDateBR(p.data)}<span style={{ fontSize: ".75rem", display: "block", opacity: .7 }}>{p.hora}</span>
                       </td>
-                      <td style={{ textAlign: "left", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <span style={{ fontWeight: 600 }} title={p.produto}>{p.produto || "—"}</span>
-                        {!p.vinculado && <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--warning)", background: "var(--warning-soft)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>SEM CADASTRO</span>}
-                        {(p.itens?.length ?? 0) > 1 && (
-                          <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--accent)", background: "rgba(255,123,57,.14)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>
-                            {p.itens?.length} PRODUTOS
-                          </span>
-                        )}
-                        {p.freteDesconhecido && <span style={{ marginLeft: 6, fontSize: ".75rem", fontWeight: 700, color: "var(--warning)", background: "var(--warning-soft)", padding: "1px 6px", borderRadius: 5, verticalAlign: "middle" }}>FRETE A CONFIRMAR</span>}
-                        <CancelDevolBadge pedido={p} />
-                        <span style={{ display: "block", fontSize: ".75rem", color: "var(--muted)" }}>#{p.order_id}</span>
+                      <td className={css.produto}>
+                        {/* Só o nome corta; os selos vão pra linha do número e nunca somem. */}
+                        <span className={css.produtoNome} title={p.produto}>{p.produto || "—"}</span>
+                        <span className={css.produtoLinha}>
+                          <span>#{p.order_id}</span>
+                          {!p.vinculado && <span className="ped-badge semcad">SEM CADASTRO</span>}
+                          {(p.itens?.length ?? 0) > 1 && <span className="ped-badge multi">{p.itens?.length} PRODUTOS</span>}
+                          {p.freteDesconhecido && <span className="ped-badge aten">FRETE A CONFIRMAR</span>}
+                          <CancelDevolBadge pedido={p} />
+                        </span>
                       </td>
                       <td style={{ color: "var(--muted)" }}>{p.qtd}</td>
                       <td style={{ textAlign: "right", color: "var(--text)", whiteSpace: "nowrap" }}>{fmtBRL(p.valor)}</td>
@@ -968,7 +1046,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
               <div className="drawer-head">
                 <div>
                   <div className="drawer-title">{p.produto || "—"}</div>
-                  <div className="drawer-sub">#{p.order_id} · {p.data.split("-").reverse().join("/")} {p.hora}</div>
+                  <div className="drawer-sub">#{p.order_id} · {formatDateBR(p.data)} {p.hora}</div>
                 </div>
                 <button type="button" className="drawer-close" onClick={() => setDetalhe(null)} aria-label="Fechar detalhe do pedido">✕</button>
               </div>

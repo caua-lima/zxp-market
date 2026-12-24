@@ -49,12 +49,12 @@ export default function ChatFlutuante({
         title={rotuloBotao}
         className="chat-fab"
         style={{
-          // `bottom` vem de .chat-fab (globals.css): 18px + a altura do teclado virtual, quando há.
-          position: "fixed", right: 18, zIndex: 60,
-          width: 52, height: 52, borderRadius: "50%",
-          background: "var(--brand)", color: "#0B0314",
-          border: "none", cursor: "pointer", fontSize: "1.25rem", fontWeight: 700,
-          boxShadow: "0 4px 16px rgba(0,0,0,.4)",
+          // Posição e tamanho vêm de .chat-fab (globals.css): no desktop ele
+          // encolhe e vai pra margem direita, fora da área dos dados.
+          position: "fixed", zIndex: 60, borderRadius: "50%",
+          background: "var(--grad-acao)", color: "var(--on-brand)",
+          border: "none", cursor: "pointer", fontWeight: 700,
+          boxShadow: "0 4px 18px rgba(var(--sombra-rgb),.55), 0 0 0 1px rgba(var(--ciano-rgb),.25)",
           // Respeita a barra inferior do iPhone.
           marginBottom: "env(safe-area-inset-bottom, 0px)",
         }}

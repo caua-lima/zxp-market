@@ -1,0 +1,178 @@
+/* Pedidos: lista primeiro. Módulo CSS — viaja com a aba e não mexe em
+   .kpi-grid nem nas outras telas. */
+/* Tudo acima da lista é compacto de propósito: em 1274×720 o cabeçalho da
+   tabela e as primeiras linhas aparecem sem rolar; no celular, a busca e
+   os filtros rápidos cabem na primeira tela. */
+/* :global(.dash) junto só pra vencer o gap de .dash sem depender da ordem dos arquivos */
+:global(.dash).raiz{gap:14px}
+.cab{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.cabTitulo{display:flex;align-items:center;gap:12px}
+.titulo{font-family:var(--font-display);font-size:1.35rem;font-weight:600;letter-spacing:.01em;line-height:1.1}
+.cabPeriodo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.chip{font-size:.78rem;font-weight:600;padding:5px 11px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:7px;background:var(--surface2);color:var(--text-secondary);border:1px solid var(--border);
+  transition:background var(--dur-interacao) ease,border-color var(--dur-interacao) ease,color var(--dur-interacao) ease}
+.chip:hover{border-color:var(--border-strong);color:var(--text)}
+.chip[data-tom]::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.chip[data-tom="pos"]::before{background:var(--green)}
+.chip[data-tom="neg"]::before{background:var(--red)}
+.chip[data-tom="aten"]::before{background:var(--warning)}
+.chip[data-tom="info"]::before{background:var(--info)}
+.chip[data-tom="neutro"]::before{background:var(--brand)}
+.chip[aria-pressed="true"]{background:rgba(var(--brand-rgb),.18);border-color:var(--brand);color:var(--text)}
+.chip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.resumo{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);overflow:hidden}
+.res{display:flex;flex-direction:column;gap:2px;padding:11px 16px 12px;min-width:0;border-left:1px solid var(--border)}
+.res:first-child{border-left:0}
+.resLbl{font-size:.6875rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-muted)}
+.resVal{font-size:1.22rem;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.resVal[data-tom="pos"]{color:var(--green)}
+.resVal[data-tom="neg"]{color:var(--red-text)}
+.resSub{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ponto{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--muted)}
+.ponto[data-tom="saudavel"]{background:var(--green)}
+.ponto[data-tom="atencao"]{background:var(--warning)}
+.ponto[data-tom="prejuizo"]{background:var(--red)}
+.resumoMais{display:none}
+
+/* A barra tem dois desenhos, escolhidos pela largura dela (não da tela):
+   com espaço, busca · filtros rápidos · Mais filtros numa linha; sem espaço,
+   busca + Mais filtros em cima e os filtros rápidos inteiros embaixo — em vez
+   de três linhas com "Mais filtros" sozinho. */
+.ferramentasCaixa{container-type:inline-size}
+.ferramentas{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+@container (max-width:960px){
+  .ferramentas .busca{flex:1 1 0;max-width:none}
+  .ferramentas .rapidos{order:3;flex:1 0 100%}
+}
+.busca{flex:1 1 150px;min-width:140px;max-width:360px;box-sizing:border-box}
+.rapidos{display:flex;gap:6px;flex-wrap:wrap}
+.mais{margin-left:auto;display:inline-flex;align-items:center;gap:7px}
+.rotuloCurto{display:none}
+.mais[aria-expanded="true"]{border-color:var(--brand);background:rgba(var(--brand-rgb),.10)}
+.cont{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--grad-acao);color:var(--on-brand);font-size:.72rem;font-weight:800;font-variant-numeric:tabular-nums}
+.maisSeta{font-size:.7rem;color:var(--text-muted)}
+
+.maisPainel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:14px 16px;display:flex;flex-direction:column;gap:12px;animation:popIn .16s ease}
+.maisGrade{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end}
+/* mesmo rótulo do CampoFaixa (legend .8rem/700), pra grade ficar alinhada */
+.campo{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:700;color:var(--muted)}
+.campo select{background:var(--surface2);border:1px solid var(--border-field);border-radius:8px;padding:7px 10px;min-height:40px;color:var(--text);font:inherit;font-size:.84rem;font-weight:500;min-width:140px}
+.campoLargo select{max-width:260px}
+.campo select:focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-color:var(--focus)}
+.maisRodape{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border)}
+
+.ativos{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ativo{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 8px 4px 11px;border-radius:999px;border:1px solid rgba(var(--brand-rgb),.45);background:rgba(var(--brand-rgb),.12);color:var(--text);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer}
+.ativo span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ativo span:last-child{color:var(--text-muted);font-size:.72rem}
+.ativo:hover span:last-child{color:var(--text)}
+.ativo:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.salvos{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.75rem;color:var(--text-muted)}
+.salvo{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border);border-radius:999px;background:var(--surface2)}
+.salvo button{background:none;border:0;color:var(--text-secondary);font:inherit;font-size:.78rem;font-weight:600;padding:4px 8px;cursor:pointer;border-radius:999px}
+.salvo button:first-child{padding-left:11px}
+.salvo button:hover{color:var(--text)}
+
+/* O painel da lista é o contêiner: a tabela e os cartões escolhem o
+   desenho pela largura que a lista tem de fato (com ou sem lateral). O
+   detalhe (drawer, position:fixed) fica fora dele de propósito. */
+.lista{padding-top:14px;container-type:inline-size}
+.listaTopo{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
+.nota{font-size:.78rem;color:var(--text-muted)}
+.legendaBtn{margin-left:auto;background:none;border:0;padding:4px 2px;color:var(--link);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(var(--ciano-rgb),.35)}
+.legendaBtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.legenda{font-size:.8rem;line-height:1.55;color:var(--text-secondary);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+
+/* Tabela com rolagem própria: o cabeçalho fica preso enquanto a lista rola
+   (fixar no topo da PÁGINA não funciona dentro da rolagem horizontal). */
+/* Altura limitada pra que, mesmo com a página rolada até o fim, a tabela
+   não passe por baixo do topo fixo (topo ~88 + o que vem abaixo ~115):
+   assim o cabeçalho fixo nunca some. A rolagem continua na página quando
+   a tabela chega ao fim (sem overscroll-behavior). */
+.tabela:global(.table-wrapper){border:0;max-height:max(320px,calc(100dvh - 210px));overflow:auto}
+.tabela thead th{position:sticky;top:0;z-index:4;box-shadow:inset 0 -1px 0 var(--border)}
+.tabela thead th:first-child{z-index:5}
+.tabela tfoot td{position:sticky;bottom:0;z-index:3}
+.tabela tfoot td:first-child{z-index:4}
+
+/* Barra de resultado na primeira célula: a coluna fixa tem fundo opaco e
+   cobria a sombra que antes ia no <tr>. */
+.tabela tbody tr[data-tom="pos"]{--barra:var(--green)}
+.tabela tbody tr[data-tom="neg"]{--barra:var(--red)}
+.tabela tbody tr[data-tom] td:first-child{box-shadow:inset 3px 0 0 var(--barra,transparent),1px 0 0 var(--border)}
+.tabela tbody tr[data-tom="neg"],
+.tabela tbody tr[data-tom="neg"] td:first-child{background-color:color-mix(in srgb,var(--red) 6%,var(--surface))}
+.tabela tbody tr[data-tom]:hover,
+.tabela tbody tr[data-tom]:hover td:first-child{background-color:var(--surface2)}
+
+/* Coluna Produto: o nome corta com reticências, a segunda linha (número do
+   pedido ou MLB + selos) quebra se precisar — selo cortado não informa nada. */
+/* Produto fica com a sobra da linha (width:100%) e o nome não impõe largura
+   mínima (max-width:0 + min-width:100%): é a coluna que cede quando falta
+   espaço, e não Lucro/Margem que somem pra direita. */
+.tabela .produto{text-align:left;width:100%;min-width:136px;font-variant-numeric:normal}
+.produtoNome{display:block;max-width:0;min-width:100%;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.produtoLinha{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:2px;font-size:.75rem;color:var(--muted)}
+
+@media(max-width:1180px){
+  .resumo{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .res:nth-child(4){border-left:0}
+  .res:nth-child(n+4){border-top:1px solid var(--border)}
+}
+@media(max-width:720px){
+  :global(.dash).raiz{gap:12px}
+  .titulo{font-size:1.2rem}
+  .cabPeriodo{width:100%;flex-wrap:nowrap}
+  /* "Hoje" e o período na mesma linha (o .drp global ocupa 100% no celular). */
+  .cabPeriodo :global(.drp){width:auto;flex:1 1 0;min-width:0}
+  .res{padding:9px 11px 10px}
+  .resVal{font-size:1.02rem}
+  .resSub{display:none}
+  .res[data-sec]{display:none}
+  .res:nth-child(4){border-left:1px solid var(--border);border-top:0}
+  .resumo[data-aberto] .res[data-sec]{display:flex;border-top:1px solid var(--border)}
+  .resumo[data-aberto] .res:nth-child(5){border-left:0}
+  .resumo[data-aberto] .resSub{display:inline-flex}
+  .resumoMais{display:block;grid-column:1/-1;border:0;border-top:1px solid var(--border);background:none;color:var(--link);font:inherit;font-size:.8rem;font-weight:600;padding:8px;cursor:pointer}
+  .resumoMais:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+  .ferramentas{gap:8px}
+  .busca{flex:1 1 0;max-width:none;min-width:0}
+  .mais{margin-left:0;min-height:44px}
+  /* Filtros rápidos numa linha que rola de lado — a busca e eles cabem na primeira tela. */
+  .rapidos{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .rapidos::-webkit-scrollbar{display:none}
+  .listaTopo :global(.seg){width:auto;flex:1 0 100%}
+  .legendaBtn{margin-left:0}
+  .maisGrade{gap:12px}
+  .campo,.campo select{width:100%;max-width:none}
+}
+@media(max-width:380px){
+  /* "Filtros" basta na tela (a busca precisa da largura); o nome acessível
+     vem do aria-label do botão. */
+  .rotuloLongo{display:none}
+  .rotuloCurto{display:inline}
+}
+@media(max-width:480px){
+  /* Resumo em linhas (rótulo à esquerda, valor à direita): em três colunas
+     o faturamento de cinco dígitos já truncava em 390px. */
+  .resumo{grid-template-columns:1fr}
+  .resumo .res{flex-direction:row;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 14px;border-left:0;border-top:1px solid var(--border)}
+  .resumo .res:first-child{border-top:0}
+  .resVal{font-size:1rem;overflow:visible}
+  .resumo .resSub,.resumo[data-aberto] .resSub{display:none}
+}
+
+/* Lista mais estreita (1024 com lateral): células mais justas. */
+@container (max-width:860px){
+  .lista .tabela thead th,.lista .tabela tbody td,.lista .tabela tfoot td{padding-left:8px;padding-right:8px}
+}
+/* Lista estreita (tablet em pé com a lateral aberta): a tabela não cabe nem
+   apertada — entram os cartões, como no celular. */
+@container (max-width:640px){
+  .tabela{display:none}
+  .lista :global(.ped-cards){display:flex}
+}

@@ -167,7 +167,7 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 .tab-btn:not(.active):hover{background:var(--surface2);color:var(--text)}
 
 /* Modals */
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:1000;align-items:center;justify-content:center}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(var(--sombra-rgb),.78);z-index:1000;align-items:center;justify-content:center}
 .modal-overlay.active{display:flex}
 /*
   TECLADO VIRTUAL: `dvh`, nao `vh`.
@@ -193,7 +193,7 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 .modal-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
 
 /* Command palette (Ctrl/Cmd+K) */
-.cmdk-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1100;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;animation:drawerFade .15s ease}
+.cmdk-overlay{position:fixed;inset:0;background:rgba(var(--sombra-rgb),.6);z-index:1100;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;animation:drawerFade .15s ease}
 .cmdk-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);width:min(560px,100%);box-shadow:var(--shadow);animation:popIn .16s ease;overflow:hidden}
 .cmdk-input{border-radius:0;border:none;border-bottom:1px solid var(--border)}
 .cmdk-input:focus{box-shadow:none}
@@ -459,7 +459,7 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 
 /* KPI grid */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.kpi{container-type:inline-size;position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px 16px 22px;overflow:hidden;transition:transform .15s,border-color .15s,box-shadow .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.kpi{container-type:inline-size;position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px 16px 22px;overflow:hidden;transition:transform .15s,border-color .15s,box-shadow .15s;box-shadow:0 1px 2px rgba(var(--sombra-rgb),.2)}
 .kpi:hover{border-color:var(--border-strong);box-shadow:0 8px 24px rgba(var(--sombra-rgb),.35)}
 .kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--muted)}
 .kpi.k-pos::before{background:linear-gradient(180deg,var(--green),#1FBF92)}
@@ -536,15 +536,18 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .ped-card-cell span{color:var(--muted)}
 .ped-card-cell b{font-variant-numeric:tabular-nums}
 .ped-badge{font-size:.75rem;font-weight:700;padding:1px 6px;border-radius:5px}
-.ped-badge.semcad{color:var(--accent);background:rgba(var(--brand-rgb),.12)}
+.ped-badge.semcad{color:var(--warning);background:var(--warning-soft)}
 .ped-badge.multi{color:var(--accent);background:rgba(var(--ciano-rgb),.14)}
+.ped-badge.aten{color:var(--warning);background:var(--warning-soft)}
+.ped-badge.neg{color:var(--red-text);background:var(--danger-soft,rgba(var(--danger-rgb),.12))}
 
-/* conteúdo principal */
-.app-content{padding:24px}
+/* conteúdo principal — o respiro de baixo é do botão de ajuda (52px, canto
+   inferior direito): sem ele a última linha/cartão ficava embaixo do botão. */
+.app-content{padding:24px 24px 92px}
 
 /* ================= Responsivo (celular) ================= */
 @media(max-width:720px){
-  .app-content{padding:14px}
+  .app-content{padding:14px 14px 84px}
   .dash{gap:14px}
   .panel{padding:15px 15px}
   .hero{padding:16px 16px}
@@ -1214,8 +1217,8 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* =========================================================================
    Drawer lateral (detalhe do pedido)
    ========================================================================= */
-.drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;animation:drawerFade .18s ease}
-.drawer-panel{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--surface);border-left:1px solid var(--border);box-shadow:-8px 0 32px rgba(0,0,0,.5);z-index:1001;display:flex;flex-direction:column;animation:drawerSlide .22s cubic-bezier(.4,0,.2,1)}
+.drawer-overlay{position:fixed;inset:0;background:rgba(var(--sombra-rgb),.6);z-index:1000;animation:drawerFade .18s ease}
+.drawer-panel{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--surface);border-left:1px solid var(--border);box-shadow:-8px 0 32px rgba(var(--sombra-rgb),.5);z-index:1001;display:flex;flex-direction:column;animation:drawerSlide .22s cubic-bezier(.4,0,.2,1)}
 .drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
 .drawer-title{font-size:1rem;font-weight:700;color:var(--text-primary,var(--text));line-height:1.35}
 .drawer-sub{font-size:.8rem;color:var(--text-secondary,var(--muted));margin-top:3px}
@@ -1697,6 +1700,17 @@ summary{min-height:28px}
 .drawer-panel{top:var(--vv-topo,0px);bottom:var(--vv-fundo,0px);height:var(--vv-altura,auto)}
 .modal-box{max-height:90vh;max-height:min(90dvh,calc(var(--vv-altura,100dvh) - 16px))}
 .chat-fab,.chat-flutuante{bottom:calc(18px + var(--teclado,0px))}
+/* Botão de ajuda: no celular, o círculo de 52px no canto (o respiro de baixo
+   do .app-content deixa rolar qualquer cartão pra fora dele). No desktop com
+   mouse ele encolhe e mora na margem direita — 6 a 42px da borda, antes dos
+   46px onde começa o conteúdo dos painéis: nunca fica em cima de um número. */
+.chat-fab{right:18px;width:52px;height:52px;font-size:1.25rem;display:inline-grid;place-items:center}
+.chat-fab:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+@media(min-width:1024px) and (pointer:fine){
+  /* O botão de ajuda fica pequeno na sobra da direita: não precisa reservar 92px embaixo. */
+  .app-content{padding-bottom:40px}
+  .chat-fab{right:6px;bottom:12px;width:36px;height:36px;font-size:1rem}
+}
 /* O rodapé do formulário (Salvar/Cancelar) acompanha a rolagem do modal: com o teclado aberto e o
    formulário mais alto que a área visível, o botão continua ao alcance do dedo. */
 .modal-box .modal-btns{position:sticky;bottom:-28px;background:var(--surface);padding-top:12px;margin-top:8px;z-index:1}
