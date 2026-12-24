@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { FirebaseError } from "firebase/app";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { ZxpMark } from "@/components/ZxpMark";
-import TropicalArte from "@/components/TropicalArte";
-import { cadastroAbertoNaTela, frasesDoProduto } from "@/lib/marca";
+import ArteOrbital from "@/components/ArteOrbital";
+import { LogoDaMarca } from "@/components/Marca";
+import { cadastroAbertoNaTela, frasesDoProduto, marcaNaTela } from "@/lib/marca";
 
 /**
  * Traduz o código de erro do Firebase Auth pra algo que ajuda a diagnosticar
@@ -121,15 +121,18 @@ export default function LoginCard() {
 
   return (
     <div className="login-wrap">
+      {/* A curva passa em volta do cartão, nunca por trás dos campos: o
+          cartão é opaco. Desenha-se uma vez ao abrir (~800 ms) e para. */}
+      <ArteOrbital variante="login" movimento="entrada" className="login-arte" />
       <div className="login-card">
-        {/* O pôr do sol fica numa faixa própria no topo do cartão, nunca atrás dos campos. */}
-        <TropicalArte className="login-arte" idBase="login" />
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-          <ZxpMark size={46} />
+        <div className="login-marca">
+          <LogoDaMarca largura={164} />
         </div>
-        <h2 className="font-display" style={{ fontWeight: 700, letterSpacing: ".03em", color: "var(--text)" }}>
-          ZXP MARKET
-        </h2>
+        {/* Na marca da operação o logo já diz VAZXPRESS: o nome do produto
+            vem logo abaixo, menor. Na neutra, o logo já é o do produto. */}
+        {marcaNaTela() === "vazxpress" && (
+          <h2 className="font-display login-produto">ZXP Market</h2>
+        )}
         {/* Nome do PRODUTO, não da matriz: ZXP Solutions (matriz) > VAZXPRESS
             (a loja) > ZXP Market (este dashboard). A assinatura da matriz fica
             no rodapé, onde ela pertence. */}

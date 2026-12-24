@@ -59,8 +59,7 @@ const AtendimentoTab = dynamic(() => import("@/components/tabs/AtendimentoTab"),
 import LoginCard from "@/components/LoginCard";
 import Dashboard from "@/components/dashboard/Dashboard";
 import { MlAccountStatus } from "@/components/MlAccountStatus";
-import { ZxpMark } from "@/components/ZxpMark";
-import TropicalArte from "@/components/TropicalArte";
+import { LogoDaMarca, SimboloDaMarca } from "@/components/Marca";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { BotaoMinhaSenha } from "@/components/VerSenhaModal";
 import MyProfileModal from "@/components/MyProfileModal";
@@ -73,7 +72,7 @@ import {
   lerContexto, sincronizarUrl, CONTEXTO_VAZIO,
   type ContextoUrl,
 } from "@/lib/domain/contexto-url";
-import { nomeDaLoja } from "@/lib/marca";
+import { marcaNaTela, nomeDaLoja } from "@/lib/marca";
 import type { ItemAberto } from "@/components/tabs/AtendimentoTab";
 
 type Tab = "dashboard" | "pedidos" | "atendimento" | "pdv" | "ads" | "metas" | "custos" | "estoque" | "full" | "dre" | "devolucoes" | "financeiro" | "etiquetas" | "tarefas" | "acesso";
@@ -541,15 +540,13 @@ function AppShell() {
           style={{ left: sidebarOpen ? 0 : -220 }}
           className="app-sidebar"
         >
-          {/* Marca: arte tropical pequena atrás do bloco, nunca atrás do menu. */}
-          <div className="sb-brand">
-            <TropicalArte className="sb-brand-arte" idBase="sb" />
-            <div className="sb-brand-id">
-              <ZxpMark size={30} />
-              <div style={{ lineHeight: 1.15, minWidth: 0 }}>
-                <div className="font-display sb-brand-nome">ZXP MARKET</div>
-                <div className="sb-brand-loja">{nomeDaLoja()} · Mercado Livre</div>
-              </div>
+          {/* Marca: o logo da operação (ou o neutro, na empresa de terceiro),
+              o produto em segundo plano e a data. A malha de pontos é do
+              próprio bloco — nunca atrás do menu. */}
+          <div className="sb-brand" data-marca={marcaNaTela()}>
+            <LogoDaMarca largura={118} className="sb-brand-logo" />
+            <div className="sb-brand-produto">
+              {marcaNaTela() === "vazxpress" ? "ZXP Market" : nomeDaLoja()} · Mercado Livre
             </div>
             <div className="sb-brand-data">{dateLabel}</div>
           </div>
@@ -665,7 +662,7 @@ function AppShell() {
               não aparece em lugar nenhum até o usuário abrir o menu.
             */}
             <span className="mobile-brand">
-              <ZxpMark size={22} />
+              <SimboloDaMarca largura={36} />
             </span>
 
             {/* flex:1 + minWidth:0 para truncar em vez de empurrar o status

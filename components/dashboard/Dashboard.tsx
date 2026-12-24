@@ -30,7 +30,7 @@ import { calcularMetaDiaria } from "@/lib/domain/meta-diaria";
 import { diaEmFoco, rotuloDoDia } from "@/lib/domain/dia-em-foco";
 import { lerConferencia } from "@/lib/domain/apuracao-financeira";
 import { CORES_CUSTO } from "@/lib/tema-graficos";
-import TropicalArte from "@/components/TropicalArte";
+import ArteOrbital from "@/components/ArteOrbital";
 import {
   custoPorPedido, margemReal, margemSemAds, roasBreakEven, roasDireto, roasGeral,
   receitaForaDoCalculo, ticketMedio, unidadesPorPedido, variacao, type EntradaDia,
@@ -1932,10 +1932,10 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
         </div>
       )}
       {/* ── Faixa de boas-vindas: saudação, conta e período numa faixa só,
-          com o pôr do sol pequeno à direita. Compacta de propósito — os KPIs
-          têm que aparecer logo abaixo, sem rolar. ── */}
+          com a curva da marca à direita (um reflexo a cada ~16 s). Compacta
+          de propósito — os KPIs têm que aparecer logo abaixo, sem rolar. ── */}
       <div className="dash-boasvindas">
-      <TropicalArte className="dash-boasvindas-arte" idBase="dash" />
+      <ArteOrbital variante="boas-vindas" movimento="repouso" className="dash-boasvindas-arte" ajuste="xMaxYMid meet" />
       <div className="dash-greeting">
         <div>
           <div className="dash-greeting-title">{saudacao()}{primeiroNome ? `, ${primeiroNome}` : ""}</div>

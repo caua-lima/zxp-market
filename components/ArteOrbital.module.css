@@ -1,0 +1,26 @@
+/* A curva da VAZXPRESS (components/ArteOrbital.tsx). Só transform, opacity e
+   stroke-dashoffset em traços pequenos — nada de filtro animado nem canvas. */
+.arte{display:block;pointer-events:none;user-select:none}
+
+/* Entrada: a curva se desenha em ~800 ms e um ponto a percorre uma vez. */
+.desenho{stroke-dasharray:100 100;stroke-dashoffset:0;animation:vxDesenho 820ms cubic-bezier(.45,.05,.2,1) both}
+@keyframes vxDesenho{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.ponto{stroke-dasharray:.01 100;stroke-dashoffset:.01;opacity:0;animation:vxPonto 1150ms cubic-bezier(.4,.1,.2,1) 120ms both}
+@keyframes vxPonto{0%{stroke-dashoffset:.01;opacity:0}12%{opacity:1}85%{opacity:1}100%{stroke-dashoffset:-100;opacity:0}}
+.arte[data-movimento="entrada"] .no{animation:vxNo 420ms ease-out both}
+@keyframes vxNo{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+.no{transform-box:fill-box;transform-origin:center}
+
+/* Repouso: um reflexo a cada ~16 s; parado fora da tela. */
+.reflexo{stroke-dasharray:9 100;stroke-dashoffset:9;opacity:0;animation:vxReflexo 16s linear 2.4s infinite}
+@keyframes vxReflexo{0%{stroke-dashoffset:9;opacity:0}1%{opacity:.85}8%{stroke-dashoffset:-100;opacity:.85}8.5%,100%{stroke-dashoffset:-100;opacity:0}}
+.arte[data-ativo="0"] .reflexo{animation-play-state:paused}
+
+/* Pulso: a venda que chega — uma passagem de luz, menos de 1 s. */
+.pulso{stroke-dasharray:12 100;stroke-dashoffset:12;opacity:0;animation:vxPulso 900ms cubic-bezier(.3,.1,.2,1) both}
+@keyframes vxPulso{0%{stroke-dashoffset:12;opacity:0}10%{opacity:1}90%{opacity:1}100%{stroke-dashoffset:-100;opacity:0}}
+
+@media (prefers-reduced-motion:reduce){
+  .desenho,.no,.arte[data-movimento="entrada"] .no{animation:none}
+  .ponto,.reflexo,.pulso{animation:none;opacity:0}
+}
