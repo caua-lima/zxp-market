@@ -7,6 +7,7 @@ import { fmtBRL } from "@/lib/domain/calc";
 import { haQuantoTempo, relogioBR, ritmoVsOntem, type MetaDoDia, type ProdutoAoVivo, type ResumoAoVivo } from "@/lib/domain/ao-vivo";
 import { caminhoSuave, escalaRedonda } from "@/lib/domain/grafico-linha";
 import WidgetIphone from "@/components/WidgetIphone";
+import ArteOrbital from "@/components/ArteOrbital";
 import s from "./PainelAoVivo.module.css";
 
 /**
@@ -202,6 +203,7 @@ export default function PainelAoVivo({ dados, onFechar, fixo = false, extras, de
       style={fixo ? { position: "relative", inset: "auto", minHeight: "100vh", zIndex: "auto" } : undefined}
     >
       <div className={s.hero} data-com-meta={dados.metaDoDia ? "true" : undefined}>
+        <ArteOrbital variante="boas-vindas" movimento="repouso" className={s.heroArte} />
         <div className={s.acoesTopo}>
           {podeTelaCheia && (
             <button type="button" className={s.iconeBtn} onClick={alternarTela} aria-label={tela ? "Sair da tela cheia" : "Tela cheia"} title={tela ? "Sair da tela cheia" : "Tela cheia"}>

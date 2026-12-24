@@ -1,8 +1,8 @@
 /*
- * O Ao vivo em miniatura (janela destacada). Ameixa com o pôr do sol tropical
- * ao fundo, número branco, "R$" rosado, ritmo menta, meta rosa → coral — os
- * tokens tropicais do app (globals.css), cada um com o valor de partida caso a
- * janela abra antes do CSS.
+ * O Ao vivo em miniatura (janela destacada). Azul-noite com a curva do VX
+ * atrás, número branco, "R$" no azul de link, ritmo em verde de sucesso, meta
+ * no degradê de progresso da marca — os tokens do app (globals.css), cada um
+ * com o valor de partida caso a janela abra antes do CSS.
  *
  * Medidas da referência em 340 × 230. Tudo é medido pela janela, não pela
  * tela: `vw`/`vh` aqui são a janela flutuante. Nunca rola na horizontal,
@@ -15,9 +15,9 @@
   width:100vw;height:100vh;min-width:0;overflow:hidden;
   padding:clamp(9px,6vh,14px) clamp(13px,5vw,17px) clamp(9px,5.6vh,13px);
   background:
-    radial-gradient(90% 80% at 82% 22%,rgba(255,41,133,.13),transparent 60%),
-    linear-gradient(155deg,#2E1543 0%,#231036 45%,var(--tp-surface,#180A2A) 100%);
-  color:var(--tp-text,#FFF8FC);
+    radial-gradient(90% 80% at 82% 18%,rgba(0,149,246,.18),transparent 60%),
+    linear-gradient(155deg,#0E2240 0%,var(--surface,#0B1930) 45%,var(--bg,#020412) 100%);
+  color:var(--text,#F7FBFF);
   font-family:var(--font-body,system-ui,sans-serif);font-size:12.5px;line-height:1.25;
   font-variant-numeric:tabular-nums;
   -webkit-font-smoothing:antialiased;
@@ -26,48 +26,46 @@
 /* :where — o reset não pode ganhar das margens de cada linha abaixo. */
 .mini :where(p){margin:0}
 
-/* O pôr do sol: atrás de tudo, no canto direito. */
-.cenario{position:absolute;z-index:-1;right:0;top:13%;width:44%;height:57%;pointer-events:none}
+/* A curva da marca: atrás de tudo, atravessando o canto direito. */
+/* Afastada pro canto e mais apagada: o número passa por cima sem disputar leitura. */
+.cenario{position:absolute;z-index:-1;right:-9%;top:14%;width:56%;height:auto;opacity:.6;pointer-events:none}
 
 /* ─── Topo ─── */
 /* margin/text-align: a regra global `header{…}` do app não vale aqui. */
 .topo{flex:0 0 auto;display:flex;align-items:center;gap:10px;min-width:0;height:28px;margin:0;text-align:left}
-.marca{
-  flex:0 0 auto;font-weight:800;font-style:italic;font-size:15px;line-height:1;letter-spacing:.01em;
-  color:var(--tp-text,#FFF8FC);
-}
-.marcaX{color:var(--tp-pink,#FF2985)}
+/* O símbolo recortado da arte oficial (ou o neutro, em outra empresa). */
+.marca{flex:0 0 auto;display:inline-flex;align-items:center;line-height:0}
 .estado{
   flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:7px;overflow:hidden;
   font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;
-  color:var(--tp-mint,#58E0C4);
+  color:var(--green,#41DFB2);
 }
-.estado[data-tom="parado"]{color:var(--tp-text-2,#C3B2D3)}
-.estado[data-tom="alerta"]{color:var(--tp-sun,#FFD166)}
+.estado[data-tom="parado"]{color:var(--text-secondary,#BDCEE5)}
+.estado[data-tom="alerta"]{color:var(--warning,#FFD070)}
 .ponto{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
 .estado[data-tom="vivo"] .ponto{animation:pisca 1.8s ease-in-out infinite}
 .rotulo{flex:0 0 auto}
-.detalhe{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--tp-text-2,#C3B2D3)}
+.detalhe{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--text-secondary,#BDCEE5)}
 
 .acoes{flex:0 0 auto;display:flex;gap:6px}
 .icone{
   display:inline-flex;align-items:center;justify-content:center;width:29px;height:28px;padding:0;
   border:1px solid rgba(255,255,255,.1);border-radius:7px;background:rgba(255,255,255,.06);
-  color:var(--tp-text,#FFF8FC);cursor:pointer;
+  color:var(--text,#F7FBFF);cursor:pointer;
 }
 .icone:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
-.icone[aria-pressed="true"]{background:rgba(255,41,133,.16);border-color:rgba(255,41,133,.4)}
-.icone:focus-visible{outline:2px solid var(--tp-cyan,#00F0FF);outline-offset:1px}
+.icone[aria-pressed="true"]{background:rgba(0,149,246,.18);border-color:rgba(0,149,246,.45)}
+.icone:focus-visible{outline:2px solid var(--focus,#00D7FF);outline-offset:1px}
 
 /* ─── Corpo ─── */
 /* Ancorado embaixo: o respiro fica entre o topo e "Vendas de hoje", como na referência. */
 .corpo{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
 /* Nada se espreme: o que não cabe some pelas regras de tamanho, não pela metade. */
 .corpo>*{flex-shrink:0}
-.titulo{font-size:12px;font-weight:600;color:#E6D9F0;white-space:nowrap}
+.titulo{font-size:12px;font-weight:600;color:var(--text-secondary,#BDCEE5);white-space:nowrap}
 .valor{margin-top:3px;min-width:0;line-height:1}
 .valorTexto{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;white-space:nowrap;border-radius:8px}
-.moeda{flex:0 0 auto;font-size:min(20px,6vw);font-weight:700;color:#FF9CCB}
+.moeda{flex:0 0 auto;font-size:min(20px,6vw);font-weight:700;color:var(--link,#5DCBFF)}
 .numero{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:min(37px,10.9vw);font-weight:800;letter-spacing:-.025em}
 .valorTexto[data-pulso]{animation:venda 1.6s ease-out}
 /* Oculto: as bolinhas no tamanho do número seriam bolas; ficam discretas. */
@@ -75,32 +73,32 @@
 
 .ritmo{margin-top:clamp(4px,3vh,7px);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ritmoDestaque{font-weight:800}
-.ritmoDestaque[data-tom="bom"]{color:var(--tp-mint,#58E0C4)}
-.ritmoDestaque[data-tom="ruim"]{color:var(--tp-salmon,#FF8B80)}
-.ritmoDestaque[data-tom="neutro"]{color:var(--tp-text-2,#C3B2D3)}
-.ritmoResto{font-weight:500;color:var(--tp-text-2,#C3B2D3)}
+.ritmoDestaque[data-tom="bom"]{color:var(--green,#41DFB2)}
+.ritmoDestaque[data-tom="ruim"]{color:var(--red-text,#FF8E9C)}
+.ritmoDestaque[data-tom="neutro"]{color:var(--text-secondary,#BDCEE5)}
+.ritmoResto{font-weight:500;color:var(--text-secondary,#BDCEE5)}
 
 .contagem{
   margin-top:clamp(8px,7.2vh,17px);display:flex;align-items:center;min-width:0;
-  font-size:12.5px;color:var(--tp-text-2,#C3B2D3);white-space:nowrap;
+  font-size:12.5px;color:var(--text-secondary,#BDCEE5);white-space:nowrap;
 }
-.contagem b{font-size:13px;font-weight:800;color:var(--tp-text,#FFF8FC)}
+.contagem b{font-size:13px;font-weight:800;color:var(--text,#F7FBFF)}
 .divisor{flex:0 0 auto;width:1px;height:13px;margin:0 12px;background:rgba(255,255,255,.18)}
 
 .meta{margin-top:clamp(8px,7.2vh,17px);min-width:0}
 .metaLinha{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
-.metaRotulo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#E3D6EE}
-.pct{flex:0 0 auto;font-size:13px;font-weight:800;color:var(--tp-text,#FFF8FC)}
-.meta[data-batida] .pct{color:var(--tp-mint,#58E0C4)}
-.trilho{position:relative;margin-top:7px;height:6px;border-radius:999px;background:rgba(195,178,211,.16);overflow:hidden}
+.metaRotulo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-secondary,#BDCEE5)}
+.pct{flex:0 0 auto;font-size:13px;font-weight:800;color:var(--text,#F7FBFF)}
+.meta[data-batida] .pct{color:var(--green,#41DFB2)}
+.trilho{position:relative;margin-top:7px;height:6px;border-radius:999px;background:rgba(145,169,197,.18);overflow:hidden}
 .preenchido{
   position:absolute;inset:0 auto 0 0;border-radius:inherit;
-  background:linear-gradient(90deg,var(--tp-pink,#FF2985),var(--tp-coral,#FF7B39));
-  box-shadow:0 0 10px rgba(255,90,90,.35);
+  background:var(--grad-progresso,linear-gradient(90deg,#0064BA 0%,#0095F6 62%,#19CFFF 100%));
+  box-shadow:0 0 10px rgba(0,149,246,.4);
 }
-.conquista{margin-top:clamp(8px,7.2vh,17px);font-size:12.5px;font-weight:800;color:var(--tp-mint,#58E0C4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conquista{margin-top:clamp(8px,7.2vh,17px);font-size:12.5px;font-weight:800;color:var(--green,#41DFB2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.rodape{margin-top:10px;font-size:11px;color:var(--tp-text-2,#C3B2D3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rodape{margin-top:10px;font-size:11px;color:var(--muted,#91A9C5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
@@ -110,10 +108,9 @@
 .mini[data-tamanho="compacto"] .numero{font-size:min(32px,10.4vw)}
 .mini[data-tamanho="compacto"] .moeda{font-size:min(18px,5.6vw)}
 .mini[data-tamanho="compacto"] .meta{margin-top:clamp(6px,5vh,10px)}
-.mini[data-tamanho="compacto"] .cenario{top:16%;height:60%}
+.mini[data-tamanho="compacto"] .cenario{top:12%;width:52%}
 
 /* Ampla: tudo maior, e a hora da atualização e da última venda. */
-.mini[data-tamanho="amplo"] .marca{font-size:16.5px}
 .mini[data-tamanho="amplo"] .titulo{font-size:13px}
 .mini[data-tamanho="amplo"] .numero{font-size:min(44px,11vw)}
 .mini[data-tamanho="amplo"] .moeda{font-size:min(23px,6vw)}
@@ -134,8 +131,8 @@
 
 @keyframes pisca{0%,100%{opacity:1}50%{opacity:.4}}
 @keyframes venda{
-  0%{color:#E9FFF9;text-shadow:0 0 18px rgba(88,224,196,.75)}
-  100%{text-shadow:0 0 18px rgba(88,224,196,0)}
+  0%{color:#E6FAFF;text-shadow:0 0 18px rgba(25,207,255,.75)}
+  100%{text-shadow:0 0 18px rgba(25,207,255,0)}
 }
 @media(prefers-reduced-motion:reduce){
   .estado[data-tom="vivo"] .ponto,.valorTexto[data-pulso]{animation:none}

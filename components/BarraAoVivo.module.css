@@ -45,9 +45,9 @@
 .destacar:disabled{opacity:.5;cursor:progress}
 .destacar:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 /* No painel completo: o mesmo círculo dos botões do topo (Tela cheia, Fechar). */
-.destacarNoPainel{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:var(--on-brand);cursor:pointer}
-.destacarNoPainel:hover{background:#fff}
+.destacarNoPainel{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:rgba(var(--texto-rgb),.06);color:var(--text);cursor:pointer;transition:background var(--dur-interacao) ease,border-color var(--dur-interacao) ease}
+.destacarNoPainel:hover{background:rgba(var(--texto-rgb),.12);border-color:var(--border-strong)}
 .destacarNoPainel:disabled{opacity:.6;cursor:progress}
-.destacarNoPainel:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.destacarNoPainel:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .destacarNoPainel svg{width:18px;height:18px}
 .avisoNoPainel{padding:10px max(24px,env(safe-area-inset-left));background:var(--surface-raised);border-bottom:1px solid var(--border)}

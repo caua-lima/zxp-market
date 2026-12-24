@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { marcarJanelaDestacada } from "@/lib/janela-destacada";
+import { marcaNaTela } from "@/lib/marca";
 
 /**
  * A JANELA DESTACADA do Ao vivo — abrir, saber se está na tela, fechar.
@@ -54,8 +55,10 @@ export function aprenderFolga(pedida: number, entregue: number): number | null {
   if (Number.isFinite(folga) && folga >= 0 && folga <= FOLGA_MAXIMA) folgaMedida = folga;
   return folgaMedida;
 }
-const FUNDO = "#180A2A";
+const FUNDO = "#020412"; // --vx-fundo: a janela pinta escuro antes do CSS chegar
 const NOME_DA_JANELA_COMUM = "zxp-ao-vivo";
+/** O título da janela leva a marca da operação; empresa de terceiros fica com o neutro. */
+const TITULO = () => `${marcaNaTela() === "vazxpress" ? "VAZXPRESS" : "ZXP"} · Ao vivo`;
 
 function apiPiP(): ApiPiP | null {
   if (typeof window === "undefined") return null;
@@ -95,7 +98,7 @@ function prepararDocumento(w: Window): HTMLElement {
   html.style.colorScheme = "dark";
   // As variáveis das fontes (next/font) moram na classe do <html>.
   html.className = document.documentElement.className;
-  doc.title = "ZXP · Ao vivo";
+  doc.title = TITULO();
   // Janela comum reaproveitada pelo nome (a aba recarregou com ela aberta): começa limpa.
   doc.head.replaceChildren();
   doc.body.replaceChildren();
@@ -103,7 +106,7 @@ function prepararDocumento(w: Window): HTMLElement {
   charset.setAttribute("charset", "utf-8");
   doc.head.appendChild(charset);
   const titulo = doc.createElement("title");
-  titulo.textContent = "ZXP · Ao vivo";
+  titulo.textContent = TITULO();
   doc.head.appendChild(titulo);
   copiarEstilos(document, doc);
   doc.body.style.margin = "0";
