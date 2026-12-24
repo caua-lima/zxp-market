@@ -86,3 +86,34 @@ export function paraBR(iso: string | undefined | null): InstanteBR | null {
 export function diaBR(iso: string | undefined | null): string {
   return paraBR(iso)?.dia ?? "";
 }
+
+/**
+ * O DIA (yyyy-mm-dd, Brasília) de um campo que pode vir de dois jeitos:
+ *
+ *   data civil  "2026-12-20"                      — não tem fuso: é o dia.
+ *   instante    "2026-12-20T03:00:00.000-04:00"   — converte pro dia em
+ *               Brasília (00:00 em -04:00 já é 01:00 em Brasília; perto da
+ *               meia-noite o dia muda, e é aí que fatiar a string erra).
+ *
+ * Vazio ou inválido (inclusive data impossível, como 30/02) → "". A tela
+ * esconde em vez de inventar.
+ */
+export function diaCivilBR(valor: string | null | undefined): string {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    const [a, m, d] = texto.split("-").map(Number);
+    const data = new Date(Date.UTC(a, m - 1, d));
+    const valida = data.getUTCFullYear() === a && data.getUTCMonth() === m - 1 && data.getUTCDate() === d;
+    return valida ? texto : "";
+  }
+  return paraBR(texto)?.dia ?? "";
+}
+
+/** "20/12/2026" pra data civil ou instante (ver diaCivilBR); "" quando não dá pra saber. */
+export function dataParaExibir(valor: string | null | undefined): string {
+  const dia = diaCivilBR(valor);
+  if (!dia) return "";
+  const [a, m, d] = dia.split("-");
+  return `${d}/${m}/${a}`;
+}

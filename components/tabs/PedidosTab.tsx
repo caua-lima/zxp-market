@@ -18,6 +18,7 @@ import { authedFetch } from "@/lib/api/authed-fetch";
 import DateRangePicker from "@/components/dashboard/DateRangePicker";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
+import { dataParaExibir, diaCivilBR } from "@/lib/domain/tempo";
 import { ehVendaValida, margemPonderada, naFaixaDeMargem, type FaixaDeMargem } from "@/lib/domain/pedidos-margem";
 
 type ItemPedido = {
@@ -179,11 +180,14 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
     // Notas em português; código que não sabemos traduzir não aparece.
     { label: "Pago", feito: statusPago || !!p.dateDelivered, nota: rotuloDoStatusDoPedido(p.status) || undefined },
     { label: "Enviado", feito: statusEnviado, nota: rotuloDaLogistica(p.logisticType) || undefined },
-    { label: "Entregue", feito: !!p.dateDelivered, nota: p.dateDelivered ? p.dateDelivered.split("-").reverse().join("/") : undefined },
+    // Entrega e repasse chegam como data civil OU como instante ISO com fuso
+    // — fatiar a string ("…T03:00:00.000-04:00".split("-")) mostrava lixo.
+    // diaCivilBR separa os dois casos; inválido some em vez de virar data.
+    { label: "Entregue", feito: !!p.dateDelivered, nota: dataParaExibir(p.dateDelivered) || undefined },
     {
       label: "Repasse liberado",
-      feito: !!p.moneyReleaseDate && p.moneyReleaseDate <= new Date().toISOString().slice(0, 10),
-      nota: p.moneyReleaseDate ? p.moneyReleaseDate.split("-").reverse().join("/") : undefined,
+      feito: !!diaCivilBR(p.moneyReleaseDate) && diaCivilBR(p.moneyReleaseDate) <= hojeBR(),
+      nota: dataParaExibir(p.moneyReleaseDate) || undefined,
     },
   ];
 

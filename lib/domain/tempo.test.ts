@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaBR, paraBR } from "./tempo";
+import { diaBR, paraBR, dataParaExibir, diaCivilBR } from "./tempo";
 
 describe("paraBR", () => {
   it("o caso reportado: ML manda -04:00 e a venda das 13:01 aparecia como 12:01", () => {
@@ -58,5 +58,37 @@ describe("diaBR", () => {
   });
   it("invalido vira string vazia, nao quebra quem filtra por data", () => {
     expect(diaBR("xx")).toBe("");
+  });
+});
+
+describe("datas de entrega e repasse na tela (data civil × instante)", () => {
+  it("data simples é o próprio dia, sem fuso", () => {
+    expect(diaCivilBR("2026-12-20")).toBe("2026-12-20");
+    expect(dataParaExibir("2026-12-20")).toBe("20/12/2026");
+  });
+  it("ISO com offset: vira o dia em Brasília — fatiar a string mostrava lixo", () => {
+    // Era: "2026-12-20T03:00:00.000-04:00".split("-").reverse().join("/")
+    expect(dataParaExibir("2026-12-20T03:00:00.000-04:00")).toBe("20/12/2026");
+    expect(dataParaExibir("2026-12-20T23:30:00.000-04:00")).toBe("21/12/2026");
+  });
+  it("UTC perto da meia-noite cai no dia anterior em Brasília", () => {
+    expect(diaCivilBR("2026-12-21T02:30:00Z")).toBe("2026-12-20");
+    expect(dataParaExibir("2026-12-21T02:30:00.000Z")).toBe("20/12/2026");
+  });
+  it("ausente vira vazio (a tela esconde)", () => {
+    expect(dataParaExibir(undefined)).toBe("");
+    expect(dataParaExibir(null)).toBe("");
+    expect(dataParaExibir("")).toBe("");
+    expect(dataParaExibir("   ")).toBe("");
+  });
+  it("inválido vira vazio — inclusive data impossível", () => {
+    expect(dataParaExibir("abc")).toBe("");
+    expect(dataParaExibir("2026-13-45")).toBe("");
+    expect(dataParaExibir("2026-02-30")).toBe("");
+    expect(dataParaExibir("2026-12-20T99:99:99Z")).toBe("");
+  });
+  it("o dia serve pra comparar com hoje (repasse liberado ou não)", () => {
+    expect(diaCivilBR("2026-12-20T03:00:00.000-04:00") <= "2026-12-20").toBe(true);
+    expect(diaCivilBR("2026-12-21T01:00:00.000-03:00") <= "2026-12-20").toBe(false);
   });
 });
