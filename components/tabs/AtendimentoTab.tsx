@@ -378,7 +378,7 @@ function DetalheDaPergunta({ id, anuncioDaLista, onFechar, onRespondida }: { id:
             {anuncio?.miniatura && <img className="atd-item-mini" src={anuncio.miniatura} alt="" />}
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: ".9rem" }}>{anuncio?.titulo ?? p.itemId}</div>
-              {anuncio?.link && <a href={anuncio.link} target="_blank" rel="noreferrer" style={{ fontSize: ".75rem", color: "var(--tp-sky)" }}>Ver anúncio no Mercado Livre ↗</a>}
+              {anuncio?.link && <a href={anuncio.link} target="_blank" rel="noreferrer" style={{ fontSize: ".75rem", color: "var(--info)" }}>Ver anúncio no Mercado Livre ↗</a>}
             </div>
           </div>
           <LinhaDoComprador comprador={p.comprador} />

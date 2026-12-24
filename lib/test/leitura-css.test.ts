@@ -35,10 +35,16 @@ function contraste(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
-function token(nome: string): string {
-  const m = css.match(new RegExp(`--${nome}:\\s*(#[0-9A-Fa-f]{6})`));
-  if (!m) throw new Error(`token --${nome} não encontrado (ou não é #rrggbb)`);
-  return m[1];
+/**
+ * A cor RESOLVIDA do token: os aliases (--surface → --vx-superficie) são
+ * seguidos até o hex. Testar o nome do alias não diria nada sobre a cor que
+ * chega na tela.
+ */
+function token(nome: string, profundidade = 0): string {
+  if (profundidade > 6) throw new Error(`token --${nome}: cadeia de var() longa demais`);
+  const m = css.match(new RegExp(`--${nome}:\\s*(#[0-9A-Fa-f]{6}|var\\(--([\\w-]+)\\))`));
+  if (!m) throw new Error(`token --${nome} não encontrado (ou não é #rrggbb nem um alias de outro token)`);
+  return m[2] ? token(m[2], profundidade + 1) : m[1];
 }
 
 describe("contraste dos tokens de TEXTO sobre as superfícies (WCAG 1.4.3: 4,5:1)", () => {
@@ -56,7 +62,7 @@ describe("contraste dos tokens de TEXTO sobre as superfícies (WCAG 1.4.3: 4,5:1
   it("o texto do .btn-purple tem contraste sobre o roxo do botão", () => {
     const m = css.match(/\.btn-purple\{background:(#[0-9A-Fa-f]{6})/);
     expect(m).not.toBeNull();
-    expect(contraste(token("color-ivory"), m![1])).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(token("text"), m![1])).toBeGreaterThanOrEqual(4.5);
   });
 
   it("nenhuma cor de TEXTO usa o --red de preenchimento (que dá 3,6:1 no --surface2)", () => {
