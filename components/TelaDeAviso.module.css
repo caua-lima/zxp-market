@@ -1,0 +1,12 @@
+/* A tela de aviso (404 e erro): azul-noite, a curva da marca atrás do logo,
+   um título curto e as saídas. Sem movimento além do foco: é uma tela de
+   parada, não de celebração. */
+.tela{position:relative;isolation:isolate;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:32px 20px;overflow:hidden;
+  background:radial-gradient(60% 50% at 50% 30%,rgba(var(--brand-rgb),.16),transparent 70%),var(--bg);color:var(--text);text-align:center}
+.arte{position:absolute;z-index:-1;left:50%;top:calc(50% - 150px);width:min(620px,120vw);height:auto;transform:translateX(-50%);opacity:.55;pointer-events:none}
+.caixa{width:min(440px,100%);display:flex;flex-direction:column;align-items:center;gap:14px}
+.codigo{font-size:.75rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--link)}
+.titulo{margin:0;font-family:var(--font-display);font-size:clamp(1.5rem,5vw,2rem);font-weight:600;letter-spacing:.01em;line-height:1.15}
+.texto{margin:0;font-size:.95rem;line-height:1.55;color:var(--text-secondary)}
+.acoes{margin-top:6px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.ref{margin:4px 0 0;font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}

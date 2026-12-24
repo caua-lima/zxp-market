@@ -801,6 +801,23 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .note-warn b,.note-warn strong{color:var(--warning)}
 .note-danger{background:rgba(var(--red-rgb),.08);border-color:rgba(var(--red-rgb),.32);color:var(--danger)}
 
+/* ---- Topo dos apps de equipe (/tarefas, /etiquetas, /atendimento) ----
+   Fixo no alto; na tela estreita os botões quebram em mais linhas e o topo
+   fixo comeria um terço da tela, então ali ele rola junto. */
+.topo-app-equipe{position:sticky;top:0;z-index:20}
+@media(max-width:560px){.topo-app-equipe{position:relative}}
+
+/* ---- Páginas legais (termos, privacidade): só a tipografia; o texto não muda aqui ---- */
+.documento-legal h2{margin:26px 0 6px;font-family:var(--font-display);font-size:1.15rem;font-weight:600;letter-spacing:.01em;color:var(--text)}
+.documento-legal p{margin:0 0 10px;color:var(--text-secondary)}
+.documento-legal ul,.documento-legal ol{margin:0 0 10px;padding-left:22px;color:var(--text-secondary)}
+.documento-legal ul{list-style:disc}
+.documento-legal ol{list-style:decimal}
+.documento-legal li{margin:4px 0}
+.documento-legal li::marker{color:var(--link)}
+.documento-legal b,.documento-legal strong{color:var(--text)}
+.documento-legal a{color:var(--link)}
+
 /* ---- Estado vazio ---- */
 .empty-state{text-align:center;padding:44px 20px;color:var(--muted);font-size:.9rem;line-height:1.7}
 .empty-state .empty-ico{font-size:2.2rem;display:block;margin-bottom:10px;opacity:.65}

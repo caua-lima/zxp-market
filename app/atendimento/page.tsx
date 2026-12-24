@@ -13,6 +13,7 @@ import { useAbrirDoServiceWorker } from "@/components/useAbrirDoServiceWorker";
 import { initForegroundPush } from "@/lib/firebase/push";
 import { lerContexto } from "@/lib/domain/contexto-url";
 import { itemDoAtendimento } from "@/lib/domain/destino-notificacao";
+import NomeDoApp from "@/components/NomeDoApp";
 
 /**
  * /atendimento — perguntas e mensagens de comprador fora do painel.
@@ -77,13 +78,14 @@ function TelaDoAtendimento() {
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
       <header
+        className="topo-app-equipe"
         style={{
-          position: "sticky", top: 0, zIndex: 20, display: "flex", alignItems: "center", justifyContent: "space-between",
+          display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between",
           gap: 10, padding: "calc(env(safe-area-inset-top) + 10px) 16px 10px", background: "var(--surface)", borderBottom: "1px solid var(--border)",
         }}
       >
-        <div style={{ fontWeight: 900, letterSpacing: ".02em" }}>ZXP <span style={{ color: "var(--accent)" }}>Atendimento</span></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <NomeDoApp app="Atendimento" />
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
           <PushNotificationToggle />
           {podeVer("tarefas") && <Link className="btn btn-ghost btn-sm" href="/tarefas">Tarefas</Link>}
           {podeVer("etiquetas") && <Link className="btn btn-ghost btn-sm" href="/etiquetas">Etiquetas</Link>}
