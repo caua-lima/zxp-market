@@ -668,7 +668,7 @@ function AppShell() {
             {/* flex:1 + minWidth:0 para truncar em vez de empurrar o status
                 da conta ML pra fora da tela em telas bem estreitas. */}
             <div className="topbar-title">
-              <span style={{ color: "var(--brand)", display: "inline-flex", flexShrink: 0 }}><NavIcon id={activeTab} /></span>
+              <span className="topbar-title-ico"><NavIcon id={activeTab} /></span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
               </span>

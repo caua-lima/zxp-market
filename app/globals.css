@@ -632,8 +632,8 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .sb-item:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 /* Ativo: fundo, peso, cor do ícone E um indicador de forma (a barrinha). */
 .sb-item.is-active{background:linear-gradient(90deg,rgba(var(--brand-rgb),.18),rgba(var(--ciano-rgb),.06));color:var(--text);font-weight:700}
-.sb-item.is-active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--grad-acao)}
-.sb-item.is-active .sb-item-ico{color:var(--brand)}
+.sb-item.is-active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--grad-acao);box-shadow:0 0 10px rgba(var(--ciano-rgb),.45)}
+.sb-item.is-active .sb-item-ico{color:var(--link)}
 .sb-foot{padding:12px 14px;border-top:1px solid var(--border);background:rgba(var(--sombra-rgb),.35)}
 .sidebar-toggle{display:none}
 
@@ -997,6 +997,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .topbar{background:rgba(7,17,36,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);padding:max(10px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 10px max(24px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:30;min-width:0;max-width:100%}
 .topbar-title{display:flex;align-items:center;gap:9px;font-weight:700;font-size:.95rem;flex:1 1 auto;min-width:0;overflow:hidden}
 .topbar-actions{display:flex;align-items:center;gap:10px;min-width:0}
+.topbar-title-ico{display:inline-flex;flex-shrink:0;color:var(--link)}
 .cmdk-hint{font-size:.75rem;opacity:.7;margin-left:2px}
 
 @media(max-width:720px){
@@ -1022,9 +1023,19 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
   .acct-text{display:none!important}
   .push-label,.acct-btn-label,.cmdk-hint{display:none}
 }
+@media(max-width:720px){
+  /* O título da aba NUNCA trunca ("Pe…" não diz onde a pessoa está): quem
+     cede é a fileira de ações, que já rola. A margem automática empurra as
+     ações pra direita quando cabem e some quando não cabem (rolagem intacta). */
+  .topbar-title{flex:0 0 auto;overflow:visible}
+  .topbar-actions{flex:1 1 0}
+  .topbar-actions>:first-child{margin-left:auto}
+}
 @media(max-width:380px){
-  /* telas muito estreitas: o título da aba cede espaço pros controles */
   .topbar-title{font-size:.85rem}
+  /* o ícone da aba repete o que o nome já diz; o símbolo VX fica */
+  .topbar-title-ico{display:none}
+  .mobile-brand img{width:30px;height:auto}
 }
 
 /* ---- Abas roláveis quando não couberem (evita quebrar em 3 linhas) ---- */

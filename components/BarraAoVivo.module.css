@@ -16,7 +16,7 @@
 .ritmo[data-tom="ruim"]{color:var(--red-text)}
 .ritmo[data-tom="neutro"]{color:var(--muted)}
 .meta{flex-shrink:0;font-weight:700;font-size:.75rem;padding:1px 8px;border-radius:999px;border:1px solid var(--border);color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
-.meta[data-batida]{color:var(--green);border-color:rgba(88,224,196,.4)}
+.meta[data-batida]{color:var(--green);border-color:rgba(var(--success-rgb),.4)}
 .contagem{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .abrir{margin-left:auto;padding-right:6px;color:var(--accent);font-weight:700;white-space:nowrap}
 
@@ -45,9 +45,9 @@
 .destacar:disabled{opacity:.5;cursor:progress}
 .destacar:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 /* No painel completo: o mesmo círculo dos botões do topo (Tela cheia, Fechar). */
-.destacarNoPainel{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#1A0614;cursor:pointer}
+.destacarNoPainel{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:var(--on-brand);cursor:pointer}
 .destacarNoPainel:hover{background:#fff}
 .destacarNoPainel:disabled{opacity:.6;cursor:progress}
-.destacarNoPainel:focus-visible{outline:3px solid #1A0614;outline-offset:2px}
+.destacarNoPainel:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .destacarNoPainel svg{width:18px;height:18px}
 .avisoNoPainel{padding:10px max(24px,env(safe-area-inset-left));background:var(--surface-raised);border-bottom:1px solid var(--border)}
