@@ -1265,6 +1265,11 @@ export type VigiaAgendaFull = {
   limite?: string;
   /** Modo despertador: quantas vezes o celular já tocou por esta data e se alguém parou. */
   alarme?: { toques?: number; ultimoToqueEm?: number; silenciadoEm?: number; desde?: number };
+  /**
+   * O envio foi agendado (até o limite): a vigia parou sozinha (`ativa: false`)
+   * — ver lib/domain/agenda-full.ts › conclusaoDaVigia. `coleta` é o dia.
+   */
+  concluida?: { em: number; coleta: string; coletaEm?: string | null };
 };
 
 /** Os envios vigiados (só leitura: quem grava é o servidor — ver lib/ml/vigia-agenda-full.ts). */

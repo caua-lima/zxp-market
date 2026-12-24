@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { inboundValido, limiteValido } from "@/lib/domain/agenda-full";
+import { datasPorExtenso, inboundValido, limiteValido } from "@/lib/domain/agenda-full";
+import { jaAgendadoAteOLimite } from "@/lib/ml/envios-full-sync";
 import { COLECAO_VIGIAS, MAX_VIGIAS, testarAvisoDaAgenda } from "@/lib/ml/vigia-agenda-full";
 
 export const maxDuration = 30;
@@ -33,6 +34,17 @@ export async function POST(req: Request) {
 
   const limite = limiteValido(corpo?.limite);
   if (limite === null) return NextResponse.json({ error: "limite_invalido", mensagem: "Escolha um dia válido pro limite." }, { status: 400 });
+  // Já tem coleta marcada até o limite: a vaga já foi conseguida (a vigia concluiria na próxima leitura dos envios).
+  const coleta = await jaAgendadoAteOLimite(id, limite).catch(() => null);
+  if (coleta) {
+    const dia = datasPorExtenso([coleta]);
+    return NextResponse.json({
+      error: "ja_agendado",
+      mensagem: limite
+        ? `O envio #${id} já está agendado: coleta em ${dia}, dentro do limite. Não precisa vigiar.`
+        : `O envio #${id} já está agendado: coleta em ${dia}. Pra procurar uma data antes, escolha um dia limite antes de ${dia}.`,
+    }, { status: 409 });
+  }
   // A extensão confere até MAX_VIGIAS: além disso o envio ficaria na lista sem ninguém olhar.
   const ativas = await getAdminDb().collection(COLECAO_VIGIAS).where("ativa", "==", true).limit(MAX_VIGIAS).get();
   if (ativas.docs.length >= MAX_VIGIAS && !ativas.docs.some((d) => d.id === id)) {

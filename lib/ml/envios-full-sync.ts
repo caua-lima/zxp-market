@@ -4,6 +4,7 @@ import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { buildPayload } from "@/lib/ml/notificar-venda";
+import { conclusaoDaVigia } from "@/lib/domain/agenda-full";
 import type { AvisoDaBaixa } from "@/lib/domain/baixa-full-automatica";
 import {
   custoAGravar, diaDaColeta, enviosParaDetalhar, lerDetalheDoEnvio, lerEnvioDaLista, mesclarEnvio,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/domain/envios-full-ml";
 import { lancarBaixasAutomaticas } from "@/lib/ml/baixa-full-automatica";
 import { carregarProdutos, irmaoDeAgencias, mapaPorMlb, type ProdutoDoFull } from "@/lib/ml/produtos-full";
+import { concluirVigiasAgendadas } from "@/lib/ml/vigias-concluidas";
 
 /**
  * O lado do servidor da sincronização dos envios pro Full.
@@ -28,7 +30,9 @@ import { carregarProdutos, irmaoDeAgencias, mapaPorMlb, type ProdutoDoFull } fro
  *  4. o ML finalizou o envio (ou recebeu tudo) → a BAIXA do livro sai
  *     sozinha, pelo enviado (baixa-full-automatica.ts, desde 24/12/2026 —
  *     antes era um clique na tela, que continua lá pro que a automática não
- *     cobre).
+ *     cobre);
+ *  5. a vigia de data de um envio que foi agendado (até o dia limite) é
+ *     concluída — conseguiu a vaga, não há mais o que vigiar.
  */
 
 export const COLECAO_ENVIOS_ML = "full_envios_ml";
@@ -88,6 +92,8 @@ export type ResultadoDaSync = {
   anuncios: string[];
   /** Baixas que a leitura lançou sozinha ("#84644748: 180 Menta Stronger"). */
   baixas: string[];
+  /** Vigias de data concluídas: o envio foi agendado. */
+  vigiasConcluidas: string[];
   avisos: string[];
 };
 
@@ -198,9 +204,12 @@ export async function sincronizarEnvios(entrada: { lista?: unknown[]; detalhes?:
     .catch((err) => ({ lancadas: [] as string[], avisos: [`baixa automática falhou (${String((err as Error)?.message ?? err).slice(0, 120)})`] }));
   avisos.push(...baixa.avisos);
 
+  // ── 6. Vigia de data de envio já agendado: concluída ──
+  const vigiasConcluidas = await concluirVigiasAgendadas(db, envios, agora).catch(() => [] as string[]);
+
   const resultado: ResultadoDaSync = {
     envios: tocados.size, detalhar: enviosParaDetalhar(envios, agora),
-    reservas: contagem, semCadastro, custos, anuncios, baixas: baixa.lancadas, avisos,
+    reservas: contagem, semCadastro, custos, anuncios, baixas: baixa.lancadas, vigiasConcluidas, avisos,
   };
   await col.doc(DOC_DA_SYNC).set({ ultimoResultado: { ...resultado, em: agora } }, { merge: true });
   return resultado;
@@ -236,4 +245,15 @@ async function avisarDaBaixa(aviso: AvisoDaBaixa, severidade: "success" | "warni
     ...buildPayload(aviso.chave, "full_entrada", aviso.titulo, aviso.corpo, { orderId: "", tag: aviso.chave }),
     deepLink: "/?tab=full",
   }, false, { validadeMs: 24 * 3600 * 1000, origem: "baixa-full" }));
+}
+
+/**
+ * O envio já tem coleta marcada até o limite? Devolve o dia — a vigia não
+ * precisa ligar —, ou null. Lido do que a extensão trouxe da Gestão de envios.
+ */
+export async function jaAgendadoAteOLimite(inboundId: string, limite: string): Promise<string | null> {
+  const s = await getAdminDb().collection(COLECAO_ENVIOS_ML).doc(inboundId).get();
+  if (!s.exists) return null;
+  const e = s.data() as EnvioFullML;
+  return conclusaoDaVigia(limite, situacaoDoEnvio(e, Date.now()), diaDaColeta(e));
 }

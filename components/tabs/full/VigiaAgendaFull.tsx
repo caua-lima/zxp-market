@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { watchVigiasAgendaFull, type ConferenciaDaExtensao, type VigiaAgendaFull } from "@/lib/firebase/data";
-import { datasAteOLimite, datasDoTrecho, datasPorExtenso, extensaoCalada, inboundValido } from "@/lib/domain/agenda-full";
+import { concluidaVisivel, datasAteOLimite, datasDoTrecho, datasPorExtenso, DIAS_DA_CONCLUIDA, extensaoCalada, inboundValido } from "@/lib/domain/agenda-full";
+import { rotuloDoDia } from "@/lib/domain/envio-full-agendado";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 
 /**
@@ -11,6 +12,10 @@ import { hojeNaOperacao } from "@/lib/domain/periodos";
  * data pra agendar. Quem olha a página é a extensão do Chrome do PC (o ML
  * recusa o servidor); o servidor ainda tenta de hora em hora
  * (lib/ml/vigia-agenda-full.ts). Abriu data: push crítico no celular.
+ *
+ * Agendou (até o dia limite): a leitura dos envios conclui a vigia sozinha
+ * (lib/ml/envios-full-sync.ts), e ela fica aqui como "Concluída" por
+ * DIAS_DA_CONCLUIDA dias.
  */
 const ROTULO = {
   datas_liberadas: { texto: "DATA LIBERADA — agende já", cor: "var(--green)" },
@@ -132,6 +137,17 @@ const tocando = (v: VigiaAgendaFull) =>
 
 const hora = (ms: number) => (ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—");
 
+/** "qua., 30/12, 18:00" — como a lista de envios pro Full mostra a coleta. */
+function coletaDaConcluida(c: NonNullable<VigiaAgendaFull["concluida"]>): string {
+  const t = c.coletaEm ? Date.parse(c.coletaEm) : NaN;
+  return Number.isFinite(t)
+    ? new Date(t).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })
+    : rotuloDoDia(c.coleta);
+}
+
+/** Quantos dias a linha "Concluída" ainda fica no cartão. */
+const diasQueFaltam = (em: number, agora: number) => Math.max(Math.ceil((em + DIAS_DA_CONCLUIDA * 86_400_000 - agora) / 86_400_000), 1);
+
 export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean }) {
   const [vigias, setVigias] = useState<VigiaAgendaFull[] | null>(null);
   const [erroLeitura, setErroLeitura] = useState(false);
@@ -144,7 +160,10 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
   // Relógio da tela: sem ele, a extensão pararia e o cartão seguiria dizendo que está tudo bem.
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  const calada = !!vigias?.length && extensaoCalada(extensao?.conferidoEm, agora);
+  // Concluída (o envio foi agendado) não é vigiada: fica à parte, numa linha só, e some depois de uns dias.
+  const ativas = (vigias ?? []).filter((v) => !v.concluida && v.ativa !== false);
+  const concluidas = (vigias ?? []).filter((v) => v.concluida && concluidaVisivel(v.concluida.em, agora));
+  const calada = ativas.length > 0 && extensaoCalada(extensao?.conferidoEm, agora);
 
   // Manda o MESMO aviso (tipo e prioridade) marcado como teste: se chegar, o de verdade chega.
   const testarCelular = async () => {
@@ -192,7 +211,8 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
     const id = inboundValido(numero);
     if (!id) { setMsg("Use o número do envio como o ML mostra, ex.: 80517703."); return; }
     // Já vigiado: muda só o limite, sem zerar o que a extensão já viu.
-    const metodo = (vigias ?? []).some((v) => v.inboundId === id) ? "PATCH" : "POST";
+    // Concluída volta pelo POST: o servidor confere se o envio continua agendado dentro do limite.
+    const metodo = ativas.some((v) => v.inboundId === id) ? "PATCH" : "POST";
     if (await mandar(metodo, id, limiteNovo, `Envio #${id}: ${ate(limiteNovo)}. ${PRAZO}`)) { setNumero(""); setLimiteNovo(""); }
   };
 
@@ -243,7 +263,7 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
         </div>
       )}
 
-      {podeEditar && (vigias ?? []).filter(tocando).map((v) => (
+      {podeEditar && ativas.filter(tocando).map((v) => (
         <div key={`alarme-${v.inboundId}`} role="alert" style={{ background: "var(--red-text)", color: "var(--on-brand)", borderRadius: 12, padding: "14px 16px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: "1.05rem" }}>⏰ Abriu data no Full{datasDoTrecho(v.iphone?.trecho).length ? ` (${datasPorExtenso(datasAteOLimite(datasDoTrecho(v.iphone?.trecho), v.limite ?? ""))})` : ""} — envio #{v.inboundId}</div>
@@ -263,10 +283,10 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
         </div>
       ))}
 
-      {vigias && vigias.length === 0 && !erroLeitura &&<p style={{ margin: 0, color: "var(--muted)", fontSize: ".88rem" }}>Nenhum envio vigiado. Digite o número do envio aqui em cima ou abra a página de agendamento dele no ML, no Chrome com a extensão: sem data, ele entra sozinho.</p>}
-      {vigias && vigias.length > 0 && (
+      {vigias && ativas.length === 0 && !erroLeitura && <p style={{ margin: 0, color: "var(--muted)", fontSize: ".88rem" }}>Nenhum envio vigiado{concluidas.length ? " agora" : ""}. Digite o número do envio aqui em cima ou abra a página de agendamento dele no ML, no Chrome com a extensão: sem data, ele entra sozinho.</p>}
+      {ativas.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-          {vigias.map((v) => {
+          {ativas.map((v) => {
             const r = situacao(v, hoje);
             return (
               <li key={v.inboundId} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -286,6 +306,27 @@ export default function VigiaAgendaFull({ podeEditar }: { podeEditar: boolean })
                   <a className="btn btn-ghost btn-xs" href={`https://vendedores.mercadolivre.com.br/shipping/inbounds/${v.inboundId}/appointment-v2`} target="_blank" rel="noreferrer">Abrir no ML</a>
                   {podeEditar && <button type="button" className="btn btn-danger btn-xs" disabled={ocupado} onClick={() => parar(v.inboundId)}>Parar de vigiar</button>}
                 </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {concluidas.length > 0 && (
+        <ul aria-label="Vigias concluídas" style={{ listStyle: "none", margin: ativas.length ? "8px 0 0" : "10px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          {concluidas.map((v) => {
+            const c = v.concluida!;
+            const resta = diasQueFaltam(c.em, agora);
+            return (
+              <li key={`ok-${v.inboundId}`} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700 }}>Envio #{v.inboundId}</div>
+                  <div style={{ color: "var(--green)", fontWeight: 700, fontSize: ".88rem" }}>Concluída ✓ · coleta {coletaDaConcluida(c)}</div>
+                  <div style={{ color: "var(--muted)", fontSize: ".75rem" }}>
+                    Agendado no ML{v.limite ? `, dentro do limite (${dia(v.limite)})` : ""}: a vigia parou sozinha. Esta linha some em {resta} {resta === 1 ? "dia" : "dias"}.
+                  </div>
+                </div>
+                {podeEditar && <button type="button" className="btn btn-ghost btn-xs" disabled={ocupado} onClick={() => parar(v.inboundId)}>Remover</button>}
               </li>
             );
           })}

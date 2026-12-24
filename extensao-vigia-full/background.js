@@ -392,6 +392,13 @@ async function vigiarEnvio(id, { manual = false, limite = "" } = {}) {
       if (!manual) notificar(id, `Vigia do Full: limite de ${MAX_ENVIOS} envios`, `Pare um envio no app (aba Full) pra vigiar o #${id}.`);
       return { ok: false, texto: `#${id}: já são ${MAX_ENVIOS} envios vigiados. Pare um no app (aba Full).` };
     }
+    if (resp.status === 422) {
+      // O envio já tem coleta marcada (até o limite): a vigia dele foi concluída no app.
+      const recusa = await resp.json().catch(() => ({}));
+      if (recusa && recusa.error === "ja_agendado") {
+        return { ok: false, texto: `#${id}: já está agendado${recusa.coleta ? ` pra ${diaCurto(recusa.coleta)}` : ""} — não precisa vigiar.` };
+      }
+    }
     if (!resp.ok) return { ok: false, texto: `#${id}: o app recusou. Tente de novo.` };
     estados[id] = estado;
     await chrome.storage.local.set({ estados, listaVelha: true });

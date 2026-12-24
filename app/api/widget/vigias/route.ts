@@ -5,6 +5,7 @@ import { datasAteOLimite, datasDoTrecho, datasPorExtenso, estadoComLimite, inbou
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { acessoDoWidget } from "@/lib/widget-acesso";
 import { avisarAgendaLiberada, avisarAindaSemData, testarAvisoDaAgenda, COLECAO_VIGIAS, DOC_DA_EXTENSAO, MAX_VIGIAS, INTERVALO_DO_TOQUE_MS, MAX_TOQUES, repetirAlarmeDaAgenda } from "@/lib/ml/vigia-agenda-full";
+import { jaAgendadoAteOLimite } from "@/lib/ml/envios-full-sync";
 
 /**
  * A rota da extensão do Chrome da vigia (pasta extensao-vigia-full). SEM
@@ -22,7 +23,9 @@ import { avisarAgendaLiberada, avisarAindaSemData, testarAvisoDaAgenda, COLECAO_
  *    `novo` e "sem_datas", um envio ainda não vigiado passa a ser (a pessoa
  *    abriu a página de agendamento dele no Chrome). Com `limite`, também entra
  *    o envio que tem data, mas só depois do limite. "datas" na primeira vez
- *    dispara o push pros outros aparelhos (crítico).
+ *    dispara o push pros outros aparelhos (crítico). Envio que já tem coleta
+ *    marcada até o limite não volta a ser vigiado (422 `ja_agendado`): a vigia
+ *    dele foi concluída (lib/domain/agenda-full.ts › conclusaoDaVigia).
  *
  * QUEM DECIDE SE TOCA É O SERVIDOR: ele tira os dias do trecho e compara com o
  * limite gravado no envio, então vale com qualquer versão da extensão.
@@ -235,6 +238,9 @@ export async function POST(req: Request) {
       // Com limite, também o que só tem data depois dele (06/01 quando se quer até 28/12).
       const estado = estadoQueVale(recebido, corpo?.trecho, limiteNovo);
       if (corpo?.novo !== true || (estado !== "sem_datas" && estado !== "datas_depois")) return { ok: false as const };
+      // Abriu no Chrome a página de um envio já agendado (pra conferir, reagendar): não religa a vigia.
+      const coleta = await jaAgendadoAteOLimite(id, limiteNovo).catch(() => null);
+      if (coleta) return { ok: false as const, agendado: coleta };
       const ativas = await db.collection(COLECAO_VIGIAS).where("ativa", "==", true).limit(MAX_VIGIAS).get();
       if (ativas.docs.length >= MAX_VIGIAS) return { ok: false as const, cheio: true };
       await ref.set({
@@ -250,6 +256,7 @@ export async function POST(req: Request) {
     await ref.update(patch);
     return { ok: true as const, avisou };
   });
+  if (!r.ok && "agendado" in r) return NextResponse.json({ error: "ja_agendado", coleta: r.agendado }, { status: 422, headers: { "Cache-Control": "no-store" } });
   if (!r.ok) return NextResponse.json({ error: "cheio" in r ? "limite_de_vigias" : "nao_vigiado" }, { status: "cheio" in r ? 409 : 404 });
   return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
 }

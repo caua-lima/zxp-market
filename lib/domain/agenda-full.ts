@@ -69,3 +69,31 @@ export function datasAteOLimite(datas: readonly string[], limite: string): strin
 export function estadoComLimite(datas: readonly string[], limite: string): "datas" | "datas_depois" {
   return !limite || datas.length === 0 || datasAteOLimite(datas, limite).length > 0 ? "datas" : "datas_depois";
 }
+
+/**
+ * VIGIA CONCLUÍDA (pedido do dono, 24/12/2026): "quando estiver agendado já,
+ * significa que consegui a vaga e boa" — a vigia para sozinha.
+ *
+ * Quem sabe que o envio foi agendado é a leitura da Gestão de envios Full
+ * (lib/ml/envios-full-sync.ts): a pergunta das datas da coleta, que a vigia
+ * faz, segue respondendo DEPOIS de agendado (são as datas pra reagendar) —
+ * foi assim que o #85551147 ficou sendo vigiado com a coleta já marcada.
+ *
+ * Sem dia limite, qualquer coleta marcada conclui. Com limite, só a coleta
+ * até ele: quem pegou uma data depois só pra garantir segue vigiando uma
+ * data até o limite, pra reagendar.
+ *
+ * `situacao` é a de situacaoDoEnvio (lib/domain/envios-full-ml.ts) e `coleta`
+ * o dia da coleta (AAAA-MM-DD). Devolve o dia que concluiu, ou null.
+ */
+const COM_COLETA_MARCADA = new Set(["agendado", "travado", "recebendo", "finalizado"]);
+
+export function conclusaoDaVigia(limite: string, situacao: string, coleta: string | null): string | null {
+  if (!coleta || !COM_COLETA_MARCADA.has(situacao)) return null;
+  return !limite || coleta <= limite ? coleta : null;
+}
+
+/** Quanto tempo a vigia concluída fica no cartão, como "Concluída", antes de sumir. */
+export const DIAS_DA_CONCLUIDA = 7;
+export const concluidaVisivel = (concluidaEm: number | undefined, agora: number) =>
+  !!concluidaEm && agora - concluidaEm < DIAS_DA_CONCLUIDA * 86_400_000;
