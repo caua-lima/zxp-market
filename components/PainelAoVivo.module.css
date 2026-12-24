@@ -39,6 +39,8 @@
 .metaTrilho > i{display:block;height:100%;border-radius:999px;background:var(--grad-progresso)}
 .metaTrilho > i[data-batida]{background:linear-gradient(90deg,#1F9E80,var(--green))}
 .metaRodape{margin-top:5px;font-size:.75rem;color:var(--muted)}
+.metaDegraus{margin-top:10px}
+.metaAviso{margin-top:6px;text-align:left}
 
 .aviso{margin:56px 16px 0;padding:10px 14px;border-radius:10px;background:var(--warning-soft);border:1px solid rgba(var(--warning-rgb),.35);color:var(--warning);font-size:.85rem}
 

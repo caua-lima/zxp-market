@@ -87,7 +87,9 @@
 
 .meta{margin-top:clamp(8px,7.2vh,17px);min-width:0}
 .metaLinha{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
-.metaRotulo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-secondary,#BDCEE5)}
+.metaRotulo{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-secondary,#BDCEE5)}
+.metaRotulo[data-subiu]{color:var(--green,#41DFB2);font-weight:700}
+.metaPontos{flex:none;align-self:center}
 .pct{flex:0 0 auto;font-size:13px;font-weight:800;color:var(--text,#F7FBFF)}
 .meta[data-batida] .pct{color:var(--green,#41DFB2)}
 .trilho{position:relative;margin-top:7px;height:6px;border-radius:999px;background:rgba(145,169,197,.18);overflow:hidden}

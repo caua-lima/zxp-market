@@ -1,0 +1,144 @@
+/* Degraus da meta de hoje: batido (verde, com ✓), da vez (azul aceso), próximo (apagado). */
+
+.escada {
+  container-type: inline-size;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.degrau {
+  position: relative;
+  overflow: hidden;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--border, #263D5C);
+  border-radius: 10px;
+  background: rgba(var(--texto-rgb, 247, 251, 255), .03);
+  color: var(--text-secondary, #BDCEE5);
+  font-size: .72rem;
+  line-height: 1.2;
+}
+
+.degrau[data-estado="batido"] {
+  border-color: rgba(var(--success-rgb, 65, 223, 178), .38);
+  background: rgba(var(--success-rgb, 65, 223, 178), .10);
+}
+
+.degrau[data-estado="atual"] {
+  border-color: rgba(var(--brand-rgb, 0, 149, 246), .7);
+  background: rgba(var(--brand-rgb, 0, 149, 246), .12);
+  color: var(--text, #F7FBFF);
+}
+
+.marca {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong, #56779D);
+  font-size: .68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.degrau[data-estado="batido"] .marca {
+  border-color: transparent;
+  background: var(--success, #41DFB2);
+  color: var(--on-brand, #00101F);
+}
+
+.degrau[data-estado="atual"] .marca {
+  border-color: var(--brand, #0095F6);
+  color: var(--link, #5DCBFF);
+}
+
+.texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nome {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.valor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.degrau[data-estado="batido"] .valor { color: var(--success, #41DFB2); }
+
+/* Celular estreito: o selo empilha (marca em cima, nome e valor embaixo) pro valor caber inteiro. */
+@container (max-width: 340px) {
+  .degrau { flex-direction: column; gap: 4px; padding: 6px 4px; text-align: center; }
+  .texto { align-items: center; }
+}
+
+/* Acabou de bater: uma passada de luz só, e o ✓ entra com um pulo curto. */
+.degrau[data-subiu="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(var(--texto-rgb, 247, 251, 255), .28) 50%, transparent 70%);
+  transform: translateX(-110%);
+  animation: degrauPassada .9s .1s cubic-bezier(.2, .7, .2, 1) 1 forwards;
+  pointer-events: none;
+}
+
+.degrau[data-subiu="true"] .marca { animation: degrauVisto .45s cubic-bezier(.3, 1.6, .5, 1) 1; }
+
+@keyframes degrauPassada { to { transform: translateX(110%); } }
+@keyframes degrauVisto { from { transform: scale(.4); } to { transform: scale(1); } }
+
+/* Versão de relance (mini painel): um ponto por degrau. */
+.pontos {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong, #56779D);
+}
+
+.ponto[data-estado="batido"] { border-color: transparent; background: var(--success, #41DFB2); }
+.ponto[data-estado="atual"] { border-color: var(--destaque, #19CFFF); }
+.ponto[data-subiu="true"] { animation: degrauVisto .45s cubic-bezier(.3, 1.6, .5, 1) 1; }
+
+/* A frase da comemoração: ocupa espaço só quando tem o que dizer. */
+.aviso {
+  margin: 0;
+  font-size: .75rem;
+  line-height: 1.4;
+  color: var(--text-secondary, #BDCEE5);
+  text-align: center;
+}
+
+.avisoTexto { display: block; animation: degrauAviso .35s ease-out 1; }
+.aviso b { color: var(--success, #41DFB2); font-weight: 700; margin-right: 4px; }
+
+@keyframes degrauAviso { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .degrau[data-subiu="true"]::after { display: none; animation: none; }
+  .degrau[data-subiu="true"] .marca,
+  .ponto[data-subiu="true"],
+  .avisoTexto { animation: none; }
+}

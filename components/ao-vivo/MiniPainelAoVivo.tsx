@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/ao-vivo-mini";
 import type { DadosAoVivo } from "@/components/PainelAoVivo";
 import ArteOrbital from "@/components/ArteOrbital";
+import DegrausDoDia, { useDegrauSubiu } from "@/components/DegrausDoDia";
 import { SimboloDaMarca } from "@/components/Marca";
 import s from "./MiniPainelAoVivo.module.css";
 
@@ -105,7 +106,12 @@ export default function MiniPainelAoVivo({ dados, janela, conexao, pulso, anunci
   const pedidos = oculto ? OCULTO.contagem : String(hoje.pedidos);
   const unidades = oculto ? OCULTO.contagem : String(hoje.unidades);
   const ultima = dados.ultimaVenda ? haQuantoTempo(dados.ultimaVenda.em, agora) : null;
-  const rotuloMeta = meta?.tipo === "progresso" ? (oculto ? "Meta de hoje · R$ •••" : meta.rotulo) : "";
+  // Subiu de degrau com a janela aberta: por alguns segundos a legenda comemora.
+  const subiu = useDegrauSubiu(dados.metaDoDia?.batidos, `mini|${dados.dia}`);
+  const degrausDaMeta = dados.metaDoDia?.degraus ?? [];
+  const rotuloMeta = meta?.tipo === "progresso"
+    ? (oculto ? "Meta de hoje · R$ •••" : subiu != null ? `Meta ${subiu} de hoje batida ✓` : meta.rotulo)
+    : "";
 
   return (
     <div className={s.mini} data-tamanho={tamanho} data-oculto={oculto ? "true" : undefined}>
@@ -167,7 +173,10 @@ export default function MiniPainelAoVivo({ dados, janela, conexao, pulso, anunci
         {estado.mostrarValores && meta?.tipo === "progresso" && (
           <div className={s.meta} data-batida={meta.batida && !oculto ? "true" : undefined}>
             <div className={s.metaLinha} aria-hidden>
-              <span className={s.metaRotulo}>{rotuloMeta}</span>
+              {!oculto && degrausDaMeta.length > 1 && (
+                <DegrausDoDia variante="pontos" degraus={degrausDaMeta} batidos={dados.metaDoDia?.batidos ?? 0} subiu={subiu} className={s.metaPontos} />
+              )}
+              <span className={s.metaRotulo} data-subiu={subiu != null && !oculto ? "true" : undefined}>{rotuloMeta}</span>
               <span className={s.pct}>{oculto ? OCULTO.pct : meta.texto}</span>
             </div>
             <div

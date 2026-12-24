@@ -26,7 +26,8 @@ import {
   prevPeriod,
   fmtPct,
 } from "@/lib/domain/calc";
-import { calcularMetaDiaria } from "@/lib/domain/meta-diaria";
+import { degrausDoDia, lerEscada, type DegrauDoDia } from "@/lib/domain/meta-diaria";
+import DegrausDoDia, { AvisoDeDegrau, useDegrauSubiu } from "@/components/DegrausDoDia";
 import { diaEmFoco, rotuloDoDia } from "@/lib/domain/dia-em-foco";
 import { lerConferencia } from "@/lib/domain/apuracao-financeira";
 import { CORES_CUSTO } from "@/lib/tema-graficos";
@@ -1074,30 +1075,41 @@ function ConferenciaML({ c, periodo }: { c: Conciliacao; periodo: string }) {
   );
 }
 
-// ── Meta Diária (velocímetro) ──────────────────────────────────
+// ── Meta Diária (velocímetro, em degraus) ─────────────────────
 function MetaDiariaCard({
-  faturamentoHoje, pedidosHoje, metaDiaria, metaPlana, diasRestantes, metaIndex,
+  faturamentoHoje, pedidosHoje, degraus, diasRestantes, chave, carregado,
 }: {
   faturamentoHoje: number;
   pedidosHoje: number;
-  metaDiaria: number | null;
-  metaPlana: number | null;
+  /** Um alvo de hoje por meta do mês (ver degrausDoDia). Vazio = sem meta. */
+  degraus: (DegrauDoDia & { plana: number })[];
   diasRestantes: number | null;
-  /** Qual degrau (1, 2 ou 3) esta meta diária persegue — o card precisa dizer. */
-  metaIndex: number;
+  /** Tela + mês + dia: a comemoração de degrau só vale dentro do mesmo dia. */
+  chave: string;
+  /** Os números do período já chegaram — antes disso o "0 de hoje" não conta como visto. */
+  carregado: boolean;
 }) {
-  const semMeta = metaDiaria == null;
-  // metaDiaria == 0 → não falta mais nada: a meta do mês já foi batida.
-  const mesBatido = metaDiaria === 0;
-  const pct = metaDiaria && metaDiaria > 0 ? clamp((faturamentoHoje / metaDiaria) * 100, 0, 100) : (mesBatido ? 100 : 0);
-  const batida = mesBatido || (metaDiaria ? faturamentoHoje >= metaDiaria : false);
-  const falta = metaDiaria ? Math.max(metaDiaria - faturamentoHoje, 0) : 0;
+  const escada = lerEscada(degraus, faturamentoHoje);
+  const subiu = useDegrauSubiu(carregado ? escada?.batidos : undefined, chave);
+
+  if (!escada) {
+    return (
+      <div className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+        <div className="panel-title" style={{ marginBottom: 8 }}>Meta Diária de Hoje</div>
+        <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>Configure uma meta (Meta 1) na aba Metas.</div>
+      </div>
+    );
+  }
+
+  const { degrau, mesBatido, todos } = escada;
+  const metaDiaria = degrau.alvo;
+  const metaPlana = degrau.plana;
+  const metaIndex = degrau.num;
+  const pct = mesBatido ? 100 : clamp(escada.pct, 0, 100);
 
   // Quanto a meta de hoje mudou vs o ritmo plano (meta do mês ÷ dias).
   // Acima de 1% de diferença já vale explicar o porquê.
-  const ajuste = metaDiaria != null && metaPlana != null && metaPlana > 0
-    ? (metaDiaria - metaPlana) / metaPlana
-    : 0;
+  const ajuste = metaPlana > 0 ? (metaDiaria - metaPlana) / metaPlana : 0;
   const atrasado = ajuste > 0.01;
   const adiantado = ajuste < -0.01;
 
@@ -1106,57 +1118,51 @@ function MetaDiariaCard({
   const tone = getGaugeStatus("revenue", pct);
   const statusLabel = mesBatido
     ? `Meta ${metaIndex} do mês batida`
-    : batida
-      ? `Meta batida · ${pedidosHoje} pedido(s)`
-      : `Faltam ${fmtBRL(falta)} · ${pedidosHoje} pedido(s)`;
+    : todos
+      ? `Meta ${metaIndex} de hoje batida · ${pedidosHoje} pedido(s)`
+      : `Faltam ${fmtBRL(escada.falta)} · ${pedidosHoje} pedido(s)`;
 
   return (
-    <div className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-      {semMeta ? (
-        <>
-          <div className="panel-title" style={{ marginBottom: 8 }}>Meta Diária de Hoje</div>
-          <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>Configure uma meta (Meta 1) na aba Metas.</div>
-        </>
-      ) : (
-        <>
-          <PerformanceGauge
-            title={`Meta Diária de Hoje (Meta ${metaIndex})`}
-            eyebrow={`Meta Diária de Hoje · Meta ${metaIndex}`}
-            compact
-            showNeedle={false}
-            // Quando o mês já bateu a meta não existe mais "alvo de hoje" (metaDiaria
-            // vira 0) — 1/1 é só um valor sintético pra desenhar o arco cheio; os
-            // textos ao redor continuam mostrando o faturamento real de hoje.
-            value={mesBatido ? 1 : faturamentoHoje}
-            max={mesBatido ? 1 : (metaDiaria ?? 0)}
-            status={tone}
-            valueLabel={mesBatido ? fmtBRL(faturamentoHoje) : `${fmtBRL(faturamentoHoje)} de ${fmtBRL(metaDiaria ?? 0)}`}
-            helperText={statusLabel}
-            minLabel="R$ 0"
-            maxLabel={mesBatido ? undefined : fmtBRL(metaDiaria ?? 0)}
-          />
-          {/* Por que a meta de hoje não é a meta plana */}
-          {!mesBatido && metaPlana != null && diasRestantes != null && (
-            <div style={{ marginTop: 10, textAlign: "center", fontSize: ".75rem", lineHeight: 1.5 }}>
-              {atrasado && (
-                <span style={{ color: "var(--warning)" }}>
-                  ↑ subiu de <b>{fmtBRL(metaPlana)}</b> — você está atrás do ritmo
-                </span>
-              )}
-              {adiantado && (
-                <span style={{ color: "var(--green)" }}>
-                  ↓ caiu de <b>{fmtBRL(metaPlana)}</b> — você está adiantado
-                </span>
-              )}
-              {!atrasado && !adiantado && (
-                <span style={{ color: "var(--muted)" }}>no ritmo da meta ({fmtBRL(metaPlana)}/dia)</span>
-              )}
-              <span style={{ color: "var(--muted)", display: "block" }}>
-                o que falta ÷ {diasRestantes} dia(s) restante(s)
-              </span>
-            </div>
+    <div className="panel" style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 10 }}>
+      <PerformanceGauge
+        title={`Meta Diária de Hoje (Meta ${metaIndex})`}
+        eyebrow={`Meta Diária de Hoje · Meta ${metaIndex}`}
+        compact
+        showNeedle={false}
+        // Quando o mês já bateu a meta não existe mais "alvo de hoje" (metaDiaria
+        // vira 0) — 1/1 é só um valor sintético pra desenhar o arco cheio; os
+        // textos ao redor continuam mostrando o faturamento real de hoje.
+        value={mesBatido ? 1 : faturamentoHoje}
+        max={mesBatido ? 1 : metaDiaria}
+        status={tone}
+        valueLabel={mesBatido ? fmtBRL(faturamentoHoje) : `${fmtBRL(faturamentoHoje)} de ${fmtBRL(metaDiaria)}`}
+        helperText={statusLabel}
+        minLabel="R$ 0"
+        maxLabel={mesBatido ? undefined : fmtBRL(metaDiaria)}
+      />
+      {/* Meta 1 · 2 · 3 de hoje: o que já foi batido fica com o ✓ o dia todo. */}
+      <DegrausDoDia degraus={degraus} batidos={escada.batidos} subiu={subiu} />
+      <AvisoDeDegrau subiu={subiu} total={degraus.length} />
+      {/* Por que a meta de hoje não é a meta plana */}
+      {!mesBatido && diasRestantes != null && (
+        <div style={{ textAlign: "center", fontSize: ".75rem", lineHeight: 1.5 }}>
+          {atrasado && (
+            <span style={{ color: "var(--warning)" }}>
+              ↑ subiu de <b>{fmtBRL(metaPlana)}</b> — você está atrás do ritmo
+            </span>
           )}
-        </>
+          {adiantado && (
+            <span style={{ color: "var(--green)" }}>
+              ↓ caiu de <b>{fmtBRL(metaPlana)}</b> — você está adiantado
+            </span>
+          )}
+          {!atrasado && !adiantado && (
+            <span style={{ color: "var(--muted)" }}>no ritmo da Meta {metaIndex} ({fmtBRL(metaPlana)}/dia)</span>
+          )}
+          <span style={{ color: "var(--muted)", display: "block" }}>
+            o que falta ÷ {diasRestantes} dia(s) restante(s)
+          </span>
+        </div>
       )}
     </div>
   );
@@ -1888,21 +1894,21 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   // e pelo gauge de metas.
   const { activeMeta, metaIndex } = selectActiveGoal(fatLiquido, goals?.meta1 ?? 0, goals?.meta2 ?? null, goals?.meta3 ?? null);
 
-  // ── Meta diária DINÂMICA ──────────────────────────────────────
-  // Persegue a meta VIGENTE (activeMeta), não a Meta 1: com a primeira já
-  // batida, o alvo do dia dava zero e o painel anunciava "meta do mês batida"
-  // enquanto a meta ativa ainda estava longe. Ver lib/domain/meta-diaria.ts.
+  // ── Meta diária DINÂMICA, em degraus ──────────────────────────
+  // Cada meta do mês (1, 2, 3) vira um alvo pra hoje: o que falta dela até
+  // ontem ÷ dias que restam. Bater o alvo da Meta 1 hoje já passa pro da Meta
+  // 2, e depois pro da 3 — ver degrausDoDia/lerEscada em lib/domain/meta-diaria.ts.
   const diasRestantesMes = isMesAtual ? Math.max(diasNoMes(mes) - diaAtualNoMes() + 1, 1) : null;
 
-  const { diaria: metaDiariaAtiva, plana: metaDiariaPlana } = useMemo(
-    () => calcularMetaDiaria({
-      metaAtiva: activeMeta,
+  const degrausHoje = useMemo(
+    () => degrausDoDia({
+      metas: [goals?.meta1, goals?.meta2, goals?.meta3],
       faturamentoMes: fatLiquido,
       faturamentoHoje: mlMetrics?.faturamentoHoje ?? 0,
       diasRestantes: diasRestantesMes,
       diasNoMes: diasNoMes(mes),
     }),
-    [activeMeta, fatLiquido, mlMetrics?.faturamentoHoje, diasRestantesMes, mes],
+    [goals?.meta1, goals?.meta2, goals?.meta3, fatLiquido, mlMetrics?.faturamentoHoje, diasRestantesMes, mes],
   );
 
   const totalCustos =
@@ -2205,10 +2211,10 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           <MetaDiariaCard
             faturamentoHoje={mlMetrics?.faturamentoHoje ?? 0}
             pedidosHoje={mlMetrics?.pedidosHoje ?? 0}
-            metaDiaria={metaDiariaAtiva}
-            metaPlana={metaDiariaPlana}
+            degraus={degrausHoje}
             diasRestantes={diasRestantesMes}
-            metaIndex={metaIndex}
+            chave={`dashboard|${mes}|${diasRestantesMes ?? "-"}`}
+            carregado={mlMetrics != null}
           />
 
           {(mlMetrics?.pedidosSemVinculo ?? 0) > 0 && (

@@ -7,7 +7,7 @@ import { onForegroundPush } from "@/lib/firebase/push";
 import { watchSinalAoVivo } from "@/lib/firebase/data";
 import { lerConfigDeDados } from "@/lib/firebase/caminhos";
 import { fmtBRL } from "@/lib/domain/calc";
-import { relogioBR, ritmoVsOntem } from "@/lib/domain/ao-vivo";
+import { relogioBR, ritmoVsOntem, type MetaDoDia } from "@/lib/domain/ao-vivo";
 import { comVendasNovas, type VendaNova } from "@/lib/domain/ao-vivo-tempo-real";
 import type { DonoAoVivo, EstadoDaRede, HostDeTimer, JanelaDestacada, VisibilidadeAoVivo } from "@/lib/ao-vivo/dono-ao-vivo";
 import { criarBuscaAoVivo, EVENTO_PDV_MUDOU as PDV_MUDOU, ligarAoVivo } from "@/lib/ao-vivo/ligar-ao-vivo";
@@ -269,9 +269,10 @@ function BarraAoVivoDaSessao({ fixo = false, extras }: { fixo?: boolean; extras?
           {/* A `key` troca a cada venda nova e reinicia a animação do valor. */}
           <span className={s.valor} key={venda.n} data-pulso={venda.n > 0 ? "true" : undefined}>{fmtBRL(hoje.vendas)}</span>
           {/* Meta de hoje em %: a pergunta "já bati o dia?" sem abrir o painel. */}
+          {/* Em degraus: bater a Meta 1 de hoje passa a contar a Meta 2. */}
           {dados.metaDoDia && !dados.metaDoDia.mesBatido && (
-            <span className={s.meta} data-batida={dados.metaDoDia.batida ? "true" : undefined} title={`Meta de hoje: ${fmtBRL(dados.metaDoDia.alvo)}`}>
-              {Math.round(dados.metaDoDia.pct)}% da meta do dia
+            <span className={s.meta} data-batida={dados.metaDoDia.batida ? "true" : undefined} title={tituloDaMeta(dados.metaDoDia)}>
+              {Math.round(dados.metaDoDia.pct)}% da {(dados.metaDoDia.degraus?.length ?? 0) > 1 ? `Meta ${dados.metaDoDia.metaIndex}` : "meta"} do dia
             </span>
           )}
           {!recolhida && ritmo && <span className={s.ritmo} data-tom={ritmo.tom}>{ritmo.texto}</span>}
@@ -309,4 +310,12 @@ function BarraAoVivoDaSessao({ fixo = false, extras }: { fixo?: boolean; extras?
       {mini}
     </>
   );
+}
+
+/** "Meta 2 de hoje: R$ 2.500,00 · Meta 1 batida ✓" — o que a dica da barra diz. */
+function tituloDaMeta(m: MetaDoDia): string {
+  const degraus = m.degraus ?? [];
+  if (degraus.length < 2) return `Meta de hoje: ${fmtBRL(m.alvo)}`;
+  const batidas = degraus.slice(0, m.batidos ?? 0).map((d) => `Meta ${d.num} batida ✓`);
+  return [`Meta ${m.metaIndex} de hoje: ${fmtBRL(m.alvo)}`, ...batidas].join(" · ");
 }

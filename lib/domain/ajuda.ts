@@ -130,11 +130,12 @@ export const TOPICOS: Topico[] = [
     relacionados: ["metas-configurar"],
     pergunta: "Como a meta diária é calculada?",
     aba: "metas",
-    termos: ["meta", "diaria", "dia", "calculo", "hoje", "quanto"],
+    termos: ["meta", "diaria", "dia", "calculo", "hoje", "quanto", "degrau", "meta 2", "meta 3"],
     resposta:
-      "É o que falta pra meta VIGENTE dividido pelos dias que restam no mês (hoje incluso).\n\n"
-      + "Ela persegue a meta ativa (1, 2 ou 3) — assim que você bate a Meta 1, o alvo passa a ser a Meta 2, e a "
-      + "diária sobe junto. Se um dia fica abaixo, o que sobrou se redistribui e a meta dos dias seguintes sobe sozinha.\n\n"
+      "Cada meta do mês (1, 2 e 3) vira um alvo pra hoje: o que falta dela dividido pelos dias que restam no mês (hoje incluso).\n\n"
+      + "No Dashboard e no Ao vivo a meta de hoje anda em degraus: bateu o alvo da Meta 1 de hoje, ela já mostra quanto "
+      + "falta pra Meta 2, e depois pra Meta 3. A barra conta tudo o que foi vendido no dia, e a meta batida fica com o ✓. "
+      + "Se um dia fica abaixo, o que sobrou se redistribui e os alvos dos dias seguintes sobem sozinhos.\n\n"
       + "Usa o acumulado até ontem: senão o alvo cairia conforme as vendas de hoje entrassem.",
   },
   {

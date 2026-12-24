@@ -8,6 +8,7 @@ import { haQuantoTempo, relogioBR, ritmoVsOntem, type MetaDoDia, type ProdutoAoV
 import { caminhoSuave, escalaRedonda } from "@/lib/domain/grafico-linha";
 import WidgetIphone from "@/components/WidgetIphone";
 import ArteOrbital from "@/components/ArteOrbital";
+import DegrausDoDia, { AvisoDeDegrau, useDegrauSubiu } from "@/components/DegrausDoDia";
 import s from "./PainelAoVivo.module.css";
 
 /**
@@ -121,9 +122,14 @@ function GraficoHoras({ hoje, ontem, horaAtual }: { hoje: number[]; ontem: numbe
 
 /**
  * A meta de HOJE dentro do cartão do valor: quanto falta pra ela e a barra. Mesma
- * conta do Dashboard (o que falta do mês até ontem ÷ dias que restam).
+ * conta do Dashboard (o que falta do mês até ontem ÷ dias que restam), em
+ * degraus: bater a Meta 1 de hoje já mostra a Meta 2, e o ✓ da 1 fica.
  */
-function MetaDeHoje({ m, vendido }: { m: MetaDoDia; vendido: number }) {
+function MetaDeHoje({ m, vendido, dia }: { m: MetaDoDia; vendido: number; dia: string }) {
+  const subiu = useDegrauSubiu(m.batidos, `painel|${dia}`);
+  const degraus = m.degraus ?? [];
+  const nome = degraus.length > 1 ? `Meta ${m.metaIndex} de hoje` : "Meta de hoje";
+  const noMeio = degraus.length > 1 ? nome : "meta de hoje"; // no meio da frase
   if (m.mesBatido) {
     return <div className={s.meta}><div className={s.metaLinha}><span>Meta {m.metaIndex} do mês já batida ✓</span></div></div>;
   }
@@ -131,16 +137,22 @@ function MetaDeHoje({ m, vendido }: { m: MetaDoDia; vendido: number }) {
   return (
     <div className={s.meta}>
       <div className={s.metaLinha}>
-        <span>Meta de hoje <b>{fmtBRL(m.alvo)}</b></span>
+        <span>{nome} <b>{fmtBRL(m.alvo)}</b></span>
         <span className={s.metaPct} data-batida={m.batida ? "true" : undefined}>{Math.round(m.pct)}%</span>
       </div>
       <div
         className={s.metaTrilho} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(largura)}
-        aria-valuetext={`${fmtBRL(vendido)} de ${fmtBRL(m.alvo)} da meta de hoje`}
+        aria-valuetext={`${fmtBRL(vendido)} de ${fmtBRL(m.alvo)} da ${noMeio}`}
       >
         <i style={{ width: `${largura}%` }} data-batida={m.batida ? "true" : undefined} />
       </div>
-      <div className={s.metaRodape}>{m.batida ? `✓ Batida — ${fmtBRL(vendido - m.alvo)} acima` : `Faltam ${fmtBRL(m.falta)} pra meta de hoje`}</div>
+      <div className={s.metaRodape}>{m.batida ? `✓ Batida — ${fmtBRL(vendido - m.alvo)} acima` : `Faltam ${fmtBRL(m.falta)} pra ${noMeio}`}</div>
+      {degraus.length > 1 && (
+        <>
+          <DegrausDoDia degraus={degraus} batidos={m.batidos ?? 0} subiu={subiu} className={s.metaDegraus} />
+          <AvisoDeDegrau subiu={subiu} total={degraus.length} className={s.metaAviso} />
+        </>
+      )}
     </div>
   );
 }
@@ -230,7 +242,7 @@ export default function PainelAoVivo({ dados, onFechar, fixo = false, extras, de
         <div className={s.valorCaixa}>
           <div className={s.valor}>{fmtBRL(hoje.vendas)}</div>
           {ritmo && <div className={s.ritmo} data-tom={ritmo.tom}>{ritmo.texto}</div>}
-          {dados.metaDoDia && <MetaDeHoje m={dados.metaDoDia} vendido={hoje.vendas} />}
+          {dados.metaDoDia && <MetaDeHoje m={dados.metaDoDia} vendido={hoje.vendas} dia={dados.dia} />}
         </div>
       </div>
 
