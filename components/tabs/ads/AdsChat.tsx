@@ -452,7 +452,7 @@ export default function AdsChat({ linhas, metaMargem }: { linhas: LinhaAds[]; me
                 style={{
                   padding: "9px 12px", borderRadius: 12, fontSize: ".85rem", lineHeight: 1.55,
                   background: m.de === "voce" ? "var(--brand)" : "var(--surface2)",
-                  color: m.de === "voce" ? "#0B0314" : "var(--text)",
+                  color: m.de === "voce" ? "var(--on-brand)" : "var(--text)",
                   fontWeight: m.de === "voce" ? 600 : 400,
                 }}
               >

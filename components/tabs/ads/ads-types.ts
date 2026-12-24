@@ -53,9 +53,9 @@ export type AdItemCampanhaUI = {
 };
 
 export const STATUS_META: Record<StatusAnuncio, { label: string; cor: string; bg: string }> = {
-  ativo: { label: "Ativa", cor: "var(--green)", bg: "rgba(88,224,196,.12)" },
+  ativo: { label: "Ativa", cor: "var(--green)", bg: "rgba(var(--success-rgb),.12)" },
   pausado: { label: "Pausada", cor: "var(--warning)", bg: "var(--warning-soft)" },
-  sem_campanha: { label: "Sem campanha", cor: "var(--muted)", bg: "rgba(195,178,211,.14)" },
+  sem_campanha: { label: "Sem campanha", cor: "var(--muted)", bg: "rgba(var(--apagado-rgb),.14)" },
   config_indisponivel: { label: "Campanha ?", cor: "var(--warning)", bg: "var(--warning-soft)" },
 };
 

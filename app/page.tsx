@@ -714,7 +714,7 @@ function AppShell() {
                     os próprios botões de editar da aba quando um partner tinha
                     aquela aba especificamente liberada (S17). */}
                 {!abaEhEditavel(activeTab, { isOwner, canEditTab }) && (
-                  <div style={{ marginBottom: 14, padding: "8px 14px", background: "rgba(195,178,211,.12)", border: "1px solid var(--border)", borderRadius: 8, fontSize: ".8rem", color: "var(--muted)" }}>
+                  <div style={{ marginBottom: 14, padding: "8px 14px", background: "rgba(var(--apagado-rgb),.12)", border: "1px solid var(--border)", borderRadius: 8, fontSize: ".8rem", color: "var(--muted)" }}>
                     Modo <b>somente leitura</b> — você pode ver tudo, mas alterações são permitidas apenas ao owner.
                   </div>
                 )}

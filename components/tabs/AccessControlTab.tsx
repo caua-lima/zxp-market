@@ -495,7 +495,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
       <div className="kpi-grid">
         <div className="kpi k-acc"><div className="k-lbl">Acessos</div><div className="k-val">{entries.length}</div></div>
         <div className="kpi k-pos"><div className="k-lbl">Master</div><div className="k-val" style={{ color: "var(--green)" }}>{owners}</div></div>
-        <div className="kpi k-warn"><div className="k-lbl">Sócios</div><div className="k-val" style={{ color: "var(--yellow)" }}>{entries.filter((e) => papelDe(e.role) === "partner").length}</div></div>
+        <div className="kpi k-dest"><div className="k-lbl">Sócios</div><div className="k-val" style={{ color: "var(--destaque)" }}>{entries.filter((e) => papelDe(e.role) === "partner").length}</div></div>
         <div className="kpi"><div className="k-lbl">Colaboradores</div><div className="k-val" style={{ color: "var(--muted)" }}>{entries.filter((e) => papelDe(e.role) === "equipe").length}</div></div>
       </div>
 

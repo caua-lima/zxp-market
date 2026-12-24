@@ -50,6 +50,7 @@
   --texto-rgb:247,251,255;
   --linha-rgb:38,61,92;
   --sombra-rgb:0,3,12;
+  --apagado-rgb:145,169,197; /* --vx-texto-3: fundos neutros "sem dado" */
 
   /* Degradês: ação primária (texto escuro por cima) e progresso. */
   --grad-acao:linear-gradient(115deg,#0095F6 0%,#19CFFF 100%);
@@ -228,8 +229,8 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 .btn-quiet:hover:not(:disabled){background:var(--surface-hover);color:var(--text)}
 .btn-warning{background:var(--warning);color:#2A1C00}
 .btn-warning:hover:not(:disabled){background:#FFE0A0}
-.btn-purple{background:#7B3FD0;color:var(--text)}
-.btn-purple:hover:not(:disabled){background:#6A32BC}
+.btn-purple{background:#0064BA;color:var(--text)}
+.btn-purple:hover:not(:disabled){background:#00539C}
 .btn-icon{min-width:40px;padding:8px;gap:0}
 .btn-sm{min-height:36px;padding:7px 14px;font-size:.85rem}
 .btn-xs{min-height:32px;padding:5px 11px;font-size:.8125rem;border-radius:8px}
@@ -316,7 +317,7 @@ tbody td{padding:11px 13px;white-space:nowrap}
 .meta-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .meta-badge{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:20px}
 .meta-badge-1{background:rgba(var(--ciano-rgb),.13);color:var(--destaque);border:1px solid rgba(var(--ciano-rgb),.55)}
-.meta-badge-2{background:rgba(var(--brand-rgb),.15);color:var(--yellow);border:1px solid var(--yellow)}
+.meta-badge-2{background:rgba(var(--ciano-rgb),.12);color:var(--destaque);border:1px solid rgba(var(--ciano-rgb),.55)}
 .meta-badge-3{background:rgba(var(--brand-rgb),.15);color:var(--purple);border:1px solid var(--purple)}
 .meta-locked-badge{font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:4px}
 .meta-valores{display:flex;align-items:baseline;gap:6px;margin-bottom:14px}
@@ -469,6 +470,10 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 .kpi.kpi-destaque{background:linear-gradient(160deg,#0E2547 0%,var(--surface) 70%);border-color:rgba(var(--brand-rgb),.38)}
 .kpi.kpi-destaque .k-val{font-size:clamp(1.15rem,14cqi,2.2rem)}
 .kpi.k-warn::before{background:var(--warning)}
+/* Destaque sem significado de alerta (níveis de meta, contagens): ciano e
+   violeta da marca, pra que o âmbar continue querendo dizer "atenção". */
+.kpi.k-dest::before{background:var(--destaque)}
+.kpi.k-violeta::before{background:var(--purple)}
 .kpi .k-lbl{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px;font-weight:500}
 /* Sora 30px/700 nos números — é o elemento que o vendedor lê primeiro, e o
    contraste de escala contra o rótulo (11px) é o que dá o ar "premium"
@@ -977,7 +982,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .kanban-card:hover{border-color:var(--border-strong)}
 .kanban-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
 .kanban-card.pri-todo::before{background:var(--accent)}
-.kanban-card.pri-doing::before{background:var(--yellow)}
+.kanban-card.pri-doing::before{background:var(--destaque)}
 .kanban-card.pri-done::before{background:var(--green)}
 .kanban-card-title{font-weight:700;font-size:.88rem;line-height:1.35;overflow-wrap:anywhere;padding-left:6px}
 .kanban-card-desc{font-size:.82rem;color:var(--muted);margin-top:5px;line-height:1.5;overflow-wrap:anywhere;padding-left:6px;white-space:pre-wrap}
@@ -1330,16 +1335,19 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 
    Na tela isto é uma sobreposição rolável, pra conferir antes de gerar.
    ═══════════════════════════════════════════════════════════════════════ */
-.apres-overlay{position:fixed;inset:0;z-index:200;background:#01020A;overflow:auto;display:flex;flex-direction:column;align-items:center}
+.apres-overlay{position:fixed;inset:0;z-index:200;background:var(--vx-fundo);overflow:auto;display:flex;flex-direction:column;align-items:center}
 .apres-barra{position:sticky;top:0;z-index:2;width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 18px;background:var(--sidebar);border-bottom:1px solid var(--border)}
 .apres-folhas{display:flex;flex-direction:column;gap:20px;padding:20px 0 40px}
 
 .apres-pagina{width:297mm;height:210mm;background:var(--vx-fundo);color:var(--vx-texto);
   display:flex;flex-direction:column;position:relative;overflow:hidden;
-  box-shadow:0 8px 40px rgba(0,0,0,.6);border:1px solid var(--border)}
-/* A faixa dourada no topo é o que faz a folha parecer papel timbrado da casa
-   em vez de página exportada. */
-.apres-pagina::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:var(--accent)}
+  box-shadow:0 8px 40px rgba(var(--sombra-rgb),.6);border:1px solid var(--border)}
+/* A faixa no topo (o degradê do traço da marca) é o que faz a folha parecer
+   papel timbrado da casa em vez de página exportada. */
+.apres-pagina::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:var(--grad-progresso)}
+/* O logo VX recortado é claro sobre transparente: na tela fica direto no
+   fundo escuro; no papel, vai numa plaquinha escura (ver @media print). */
+.apres-capa-logo{display:inline-flex;align-items:center;justify-content:center;border-radius:3mm}
 .apres-conteudo{flex:1;padding:16mm 18mm 6mm;display:flex;flex-direction:column;min-height:0}
 .apres-rodape{display:flex;justify-content:space-between;padding:0 18mm 8mm;font-size:8.5pt;color:var(--muted);letter-spacing:.02em}
 
@@ -1431,6 +1439,15 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
   .apres-folhas{display:block;padding:0;gap:0}
   .apres-pagina{width:297mm;height:210mm;box-shadow:none;border:none;break-after:page;page-break-after:always;
     -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* No papel, folha clara: fundo escuro em página inteira gasta tinta e o PDF
+     impresso sai pesado. Os tokens são trocados SÓ dentro da folha — os
+     componentes da apresentação continuam escrevendo var(--muted) etc. Cores
+     escolhidas pra passar de 4,5:1 sobre o branco. */
+  .apres-pagina{background:#fff;color:#0B1930;
+    --text:#0B1930;--muted:#4A607E;--surface:#EEF3F9;--surface2:#EEF3F9;--surface-raised:#fff;--bg:#fff;--border:#C9D6E6;
+    --accent:#0064BA;--brand-rgb:0,100,186;
+    --green:#0B7A5C;--red:#C2364E;--red-text:#B3263F;--red-bg:#FDEEF1}
+  .apres-capa-logo{background:#020412;padding:3mm 5mm}
   .apres-pagina:last-child{break-after:auto;page-break-after:auto}
 }
 

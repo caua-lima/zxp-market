@@ -82,7 +82,7 @@ function ligarEmulador(appFb: FirebaseApp, dbFb: Firestore, authFb: Auth) {
   aviso.textContent = `EMULADOR LOCAL — ${alvo} · nenhum dado real nesta tela`;
   aviso.style.cssText = [
     "position:fixed", "top:0", "left:0", "right:0", "z-index:99999",
-    "background:#F4B942", "color:#10100E", "font:700 12px system-ui",
+    "background:#FFD070", "color:#00101F", "font:700 12px system-ui",
     "text-align:center", "padding:4px", "letter-spacing:.04em",
   ].join(";");
   document.addEventListener("DOMContentLoaded", () => document.body.prepend(aviso));

@@ -242,8 +242,8 @@ export default function MetasTab({
           </div>
           <div className="kpi-grid">
             <div className="kpi k-acc"><div className="k-lbl">Meta 1</div><div className="k-val">{fmtBRL(activeEntry.meta1)}</div><div className="k-sub">objetivo principal</div></div>
-            <div className="kpi k-warn"><div className="k-lbl">Meta 2</div><div className="k-val" style={{ color: "var(--yellow)" }}>{activeEntry.meta2 ? fmtBRL(activeEntry.meta2) : "—"}</div></div>
-            <div className="kpi" style={{ borderLeft: "3px solid var(--purple)" }}><div className="k-lbl">Meta 3</div><div className="k-val" style={{ color: "var(--purple)" }}>{activeEntry.meta3 ? fmtBRL(activeEntry.meta3) : "—"}</div></div>
+            <div className="kpi k-dest"><div className="k-lbl">Meta 2</div><div className="k-val" style={{ color: "var(--destaque)" }}>{activeEntry.meta2 ? fmtBRL(activeEntry.meta2) : "—"}</div></div>
+            <div className="kpi k-violeta"><div className="k-lbl">Meta 3</div><div className="k-val" style={{ color: "var(--purple)" }}>{activeEntry.meta3 ? fmtBRL(activeEntry.meta3) : "—"}</div></div>
             <div className="kpi k-acc">
               <div className="k-lbl">Meta diária</div>
               <div className="k-val">{fmtBRL(metaDiariaAtiva ?? metaDiariaPlana ?? 0)}</div>
@@ -441,13 +441,13 @@ function GoalEntryRow({
       <div className="list-row-main">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 800, fontSize: ".95rem", textTransform: "capitalize" }}>{formatMesBR(entry.mes)}</span>
-          {isActive && <span className="chip" style={{ background: "var(--accent)", borderColor: "var(--accent)", color: "#1A0614", fontSize: ".75rem" }}>ATIVA</span>}
+          {isActive && <span className="chip" style={{ background: "var(--accent)", borderColor: "var(--accent)", color: "var(--on-brand)", fontSize: ".75rem" }}>ATIVA</span>}
           {entry.label && <span style={{ fontSize: ".82rem", color: "var(--muted)" }}>· {entry.label}</span>}
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          {chip("Meta 1", entry.meta1, "#FF7B39")}
-          {chip("Meta 2", entry.meta2, "var(--accent)")}
-          {chip("Meta 3", entry.meta3, "var(--accent)")}
+          {chip("Meta 1", entry.meta1, "var(--link)")}
+          {chip("Meta 2", entry.meta2, "var(--destaque)")}
+          {chip("Meta 3", entry.meta3, "var(--purple)")}
           <span className="chip chip-green">margem {entry.metaMargem ?? 10}%</span>
         </div>
       </div>

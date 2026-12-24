@@ -52,7 +52,7 @@ function newId() {
 
 const COLS: { status: TaskStatus; label: string; dot: string }[] = [
   { status: "todo", label: "A Fazer", dot: "var(--accent)" },
-  { status: "doing", label: "Fazendo", dot: "var(--yellow)" },
+  { status: "doing", label: "Fazendo", dot: "var(--destaque)" },
   { status: "done", label: "Concluído", dot: "var(--green)" },
 ];
 
@@ -299,7 +299,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
 
       <div className="kpi-grid">
         <div className="kpi k-acc"><div className="k-lbl">Em aberto</div><div className="k-val">{abertas}</div><div className="k-sub">{minhasVisiveis.length} no total</div></div>
-        <div className="kpi k-warn"><div className="k-lbl">Pra mim</div><div className="k-val" style={{ color: "var(--yellow)" }}>{minhas}</div><div className="k-sub">atribuídas a você</div></div>
+        <div className="kpi k-dest"><div className="k-lbl">Pra mim</div><div className="k-val" style={{ color: "var(--destaque)" }}>{minhas}</div><div className="k-sub">atribuídas a você</div></div>
         {colaborador
           ? <div className="kpi k-neg"><div className="k-lbl">Atrasadas</div><div className="k-val" style={{ color: atrasadas ? "var(--red-text)" : undefined }}>{atrasadas}</div></div>
           : <div className="kpi k-pos"><div className="k-lbl">Criadas por mim</div><div className="k-val" style={{ color: "var(--green)" }}>{criadas}</div></div>}
@@ -326,7 +326,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
           type="button" onClick={() => setSomenteAtrasadas((v) => !v)}
           style={{
             fontSize: ".82rem", fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-            background: somenteAtrasadas ? "var(--red)" : "var(--surface2)", color: somenteAtrasadas ? "#1A0614" : "var(--muted)",
+            background: somenteAtrasadas ? "var(--red)" : "var(--surface2)", color: somenteAtrasadas ? "var(--on-brand)" : "var(--muted)",
             border: `1px solid ${somenteAtrasadas ? "var(--red)" : "var(--border)"}`,
           }}
         >
@@ -480,7 +480,7 @@ function KanbanColuna({ status, label, dot, count, children }: {
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
-    <div className="kanban-col" ref={setNodeRef} style={isOver ? { borderColor: "var(--accent)", background: "rgba(255,123,57,.05)" } : undefined}>
+    <div className="kanban-col" ref={setNodeRef} style={isOver ? { borderColor: "var(--accent)", background: "rgba(var(--brand-rgb),.05)" } : undefined}>
       <div className="kanban-col-head">
         <span className="kanban-col-title">
           <span className="kanban-dot" style={{ background: dot }} />{label} ({count})

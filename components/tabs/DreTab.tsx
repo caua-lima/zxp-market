@@ -154,10 +154,10 @@ function Linha({ rotulo, valor, nota, tipo, base, tooltip, indisponivel }: Linha
         padding: ehSub ? "11px 12px" : "7px 12px 7px 26px",
         marginTop: ehSub ? 4 : 0,
         background: ehResultado && !indisponivel
-          ? (valor >= 0 ? "rgba(88,224,196,.1)" : "rgba(242,92,110,.1)")
+          ? (valor >= 0 ? "rgba(var(--success-rgb),.1)" : "rgba(var(--danger-rgb),.1)")
           : tipo === "subtotal" ? "var(--surface2)" : undefined,
         border: ehResultado && !indisponivel
-          ? `1px solid ${valor >= 0 ? "rgba(88,224,196,.4)" : "rgba(242,92,110,.4)"}`
+          ? `1px solid ${valor >= 0 ? "rgba(var(--success-rgb),.4)" : "rgba(var(--danger-rgb),.4)"}`
           : undefined,
       }}
     >

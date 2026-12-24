@@ -963,14 +963,14 @@ function ProductRow({
               <div style={{ fontWeight: 600 }}>{product.name || <em style={{ color: "var(--muted)" }}>Sem nome</em>}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
                 {product.sku
-                  ? <span style={{ background: "rgba(255,123,57,.12)", color: "#FF7B39", padding: "1px 7px", borderRadius: 6, fontWeight: 700, fontSize: ".75rem" }}>SKU {product.sku}</span>
+                  ? <span style={{ background: "rgba(var(--brand-rgb),.12)", color: "var(--link)", padding: "1px 7px", borderRadius: 6, fontWeight: 700, fontSize: ".75rem" }}>SKU {product.sku}</span>
                   : <span style={{ color: "var(--red-text)", fontSize: ".75rem" }}>sem SKU</span>}
                 {anuncios.map(({ mlb, item }) => (
                   <span key={mlb} style={{ fontSize: ".75rem", background: "var(--surface2)", border: "1px solid var(--border)", padding: "1px 6px", borderRadius: 5, color: "var(--muted)" }}>
                     {mlb}
                     {item && item.price > 0 && <b style={{ color: "var(--green)", marginLeft: 4 }}>{fmtBRL(item.price)}</b>}
                     {item && item.hasPromo && <span style={{ marginLeft: 4, fontSize: ".75rem", color: "var(--accent)", fontWeight: 700 }}>promo</span>}
-                    {item && <span style={{ marginLeft: 4, color: ehFullLogistic(item.logistic) ? "#FF7B39" : "var(--muted)" }}>{ehFullLogistic(item.logistic) ? "Full" : "próprio"}</span>}
+                    {item && <span style={{ marginLeft: 4, color: ehFullLogistic(item.logistic) ? "var(--link)" : "var(--muted)" }}>{ehFullLogistic(item.logistic) ? "Full" : "próprio"}</span>}
                   </span>
                 ))}
               </div>
@@ -1589,7 +1589,7 @@ function MovimentoModal({ product, tipo, estoqueML, reservado, reservadoForaDoAn
       )}
 
       {isSaldo && (
-        <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(255,123,57,.08)", border: "1px solid rgba(255,123,57,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
+        <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(var(--brand-rgb),.08)", border: "1px solid rgba(var(--brand-rgb),.2)", fontSize: ".82rem", color: "var(--muted)" }}>
           {full > 0
             ? <>O ML mostra <b>{full} un</b> deste produto no Full sem custo lançado. Informe quanto você pagou por unidade — isso <b>entra no custo médio</b> pra o lucro sair certo quando elas venderem. Não soma no “em casa” (já estão fora).</>
             : <>Use pra custear unidades que <b>já estavam no estoque</b> antes de você começar a lançar (ex.: o que está no Full). Entra na média do custo, mas <b>não soma no “em casa”</b>.</>}
@@ -1891,7 +1891,7 @@ export function ProductModal({ product: initial, isNew, onClose, onSave, todosPr
         </div>
       </div>
 
-      <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(255,123,57,.08)", border: "1px solid rgba(255,123,57,.2)", fontSize: ".82rem", color: "var(--muted)" }}>
+      <div style={{ margin: "4px 0 12px", padding: "8px 12px", borderRadius: 8, background: "rgba(var(--brand-rgb),.08)", border: "1px solid rgba(var(--brand-rgb),.2)", fontSize: ".82rem", color: "var(--muted)" }}>
         <strong>Preço de venda</strong> e <strong>retorno</strong>, além de ADS e Envio Full, são puxados automaticamente do Mercado Livre — não precisa cadastrar.
       </div>
 

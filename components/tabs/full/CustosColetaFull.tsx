@@ -70,7 +70,7 @@ function CustoSemData({ item, onSalvo }: { item: SemData; onSalvo: () => void | 
   return (
     <div style={{
       display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, alignItems: "center",
-      padding: "8px 10px", borderRadius: 8, background: "var(--surface2)", border: "1px solid rgba(255,209,102,.45)",
+      padding: "8px 10px", borderRadius: 8, background: "var(--surface2)", border: "1px solid rgba(var(--warning-rgb),.45)",
     }}>
       <span style={{ fontFamily: "ui-monospace,monospace", fontSize: ".82rem", fontWeight: 700 }}>#{item.remessa}</span>
       <span style={{ fontSize: ".78rem", color: "var(--muted)" }}>custo {fmtBRL(item.custo)}</span>
@@ -230,7 +230,7 @@ export default function CustosColetaFull({
                     gap: 8, alignItems: "center",
                     padding: "8px 10px", borderRadius: 8,
                     background: mudou ? "var(--warning-soft)" : "var(--surface2)",
-                    border: `1px solid ${invalida ? "var(--red)" : mudou ? "rgba(255,209,102,.45)" : "transparent"}`,
+                    border: `1px solid ${invalida ? "var(--red)" : mudou ? "rgba(var(--warning-rgb),.45)" : "transparent"}`,
                     transition: "background .15s, border-color .15s",
                   }}
                 >

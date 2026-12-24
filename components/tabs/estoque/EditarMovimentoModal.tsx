@@ -185,7 +185,7 @@ export default function EditarMovimentoModal({
         {mudancas.length > 0 && (
           <div style={{
             fontSize: ".8rem", lineHeight: 1.6, padding: "8px 10px", borderRadius: 8,
-            background: "var(--warning-soft)", border: "1px solid rgba(255,209,102,.35)", color: "var(--text)",
+            background: "var(--warning-soft)", border: "1px solid rgba(var(--warning-rgb),.35)", color: "var(--text)",
           }}>
             <b>Vai mudar:</b> {mudancas.join(" · ")}
           </div>

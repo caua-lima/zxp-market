@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { fmtBRL } from "@/lib/domain/calc";
-import { MARCA_DOURADO, MARCA_ONYX } from "@/lib/marca";
+import { LogoDaMarca, SimboloDaMarca } from "@/components/Marca";
 import {
   lerODoMes,
   montarCascata,
@@ -11,7 +11,7 @@ import {
   residuoDaCascata,
   type DadosDre,
 } from "@/lib/domain/dre-apresentacao";
-import { nomeDaLoja } from "@/lib/marca";
+import { marcaNaTela, nomeDaLoja } from "@/lib/marca";
 
 /**
  * O fechamento do mês em formato de apresentação, pra mandar pro sócio.
@@ -32,9 +32,9 @@ import { nomeDaLoja } from "@/lib/marca";
  * ─── POR QUE FUNDO ESCURO ───────────────────────────────────────────────
  *
  * Isto é feito pra ser lido na tela — mandado por mensagem, aberto no
- * celular. O onyx com dourado é a identidade da casa e é o que faz o
- * documento parecer da empresa, não uma planilha exportada. Em papel gasta
- * tinta; se um dia for pra imprimir de verdade, é aqui que se inverte.
+ * celular. O azul-noite com o traço da marca é o que faz o documento
+ * parecer da empresa, não uma planilha exportada. No papel (e no PDF que
+ * sai do diálogo de impressão) a folha fica clara — ver @media print.
  */
 
 /** Uma folha A4 deitada. As medidas em mm são o que o `@page` espera. */
@@ -55,16 +55,27 @@ function Pagina({ children, n, total, periodo }: {
   );
 }
 
-function Marca({ tamanho = 34 }: { tamanho?: number }) {
+/**
+ * O topo da capa. VAZXPRESS: o logo completo (já traz o nome). Outra empresa:
+ * a marca neutra e o nome da loja — nunca o VX de terceiros.
+ */
+function TopoDaCapa() {
+  if (marcaNaTela() === "vazxpress") {
+    return (
+      <div className="apres-capa-topo">
+        <span className="apres-capa-logo"><LogoDaMarca largura={150} /></span>
+        <div className="apres-capa-sub">ZXP Market · Mercado Livre · relatório gerencial</div>
+      </div>
+    );
+  }
   return (
-    <svg width={tamanho} height={tamanho} viewBox="0 0 200 200" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <rect width="200" height="200" rx="44" fill={MARCA_ONYX} />
-      <polyline
-        points="30,47 170,47 30,153 170,153"
-        fill="none" stroke={MARCA_DOURADO} strokeWidth="34"
-        strokeLinejoin="miter" strokeLinecap="butt"
-      />
-    </svg>
+    <div className="apres-capa-topo">
+      <SimboloDaMarca largura={60} />
+      <div>
+        <div className="apres-capa-marca">{nomeDaLoja()}</div>
+        <div className="apres-capa-sub">Mercado Livre · relatório gerencial</div>
+      </div>
+    </div>
   );
 }
 
@@ -220,7 +231,7 @@ export default function ApresentacaoDre({ dados, anterior, periodo, geradoEm, on
       {/* A barra some na impressão — ver @media print em globals.css. */}
       <div className="apres-barra">
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Marca tamanho={26} />
+          <SimboloDaMarca largura={34} />
           <div>
             <div style={{ fontWeight: 700, fontSize: ".9rem" }}>Fechamento de {periodo}</div>
             <div style={{ fontSize: ".75rem", color: "var(--muted)" }}>
@@ -268,13 +279,7 @@ export function Folhas({ dados, anterior, periodo, geradoEm }: {
         {/* ─── 1. CAPA ───────────────────────────────────────────────── */}
         <Pagina n={1} total={TOTAL} periodo={periodo}>
           <div className="apres-capa">
-            <div className="apres-capa-topo">
-              <Marca tamanho={44} />
-              <div>
-                <div className="apres-capa-marca">{nomeDaLoja()}</div>
-                <div className="apres-capa-sub">Mercado Livre · relatório gerencial</div>
-              </div>
-            </div>
+            <TopoDaCapa />
 
             <div>
               <div className="apres-capa-titulo">Fechamento de<br /><span>{periodo}</span></div>

@@ -184,7 +184,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
       {erro && (
         <div style={{
           marginTop: 10, padding: 8, borderRadius: 6,
-          background: "rgba(242,92,110,.12)", border: "1px solid rgba(242,92,110,.4)",
+          background: "rgba(var(--danger-rgb),.12)", border: "1px solid rgba(var(--danger-rgb),.4)",
           fontFamily: "ui-monospace, monospace", fontSize: ".75rem", whiteSpace: "pre-wrap",
         }}>{erro}</div>
       )}
@@ -275,7 +275,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
             const semCadastro = r.produtos.filter((p) => !p.productId);
             return (
               <div key={r.remessa} style={{
-                background: "var(--surface2)", border: `1px solid ${feita ? "var(--border)" : "rgba(59,130,246,.35)"}`,
+                background: "var(--surface2)", border: `1px solid ${feita ? "var(--border)" : "rgba(var(--brand-rgb),.35)"}`,
                 borderRadius: 12, padding: 14, marginBottom: 12,
               }}>
                 {/* Cabeçalho da remessa */}
@@ -321,7 +321,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
                   {feita ? (
                     <span style={{
                       color: "var(--green)", fontSize: ".75rem", fontWeight: 700,
-                      background: "rgba(88,224,196,.12)", border: "1px solid rgba(88,224,196,.35)",
+                      background: "rgba(var(--success-rgb),.12)", border: "1px solid rgba(var(--success-rgb),.35)",
                       borderRadius: 999, padding: "3px 10px",
                     }}>✓ baixa dada</span>
                   ) : (
@@ -367,7 +367,7 @@ export default function RemessasFull({ movimentos, products = [] }: { movimentos
                         style={{
                           width: 84, fontSize: 16, textAlign: "right", padding: "7px 9px",
                           background: p.productId ? "var(--surface)" : "transparent",
-                          border: `1px solid ${dif !== 0 && !movExistente && p.productId ? "rgba(255,209,102,.5)" : "var(--border)"}`,
+                          border: `1px solid ${dif !== 0 && !movExistente && p.productId ? "rgba(var(--warning-rgb),.5)" : "var(--border)"}`,
                           borderRadius: 8, color: "var(--text)", outline: "none",
                         }}
                         value={valor}
@@ -511,7 +511,7 @@ function CustoColeta({
           fontSize: ".75rem", fontWeight: 700, borderRadius: 6, padding: "2px 8px", cursor: "pointer",
           color: temCusto ? "var(--red)" : "var(--warning)",
           background: temCusto ? "var(--red-bg)" : "var(--warning-soft)",
-          border: `1px solid ${temCusto ? "var(--border)" : "rgba(255,209,102,.4)"}`,
+          border: `1px solid ${temCusto ? "var(--border)" : "rgba(var(--warning-rgb),.4)"}`,
         }}
       >
         {temCusto
