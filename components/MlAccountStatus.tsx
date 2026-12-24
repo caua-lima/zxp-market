@@ -5,6 +5,7 @@ import { MLConnectButton } from "./MLConnectButton";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { iniciarVinculoML, motivoDaVolta } from "@/lib/ml/iniciar-vinculo";
 import { useAccess } from "@/components/tabs/AccessGuard";
+import { IconeReconectar } from "@/components/IconesDoTopo";
 
 type Account = {
   connected: boolean;
@@ -100,8 +101,8 @@ export function MlAccountStatus() {
           }}
         >
           {swapLoading
-            ? <><span aria-hidden>⏳</span><span className="acct-btn-label">Reconectando...</span></>
-            : <span aria-hidden>🔌</span>}
+            ? <><IconeReconectar tamanho={16} /><span className="acct-btn-label">Reconectando…</span></>
+            : <IconeReconectar tamanho={16} />}
         </button>
         {feedback && (
           <div style={{

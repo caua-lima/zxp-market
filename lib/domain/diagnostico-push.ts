@@ -47,8 +47,8 @@ export function explicarTeste(destinos: DestinoDoTeste[], alvoEspecifico: boolea
     return {
       resultado: "sem_registro",
       explicacao: alvoEspecifico
-        ? "Este aparelho não tem registro de notificação no servidor. Toque em 📱 para ativar e repita o teste."
-        : "Nenhum aparelho seu está registrado. Toque em 📱 no aparelho que quer usar e repita o teste.",
+        ? "Este aparelho não tem registro de notificação no servidor. Toque no ícone do celular, no topo, para ativar e repita o teste."
+        : "Nenhum aparelho seu está registrado. No aparelho que quer usar, toque no ícone do celular, no topo, e repita o teste.",
     };
   }
 
@@ -72,7 +72,7 @@ export function explicarTeste(destinos: DestinoDoTeste[], alvoEspecifico: boolea
     if (falha.motivo === "token_invalido") {
       return {
         resultado: "falha",
-        explicacao: "O Firebase recusou o token deste aparelho (expirou ou foi revogado). Desative e ative de novo em 📱 para gerar um novo — reinstalar o app não é necessário.",
+        explicacao: "O Firebase recusou o token deste aparelho (expirou ou foi revogado). Desative e ative de novo no ícone do celular, no topo, para gerar um novo — reinstalar o app não é necessário.",
       };
     }
     if (falha.motivo === "tentativas_esgotadas") {
@@ -85,7 +85,7 @@ export function explicarTeste(destinos: DestinoDoTeste[], alvoEspecifico: boolea
   if (suprimido) {
     const porMotivo: Record<string, string> = {
       sem_acesso: "Seu acesso a este app não foi encontrado — peça ao dono para conferir sua conta em Acesso.",
-      destino_removido: "O registro deste aparelho foi removido entre o pedido e o envio. Ative de novo em 📱.",
+      destino_removido: "O registro deste aparelho foi removido entre o pedido e o envio. Ative de novo no ícone do celular, no topo.",
     };
     return {
       resultado: "suprimido",
@@ -172,21 +172,21 @@ export function montarDiagnostico(l: DiagnosticoLocal, s: DiagnosticoServidor | 
         : "Este navegador não suporta notificações push.");
     } else {
       if (l.ios && !l.standalone) {
-        marca("atencao", "No iPhone/iPad as notificações só funcionam com o app ADICIONADO à Tela de Início (Compartilhar → Adicionar à Tela de Início) e ativadas tocando no botão 📱 dentro do app instalado.");
+        marca("atencao", "No iPhone/iPad as notificações só funcionam com o app ADICIONADO à Tela de Início (Compartilhar → Adicionar à Tela de Início) e ativadas tocando no ícone do celular, no topo, dentro do app instalado.");
       }
       if (l.permissao === "denied") {
-        marca("problema", "A permissão está BLOQUEADA neste aparelho. O servidor manda e o sistema descarta em silêncio. Libere as notificações do app nas configurações do sistema e ative de novo em 📱.");
+        marca("problema", "A permissão está BLOQUEADA neste aparelho. O servidor manda e o sistema descarta em silêncio. Libere as notificações do app nas configurações do sistema e ative de novo no ícone do celular, no topo.");
       } else if (l.permissao === "default") {
-        marca("atencao", "As notificações ainda não foram autorizadas neste aparelho. Toque em 📱 para ativar.");
+        marca("atencao", "As notificações ainda não foram autorizadas neste aparelho. Toque no ícone do celular, no topo, para ativar.");
       } else if (l.permissao === "indisponivel") {
         marca("desconhecido", "Não consegui ler a permissão deste navegador.");
       }
       if (!l.swRegistrado) {
-        marca("problema", "Nenhum Service Worker registrado — sem ele não existe notificação na barra. Toque em 📱 para ativar.");
+        marca("problema", "Nenhum Service Worker registrado — sem ele não existe notificação na barra. Toque no ícone do celular, no topo, para ativar.");
       } else if (l.swVersao == null) {
-        marca("atencao", "O Service Worker ativo é ANTIGO (não respondeu à checagem de versão). Desativar e ativar de novo em 📱 troca por um novo na hora — não é preciso reinstalar o app.");
+        marca("atencao", "O Service Worker ativo é ANTIGO (não respondeu à checagem de versão). Desativar e ativar de novo no ícone do celular, no topo, troca por um novo na hora — não é preciso reinstalar o app.");
       } else if (l.swVersao !== l.swEsperada) {
-        marca("atencao", `Service Worker desatualizado (${l.swVersao}; esperado ${l.swEsperada}). Desativar e ativar em 📱 aplica a versão nova.`);
+        marca("atencao", `Service Worker desatualizado (${l.swVersao}; esperado ${l.swEsperada}). Desativar e ativar no ícone do celular, no topo, aplica a versão nova.`);
       }
     }
     if (linhas.length === 0) linhas.push("Suporte, permissão e Service Worker em ordem.");
@@ -200,17 +200,17 @@ export function montarDiagnostico(l: DiagnosticoLocal, s: DiagnosticoServidor | 
     const marca = (n: NivelDaSecao, texto: string) => { nivel = pior(nivel, n); linhas.push(texto); };
 
     if (l.vinculo === "sem_vinculo") {
-      marca("atencao", "Este aparelho não está vinculado à sua conta. Toque em 📱 para ativar.");
+      marca("atencao", "Este aparelho não está vinculado à sua conta. Toque no ícone do celular, no topo, para ativar.");
     } else if (l.vinculo === "outra_pessoa") {
-      marca("problema", "Este aparelho está vinculado a OUTRA conta. Entre com ela, ou ative aqui em 📱 para vincular à sua.");
+      marca("problema", "Este aparelho está vinculado a OUTRA conta. Entre com ela, ou ative aqui no ícone do celular, no topo, para vincular à sua.");
     } else {
       if (l.registroNoServidor === false || s?.aparelhos.esteRegistrado === false) {
-        marca("problema", "O servidor NÃO tem o registro deste aparelho (foi removido, ou o token expirou). Desative e ative de novo em 📱 — reinstalar o app não é necessário.");
+        marca("problema", "O servidor NÃO tem o registro deste aparelho (foi removido, ou o token expirou). Desative e ative de novo no ícone do celular, no topo — reinstalar o app não é necessário.");
       } else if (l.registroNoServidor == null && s == null) {
         marca("desconhecido", "Não consegui confirmar o registro no servidor agora.");
       }
       if (l.tokenConfere === false) {
-        marca("atencao", "O token do aparelho mudou desde o último registro. O app reconcilia sozinho ao abrir; se persistir, ative de novo em 📱.");
+        marca("atencao", "O token do aparelho mudou desde o último registro. O app reconcilia sozinho ao abrir; se persistir, ative de novo no ícone do celular, no topo.");
       }
     }
     if (linhas.length === 0) linhas.push("Este aparelho está vinculado à sua conta e registrado no servidor.");
@@ -246,7 +246,7 @@ export function montarDiagnostico(l: DiagnosticoLocal, s: DiagnosticoServidor | 
   if (s == null) {
     secoes.push({ id: "servidor", titulo: "Servidor e Firebase", nivel: "desconhecido", linhas: ["Sem resposta do servidor agora."] });
   } else if (s.ultimosEnvios.length === 0) {
-    secoes.push({ id: "servidor", titulo: "Servidor e Firebase", nivel: "desconhecido", linhas: ["Nenhum envio recente pra você. Use 🔔 Testar agora para gerar um."] });
+    secoes.push({ id: "servidor", titulo: "Servidor e Firebase", nivel: "desconhecido", linhas: ["Nenhum envio recente pra você. Use “Testar agora” para gerar um."] });
   } else {
     const c = { aceito: 0, pendente: 0, suprimido: 0, falha: 0, expirado: 0, clicado: 0 };
     for (const e of s.ultimosEnvios) {
@@ -259,7 +259,7 @@ export function montarDiagnostico(l: DiagnosticoLocal, s: DiagnosticoServidor | 
     }
     const linhas = [`Dos últimos ${s.ultimosEnvios.length} envios: ${c.aceito} aceito(s) pelo Firebase, ${c.suprimido} suprimido(s) por regra, ${c.pendente} em nova tentativa, ${c.falha} com falha, ${c.expirado} vencido(s); você tocou em ${c.clicado}.`];
     let nivel: NivelDaSecao = "ok";
-    if (c.falha > 0) { nivel = "atencao"; linhas.push("Houve envios com falha: se foi token recusado, desative e ative de novo em 📱."); }
+    if (c.falha > 0) { nivel = "atencao"; linhas.push("Houve envios com falha: se foi token recusado, desative e ative de novo no ícone do celular, no topo."); }
     if (c.aceito === 0 && c.suprimido > 0) { nivel = pior(nivel, "atencao"); linhas.push("Nada foi enviado ao Firebase: os avisos foram suprimidos por acesso, preferência ou horário silencioso."); }
     linhas.push("\"Aceito\" quer dizer que o Firebase recebeu a mensagem — não que ela apareceu na tela.");
     secoes.push({ id: "servidor", titulo: "Servidor e Firebase", nivel, linhas });
@@ -269,7 +269,7 @@ export function montarDiagnostico(l: DiagnosticoLocal, s: DiagnosticoServidor | 
   {
     const u = l.ultimoRecebimento;
     if (!u) {
-      secoes.push({ id: "observado", titulo: "O que este aparelho observou", nivel: "desconhecido", linhas: ["Este aparelho ainda não registrou nenhum push recebido pelo Service Worker. Use 🔔 Testar agora para verificar."] });
+      secoes.push({ id: "observado", titulo: "O que este aparelho observou", nivel: "desconhecido", linhas: ["Este aparelho ainda não registrou nenhum push recebido pelo Service Worker. Use “Testar agora” para verificar."] });
     } else if (u.erro) {
       secoes.push({ id: "observado", titulo: "O que este aparelho observou", nivel: "problema", linhas: [`O Service Worker recebeu o último push mas NÃO conseguiu exibi-lo (${u.erro}). A causa está no aparelho: permissão ou configuração do sistema.`] });
     } else {

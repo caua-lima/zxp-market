@@ -214,7 +214,7 @@ Em ordem — cada linha tem uma causa e uma correção diferentes:
 
 1. **O Mercado Livre não chama o webhook** → configuração no painel do ML.
 2. **Evento criado, nenhum destino** → `delivery.resumo.total = 0`: nenhum aparelho
-   registrado. Ativar em 📱 no aparelho.
+   registrado. Ativar no ícone do celular, no topo, no aparelho.
 3. **Destinos `suppressed`** → preferência, acesso ou aparelho removido. O motivo
    está em `notification_entregas`.
 4. **Destinos `retry_scheduled`/`permanent_failure`** → FCM instável ou token

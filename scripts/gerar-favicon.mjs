@@ -8,7 +8,7 @@
  * O /favicon.ico é arquivo estático (convenção do Next) e não pode ser gerado
  * em runtime como os outros ícones. Por isso ele ficou para trás: ainda era a
  * variante invertida (fundo dourado, Z escuro) de uma identidade anterior.
- * Rodar este script depois de mudar a marca; lib/marca-favicon.test.ts falha
+ * Rodar este script depois de mudar a marca; lib/marca-icones.test.ts falha
  * se o arquivo não corresponder ao desenho atual.
  *
  * ICO com três PNGs embutidos (16, 32, 48) — formato aceito por todo

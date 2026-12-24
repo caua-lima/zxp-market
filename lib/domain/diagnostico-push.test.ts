@@ -28,7 +28,7 @@ describe("explicarTeste — cada causa de 'zero aceitos' pede uma correção dif
     expect(explicarTeste([], false)).toMatchObject({ resultado: "sem_registro" });
   });
 
-  it("token recusado pelo Firebase: reativa em 📱 — reinstalar não é necessário", () => {
+  it("token recusado pelo Firebase: reativa no ícone do celular — reinstalar não é necessário", () => {
     const r = explicarTeste([d({ status: "permanent_failure", motivo: "token_invalido", erro: "messaging/registration-token-not-registered" })], true);
     expect(r.resultado).toBe("falha");
     expect(r.explicacao).toContain("Desative e ative de novo");
@@ -106,7 +106,7 @@ describe("montarDiagnostico — cada camada diz o que sabe", () => {
     expect(texto(r)).not.toMatch(/reinstale/i);
   });
 
-  it("Service Worker antigo: troca em 📱, 'não é preciso reinstalar'", () => {
+  it("Service Worker antigo: troca no ícone do celular, 'não é preciso reinstalar'", () => {
     const r = montarDiagnostico(localOk({ swVersao: null }), servidorOk());
     expect(secao(r, "aparelho").nivel).toBe("atencao");
     expect(texto(r)).toContain("não é preciso reinstalar");

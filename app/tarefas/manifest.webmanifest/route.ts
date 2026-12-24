@@ -22,8 +22,8 @@ export function GET() {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#0B0314",
-    theme_color: "#0B0314",
+    background_color: "#020412",
+    theme_color: "#020412",
     icons: iconesDoManifest(),
   };
   return new Response(JSON.stringify(manifesto), {

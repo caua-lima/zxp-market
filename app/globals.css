@@ -804,6 +804,8 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
 /* ---- Estado vazio ---- */
 .empty-state{text-align:center;padding:44px 20px;color:var(--muted);font-size:.9rem;line-height:1.7}
 .empty-state .empty-ico{font-size:2.2rem;display:block;margin-bottom:10px;opacity:.65}
+/* Ícone desenhado (svg é bloco no reset): centra pela margem, não pelo text-align. */
+.empty-state .empty-ico svg{margin:0 auto;color:var(--text-secondary)}
 
 /* ---- Linha de item em lista (Custos, Metas, Acessos) ---- */
 .list-row{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:13px 15px;transition:border-color .15s,background .15s}
@@ -1238,7 +1240,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* =========================================================================
    Toast premium de venda (foreground) — Fase 7
    Fila fixa no canto superior direito (desktop) / bottom sheet (mobile).
-   Onyx Gold: fundo --surface-raised, borda --border, acento semântico na
+   Fundo --surface-raised, borda --border, acento semântico na
    borda esquerda (success/warning/danger/info). Sem confete, sem brilho
    neon, sem som — sombra discreta, entrada ~200ms, respeita
    prefers-reduced-motion.
@@ -1259,12 +1261,18 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .sale-toast-warning .sale-toast-icon{color:var(--warning)}
 .sale-toast-danger .sale-toast-icon{color:var(--danger)}
 .sale-toast-info .sale-toast-icon{color:var(--info-2)}
-/* Conquista (N13): borda e ícone dourados, entrada um pouco mais viva — só nela, e nada com movimento reduzido. */
-.sale-toast-conquista{border-left-color:var(--warning);background:linear-gradient(120deg,rgba(var(--warning-rgb),.10),transparent 55%),var(--surface-raised)}
-.sale-toast-conquista .sale-toast-icon{color:var(--warning)}
+/* Conquista (N13): borda e ícone violeta (o nível mais alto das metas; o âmbar
+   é atenção e já pinta "alerta"), entrada um pouco mais viva e UMA passada de
+   luz — só nela, e nada disso com movimento reduzido. */
+.sale-toast-conquista{position:relative;overflow:hidden;border-left-color:var(--purple);background:linear-gradient(120deg,color-mix(in srgb,var(--purple) 12%,transparent),transparent 55%),var(--surface-raised)}
+.sale-toast-conquista .sale-toast-icon{color:var(--purple)}
 .sale-toast-conquista{animation:saleToastConquista .45s cubic-bezier(.2,.9,.3,1.2)}
+.sale-toast-conquista::after{content:"";position:absolute;inset:0;pointer-events:none;transform:translateX(-110%);
+  background:linear-gradient(105deg,transparent 30%,rgba(var(--texto-rgb),.14) 48%,rgba(var(--ciano-rgb),.12) 52%,transparent 70%);
+  animation:vxPassada .9s .3s cubic-bezier(.4,0,.2,1) 1 forwards}
 @keyframes saleToastConquista{0%{opacity:0;transform:translateY(-6px) scale(.96)}100%{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.sale-toast-conquista{animation:none}}
+@keyframes vxPassada{to{transform:translateX(110%)}}
+@media(prefers-reduced-motion:reduce){.sale-toast-conquista{animation:none}.sale-toast-conquista::after{animation:none;display:none}}
 .sale-toast-title{flex:1;min-width:0;font-size:.75rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text-primary,var(--text))}
 .sale-toast-close{flex-shrink:0;background:none;border:none;color:var(--text-secondary,var(--muted));cursor:pointer;padding:2px;border-radius:6px;line-height:1}
 .sale-toast-close:hover{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2))}
@@ -1293,7 +1301,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
    .drawer-panel do detalhe de pedido)
    ========================================================================= */
 .notif-bell{position:relative}
-.notif-bell-dot{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--danger);color:var(--text);font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;border:1.5px solid var(--surface)}
+.notif-bell-dot{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--danger);color:var(--on-brand);font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;border:1.5px solid var(--surface)}
 .notif-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:10px 16px 0;border-bottom:1px solid var(--border)}
 .notif-tab{padding:8px 12px;border-radius:8px 8px 0 0;border:none;background:transparent;color:var(--text-secondary,var(--muted));font-size:.82rem;font-weight:600;cursor:pointer}
 .notif-tab.active{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2));box-shadow:inset 0 -2px 0 var(--brand)}
@@ -1302,7 +1310,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* N13: a cor vem da CATEGORIA (um token do tema por significado); "não lida"
    é marcador + peso, não fundo saturado em toda a lista. */
 .notif-cat-venda{--cat:var(--success)}
-.notif-cat-conquista{--cat:var(--warning)}
+.notif-cat-conquista{--cat:var(--purple)}
 .notif-cat-perda{--cat:var(--danger)}
 .notif-cat-alerta{--cat:var(--warning)}
 .notif-cat-estoque{--cat:var(--destaque)}
@@ -1310,8 +1318,8 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .notif-cat-sistema{--cat:var(--text-muted)}
 .notif-item-unread{box-shadow:inset 3px 0 0 var(--brand)}
 .notif-item:not(.notif-item-unread) .notif-item-title{font-weight:600;color:var(--text-secondary,var(--muted))}
-/* Conquista: o único item com tratamento de celebração — brilho dourado discreto, sem animação na lista. */
-.notif-cat-conquista{background:linear-gradient(90deg,rgba(var(--warning-rgb),.09),transparent 65%)}
+/* Conquista: o único item com tratamento de celebração — brilho violeta discreto, sem animação na lista. */
+.notif-cat-conquista{background:linear-gradient(90deg,color-mix(in srgb,var(--purple) 9%,transparent),transparent 65%)}
 .notif-item-icon{flex-shrink:0;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;border-radius:9px;color:var(--cat,var(--info-2));background:color-mix(in srgb,var(--cat,var(--info-2)) 14%,transparent)}
 .notif-day{padding:10px 16px 4px;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted,var(--muted));border-bottom:1px solid var(--border)}
 .notif-item-acao{color:var(--cat,var(--info));font-weight:700}

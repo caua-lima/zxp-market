@@ -2,23 +2,29 @@
 
 ## Fonte única
 
-Todo ícone sai de `lib/marca.ts`:
+Todo ícone sai de `lib/marca.ts`, em duas identidades. Quem escolhe é
+`marcaDaInstalacao()`: no modo raiz (a operação VAZXPRESS) é o VX; no modo
+multiempresa é o neutro, porque o ícone instalado vale pra todas as empresas e o
+VX não pode ser atribuído a terceiros.
 
 | Desenho | Função | Onde aparece |
 |---|---|---|
-| `svgAppIcon()` | Z dourado sobre contêiner onyx, raio 44 | logo interna (`components/ZxpMark.tsx`, mesmo traço e cores), favicon, ícone do iOS, ícones `any` do manifest |
-| `svgMaskable()` | fundo onyx até a borda, Z reduzido (0,56) dentro do círculo seguro | ícones `maskable` do manifest (Android recorta) |
-| `svgBadge()` | Z branco, fundo transparente | ícone pequeno da notificação no Android |
+| VX, app | `svgAppIconVx()`: o símbolo VX recortado da arte oficial, sem o lettering, sobre o azul-noite com halo frio, raio 44 | favicon, ícone do iOS, ícones `any` do manifest |
+| VX, maskable | `svgMaskableVx()`: fundo até a borda, símbolo dentro do círculo seguro | ícones `maskable` do manifest (o Android recorta) |
+| VX, badge | `svgBadgeVx()`: só a silhueta, branca, sobre transparente | ícone pequeno da notificação no Android |
+| Neutro (multiempresa) | `svgAppIcon()`, `svgMaskable()`, `svgBadge()`: o Z sobre contêiner escuro | as mesmas superfícies, numa instalação multiempresa |
 
-O desenho do Z (pontos, espessura, cores) está travado por `lib/marca.test.ts`. Este trabalho
-**não mudou o desenho**; ele unificou as superfícies e a forma de entregá-las. A única
-superfície fora do padrão era o `/favicon.ico`, que ainda era a variante invertida
-(fundo dourado, Z escuro) de uma identidade anterior. Agora ele é gerado do mesmo SVG
-por `node scripts/gerar-favicon.mjs`.
-
-Observação de desenho, sem alteração: no ícone comum, as pontas agudas (miter) do Z
-encostam na borda do contêiner. É a geometria do guia. Se for corrigir, corrija no guia
-e em `lib/marca.ts`; todas as superfícies acompanham.
+- **O símbolo VX é a arte oficial recortada, não um vetor redesenhado.**
+  `node scripts/gerar-marca-vazxpress.mjs` gera os arquivos de `public/marca/vazxpress/` e
+  `lib/marca-vx-dados.ts`; a assinatura dos bytes (`ASSINATURA_VX`) entra na versão dos ícones.
+- **Dentro da tela**, `components/Marca.tsx` (`LogoDaMarca` e `SimboloDaMarca`) segue `marcaNaTela()`.
+  O VX aparece só para a operação (modo raiz ou a empresa `vazxpress`); empresa desconhecida fica com o neutro.
+- **Favicon `.ico`:** gerado por `node scripts/gerar-favicon.mjs` a partir do mesmo desenho, com a marca da
+  instalação. O `scripts/gen-favicon.mjs` é legado e não deve ser usado.
+- **Variante sazonal** (`VARIANTE_DA_MARCA`, por exemplo natal): escolha local e explícita no código. Só a arte
+  sazonal muda; os ícones instalados nunca recebem a variante.
+- **Cores do app instalado:** `theme_color` e `background_color` dos dois manifests e o `themeColor` do
+  `<head>` são o fundo azul-noite `#020412`.
 
 ## Endereços e versão
 
@@ -64,9 +70,9 @@ não considera o ícone atualizado só porque a versão nova foi aberta.
 
 | Superfície | Teste | Resultado (06/12/2026) |
 |---|---|---|
-| Logo interna | `lib/marca.test.ts` (geometria e cores travadas) | passa |
-| Favicon `.ico` | `lib/marca-icones.test.ts`: fundo onyx, Z dourado, 16/32/48 px | passa (falhava com o `.ico` antigo) |
-| Ícone instalado (maskable) | fundo até a borda; nenhum pixel dourado fora do círculo de raio 40% | passa (a primeira escala, 0,64, falhou: as pontas miter saíam) |
+| Logo interna | `lib/marca.test.ts` (geometria e cores travadas, VX só para a operação) | passa |
+| Favicon `.ico` | `lib/marca-icones.test.ts`: o desenho da instalação, 16/32/48 px | passa |
+| Ícone instalado (maskable) | fundo até a borda; nenhum pixel do símbolo fora do círculo de raio 40% | passa |
 | Ícone de notificação (badge) | fundo transparente, traço branco, nada encostando na borda | passa |
 | Versão e cache | URLs versionadas; cache longo só com a versão atual | passa |
 | Atualização da interface | `lib/domain/atualizacao-app.test.ts` (fora da tela, na tela, editando, "Depois") | passa |

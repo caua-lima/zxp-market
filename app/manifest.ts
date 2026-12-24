@@ -27,8 +27,8 @@ export default function manifest(): MetadataRoute.Manifest {
     // layout é medido em paisagem (844x390) sem elemento fora da tela. Instalações antigas do PWA só
     // pegam o valor novo ao reinstalar.
     orientation: "any",
-    background_color: "#0B0314",
-    theme_color: "#0B0314",
+    background_color: "#020412",
+    theme_color: "#020412",
     icons: iconesDoManifest(),
   };
 }

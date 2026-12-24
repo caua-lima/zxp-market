@@ -64,36 +64,36 @@ function texto(ctx, t, x, y, w, h, tam, peso, hex, alinhar) {
   ctx.drawTextInRect(t, new Rect(x, y, w, h));
 }
 
-// O mesmo desenho do painel do app, em 720×360.
+// O mesmo desenho do painel do app (azul-noite VAZXPRESS), em 720×360.
 function desenhar(d, antigo) {
   const W = 720, H = 360, m = 28;
   const ctx = new DrawContext();
   ctx.size = new Size(W, H);
   ctx.opaque = true;
   ctx.respectScreenScale = true;
-  ctx.setFillColor(cor("#15150f"));
+  ctx.setFillColor(cor("#020412"));
   ctx.fillRect(new Rect(0, 0, W, H));
-  ctx.setFillColor(cor("#F4B942"));
+  ctx.setFillColor(cor("#071124"));
   ctx.fillRect(new Rect(0, 0, W, 196));
 
-  caixa(ctx, m, 26, 11, 11, 6, antigo ? "#6B6A5E" : "#D93025");
-  texto(ctx, "Vendas de hoje ao vivo", m + 20, 12, 400, 30, 21, true, "#1B1A14", "l");
-  texto(ctx, hora(d.atualizadoEm || Date.now()), W - m - 120, 12, 120, 30, 19, true, "#1B1A14", "r");
+  caixa(ctx, m, 26, 11, 11, 6, antigo ? "#56779D" : "#41DFB2");
+  texto(ctx, "Vendas de hoje ao vivo", m + 20, 12, 400, 30, 21, true, "#F7FBFF", "l");
+  texto(ctx, hora(d.atualizadoEm || Date.now()), W - m - 120, 12, 120, 30, 19, true, "#BDCEE5", "r");
 
   const cy = 56, ch = 150, cx = m, cw = W - 2 * m;
-  caixa(ctx, cx, cy, cw, ch, 16, "#FBF8EE");
-  texto(ctx, brl(d.vendas), cx, cy + 10, cw, 70, 58, true, "#1B1A14", "c");
+  caixa(ctx, cx, cy, cw, ch, 16, "#112440");
+  texto(ctx, brl(d.vendas), cx, cy + 10, cw, 70, 58, true, "#F7FBFF", "c");
   const n = d.pedidos;
   const rit = ritmo(d);
   const sub = (rit ? rit + " · " : "") + n + (n === 1 ? " venda" : " vendas");
-  texto(ctx, sub, cx, cy + 76, cw, 28, 21, true, rit.startsWith("↓") ? "#B3261E" : "#0B7A4B", "c");
+  texto(ctx, sub, cx, cy + 76, cw, 28, 21, true, rit.startsWith("↓") ? "#FF8E9C" : "#41DFB2", "c");
   if (d.meta && d.meta.alvo > 0 && !d.meta.mesBatido) {
     const ix = cx + 20, iw = cw - 40;
-    texto(ctx, "Meta de hoje " + brl(d.meta.alvo), ix, cy + 104, iw - 80, 24, 18, false, "#3A392F", "l");
-    texto(ctx, Math.round(d.meta.pct) + "%", ix + iw - 80, cy + 102, 80, 26, 20, true, d.meta.batida ? "#0B7A4B" : "#8A5A00", "r");
-    caixa(ctx, ix, cy + 130, iw, 9, 5, "#E4E1D4");
+    texto(ctx, "Meta de hoje " + brl(d.meta.alvo), ix, cy + 104, iw - 80, 24, 18, false, "#BDCEE5", "l");
+    texto(ctx, Math.round(d.meta.pct) + "%", ix + iw - 80, cy + 102, 80, 26, 20, true, d.meta.batida ? "#41DFB2" : "#5DCBFF", "r");
+    caixa(ctx, ix, cy + 130, iw, 9, 5, "#263D5C");
     const cheio = Math.max(0, Math.min(1, d.meta.pct / 100));
-    if (cheio > 0) caixa(ctx, ix, cy + 130, Math.max(9, iw * cheio), 9, 5, d.meta.batida ? "#1FA866" : "#E9A92D");
+    if (cheio > 0) caixa(ctx, ix, cy + 130, Math.max(9, iw * cheio), 9, 5, d.meta.batida ? "#41DFB2" : "#0095F6");
   }
 
   const base = H - 26, topo = cy + ch + 18, alturaMax = Math.max(20, base - topo);
@@ -103,11 +103,11 @@ function desenhar(d, antigo) {
   for (let k = 0; k < 24; k++) {
     const v = Number(horas[k]) || 0;
     const alt = v > 0 ? Math.max(4, (v / maior) * alturaMax) : 3;
-    caixa(ctx, m + k * larg + 2, base - alt, Math.max(4, larg - 4), alt, 3, v > 0 ? "#F4B942" : "#2D2C22");
+    caixa(ctx, m + k * larg + 2, base - alt, Math.max(4, larg - 4), alt, 3, v > 0 ? "#0095F6" : "#15304F");
   }
-  texto(ctx, "0h", m, H - 24, 60, 20, 15, false, "#8f8c7d", "l");
-  texto(ctx, "12h", m + 12 * larg - 30, H - 24, 60, 20, 15, false, "#8f8c7d", "c");
-  texto(ctx, "23h", W - m - 60, H - 24, 60, 20, 15, false, "#8f8c7d", "r");
+  texto(ctx, "0h", m, H - 24, 60, 20, 15, false, "#91A9C5", "l");
+  texto(ctx, "12h", m + 12 * larg - 30, H - 24, 60, 20, 15, false, "#91A9C5", "c");
+  texto(ctx, "23h", W - m - 60, H - 24, 60, 20, 15, false, "#91A9C5", "r");
   return ctx.getImage();
 }
 
@@ -212,9 +212,9 @@ async function montar() {
   w.url = URL_API.split("/api/")[0] + "/?tipo=ao_vivo";
   const r = await carregar();
   if (!r) {
-    w.backgroundColor = cor("#15150f");
+    w.backgroundColor = cor("#020412");
     const t = w.addText("Vendas ao vivo: sem dados. Abra o app pra conferir.");
-    t.textColor = cor("#FBF8EE");
+    t.textColor = cor("#F7FBFF");
     t.font = Font.systemFont(12);
     return w;
   }

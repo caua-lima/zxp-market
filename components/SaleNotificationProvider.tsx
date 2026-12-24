@@ -121,7 +121,7 @@ function Toasts({ onNavigate }: { onNavigate: (deepLink: string) => void }) {
    * A região de toasts tinha z-index acima do modal: dez vendas chegando enquanto
    * se editava um custo cobriam o título, o campo ativo e o botão de salvar. Agora,
    * com um diálogo aberto, os prazos congelam e a região some; ao fechar, os avisos
-   * voltam de onde pararam. O que a fila descartar segue na Central (🔔).
+   * voltam de onde pararam. O que a fila descartar segue na Central (o sino).
    */
   useEffect(() => {
     if (modalEstaAberto()) dispatch({ tipo: "suspender", agora: Date.now() });
@@ -176,7 +176,7 @@ function Toasts({ onNavigate }: { onNavigate: (deepLink: string) => void }) {
       ))}
       {escondidos > 0 && (
         <div className="sale-toast-mais" role="status" style={{ pointerEvents: "auto", fontSize: ".75rem", color: "var(--muted)", textAlign: "center", padding: "2px 0" }}>
-          + {escondidos} {escondidos === 1 ? "aviso" : "avisos"} — veja na 🔔
+          + {escondidos} {escondidos === 1 ? "aviso" : "avisos"} — veja na Central de notificações
         </div>
       )}
     </div>

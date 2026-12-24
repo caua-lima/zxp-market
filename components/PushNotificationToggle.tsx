@@ -22,6 +22,7 @@ import {
 } from "@/lib/domain/diagnostico-push";
 import NotificationSettings from "@/components/NotificationSettings";
 import Modal from "@/components/Modal";
+import { IconeAparelho, IconeAparelhoBloqueado, IconeSino } from "@/components/IconesDoTopo";
 
 const CENARIOS: { id: string; label: string }[] = [
   { id: "sale_paid", label: "Venda padrão" },
@@ -209,10 +210,10 @@ export function PushNotificationToggle() {
 
   if (status === "unsupported" || status === "loading") return null;
 
-  // 📱, não 🔔 — o sino já é o ícone da Central de Notificações (histórico
-  // de vendas/alertas). Este botão é sobre ESTE aparelho especificamente;
-  // usar o mesmo glifo dos dois lado a lado parecia um sino duplicado.
-  const icone = status === "denied" ? "🔕" : "📱";
+  // O aparelho, não o sino — o sino já é o ícone da Central de Notificações
+  // (histórico de vendas/alertas). Este botão é sobre ESTE aparelho
+  // especificamente; o mesmo glifo dos dois lado a lado parecia sino duplicado.
+  const icone = status === "denied" ? <IconeAparelhoBloqueado tamanho={16} /> : <IconeAparelho tamanho={16} />;
   const texto = status === "on" ? "Notificações ativas" : status === "denied" ? "Avisos bloqueados" : "Ativar notificações";
   const title = status === "denied"
     ? "Notificações bloqueadas nas configurações do navegador/site — libere lá antes de tentar de novo."
@@ -240,7 +241,7 @@ export function PushNotificationToggle() {
           {busy ? "…" : (
             <>
               <span style={{ position: "relative", display: "inline-flex" }}>
-                <span aria-hidden>{icone}</span>
+                {icone}
                 {/* Indicador sempre visível — sobrevive ao rótulo de texto
                     sumindo no celular (.push-label, ver globals.css). */}
                 <span
@@ -291,7 +292,7 @@ export function PushNotificationToggle() {
             {precisaDeOrientacaoIOS() && (
               <div role="note" style={{ fontSize: ".8rem", lineHeight: 1.5, padding: "10px 12px", borderRadius: 8, background: "var(--surface-raised,var(--surface2))", borderLeft: "3px solid var(--warning)" }}>
                 <b>iPhone/iPad:</b> as notificações só funcionam com o app na Tela de Início. Toque em Compartilhar →
-                <i> Adicionar à Tela de Início</i>, abra o app por lá e toque em 📱 — o iOS só permite ativar
+                <i> Adicionar à Tela de Início</i>, abra o app por lá e toque no ícone do celular, no topo — o iOS só permite ativar
                 notificações a partir de um toque seu dentro do app instalado (iOS 16.4 ou superior).
               </div>
             )}
@@ -302,7 +303,7 @@ export function PushNotificationToggle() {
               className="btn btn-warning"
               style={{ justifyContent: "flex-start" }}
             >
-              {enviando === "sale_paid" ? "Enviando…" : "🔔 Testar agora"}
+              {enviando === "sale_paid" ? "Enviando…" : <><IconeSino tamanho={15} /> Testar agora</>}
             </button>
             <div style={{ fontSize: ".78rem", color: "var(--muted)", lineHeight: 1.4 }}>
               O teste vai só pra ESTE aparelho, aparece marcado como TESTE e não entra na Central do time.

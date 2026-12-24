@@ -1,6 +1,7 @@
 "use client";
 
 import Drawer from "@/components/Drawer";
+import { IconeAtencao, IconeSino } from "@/components/IconesDoTopo";
 import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { useAccess } from "@/components/tabs/AccessGuard";
@@ -282,7 +283,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
         aria-expanded={open}
         title="Central de notificações"
       >
-        <span aria-hidden>🔔</span>
+        <IconeSino tamanho={17} />
         {pontinho && <span className="notif-bell-dot" aria-hidden>{pontinho}</span>}
       </button>
 
@@ -342,7 +343,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
                 <div className="empty-state" role="status"><span className="empty-ico">⏳</span>Carregando as notificações…</div>
               ) : emErro && itens.length === 0 ? (
                 // Sem lista: NÃO desenha "nenhuma notificação" — seria a mesma mentira do "Tudo em dia".
-                <div className="empty-state"><span className="empty-ico">⚠️</span>Não foi possível carregar.</div>
+                <div className="empty-state"><span className="empty-ico"><IconeAtencao tamanho={34} /></span>Não foi possível carregar.</div>
               ) : filtrados.length === 0 ? (
                 /*
                   N12: a central filtra o que está CARREGADO (os mais recentes). Com histórico
@@ -350,7 +351,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
                   diz o escopo e o botão abaixo busca os mais antigos.
                 */
                 <div className="empty-state" role="status">
-                  <span className="empty-ico">🔔</span>
+                  <span className="empty-ico"><IconeSino tamanho={34} /></span>
                   {itens.length === 0
                     ? (temMais ? "Nada nas notificações carregadas." : "Nenhuma notificação por aqui ainda.")
                     : temMais
