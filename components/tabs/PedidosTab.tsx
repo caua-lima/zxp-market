@@ -5,7 +5,7 @@ import { usePaginacaoProgressiva } from "@/components/usePaginacaoProgressiva";
 import { useDeepLinkConsumido } from "@/components/useDeepLinkConsumido";
 import Drawer from "@/components/Drawer";
 import CampoFaixa from "@/components/CampoFaixa";
-import { statusDeEntrega } from "@/lib/domain/entrega-status";
+import { envioJaSaiu, rotuloDaLogistica, rotuloDoStatusDoPedido, statusDeEntrega } from "@/lib/domain/entrega-status";
 
 /** Hoje no fuso de Brasilia — base do "chega hoje/amanha" (ver entrega-status). */
 function hojeBR(): string {
@@ -171,11 +171,14 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
   // timestamp de "pago" separado, o marco vem do status atual do pedido, não
   // de uma data específica. Isso é informativo, não uma garantia de SLA.
   const statusPago = ["paid", "confirmed"].includes(p.status.toLowerCase());
-  const statusEnviado = !!p.shippingStatus && !["pending", "handling"].includes(p.shippingStatus.toLowerCase());
+  // "Enviado" é o pacote fora da sua mão: ready_to_ship (etiqueta pronta,
+  // impressa ou não) ainda NÃO é — ver envioJaSaiu.
+  const statusEnviado = envioJaSaiu({ status: p.shippingStatus, entregueEm: p.dateDelivered });
   const marcos: { label: string; feito: boolean; nota?: string }[] = [
     { label: "Criado", feito: true, nota: `${p.data.split("-").reverse().join("/")} ${p.hora}` },
-    { label: "Pago", feito: statusPago || !!p.dateDelivered, nota: p.status },
-    { label: "Enviado", feito: statusEnviado, nota: p.logisticType || p.shippingStatus || undefined },
+    // Notas em português; código que não sabemos traduzir não aparece.
+    { label: "Pago", feito: statusPago || !!p.dateDelivered, nota: rotuloDoStatusDoPedido(p.status) || undefined },
+    { label: "Enviado", feito: statusEnviado, nota: rotuloDaLogistica(p.logisticType) || undefined },
     { label: "Entregue", feito: !!p.dateDelivered, nota: p.dateDelivered ? p.dateDelivered.split("-").reverse().join("/") : undefined },
     {
       label: "Repasse liberado",

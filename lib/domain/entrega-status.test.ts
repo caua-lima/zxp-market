@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statusDeEntrega, textoDaData, type EnvioParaStatus } from "./entrega-status";
+import { envioJaSaiu, rotuloDaLogistica, rotuloDoStatusDoPedido, statusDeEntrega, textoDaData, type EnvioParaStatus } from "./entrega-status";
 
 const HOJE = "2026-09-01";
 const envio = (o: Partial<EnvioParaStatus> = {}): EnvioParaStatus => ({
@@ -129,5 +129,48 @@ describe("robustez", () => {
   it("ISO completo funciona igual a yyyy-mm-dd", () => {
     const r = statusDeEntrega(envio({ estimadaEm: "2026-09-03T00:00:00.000-03:00" }), HOJE);
     expect(r.prazo).toBe("Chega quinta-feira dia 3 de setembro");
+  });
+});
+
+describe("envioJaSaiu — o marco \"Enviado\" do pedido", () => {
+  it("pronto pra despachar NÃO é enviado — nem com a etiqueta impressa", () => {
+    expect(envioJaSaiu({ status: "ready_to_ship" })).toBe(false);
+    expect(envioJaSaiu(envio({ logistica: "cross_docking", substatus: "printed" }))).toBe(false);
+    expect(envioJaSaiu(envio({ logistica: "cross_docking", substatus: "ready_to_print" }))).toBe(false);
+  });
+  it("no Full, processando no centro também não é enviado", () => {
+    expect(envioJaSaiu(envio({ status: "ready_to_ship", substatus: "in_warehouse" }))).toBe(false);
+  });
+  it("pendente, preparando e cancelado não saíram", () => {
+    for (const status of ["pending", "handling", "cancelled", "", null, undefined]) {
+      expect(envioJaSaiu({ status })).toBe(false);
+    }
+  });
+  it("a caminho, entregue e não entregue (saiu e voltou) saíram", () => {
+    expect(envioJaSaiu({ status: "shipped" })).toBe(true);
+    expect(envioJaSaiu({ status: "DELIVERED" })).toBe(true);
+    expect(envioJaSaiu({ status: "not_delivered" })).toBe(true);
+  });
+  it("com data de entrega, saiu — mesmo que o status ainda não tenha atualizado", () => {
+    expect(envioJaSaiu({ status: "ready_to_ship", entregueEm: "2026-09-02" })).toBe(true);
+  });
+});
+
+describe("rótulos sem código cru", () => {
+  it("logística conhecida vira o nome que o vendedor usa", () => {
+    expect(rotuloDaLogistica("fulfillment")).toBe("Full");
+    expect(rotuloDaLogistica("cross_docking")).toBe("Coleta");
+    expect(rotuloDaLogistica("xd_drop_off")).toBe("Agência");
+    expect(rotuloDaLogistica("self_service")).toBe("Flex");
+  });
+  it("logística desconhecida some (string vazia), não aparece o código", () => {
+    expect(rotuloDaLogistica("me1_custom_xyz")).toBe("");
+    expect(rotuloDaLogistica(undefined)).toBe("");
+  });
+  it("status do pedido em português; desconhecido some", () => {
+    expect(rotuloDoStatusDoPedido("paid")).toBe("Pago");
+    expect(rotuloDoStatusDoPedido("cancelled")).toBe("Cancelado");
+    expect(rotuloDoStatusDoPedido("payment_in_process")).toBe("Pagamento em análise");
+    expect(rotuloDoStatusDoPedido("algo_novo_do_ml")).toBe("");
   });
 });

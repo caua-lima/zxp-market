@@ -156,3 +156,48 @@ export function statusDeEntrega(envio: EnvioParaStatus, hojeISO: string): Status
   // uma frase pra um estado que o ML pode ter acabado de criar.
   return { titulo: status ? "Em andamento" : "Sem envio", prazo, tom: "neutro", pedeAcao: false };
 }
+
+/**
+ * O pacote JÁ SAIU — o marco "Enviado" da linha do tempo do pedido.
+ *
+ * A tela marcava "Enviado" pra qualquer status fora de pending/handling, e
+ * `ready_to_ship` caía do lado errado: a etiqueta pronta (impressa ou não)
+ * ainda espera o despacho, e no Full o centro ainda está processando. Saiu
+ * é: a caminho, entregue, ou não entregue (saiu e voltou).
+ */
+export function envioJaSaiu(envio: Pick<EnvioParaStatus, "status" | "entregueEm">): boolean {
+  if (envio.entregueEm) return true;
+  const status = String(envio.status ?? "").trim().toLowerCase();
+  return status === "shipped" || status === "delivered" || status === "not_delivered";
+}
+
+/** Tipo de logística como o vendedor fala. Código desconhecido = "" (a tela esconde, não mostra o código cru). */
+export function rotuloDaLogistica(logistica: string | null | undefined): string {
+  switch (String(logistica ?? "").trim().toLowerCase()) {
+    case "fulfillment": return "Full";
+    case "cross_docking": return "Coleta";
+    case "xd_drop_off": return "Agência";
+    case "drop_off": return "Correios";
+    case "self_service": return "Flex";
+    default: return "";
+  }
+}
+
+/**
+ * Status do PEDIDO (não do envio) em português. Código desconhecido = ""
+ * — quem chama decide entre esconder e um rótulo genérico.
+ */
+export function rotuloDoStatusDoPedido(status: string | null | undefined): string {
+  switch (String(status ?? "").trim().toLowerCase()) {
+    case "paid": return "Pago";
+    case "confirmed": return "Confirmado";
+    case "payment_required": return "Aguardando pagamento";
+    case "payment_in_process": return "Pagamento em análise";
+    case "partially_paid": return "Pago em parte";
+    case "partially_refunded": return "Reembolsado em parte";
+    case "pending_cancel": return "Cancelando";
+    case "cancelled": return "Cancelado";
+    case "invalid": return "Inválido";
+    default: return "";
+  }
+}
