@@ -176,3 +176,9 @@
   .tabela{display:none}
   .lista :global(.ped-cards){display:flex}
 }
+
+/* O popIn do globals.css, aqui de novo: dentro do módulo o nome da animação
+   ganha hash e não acharia a regra global. */
+@keyframes popIn{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+/* Movimento reduzido: o painel "Mais filtros" abre direto, sem o popIn. */
+@media(prefers-reduced-motion:reduce){.maisPainel{animation:none}}

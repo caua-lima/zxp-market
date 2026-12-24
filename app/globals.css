@@ -242,6 +242,8 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 /* Ad card */
 .ad-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px;transition:border-color .2s;animation:slideIn .2s ease}
 @keyframes slideIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+/* Movimento reduzido: as entradas (popIn, slideIn) aparecem direto, sem escala nem deslize. */
+@media(prefers-reduced-motion:reduce){.modal-box,.drp-pop,.ad-card,.history-day{animation:none}}
 .ad-card:hover{border-color:var(--accent)}
 .ad-card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:8px}
 .ad-number{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:50%;background:var(--accent-glow);border:1px solid var(--accent);color:var(--accent);font-size:.75rem;font-weight:700;margin-right:8px;flex-shrink:0}
