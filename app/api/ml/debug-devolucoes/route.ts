@@ -9,7 +9,8 @@ const ML_API = "https://api.mercadolibre.com";
 /**
  * Diagnóstico das devoluções (29/11/2026). `?probe=filtros` testa os filtros que
  * a busca de reclamações aceita; `?claim=ID` traz o detalhe de uma, a devolução
- * dela, o envio de volta e quanto custou; `?envio=ID` só o custo de um envio.
+ * dela, o envio de volta, a conferência, o histórico de ações e quanto custou;
+ * `?envio=ID` o envio, o custo e o histórico de estados dele.
  * Passa por rotaDeDiagnostico: só admin, auditado, sem dado pessoal.
  */
 export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
@@ -212,13 +213,26 @@ export const GET = rotaDeDiagnostico("debug-devolucoes", async (req) => {
     return { corpo: { saida } };
   }
   if (envio) {
-    return { corpo: { envio: await pegar(`${ML_API}/shipments/${envio}`), custos: await pegar(`${ML_API}/shipments/${envio}/costs`) } };
+    return {
+      corpo: {
+        envio: await pegar(`${ML_API}/shipments/${envio}`),
+        custos: await pegar(`${ML_API}/shipments/${envio}/costs`),
+        // A volta do pacote não entregue (lib/domain/devolucao-no-ml.ts lê `status_history.date_returned`).
+        historico: await pegar(`${ML_API}/shipments/${envio}/history`),
+      },
+    };
   }
   if (claim) {
+    const devolucao = await pegar(`${ML_API}/post-purchase/v2/claims/${claim}/returns`);
+    const corpoDaDevolucao = devolucao.body as { id?: unknown; data?: { id?: unknown }[] } | null;
+    const devolucaoId = String(corpoDaDevolucao?.id ?? corpoDaDevolucao?.data?.[0]?.id ?? "").replace(/\D/g, "");
     return {
       corpo: {
         claim: await pegar(`${ML_API}/post-purchase/v1/claims/${claim}`),
-        devolucao: await pegar(`${ML_API}/post-purchase/v2/claims/${claim}/returns`),
+        devolucao,
+        // O que a volta automática ao estoque lê (lib/domain/devolucao-no-ml.ts).
+        conferencia: devolucaoId ? await pegar(`${ML_API}/post-purchase/v1/returns/${devolucaoId}/reviews`) : null,
+        historicoDeAcoes: await pegar(`${ML_API}/post-purchase/v1/claims/${claim}/actions-history`),
         custoDaDevolucao: await pegar(`${ML_API}/post-purchase/v1/claims/${claim}/charges/return-cost`),
         quemPaga: await pegar(`${ML_API}/post-purchase/v1/claims/${claim}/detail`),
         resolucoes: await pegar(`${ML_API}/post-purchase/v1/claims/${claim}/expected-resolutions`),

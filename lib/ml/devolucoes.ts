@@ -158,6 +158,8 @@ export async function sincronizarCasos(from: string, to: string, limite = 25): P
   }
 
   const anterior = new Map(gravados.docs.map((x) => [x.id, x.data() as Caso]));
+  // Avaria que a trava registrou na chegada antes de o caso existir (marcarAvariadoNaChegada).
+  const avarias = ((await db.collection(COLECAO_CASOS).doc(DOC_AVARIAS).get()).data() ?? {}) as Record<string, unknown>;
   const agora = Date.now();
   const candidatos = pedidos.filter(({ id, d }) => {
     if (String(d.motivo_cancelamento ?? "") === "pack_splitted") return false;
@@ -214,7 +216,7 @@ export async function sincronizarCasos(from: string, to: string, limite = 25): P
       statusBase: String(d.status ?? ""),
       dinheiro, freteDeVolta,
       cmv: Math.round(custo(itens, dia) * 100) / 100,
-      avariado: antes?.avariado ?? false,
+      avariado: antes?.avariado ?? Number(avarias[id] ?? 0) > 0,
       vendaContadaNoDre: !["cancelled", "invalid"].includes(String(d.status ?? "")),
       claimId: claim ? String(claim.id) : antes?.claimId ?? null,
       claimAberta: !!claim && claim.status !== "closed",
@@ -261,4 +263,29 @@ export async function marcarAvariado(orderId: string, avariado: boolean): Promis
   if (!(await ref.get()).exists) return false;
   await ref.set({ avariado }, { merge: true });
   return true;
+}
+
+/**
+ * Pedidos que chegaram avariados antes de existir o caso na aba Devoluções:
+ * um documento só, `{ [pedido]: quando }` (0 = desfeito). O caso nasce com a
+ * avaria (sincronizarCasos) e, dali em diante, vale o que estiver nele.
+ */
+export const DOC_AVARIAS = "_avarias_na_chegada";
+
+/**
+ * A devolução chegou com problema (lib/ml/trava-devolucao.ts): o custo do
+ * produto entra no DRE como perda. Caso já lido → marca nele; senão, fica
+ * anotado pro caso nascer marcado.
+ */
+export async function marcarAvariadoNaChegada(orderId: string): Promise<"caso" | "anotado"> {
+  const db = getAdminDb();
+  await db.collection(COLECAO_CASOS).doc(DOC_AVARIAS).set({ [orderId]: Date.now() }, { merge: true });
+  return (await marcarAvariado(orderId, true)) ? "caso" : "anotado";
+}
+
+/** O dono disse que chegou boa ("Chegou mesmo assim"): desfaz a avaria da chegada. */
+export async function desfazerAvariaNaChegada(orderId: string): Promise<void> {
+  const db = getAdminDb();
+  await db.collection(COLECAO_CASOS).doc(DOC_AVARIAS).set({ [orderId]: 0 }, { merge: true });
+  await marcarAvariado(orderId, false);
 }

@@ -305,7 +305,21 @@ export const TOPICOS: Topico[] = [
       "Devolução concluída sai do faturamento líquido e do lucro — o produto voltou, a venda não aconteceu.\n\n"
       + "Cancelamento é diferente: o estoque nem saiu. Os dois aparecem separados no Dashboard justamente porque exigem ações diferentes.\n\n"
       + "O “Faturamento bruto” inclui os dois de propósito, pra você enxergar o tamanho da perda.",
-    relacionados: ["faturamento-nao-bate"],
+    relacionados: ["faturamento-nao-bate", "devolucao-volta-estoque"],
+  },
+  {
+    id: "devolucao-volta-estoque",
+    pergunta: "Quando a devolução volta pro estoque sozinha?",
+    aba: "estoque",
+    termos: ["devolucao", "volta", "voltou", "chegou", "sozinha", "estoque", "trava", "a caminho", "nao entregue", "conferir"],
+    resposta:
+      "Enquanto a devolução está a caminho, a trava deixa essas unidades fora de venda no anúncio de agência.\n\n"
+      + "Elas voltam sozinhas quando o Mercado Livre resolve: você confirmou no ML que chegou certo, ou o prazo de conferir acabou "
+      + "e o ML encerrou como recebida. Venda não entregue volta quando o ML marca o pacote como devolvido a você. "
+      + "Em cada caso chega um aviso no celular.\n\n"
+      + "Se você marcar no ML que chegou com problema, ela não volta pro anúncio e o custo do produto entra no DRE como perda. "
+      + "Se o pacote chegar antes de o ML resolver, use o “Chegou” no Estoque.",
+    relacionados: ["devolucao"],
   },
   {
     id: "exportar",

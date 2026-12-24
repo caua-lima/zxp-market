@@ -5,10 +5,16 @@ import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { anuncioDaLinha, urlDeItens, type LinhaDoLote } from "@/lib/ml/itens-em-lote";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { buildPayload } from "@/lib/ml/notificar-venda";
+import { lerDevolucaoNoML } from "@/lib/ml/devolucao-no-ml";
+import { COLECAO_CASOS, desfazerAvariaNaChegada, marcarAvariadoNaChegada } from "@/lib/ml/devolucoes";
 import {
-  LACUNA_MAXIMA_MS, atribuirAumentos, aumentoSemExplicacao, baseAindaVale, dentroDaJanela, ehRetornoACaminho, faltaAjustar,
+  LACUNA_MAXIMA_MS, aCaminho, atribuirAumentos, aumentoSemExplicacao, baseAindaVale, dentroDaJanela, ehRetornoACaminho, faltaAjustar,
   movimentoDesde, planejarRetirada, registrarChegada, type Devolucao, type PedidoDaTrava, type Sobra,
 } from "@/lib/domain/trava-devolucao";
+import {
+  MAXIMO_POR_RODADA, comMaiuscula, emObservacao, precisaConferir, resumoDoEstado, vereditoDaDevolucao,
+  type Conclusao, type Veredito,
+} from "@/lib/domain/devolucao-no-ml";
 
 /**
  * O lado do servidor da trava de devolução — regras em lib/domain/trava-devolucao.ts.
@@ -17,7 +23,10 @@ import {
  * a extensão manda os envios do Full (a cada ~20 min) e quando a aba Estoque
  * abre. Cada rodada: registra as devoluções novas, lê a quantidade dos anúncios
  * de agência, atribui o que subiu sem explicação e TIRA o que subiu por
- * devolução que ainda não chegou. Subir, só no "Chegou" (chegouDevolucao).
+ * devolução que ainda não chegou. Subir, só no "Chegou": o clique do dono
+ * (chegouDevolucao) ou, desde 24/12/2026, o ML dizendo que a devolução chegou
+ * e foi encerrada sem problema (conferirNoML, regras em
+ * lib/domain/devolucao-no-ml.ts).
  *
  * Na primeira rodada de um anúncio, e depois de mais de 3 dias sem conseguir
  * lê-lo, só grava a quantidade (não mexe em nada). Só entram cancelamentos de
@@ -31,7 +40,22 @@ const ML_API = "https://api.mercadolibre.com";
 const INTERVALO_MINIMO_MS = 60_000;
 const DURACAO_DO_LOCK_MS = 55_000;
 
-export type DevolucaoGravada = Devolucao & { productId: string; produto: string; historico: string[] };
+export type DevolucaoGravada = Devolucao & {
+  productId: string;
+  produto: string;
+  historico: string[];
+  /** Última leitura no ML: o que aparece na tela e, em `detalhe`, os estados que vieram. */
+  noML?: { situacao: string; detalhe: string; em: number };
+  conferidaNoMLEm?: number;
+  /** Reclamação da devolução, quando há (é por ela que se lê a conferência). */
+  claimId?: string;
+  /** Concluída pelo que o ML informou, sem clique. */
+  conclusao?: Conclusao;
+  /** Chegou com problema: não voltou pro anúncio e o custo do produto entra no DRE. */
+  avariada?: boolean;
+  /** Avisos já mandados por esta devolução (um de cada). */
+  avisos?: string[];
+};
 
 const normMlb = (s: unknown) => {
   const up = String(s ?? "").trim().toUpperCase();
@@ -135,6 +159,20 @@ async function avisar(chave: string, titulo: string, corpo: string, orderId: str
   }, especDoPush(dedupeKey, "sync_warning", payload, false, { origem: "trava-devolucao" }));
 }
 
+/**
+ * Aviso no celular do que o ML resolveu numa devolução: um por devolução e
+ * por tipo (a chave é o dedupeKey). Vai como "Devolução concluída".
+ */
+async function avisarDaDevolucao(d: DevolucaoGravada, tipo: "chegou" | "problema" | "nao_vai_chegar" | "extraviado" | "falhou", titulo: string, corpo: string) {
+  const dedupeKey = `devolucao-ml:${tipo}:${d.id}`;
+  const payload = buildPayload(dedupeKey, "return_completed", titulo, corpo, { orderId: d.orderId, productName: d.produto, tag: dedupeKey, deepLink: "/?tab=estoque" });
+  await criarEventoEPublicar({
+    type: "return_completed", severity: tipo === "chegou" ? "success" : "warning", entityType: "order", entityId: d.orderId, dedupeKey,
+    title: titulo, body: corpo, orderId: d.orderId, orderExternalId: d.orderId, productName: d.produto,
+    financialState: "unavailable", deepLink: "/?tab=estoque",
+  }, especDoPush(dedupeKey, "return_completed", payload, false, { origem: "trava-devolucao" }));
+}
+
 /** Uma rodada de cada vez: webhook e cron chegam juntos, e duas retiradas em paralelo tirariam em dobro. */
 async function comTrava<T>(fn: () => Promise<T>, opcoes: { respeitarIntervalo?: boolean } = {}): Promise<T | null> {
   const db = getAdminDb();
@@ -170,14 +208,18 @@ function paraTrava(id: string, d: FirebaseFirestore.DocumentData): PedidoDaTrava
   };
 }
 
-export type ResultadoDaTrava = { rodou: boolean; novas: number; retiradas: string[]; falhas: string[]; anuncios: number; rearmados: string[] };
+export type ResultadoDaTrava = {
+  rodou: boolean; novas: number; retiradas: string[]; falhas: string[]; anuncios: number; rearmados: string[];
+  /** O que o ML resolveu nesta rodada (Chegou automático, problema, não vai chegar, extravio). */
+  automaticas: string[];
+};
 
 export async function rodarTravaDeDevolucao(opcoes: { respeitarIntervalo?: boolean } = {}): Promise<ResultadoDaTrava> {
-  const vazio: ResultadoDaTrava = { rodou: false, novas: 0, retiradas: [], falhas: [], anuncios: 0, rearmados: [] };
-  return (await comTrava(() => rodar(), opcoes)) ?? vazio;
+  const vazio: ResultadoDaTrava = { rodou: false, novas: 0, retiradas: [], falhas: [], anuncios: 0, rearmados: [], automaticas: [] };
+  return (await comTrava(() => rodar({ conferirNoML: true }), opcoes)) ?? vazio;
 }
 
-async function rodar(): Promise<ResultadoDaTrava> {
+async function rodar(opcoes: { conferirNoML?: boolean } = {}): Promise<ResultadoDaTrava> {
   const db = getAdminDb();
   const agora = Date.now();
   const cfgRef = db.collection(COLECAO_TRAVA).doc(DOC_CONFIG);
@@ -298,7 +340,7 @@ async function rodar(): Promise<ResultadoDaTrava> {
           d.historico = [...d.historico, `${quandoBR(agora)} · trava tirou ${plano.porDevolucao[d.id]} un do anúncio (${gravado.texto})`];
         }
         retiradas.push(`${quem[0].produto}: ${gravado.texto}`);
-        await avisar(`tirou:${pool}:${agora}`, `Estoque travado: ${quem[0].produto}`, `O ML repôs ${plano.tirar} un que ainda não chegaram. Anúncio ${gravado.texto}. Quando chegar, toque em "Chegou" no Estoque.`, quem[0].orderId, quem[0].produto).catch(() => {});
+        await avisar(`tirou:${pool}:${agora}`, `Estoque travado: ${quem[0].produto}`, `O ML repôs ${plano.tirar} un que ainda não chegaram. Anúncio ${gravado.texto}. Quando o ML encerrar a devolução como recebida, elas voltam sozinhas; se chegarem antes, toque em "Chegou" no Estoque.`, quem[0].orderId, quem[0].produto).catch(() => {});
       } else {
         falhas.push(`${quem[0].produto}: ${gravado.texto}`);
         await avisar(`falhou:${pool}:${new Date(agora).toISOString().slice(0, 13)}`, `Atenção: ajuste o estoque de ${quem[0].produto}`, `O ML repôs unidades que não chegaram e não consegui tirar: ${gravado.texto}`, quem[0].orderId, quem[0].produto).catch(() => {});
@@ -313,13 +355,188 @@ async function rodar(): Promise<ResultadoDaTrava> {
     await ref.set({ quantidade: quantidadeFinal, lidaEm, sobras: r.sobras });
   }
 
+  /**
+   * 3) O ML já resolveu alguma devolução a caminho? DEPOIS dos estoques, de
+   * propósito: o "Chegou" grava a quantidade de referência do anúncio, e a
+   * etapa 2 não pode sobrescrevê-la com a leitura do começo da rodada.
+   */
+  let automaticas: string[] = [];
+  if (opcoes.conferirNoML) {
+    const claimDoRetorno = new Map(retSnap.docs
+      .filter((d) => String(d.get("tipo") ?? "") === "devolucao" && String(d.get("claim_id") ?? ""))
+      .map((d) => [d.id, String(d.get("claim_id"))]));
+    try {
+      automaticas = await conferirNoML(db, devolucoes, claimDoRetorno, falhas);
+    } catch (e) {
+      falhas.push(`conferência das devoluções no ML: ${String(e instanceof Error ? e.message : e).slice(0, 160)}`);
+    }
+  }
+
   await cfgRef.set({ ultimaRodada: Date.now(), anuncios: anuncios.size, falhas }, { merge: true });
-  return { rodou: true, novas, retiradas, falhas, anuncios: anuncios.size, rearmados };
+  return { rodou: true, novas, retiradas, falhas, anuncios: anuncios.size, rearmados, automaticas };
+}
+
+type Banco = ReturnType<typeof getAdminDb>;
+
+/**
+ * Lê no ML as devoluções a caminho (no máximo 6 por rodada, a mais tempo sem
+ * leitura primeiro; cada uma no máximo a cada 30 min) e age pelo veredito.
+ */
+async function conferirNoML(db: Banco, devolucoes: Map<string, DevolucaoGravada>, claimDoRetorno: Map<string, string>, falhas: string[]): Promise<string[]> {
+  const agora = Date.now();
+  const candidatas = [...devolucoes.values()]
+    .filter((d) => precisaConferir(d, agora))
+    .sort((a, b) => (a.conferidaNoMLEm ?? 0) - (b.conferidaNoMLEm ?? 0))
+    .slice(0, MAXIMO_POR_RODADA);
+  if (!candidatas.length) return [];
+  const ids = [...new Set(candidatas.map((d) => d.orderId))];
+  const [pedidos, casos] = await Promise.all([
+    db.getAll(...ids.map((id) => db.collection("ml_orders").doc(id))),
+    db.getAll(...ids.map((id) => db.collection(COLECAO_CASOS).doc(id))),
+  ]);
+  const envioDe = new Map(pedidos.filter((s) => s.exists).map((s) => [s.id, String(s.get("shipping_id") ?? "")]));
+  const claimDoCaso = new Map(casos.filter((s) => s.exists).map((s) => [s.id, String(s.get("claimId") ?? "")]));
+  const headers = await cabecalhos();
+  const feitas: string[] = [];
+  for (const d of candidatas) {
+    const claimId = d.claimId || claimDoRetorno.get(d.orderId) || claimDoCaso.get(d.orderId) || "";
+    const envioId = envioDe.get(d.orderId) || "";
+    if (!claimId && !envioId) continue; // nada a perguntar ao ML
+    const estado = await lerDevolucaoNoML({ mlb: d.mlb, claimId: claimId || null, envioId: envioId || null }, headers);
+    const feito = await aplicarVeredito(db, d, vereditoDaDevolucao(estado, Date.now()), resumoDoEstado(estado), claimId, falhas);
+    devolucoes.set(d.id, feito.d);
+    if (feito.texto) feitas.push(feito.texto);
+  }
+  return feitas;
+}
+
+/** O que cada veredito faz na devolução (e no anúncio, só no "chegou"). Grava e devolve a devolução nova. */
+async function aplicarVeredito(
+  db: Banco, antes: DevolucaoGravada, v: Veredito, detalhe: string, claimId: string, falhas: string[],
+): Promise<{ d: DevolucaoGravada; texto: string | null }> {
+  const agora = Date.now();
+  const ref = db.collection(COLECAO_DEVOLUCOES).doc(antes.id);
+
+  // Já voltou ao anúncio sozinha: só um problema registrado depois mexe — e desfaz.
+  if (emObservacao(antes, agora)) {
+    if (v.tipo !== "problema") {
+      const d = { ...antes, conferidaNoMLEm: agora };
+      await ref.set(d);
+      return { d, texto: null };
+    }
+    const q = antes.conclusao?.quantidade ?? 0;
+    /**
+     * C volta pro que era: a conta da trava (C − (A − B + R)) fica negativa e a
+     * próxima rodada tira as unidades do anúncio — o mesmo caminho de sempre.
+     */
+    const d: DevolucaoGravada = {
+      ...antes, conferidaNoMLEm: agora, noML: { situacao: v.motivo, detalhe, em: agora },
+      chegaram: Math.max(antes.chegaram - q, 0), encerrada: true, avariada: true,
+      conclusao: { tipo: "problema", texto: `${v.motivo} depois do "Chegou" automático: as ${q} un saem do anúncio de novo`, em: agora },
+      historico: [...antes.historico, `${quandoBR(agora)} · no ML: ${v.motivo}. As ${q} un que tinham voltado saem do anúncio na próxima rodada; o custo do produto entra no DRE como perda.`],
+    };
+    await ref.set(d);
+    await marcarAvariadoNaChegada(d.orderId).catch(() => {});
+    await avisarDaDevolucao(d, "problema", `Devolução com problema: ${d.produto}`, `${comMaiuscula(v.motivo)} depois de ela ter voltado ao anúncio. Tirei as ${q} un do anúncio de novo; o custo do produto entra no DRE como perda.`).catch(() => {});
+    return { d, texto: `${d.produto}: problema depois do Chegou automático` };
+  }
+
+  let d: DevolucaoGravada = { ...antes, conferidaNoMLEm: agora, noML: { situacao: v.motivo, detalhe, em: agora }, ...(claimId ? { claimId } : {}) };
+  const anotar = (linha: string) => { d.historico = [...d.historico, `${quandoBR(agora)} · ${linha}`]; };
+  const mudou = antes.noML?.situacao !== v.motivo;
+
+  if (v.tipo === "esperar") {
+    if (mudou) anotar(`no ML: ${v.motivo}`);
+    await ref.set(d);
+    return { d, texto: null };
+  }
+
+  if (v.tipo === "extraviado") {
+    if (mudou) anotar(`no ML: ${v.motivo}`);
+    const jaAvisou = (antes.avisos ?? []).includes("extraviado");
+    if (!jaAvisou) d.avisos = [...(antes.avisos ?? []), "extraviado"];
+    await ref.set(d);
+    if (!jaAvisou) await avisarDaDevolucao(d, "extraviado", `Devolução extraviada? ${d.produto}`, `${comMaiuscula(v.motivo)}. Continua na lista de devoluções a caminho e não voltou ao anúncio — confira no Mercado Livre.`).catch(() => {});
+    return { d, texto: `${d.produto}: ${v.motivo}` };
+  }
+
+  if (v.tipo === "nao_vai_chegar") {
+    d = { ...d, encerrada: true, conclusao: { tipo: "nao_vai_chegar", texto: v.motivo, em: agora } };
+    anotar(`no ML: ${v.motivo}. Saiu da lista; a trava continua segurando o anúncio se o ML repuser.`);
+    await ref.set(d);
+    await avisarDaDevolucao(d, "nao_vai_chegar", `Devolução não vai voltar: ${d.produto}`, `${comMaiuscula(v.motivo)}. Tirei da lista de devoluções a caminho; o anúncio continua sem essas unidades.`).catch(() => {});
+    return { d, texto: `${d.produto}: ${v.motivo}` };
+  }
+
+  if (v.tipo === "problema") {
+    d = { ...d, encerrada: true, avariada: true, conclusao: { tipo: "problema", texto: v.motivo, em: agora } };
+    anotar(`no ML: ${v.motivo}. Não voltou ao anúncio; o custo do produto entra no DRE como perda.`);
+    await ref.set(d);
+    await marcarAvariadoNaChegada(d.orderId).catch(() => {});
+    await avisarDaDevolucao(d, "problema", `Devolução com problema: ${d.produto}`, `${comMaiuscula(v.motivo)}. Não voltou ao anúncio e o custo do produto entra no DRE como perda. Se chegou boa, toque em "Chegou mesmo assim" no Estoque.`).catch(() => {});
+    return { d, texto: `${d.produto}: ${v.motivo}` };
+  }
+
+  /**
+   * "chegou": o mesmo "Chegou" do clique. Quando o ML diz quantas DESTE anúncio
+   * voltam, as que você já marcou com "Chegou" fazem parte delas — sobe só a
+   * diferença (senão a mesma unidade entraria duas vezes no anúncio).
+   */
+  const falta = aCaminho(antes);
+  const quantidade = v.quantidade == null ? falta : Math.min(Math.max(v.quantidade - antes.chegaram, 0), falta);
+  if (quantidade <= 0) {
+    const motivo = `o ML encerrou a devolução com as ${antes.chegaram} un que você já marcou; as outras ${falta} un ficaram com o comprador`;
+    d = { ...d, encerrada: true, conclusao: { tipo: "nao_vai_chegar", texto: motivo, em: agora } };
+    anotar(`${motivo}. Saiu da lista; a trava continua segurando o anúncio se o ML repuser.`);
+    await ref.set(d);
+    await avisarDaDevolucao(d, "nao_vai_chegar", `Devolução não vai voltar: ${d.produto}`, `${comMaiuscula(motivo)}. Tirei da lista de devoluções a caminho.`).catch(() => {});
+    return { d, texto: `${d.produto}: ${motivo}` };
+  }
+  const feito = await registrarNoAnuncio(d, quantidade, `devolução ${d.orderId}: ${v.motivo} (automático)`);
+  if (!feito.ok) {
+    d.noML = { situacao: `${v.motivo} — mas não consegui pôr de volta no anúncio; tento de novo`, detalhe, em: agora };
+    if (antes.noML?.situacao !== d.noML.situacao) anotar(`o ML encerrou (${v.motivo}), mas não consegui pôr de volta no anúncio: ${feito.texto}`);
+    falhas.push(`${d.produto}: o ML encerrou a devolução e não consegui pôr de volta no anúncio — ${feito.texto}`);
+    const jaAvisou = (antes.avisos ?? []).includes("falhou");
+    if (!jaAvisou) d.avisos = [...(antes.avisos ?? []), "falhou"];
+    await ref.set(d);
+    if (!jaAvisou) await avisarDaDevolucao(d, "falhou", `Atenção: devolução de ${d.produto} chegou`, `O ML encerrou a devolução como recebida, mas não consegui pôr de volta no anúncio: ${feito.texto}. Tento de novo a cada 30 min; se preferir, toque em "Chegou" no Estoque.`).catch(() => {});
+    return { d, texto: null };
+  }
+  d = feito.d;
+  const resto = aCaminho(d);
+  if (resto > 0) d.encerrada = true;
+  d.conclusao = { tipo: "chegou", texto: v.motivo, em: agora, quantidade };
+  anotar(`o ML encerrou: ${v.motivo}. Chegaram ${quantidade} un (automático). ${feito.texto}${resto > 0 ? ` As outras ${resto} un ficaram com o comprador.` : ""}`);
+  await ref.set(d);
+  await avisarDaDevolucao(d, "chegou", `Devolução de volta no estoque: ${d.produto}`, `${quantidade} un voltaram ao anúncio. ${comMaiuscula(v.motivo)}. ${feito.texto}`).catch(() => {});
+  return { d, texto: `${d.produto}: +${quantidade} un (${v.motivo})` };
+}
+
+/**
+ * O "Chegou" em si, sem a trava: registra C e ajusta o anúncio pelo que falta
+ * (C − (A − B + R)). Devolve a devolução nova SEM gravar — quem chama grava.
+ */
+async function registrarNoAnuncio(d: DevolucaoGravada, quantidade: number, motivo: string): Promise<{ ok: true; d: DevolucaoGravada; texto: string } | { ok: false; texto: string }> {
+  let nova: DevolucaoGravada;
+  try { nova = registrarChegada(d, quantidade) as DevolucaoGravada; }
+  catch (e) { return { ok: false, texto: e instanceof Error ? e.message : String(e) }; }
+  const delta = faltaAjustar(nova);
+  if (delta === 0) return { ok: true, d: nova, texto: "Chegada registrada. O anúncio já estava certo." };
+  const anuncio = (await lerAnuncios([nova.mlb])).get(nova.mlb);
+  if (!anuncio) return { ok: false, texto: "Não consegui ler o anúncio no ML. Nada foi mudado; tente de novo." };
+  const novo = Math.max(anuncio.quantidade + delta, 0);
+  const g = await gravarQuantidade(anuncio, novo, motivo);
+  if (!g.ok) return { ok: false, texto: `Não mudei o anúncio: ${g.texto}` };
+  const mudou = novo - anuncio.quantidade;
+  if (mudou > 0) nova.posto += mudou; else nova.tirado += -mudou;
+  await getAdminDb().collection(COLECAO_TRAVA).doc(anuncio.pool).set({ quantidade: novo, lidaEm: Date.now() }, { merge: true });
+  return { ok: true, d: nova, texto: `Anúncio no ML: ${g.texto}.` };
 }
 
 export type RespostaDaChegada = { ok: boolean; texto: string };
 
-/** "Chegou N": só aqui o estoque SOBE. Roda a trava antes, pra decidir com a quantidade de agora. */
+/** "Chegou N" do dono. Roda a trava antes (sem ler o ML), pra decidir com a quantidade de agora. */
 export async function chegouDevolucao(id: string, quantidade: number, por: string): Promise<RespostaDaChegada> {
   const r = await comTrava(async (): Promise<RespostaDaChegada> => {
     await rodar();
@@ -328,25 +545,15 @@ export async function chegouDevolucao(id: string, quantidade: number, por: strin
     const s = await ref.get();
     if (!s.exists) return { ok: false, texto: "Devolução não encontrada." };
     const antes = s.data() as DevolucaoGravada;
-    let d: DevolucaoGravada;
-    try { d = registrarChegada(antes, quantidade) as DevolucaoGravada; }
-    catch (e) { return { ok: false, texto: e instanceof Error ? e.message : String(e) }; }
-    const delta = faltaAjustar(d);
-    let texto = "Chegada registrada. O anúncio já estava certo.";
-    if (delta !== 0) {
-      const anuncio = (await lerAnuncios([d.mlb])).get(d.mlb);
-      if (!anuncio) return { ok: false, texto: "Não consegui ler o anúncio no ML. Nada foi mudado; tente de novo." };
-      const novo = Math.max(anuncio.quantidade + delta, 0);
-      const g = await gravarQuantidade(anuncio, novo, `chegou ${quantidade} un da devolução ${d.orderId} (${por})`);
-      if (!g.ok) return { ok: false, texto: `Não mudei o anúncio: ${g.texto}` };
-      const mudou = novo - anuncio.quantidade;
-      if (mudou > 0) d.posto += mudou; else d.tirado += -mudou;
-      await db.collection(COLECAO_TRAVA).doc(anuncio.pool).set({ quantidade: novo, lidaEm: Date.now() }, { merge: true });
-      texto = `Anúncio no ML: ${g.texto}.`;
-    }
-    d.historico = [...antes.historico, `${quandoBR(Date.now())} · ${por} confirmou: chegaram ${quantidade} un. ${texto}`];
+    const feito = await registrarNoAnuncio(antes, quantidade, `chegou ${quantidade} un da devolução ${antes.orderId} (${por})`);
+    if (!feito.ok) return { ok: false, texto: feito.texto };
+    // O dono confirmou que chegou: o que o ML tinha concluído (problema, não vai chegar) deixa de valer.
+    const d: DevolucaoGravada = { ...feito.d, historico: [...antes.historico, `${quandoBR(Date.now())} · ${por} confirmou: chegaram ${quantidade} un. ${feito.texto}`] };
+    delete d.conclusao;
+    delete d.avariada;
     await ref.set(d);
-    return { ok: true, texto };
+    if (antes.avariada) await desfazerAvariaNaChegada(d.orderId).catch(() => {});
+    return { ok: true, texto: feito.texto };
   });
   return r ?? { ok: false, texto: "A trava está rodando agora. Tente de novo em um minuto." };
 }

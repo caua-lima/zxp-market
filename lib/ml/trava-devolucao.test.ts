@@ -34,22 +34,44 @@ const db = {
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => db }));
 vi.mock("@/lib/ml/getToken", () => ({ getValidMlAccessToken: async () => "tok" }));
 vi.mock("@/lib/ml/notificar-venda", () => ({ buildPayload: () => ({}) }));
-vi.mock("@/lib/notification-dispatch", () => ({ criarEventoEPublicar: async () => ({}), especDoPush: () => ({}) }));
+/** Avisos publicados (o envio de verdade é de lib/notification-dispatch). */
+const avisos: { dedupeKey: string; title: string; body: string }[] = [];
+vi.mock("@/lib/notification-dispatch", () => ({
+  criarEventoEPublicar: async (e: { dedupeKey: string; title: string; body: string }) => { avisos.push(e); return {}; },
+  especDoPush: () => ({}),
+}));
+/** Avaria no DRE (lib/ml/devolucoes): só se registra quem foi marcado. */
+const avarias: string[] = [];
+const avariasDesfeitas: string[] = [];
+vi.mock("@/lib/ml/devolucoes", () => ({
+  COLECAO_CASOS: "devolucoes_ml",
+  marcarAvariadoNaChegada: async (id: string) => { avarias.push(id); return "anotado"; },
+  desfazerAvariaNaChegada: async (id: string) => { avariasDesfeitas.push(id); },
+}));
 
 const ANUNCIO = "MLB5522858977";
 let noML = 0;
 let loteVazio = false;
 const gravou: number[] = [];
+/** Respostas do ML por caminho exato (reclamação, devolução, conferência, envio); o que não estiver aqui é 404. */
+const respostas = new Map<string, { status: number; body: unknown }>();
+const perguntas: string[] = [];
 vi.mock("@/lib/ml/fetch-ml", () => ({
   fetchML: async (url: string, init: RequestInit = {}) => {
     const corpo = () => ({ id: ANUNCIO, title: "Erva", available_quantity: noML, shipping: { logistic_type: "xd_drop_off" }, variations: [] });
     if (init.method === "PUT") { noML = JSON.parse(String(init.body)).available_quantity; gravou.push(noML); return new Response("{}", { status: 200 }); }
+    const caminho = new URL(url).pathname;
+    if (caminho.startsWith("/post-purchase") || caminho.startsWith("/shipments")) {
+      perguntas.push(caminho);
+      const r = respostas.get(caminho) ?? { status: 404, body: {} };
+      return new Response(JSON.stringify(r.body), { status: r.status });
+    }
     if (url.includes("/items?ids=")) return new Response("", { status: 410 });
     if (url.includes("/items/bulk?ids=")) return new Response(JSON.stringify([loteVazio ? {} : { body: corpo() }]), { status: 200 });
     return new Response(JSON.stringify(corpo()), { status: 200 });
   },
 }));
-const { rodarTravaDeDevolucao } = await import("./trava-devolucao");
+const { chegouDevolucao, rodarTravaDeDevolucao } = await import("./trava-devolucao");
 
 const H = 3600000;
 const estado = () => banco.get(`trava_estoque/${ANUNCIO}`);
@@ -64,7 +86,10 @@ function cenario(o: { lidaHaHoras: number; antes: number; agora: number; devoluc
     repostoPeloML: 0, tirado: 0, posto: 0, chegaram: 0, canceladaEm: t - 200 * H, criadaEm: t - 200 * H, historico: [],
   });
 }
-beforeEach(() => { banco.clear(); gravou.length = 0; loteVazio = false; });
+beforeEach(() => {
+  banco.clear(); gravou.length = 0; loteVazio = false;
+  respostas.clear(); perguntas.length = 0; avisos.length = 0; avarias.length = 0; avariasDesfeitas.length = 0;
+});
 
 describe("trava de devolução, do começo ao fim", () => {
   it("o ML repôs 2 que não chegaram: tira só as 2 e não repete na rodada seguinte", async () => {
@@ -90,5 +115,135 @@ describe("trava de devolução, do começo ao fim", () => {
     const r = await rodarTravaDeDevolucao();
     expect([gravou, estado()?.quantidade, r.anuncios]).toEqual([[], 10, 0]);
     expect(r.falhas[0]).toContain(ANUNCIO);
+  });
+});
+
+/**
+ * A VOLTA SOZINHA AO ESTOQUE (lib/domain/devolucao-no-ml.ts): o ML diz que a
+ * devolução chegou e foi encerrada sem problema → o mesmo "Chegou" do clique.
+ * O que se prova: quando sobe, quanto sobe, e quando NÃO sobe.
+ */
+describe("devolução resolvida pelo ML, do começo ao fim", () => {
+  const ID = `9_${ANUNCIO}`;
+  const dev = () => banco.get(`devolucoes_a_caminho/${ID}`) as Record<string, unknown> & { historico: string[]; conclusao?: { tipo: string; quantidade?: number } };
+  const comEnvio = (envio: Record<string, unknown>) => {
+    banco.set("ml_orders/9", { shipping_id: 900 });
+    respostas.set("/shipments/900", { status: 200, body: envio });
+  };
+  const comReclamacao = (o: { status: string; acoes?: { action: string; due_date?: string }[]; envio?: string; voltam?: number; conferencia?: unknown; historico?: unknown[] }) => {
+    banco.set("ml_returns/9", { tipo: "devolucao", claim_id: "5", date_created: new Date().toISOString() });
+    respostas.set("/post-purchase/v1/claims/5", { status: 200, body: { id: 5, status: o.status, players: [{ role: "respondent", type: "seller", available_actions: o.acoes ?? [] }] } });
+    respostas.set("/post-purchase/v2/claims/5/returns", { status: 200, body: {
+      id: 77, status: o.status === "closed" ? "closed" : "shipped",
+      shipments: [{ shipment_id: 901, status: o.envio ?? "delivered", type: "return", destination: { name: "seller_address" } }],
+      ...(o.voltam != null ? { orders: [{ item_id: ANUNCIO, return_quantity: o.voltam }] } : {}),
+    } });
+    if (o.conferencia) respostas.set("/post-purchase/v1/returns/77/reviews", { status: 200, body: o.conferencia });
+    respostas.set("/post-purchase/v1/claims/5/actions-history", { status: 200, body: o.historico ?? [] });
+  };
+  const conferidaHa = (horas: number) => banco.set(`devolucoes_a_caminho/${ID}`, { ...dev(), conferidaNoMLEm: Date.now() - horas * H });
+
+  it("não entregue que o ML marcou como devolvido: sobe 1, avisa, e não repete", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comEnvio({ status: "not_delivered", substatus: "returned", status_history: { date_returned: new Date(Date.now() - H).toISOString() } });
+    const r = await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11]);
+    expect(r.automaticas).toHaveLength(1);
+    expect(dev()).toMatchObject({ chegaram: 1, posto: 1, conclusao: { tipo: "chegou", quantidade: 1 } });
+    expect(estado()?.quantidade).toBe(11);
+    expect(avisos.map((a) => a.dedupeKey)).toEqual([`devolucao-ml:chegou:${ID}`]);
+    await rodarTravaDeDevolucao();
+    expect([gravou, avisos.length]).toEqual([[11], 1]);
+  });
+
+  it("reclamação encerrada pelo prazo, entregue a você: sobe; e um problema registrado depois tira de novo", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comReclamacao({ status: "closed" });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11]);
+    expect(dev()).toMatchObject({ claimId: "5", chegaram: 1, conclusao: { tipo: "chegou" } });
+    expect(dev().historico.at(-1)).toContain("o prazo de conferir acabou e o ML encerrou como recebida");
+
+    // Dois dias depois, a conferência aparece com problema: as unidades saem do anúncio de novo.
+    respostas.set("/post-purchase/v1/returns/77/reviews", { status: 200, body: { reviews: [{ resource_reviews: [{ seller_status: "failed", product_condition: "unsaleable" }] }] } });
+    conferidaHa(3);
+    await rodarTravaDeDevolucao();
+    expect(dev()).toMatchObject({ chegaram: 0, encerrada: true, avariada: true, conclusao: { tipo: "problema" } });
+    expect(avarias).toEqual(["9"]);
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11, 10]);
+  });
+
+  it("você marcou no ML que chegou com problema: NÃO sobe, sai da lista, avaria no DRE e avisa", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comReclamacao({ status: "closed", conferencia: { reviews: [{ resource_reviews: [{ seller_status: "failed", product_condition: "unsaleable" }] }] } });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([]);
+    expect(dev()).toMatchObject({ encerrada: true, avariada: true, conclusao: { tipo: "problema" }, chegaram: 0 });
+    expect(avarias).toEqual(["9"]);
+    expect(avisos.map((a) => a.dedupeKey)).toEqual([`devolucao-ml:problema:${ID}`]);
+  });
+
+  it("chegou e a conferência está aberta: não mexe, mostra o prazo e não relê antes de 30 min", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comReclamacao({ status: "opened", acoes: [{ action: "return_review_ok", due_date: "2026-12-29T23:59:00.000-03:00" }, { action: "return_review_fail" }] });
+    await rodarTravaDeDevolucao();
+    expect([gravou, avisos.length, dev().conclusao]).toEqual([[], 0, undefined]);
+    expect(dev().noML).toMatchObject({ situacao: "chegou aí — confira no ML até 29/12" });
+    expect(dev().historico.at(-1)).toContain("no ML: chegou aí — confira no ML até 29/12");
+    const lidas = perguntas.length;
+    await rodarTravaDeDevolucao();
+    expect(perguntas.length).toBe(lidas);
+  });
+
+  it("o ML não respondeu: não mexe em nada", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    banco.set("ml_orders/9", { shipping_id: 900 });
+    respostas.set("/shipments/900", { status: 500, body: {} });
+    await rodarTravaDeDevolucao();
+    expect([gravou, avisos.length, dev().conclusao, dev().chegaram]).toEqual([[], 0, undefined, 0]);
+    expect(dev().noML).toMatchObject({ situacao: "não consegui ler no ML agora — tento de novo" });
+  });
+
+  it("devolução parcial: sobe só o que voltou e tira o resto da lista", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 2 });
+    comReclamacao({ status: "closed", voltam: 1 });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11]);
+    expect(dev()).toMatchObject({ chegaram: 1, encerrada: true, conclusao: { tipo: "chegou", quantidade: 1 } });
+    expect(dev().historico.at(-1)).toContain("As outras 1 un ficaram com o comprador.");
+  });
+
+  it("extraviado no caminho: continua na lista, avisa uma vez só", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comEnvio({ status: "not_delivered", substatus: "lost" });
+    await rodarTravaDeDevolucao();
+    conferidaHa(1);
+    await rodarTravaDeDevolucao();
+    expect([gravou, dev().encerrada ?? false, avisos.map((a) => a.dedupeKey)]).toEqual([[], false, [`devolucao-ml:extraviado:${ID}`]]);
+  });
+
+  it("o 'Chegou' do dono não pergunta nada ao ML; e o 'Chegou mesmo assim' desfaz a avaria", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comReclamacao({ status: "closed", conferencia: { reviews: [{ resource_reviews: [{ seller_status: "failed" }] }] } });
+    banco.set(`devolucoes_a_caminho/${ID}`, { ...dev(), encerrada: true, avariada: true, conclusao: { tipo: "problema", texto: "x", em: Date.now() } });
+    const r = await chegouDevolucao(ID, 1, "dono");
+    expect(r.ok).toBe(true);
+    expect(perguntas).toEqual([]);
+    expect(gravou).toEqual([11]);
+    expect(dev()).toMatchObject({ chegaram: 1, encerrada: false });
+    expect([dev().conclusao, dev().avariada]).toEqual([undefined, undefined]);
+    expect(avariasDesfeitas).toEqual(["9"]);
+  });
+
+  it("você já marcou 'Chegou' em 1 de 2 e o ML encerra dizendo que volta 1: não sobe de novo", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 2 });
+    expect((await chegouDevolucao(ID, 1, "dono")).ok).toBe(true);
+    expect(gravou).toEqual([11]);
+    comReclamacao({ status: "closed", voltam: 1 });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11]);
+    expect(dev()).toMatchObject({ chegaram: 1, encerrada: true, conclusao: { tipo: "nao_vai_chegar" } });
+    expect(dev().historico.at(-1)).toContain("as outras 1 un ficaram com o comprador");
   });
 });
