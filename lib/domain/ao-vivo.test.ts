@@ -241,6 +241,23 @@ describe("ao vivo — meta de hoje (mesmas regras do Dashboard)", () => {
     expect(metaDoDia({ metas: { meta1: 100000 }, vendasAteOntem: 95000, vendasHoje: 0, diaAtual: 31, diasNoMes: 31 })!.alvo).toBe(5000);
   });
 
+  it("em degraus: bater a Meta 1 de HOJE já mostra quanto falta pra Meta 2 do mês", () => {
+    // Metas 60/70/80 mil, mês de 31 dias, dia 20: faltam 12. Até ontem 40 mil.
+    const base = { metas: { meta1: 60000, meta2: 70000, meta3: 80000 }, vendasAteOntem: 40000, diaAtual: 20, diasNoMes: 31 };
+    const cedo = metaDoDia({ ...base, vendasHoje: 1000 })!;
+    expect(cedo).toMatchObject({ metaIndex: 1, metaDoMes: 60000, batidos: 0, batida: false });
+    expect(cedo.alvo).toBeCloseTo(1666.67, 2);
+    expect(cedo.degraus!.map((d) => d.num)).toEqual([1, 2, 3]);
+
+    const depois = metaDoDia({ ...base, vendasHoje: 1700 })!;
+    expect(depois).toMatchObject({ metaIndex: 2, metaDoMes: 70000, alvo: 2500, batidos: 1, batida: false, mesBatido: false });
+    expect(depois.pct).toBeCloseTo(68, 6);
+    expect(depois.degraus!.map((d) => d.alvo)).toEqual(cedo.degraus!.map((d) => d.alvo));
+
+    const tudo = metaDoDia({ ...base, vendasHoje: 3400 })!;
+    expect(tudo).toMatchObject({ metaIndex: 3, batidos: 3, batida: true, falta: 0 });
+  });
+
   it("sem meta: null", () => {
     expect(metaDoDia({ metas: null, vendasAteOntem: 0, vendasHoje: 0, diaAtual: 1, diasNoMes: 30 })).toBeNull();
     expect(metaDoDia({ metas: { meta1: 0 }, vendasAteOntem: 0, vendasHoje: 0, diaAtual: 1, diasNoMes: 30 })).toBeNull();

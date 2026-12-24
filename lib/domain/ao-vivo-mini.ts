@@ -66,9 +66,11 @@ export const fmtReaisInteiros = (v: number) => `R$ ${Math.round(v).toLocaleStrin
 /**
  * A linha da meta. Sem meta, nada (null). Mês já batido: a conquista, sem
  * dividir por zero. Acima de 100%: o texto diz o real (203%), a barra para em 100.
+ * Com mais de uma meta no mês, a legenda diz qual degrau vale agora ("Meta 2 de
+ * hoje") e o leitor de tela ouve as que já foram batidas.
  */
 export function metaDoMini(
-  m: { alvo: number; pct: number; batida: boolean; mesBatido: boolean; metaIndex: number } | null | undefined,
+  m: { alvo: number; pct: number; batida: boolean; mesBatido: boolean; metaIndex: number; degraus?: readonly { num: number }[]; batidos?: number } | null | undefined,
   vendido: number,
 ): MetaDoMini | null {
   if (!m) return null;
@@ -78,13 +80,17 @@ export function metaDoMini(
   }
   const pct = Number.isFinite(m.pct) ? Math.max(m.pct, 0) : 0;
   const texto = `${Math.round(pct)}%`;
+  const degraus = m.degraus ?? [];
+  const nome = degraus.length > 1 ? `Meta ${m.metaIndex} de hoje` : "Meta de hoje";
+  const batidas = degraus.slice(0, Math.min(m.batidos ?? 0, degraus.length)).filter((d) => d.num !== m.metaIndex).map((d) => d.num);
+  const jaBatidas = batidas.length === 0 ? "" : `. ${batidas.length === 1 ? `Meta ${batidas[0]} de hoje já batida` : `Metas ${batidas.join(" e ")} de hoje já batidas`}`;
   return {
     tipo: "progresso",
-    rotulo: `Meta de hoje · ${fmtReaisInteiros(m.alvo)}`,
+    rotulo: `${nome} · ${fmtReaisInteiros(m.alvo)}`,
     texto,
     preenchimento: Math.min(pct, 100),
     batida: m.batida,
-    acessivel: `${texto} da meta de hoje: ${fmtBRL(vendido)} de ${fmtBRL(m.alvo)}${m.batida ? ", batida" : ""}`,
+    acessivel: `${texto} da ${degraus.length > 1 ? nome : "meta de hoje"}: ${fmtBRL(vendido)} de ${fmtBRL(m.alvo)}${m.batida ? ", batida" : ""}${jaBatidas}`,
   };
 }
 

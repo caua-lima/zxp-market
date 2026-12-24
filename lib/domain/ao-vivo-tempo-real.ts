@@ -1,3 +1,5 @@
+import { metaNaEscada } from "./ao-vivo";
+import type { DegrauDoDia } from "./meta-diaria";
 import { diaBRDe } from "./periodo-br";
 import { ehStatusNaoVenda } from "./venda-status";
 
@@ -101,15 +103,19 @@ type Somavel = {
   porHora: { hoje: number[]; ontem: number[] };
   ultimaVenda: { em: number; valor: number; titulo: string } | null;
   idsHoje?: string[];
-  metaDoDia?: { alvo: number; pct: number; falta: number; batida: boolean; mesBatido: boolean } | null;
+  metaDoDia?: {
+    alvo: number; pct: number; falta: number; batida: boolean; mesBatido: boolean;
+    metaIndex?: number; metaDoMes?: number; degraus?: DegrauDoDia[]; batidos?: number;
+  } | null;
 };
 
 /**
  * O que a barra mostra = o que a rota devolveu + as vendas que chegaram depois.
  *
  * Venda que a rota JÁ contou (está em `idsHoje`) não soma de novo; venda de
- * outro dia não entra. A meta de hoje é refeita com o mesmo alvo (ele fica
- * parado o dia todo — ver metaDoDia). Não muda nada no objeto recebido.
+ * outro dia não entra. A meta de hoje é refeita com os mesmos alvos (eles ficam
+ * parados o dia todo — ver metaDoDia); só o degrau da vez pode subir: a venda
+ * que bate a Meta 1 de hoje já mostra a Meta 2. Não muda nada no objeto recebido.
  */
 export function comVendasNovas<T extends Somavel>(dados: T, novas: readonly VendaNova[]): T {
   const ja = new Set(dados.idsHoje ?? []);
@@ -135,9 +141,12 @@ export function comVendasNovas<T extends Somavel>(dados: T, novas: readonly Vend
   }
 
   const m = dados.metaDoDia;
-  const metaDoDia = m && m.alvo > 0
-    ? { ...m, pct: (hoje.vendas / m.alvo) * 100, falta: Math.round(Math.max(m.alvo - hoje.vendas, 0) * 100) / 100, batida: hoje.vendas >= m.alvo }
-    : m;
+  const escada = m && m.alvo > 0 && m.degraus && m.degraus.length > 0 ? metaNaEscada(m.degraus, hoje.vendas) : null;
+  const metaDoDia = escada && m
+    ? { ...m, ...escada, falta: Math.round(escada.falta * 100) / 100 }
+    : m && m.alvo > 0
+      ? { ...m, pct: (hoje.vendas / m.alvo) * 100, falta: Math.round(Math.max(m.alvo - hoje.vendas, 0) * 100) / 100, batida: hoje.vendas >= m.alvo }
+      : m;
 
   return {
     ...dados,

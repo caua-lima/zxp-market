@@ -21,6 +21,19 @@ describe("placarDe — o placar do widget, da resposta da barra ao vivo", () => 
     expect(p.meta!.pct).toBe(89.46);
   });
 
+  it("em degraus: leva qual meta está valendo e quantas existem (o widget escreve 'Meta 2 de hoje')", () => {
+    const p = placarDe({
+      ...base, hoje: { vendas: 1700, pedidos: 1, unidades: 1 },
+      metaDoDia: { alvo: 2500, pct: 68, falta: 800, batida: false, mesBatido: false, metaIndex: 2, degraus: [{}, {}, {}] },
+    });
+    expect(p.meta).toMatchObject({ nivel: 2, niveis: 3, alvo: 2500 });
+  });
+
+  it("resposta antiga, sem degraus: o placar sai como antes", () => {
+    const p = placarDe({ ...base, hoje: { vendas: 50, pedidos: 1, unidades: 1 }, metaDoDia: { alvo: 100, pct: 50, falta: 50, batida: false, mesBatido: false } });
+    expect(p.meta).toEqual({ alvo: 100, pct: 50, falta: 50, batida: false, mesBatido: false });
+  });
+
   it("sem meta, sem última venda: null", () => {
     const p = placarDe({ ...base, hoje: { vendas: 0, pedidos: 0, unidades: 0 } });
     expect(p.meta).toBeNull();

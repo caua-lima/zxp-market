@@ -23,8 +23,7 @@
  */
 
 import { diaBRDe } from "./periodo-br";
-import { selectActiveGoal } from "./gauge";
-import { calcularMetaDiaria } from "./meta-diaria";
+import { degrausDoDia, lerEscada, type DegrauDoDia } from "./meta-diaria";
 import { classificarVenda, detectarPedidosSubstituidos } from "./venda-status";
 
 const BR_OFFSET_MS = 3 * 3600 * 1000;
@@ -272,25 +271,34 @@ export function redigirOperacao<T extends { visitas: number | null; topProdutos:
 }
 
 export type MetaDoDia = {
-  /** O alvo de hoje (meta do mês que falta ÷ dias que faltam, hoje incluso). 0 = mês já batido. */
+  /** O alvo do degrau da vez (meta do mês que falta ÷ dias que faltam, hoje incluso). 0 = mês já batido. */
   alvo: number;
-  /** Qual meta está valendo (1, 2 ou 3) e o valor dela. */
+  /** Qual meta (1, 2 ou 3) o degrau da vez persegue, e o valor dela no mês. */
   metaIndex: number;
   metaDoMes: number;
   /** Vendido hoje ÷ alvo de hoje, em %. Pode passar de 100. */
   pct: number;
   /** Quanto falta hoje (0 se já bateu). */
   falta: number;
+  /** Bateu o último degrau de hoje. */
   batida: boolean;
   /** A meta do mês inteira já foi batida antes de hoje. */
   mesBatido: boolean;
+  /**
+   * Os alvos de hoje por meta do mês (ver lerEscada em meta-diaria.ts). Bater o
+   * da Meta 1 passa o alvo pro da Meta 2, e assim por diante. Opcional porque
+   * uma resposta antiga em cache pode chegar sem ele.
+   */
+  degraus?: DegrauDoDia[];
+  /** Quantos degraus o dia já bateu. */
+  batidos?: number;
 };
 
 /**
- * A meta de HOJE, com as MESMAS regras do Dashboard (selectActiveGoal +
- * calcularMetaDiaria): persegue a meta vigente (bater a Meta 1 libera a 2), e o
- * alvo do dia sai do que falta até ontem dividido pelos dias que restam — fica
- * parado o dia todo, não encolhe a cada venda.
+ * A meta de HOJE, com as MESMAS regras do Dashboard (degrausDoDia + lerEscada):
+ * cada meta do mês vira um alvo pra hoje (o que falta dela até ontem ÷ dias
+ * que restam). Os alvos ficam parados o dia todo, não encolhem a cada venda; o
+ * que anda é o degrau da vez — bater o da Meta 1 já mostra o da Meta 2.
  *
  * `null` sem meta configurada pro mês.
  */
@@ -302,19 +310,33 @@ export function metaDoDia(e: {
   diasNoMes: number;
 }): MetaDoDia | null {
   if (!e.metas || !(e.metas.meta1 > 0) || !(e.diasNoMes > 0)) return null;
-  const mes = Math.max(e.vendasAteOntem, 0) + Math.max(e.vendasHoje, 0);
-  const { activeMeta, metaIndex } = selectActiveGoal(mes, e.metas.meta1, e.metas.meta2 ?? null, e.metas.meta3 ?? null);
-  const diasRestantes = Math.max(e.diasNoMes - Math.min(Math.max(e.diaAtual, 1), e.diasNoMes) + 1, 1);
-  const { diaria } = calcularMetaDiaria({
-    metaAtiva: activeMeta, faturamentoMes: mes, faturamentoHoje: Math.max(e.vendasHoje, 0), diasRestantes, diasNoMes: e.diasNoMes,
-  });
-  const alvo = diaria ?? 0;
   const hoje = Math.max(e.vendasHoje, 0);
+  const mes = Math.max(e.vendasAteOntem, 0) + hoje;
+  const diasRestantes = Math.max(e.diasNoMes - Math.min(Math.max(e.diaAtual, 1), e.diasNoMes) + 1, 1);
+  const degraus = degrausDoDia({
+    metas: [e.metas.meta1, e.metas.meta2, e.metas.meta3],
+    faturamentoMes: mes, faturamentoHoje: hoje, diasRestantes, diasNoMes: e.diasNoMes,
+  }).map(({ num, metaDoMes, alvo }) => ({ num, metaDoMes, alvo }));
+  return metaNaEscada(degraus, hoje);
+}
+
+/**
+ * A meta de hoje a partir dos degraus já calculados. É o que a barra usa pra
+ * refazer a meta quando uma venda chega em tempo real: os alvos são os mesmos,
+ * só o degrau da vez pode subir.
+ */
+export function metaNaEscada(degraus: DegrauDoDia[], vendidoHoje: number): MetaDoDia | null {
+  const l = lerEscada(degraus, vendidoHoje);
+  if (!l) return null;
   return {
-    alvo, metaIndex, metaDoMes: activeMeta,
-    pct: alvo > 0 ? (hoje / alvo) * 100 : 100,
-    falta: Math.max(alvo - hoje, 0),
-    batida: hoje >= alvo,
-    mesBatido: alvo === 0,
+    alvo: l.degrau.alvo,
+    metaIndex: l.degrau.num,
+    metaDoMes: l.degrau.metaDoMes,
+    pct: l.pct,
+    falta: l.falta,
+    batida: l.todos,
+    mesBatido: l.mesBatido,
+    degraus,
+    batidos: l.batidos,
   };
 }

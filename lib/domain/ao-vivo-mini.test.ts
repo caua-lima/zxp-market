@@ -50,6 +50,19 @@ describe("linha da meta", () => {
     expect(r).toMatchObject({ tipo: "progresso", texto: "203%", preenchimento: 100, batida: true });
     expect(r && r.acessivel).toContain("203%");
   });
+  it("em degraus: a legenda diz qual meta vale agora e o leitor de tela ouve a que já foi batida", () => {
+    const degraus = [{ num: 1 }, { num: 2 }, { num: 3 }];
+    const r = metaDoMini({ ...m, alvo: 2500, pct: 68, metaIndex: 2, degraus, batidos: 1 }, 1700);
+    expect(r).toMatchObject({ tipo: "progresso", rotulo: "Meta 2 de hoje · R$ 2.500", texto: "68%" });
+    expect(r && r.acessivel).toContain("Meta 1 de hoje já batida");
+    const r3 = metaDoMini({ ...m, alvo: 3333, pct: 50, metaIndex: 3, degraus, batidos: 2 }, 1700);
+    expect(r3 && r3.acessivel).toContain("Metas 1 e 2 de hoje já batidas");
+  });
+
+  it("uma meta só no mês: a legenda continua 'Meta de hoje'", () => {
+    expect(metaDoMini({ ...m, degraus: [{ num: 1 }], batidos: 0 }, 454)).toMatchObject({ rotulo: "Meta de hoje · R$ 1.000" });
+  });
+
   it("mês já batido: a conquista, sem dividir por zero", () => {
     expect(metaDoMini({ ...m, alvo: 0, pct: Infinity, mesBatido: true, metaIndex: 2 }, 500)).toEqual({ tipo: "conquista", texto: "Meta 2 do mês batida ✓", acessivel: "Meta 2 do mês batida ✓" });
   });

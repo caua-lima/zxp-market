@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularMetaDiaria, idealAteHoje, type EntradaMetaDiaria } from "./meta-diaria";
+import { calcularMetaDiaria, degrausDoDia, idealAteHoje, lerEscada, type EntradaMetaDiaria } from "./meta-diaria";
 
 function entrada(over: Partial<EntradaMetaDiaria> = {}): EntradaMetaDiaria {
   return {
@@ -102,5 +102,77 @@ describe("idealAteHoje — o ritmo esperado até agora", () => {
   it("sem meta é zero, sem divisão por zero", () => {
     expect(idealAteHoje(0, 24, 31)).toBe(0);
     expect(idealAteHoje(22000, 24, 0)).toBe(0);
+  });
+});
+
+// Exemplo fictício: metas do mês 60/70/80 mil, 40 mil até ontem, 12 dias faltando.
+// Alvos de hoje: 20.000/12, 30.000/12 e 40.000/12 = 1.666,67 · 2.500 · 3.333,33.
+describe("escada do dia — Meta 1, 2 e 3 de hoje", () => {
+  const base = { metas: [60000, 70000, 80000], faturamentoMes: 40000, faturamentoHoje: 0, diasRestantes: 12, diasNoMes: 31 };
+
+  it("cada meta do mês vira um alvo de hoje, com a mesma conta", () => {
+    const d = degrausDoDia(base);
+    expect(d.map((x) => x.num)).toEqual([1, 2, 3]);
+    expect(d[0].alvo).toBeCloseTo(1666.67, 2);
+    expect(d[1].alvo).toBeCloseTo(2500, 2);
+    expect(d[2].alvo).toBeCloseTo(3333.33, 2);
+    expect(d[1].plana).toBeCloseTo(70000 / 31, 6);
+  });
+
+  it("os alvos ficam parados o dia todo: vender hoje não muda nenhum deles", () => {
+    const cedo = degrausDoDia(base);
+    const tarde = degrausDoDia({ ...base, faturamentoMes: 42000, faturamentoHoje: 2000 });
+    expect(tarde.map((x) => x.alvo)).toEqual(cedo.map((x) => x.alvo));
+  });
+
+  it("bater o alvo da Meta 1 de hoje passa pro da Meta 2, contando o total do dia", () => {
+    const d = degrausDoDia(base);
+    const antes = lerEscada(d, 1000)!;
+    expect(antes).toMatchObject({ batidos: 0, todos: false, mesBatido: false });
+    expect(antes.degrau.num).toBe(1);
+
+    const depois = lerEscada(d, 1700)!;
+    expect(depois.degrau.num).toBe(2);
+    expect(depois.batidos).toBe(1);
+    expect(depois.pct).toBeCloseTo(68, 6); // 1.700 de 2.500: não recomeça do zero
+    expect(depois.falta).toBeCloseTo(800, 6);
+  });
+
+  it("no valor exato do alvo o degrau conta como batido", () => {
+    const d = degrausDoDia({ ...base, metas: [70000, 80000], diasRestantes: 10 });
+    expect(lerEscada(d, 3000)!.degrau.num).toBe(2); // 30.000 ÷ 10 = 3.000
+  });
+
+  it("uma venda grande pode pular dois degraus de uma vez", () => {
+    expect(lerEscada(degrausDoDia(base), 2600)).toMatchObject({ batidos: 2, degrau: { num: 3 } });
+  });
+
+  it("bateu os três: fica no último, com tudo batido", () => {
+    const l = lerEscada(degrausDoDia(base), 3500)!;
+    expect(l).toMatchObject({ batidos: 3, todos: true, mesBatido: false, falta: 0, degrau: { num: 3 } });
+    expect(l.pct).toBeCloseTo(105, 0);
+  });
+
+  it("degrau que o mês passou antes de hoje começa batido, com alvo 0", () => {
+    const d = degrausDoDia({ ...base, faturamentoMes: 65000 });
+    expect(d[0].alvo).toBe(0);
+    expect(lerEscada(d, 0)).toMatchObject({ batidos: 1, degrau: { num: 2 } });
+  });
+
+  it("mês inteiro batido antes de hoje: sem alvo, sem dividir por zero", () => {
+    const l = lerEscada(degrausDoDia({ ...base, faturamentoMes: 90000 }), 0)!;
+    expect(l).toMatchObject({ batidos: 3, todos: true, mesBatido: true, pct: 100, falta: 0 });
+  });
+
+  it("meta não configurada fica de fora, e a numeração segue a das metas que existem", () => {
+    const d = degrausDoDia({ ...base, metas: [60000, null, 80000] });
+    expect(d.map((x) => [x.num, x.metaDoMes])).toEqual([[1, 60000], [2, 80000]]);
+    expect(degrausDoDia({ ...base, metas: [0, null, undefined] })).toEqual([]);
+    expect(lerEscada([], 100)).toBeNull();
+  });
+
+  it("período que não é o mês atual: cada degrau é o ritmo plano", () => {
+    const d = degrausDoDia({ ...base, diasRestantes: null });
+    expect(d[0].alvo).toBeCloseTo(60000 / 31, 6);
   });
 });

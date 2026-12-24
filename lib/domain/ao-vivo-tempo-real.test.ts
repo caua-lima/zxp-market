@@ -81,6 +81,26 @@ describe("comVendasNovas — a venda aparece na hora, sem contar duas vezes", ()
   it("sem meta (null) continua sem", () => {
     expect(comVendasNovas({ ...dados(), metaDoDia: null }, [venda()]).metaDoDia).toBeNull();
   });
+
+  it("em degraus: a venda que bate a Meta 1 de hoje já passa a contar a Meta 2, e o ✓ fica", () => {
+    const degraus = [
+      { num: 1, metaDoMes: 60000, alvo: 1100 },
+      { num: 2, metaDoMes: 70000, alvo: 1600 },
+      { num: 3, metaDoMes: 80000, alvo: 2100 },
+    ];
+    const d = { ...dados(), metaDoDia: { ...dados().metaDoDia, alvo: 1100, degraus, batidos: 0 } };
+    const r = comVendasNovas(d, [venda({ valor: 189.9 })]);
+    expect(r.metaDoDia).toMatchObject({ alvo: 1600, metaIndex: 2, metaDoMes: 70000, batidos: 1, batida: false, falta: 410.1 });
+    expect(r.metaDoDia!.pct).toBeCloseTo((1189.9 / 1600) * 100, 6);
+    expect(r.metaDoDia!.degraus).toEqual(degraus); // os alvos não mudam
+    expect(d.metaDoDia.metaIndex).toBe(1); // não mexe no original
+  });
+
+  it("em degraus: bater o último vira 'batida'", () => {
+    const degraus = [{ num: 1, metaDoMes: 60000, alvo: 600 }, { num: 2, metaDoMes: 70000, alvo: 1100 }];
+    const d = { ...dados(), metaDoDia: { ...dados().metaDoDia, alvo: 1100, metaIndex: 2, degraus, batidos: 1 } };
+    expect(comVendasNovas(d, [venda({ valor: 150 })]).metaDoDia).toMatchObject({ metaIndex: 2, batidos: 2, batida: true, falta: 0 });
+  });
 });
 
 describe("vendasAindaPendentes", () => {

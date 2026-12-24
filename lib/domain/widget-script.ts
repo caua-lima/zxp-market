@@ -2,7 +2,7 @@
  * O script do widget do iPhone, para o app gratuito Scriptable.
  *
  * Sai do servidor já com o endereço e o código secreto dentro: a pessoa só cola
- * no Scriptable. Desenha o MESMO painel do app (faixa dourada, cartão marfim,
+ * no Scriptable. Desenha o MESMO painel do app (faixa azul-noite, cartão escuro,
  * meta de hoje, vendas por hora) na tela inicial e uma versão enxuta nos
  * widgets da tela de bloqueio. O iPhone decide quando atualizar um widget
  * (alguns minutos), então o script pede a próxima leitura pra 5 min e guarda o
@@ -38,6 +38,8 @@ async function carregar() {
 
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const brlCurto = (v) => (v >= 1000 ? "R$ " + (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : brl(v));
+// Bater a Meta 1 de hoje passa o alvo pra Meta 2: o rótulo diz qual está valendo.
+const rotuloMeta = (m) => (m.niveis > 1 && m.nivel ? "Meta " + m.nivel + " de hoje " : "Meta de hoje ");
 const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const cor = (hex) => new Color(hex);
 
@@ -89,7 +91,7 @@ function desenhar(d, antigo) {
   texto(ctx, sub, cx, cy + 76, cw, 28, 21, true, rit.startsWith("↓") ? "#FF8E9C" : "#41DFB2", "c");
   if (d.meta && d.meta.alvo > 0 && !d.meta.mesBatido) {
     const ix = cx + 20, iw = cw - 40;
-    texto(ctx, "Meta de hoje " + brl(d.meta.alvo), ix, cy + 104, iw - 80, 24, 18, false, "#BDCEE5", "l");
+    texto(ctx, rotuloMeta(d.meta) + brl(d.meta.alvo), ix, cy + 104, iw - 80, 24, 18, false, "#BDCEE5", "l");
     texto(ctx, Math.round(d.meta.pct) + "%", ix + iw - 80, cy + 102, 80, 26, 20, true, d.meta.batida ? "#41DFB2" : "#5DCBFF", "r");
     caixa(ctx, ix, cy + 130, iw, 9, 5, "#263D5C");
     const cheio = Math.max(0, Math.min(1, d.meta.pct / 100));
