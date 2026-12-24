@@ -52,7 +52,7 @@ import { lerFonteDaColeta } from "./coleta-full";
 import type { PlanoDaTransferencia } from "@/lib/domain/transferencia-estoque";
 import { comSkuAnterior } from "@/lib/domain/indice-sku";
 import { validarEnvio, type EnvioFullAgendado, type NovoEnvio, type StatusEnvioAgendado } from "@/lib/domain/envio-full-agendado";
-import { definirNomeDaEmpresa } from "@/lib/marca";
+import { definirEmpresaDaMarca, definirNomeDaEmpresa } from "@/lib/marca";
 
 function sanitizeUndefined<T extends Record<string, unknown>>(obj: T): T {
   return Object.fromEntries(
@@ -130,6 +130,8 @@ export async function carregarEmpresaDaSessao(): Promise<string | null> {
   const tenantId = String(sessao.tenantId ?? "") || null;
   definirEmpresaDoNavegador(tenantId);
   definirNomeDaEmpresa(sessao.nomeDaEmpresa ?? null);
+  // A marca da tela (lib/marca.ts → marcaNaTela): o VX só pra empresa VAZXPRESS.
+  definirEmpresaDaMarca(tenantId);
   // S23: pessoa + empresa. Entrar numa empresa descarta o que foi lido antes dela.
   definirEscopoDoCache(`${getAuth().currentUser?.uid ?? ""}|${tenantId ?? "sem-empresa"}`);
   return tenantId;

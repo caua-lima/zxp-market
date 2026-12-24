@@ -5,6 +5,7 @@ import {
   MARCA_DOURADO, MARCA_ONYX, VARIANTES_DE_ICONE, VERSAO_DOS_ICONES,
   svgAppIcon, svgBadge, svgFavicon, svgMaskable, urlDoIcone,
 } from "./marca";
+import { svgDoDesenho } from "./icone-desenho";
 import { iconesDoManifest } from "./manifest-icones";
 import { cacheDoIcone } from "./icone-resposta";
 
@@ -35,13 +36,22 @@ function pngsDoIco(buf: Buffer): Map<number, Buffer> {
 }
 
 describe("favicon.ico (aba do navegador, endereço fixo)", () => {
-  it("é o desenho ATUAL: fundo onyx, Z dourado — não a variante invertida antiga", async () => {
+  /**
+   * Arquivo estático gerado por scripts/gerar-favicon.mjs com o desenho da
+   * marca da INSTALAÇÃO (modo raiz = VAZXPRESS). Comparado pixel a pixel com
+   * o desenho atual: um .ico esquecido de outra identidade falha aqui.
+   */
+  it("é o desenho ATUAL da instalação (VX no modo raiz), pixel a pixel", async () => {
     const png = pngsDoIco(readFileSync("app/favicon.ico")).get(32);
     expect(png, "o .ico precisa ter 32×32 (rode node scripts/gerar-favicon.mjs)").toBeTruthy();
-    const { data, info } = await sharp(png!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const px = (x: number, y: number) => Array.from(data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 3));
-    expect(perto(px(6, 16), rgb(MARCA_ONYX)), "fundo à esquerda do Z").toBe(true);
-    expect(perto(px(16, 7), rgb(MARCA_DOURADO)), "barra de cima do Z").toBe(true);
+    const { data } = await sharp(png!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const esperado = await pixels(svgDoDesenho("app", "vazxpress"), 32);
+    let diferentes = 0;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const a = Array.from(data.subarray((y * 32 + x) * 4, (y * 32 + x) * 4 + 3));
+      if (!perto(a, esperado(x, y).slice(0, 3), 48)) diferentes++;
+    }
+    expect(diferentes, "pixels fora do desenho atual").toBeLessThan(32);
   });
   it("tem 16, 32 e 48 px", () => {
     expect([...pngsDoIco(readFileSync("app/favicon.ico")).keys()].sort((a, b) => a - b)).toEqual([16, 32, 48]);
@@ -51,7 +61,65 @@ describe("favicon.ico (aba do navegador, endereço fixo)", () => {
   });
 });
 
-describe("maskable (ícone instalado no Android)", () => {
+/** Pixel claro o bastante pra ser traço do símbolo (V branco, X e curva azuis), não fundo. */
+const ehTraco = (p: number[]) => Math.max(p[0], p[1], p[2]) > 150;
+const ehBranco = (p: number[]) => p[0] > 210 && p[1] > 210 && p[2] > 210;
+const ehAzulVx = (p: number[]) => p[2] > 200 && p[0] < 60 && p[1] > 90 && p[1] < 200;
+
+describe("ícones VAZXPRESS (modo raiz)", () => {
+  it("app: fundo azul-noite, V branco e X azul presentes", async () => {
+    const px = await pixels(svgDoDesenho("app", "vazxpress"), 200);
+    const fundo = px(100, 14);
+    expect(fundo[2]).toBeGreaterThan(fundo[0]);
+    expect(Math.max(...fundo.slice(0, 3))).toBeLessThan(80);
+    let brancos = 0, azuis = 0;
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) {
+      const p = px(x, y);
+      if (ehBranco(p)) brancos++;
+      if (ehAzulVx(p)) azuis++;
+    }
+    expect(brancos, "o V branco").toBeGreaterThan(800);
+    expect(azuis, "o X e a curva azuis").toBeGreaterThan(1500);
+  });
+  it("app: cantos arredondados transparentes (raio 44)", async () => {
+    const px = await pixels(svgDoDesenho("app", "vazxpress"), 200);
+    expect(px(1, 1)[3]).toBe(0);
+    expect(px(198, 198)[3]).toBe(0);
+  });
+  it("maskable: fundo sangra até a borda", async () => {
+    const px = await pixels(svgDoDesenho("maskable", "vazxpress"), 200);
+    for (const [x, y] of [[0, 0], [199, 0], [0, 199], [199, 199]]) expect(px(x, y)[3]).toBe(255);
+  });
+  it("maskable: o símbolo inteiro cabe no círculo seguro (raio 40%)", async () => {
+    const px = await pixels(svgDoDesenho("maskable", "vazxpress"), 200);
+    let fora = 0;
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) {
+      if (ehTraco(px(x, y)) && Math.hypot(x - 100, y - 100) > 80) fora++;
+    }
+    expect(fora).toBe(0);
+  });
+  it("badge: transparente, silhueta branca, nada encostando na borda", async () => {
+    const px = await pixels(svgDoDesenho("badge", "vazxpress"), 96);
+    expect(px(2, 2)[3]).toBe(0);
+    let brancos = 0;
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) {
+      const p = px(x, y);
+      if (p[3] > 200) {
+        brancos++;
+        expect(p.slice(0, 3)).toEqual([255, 255, 255]);
+      }
+    }
+    expect(brancos).toBeGreaterThan(400);
+    for (let i = 0; i < 96; i++) for (const [x, y] of [[i, 0], [i, 95], [0, i], [95, i]]) expect(px(x, y)[3]).toBe(0);
+  });
+  it("modo multiempresa usa a identidade neutra nos ícones", () => {
+    expect(svgDoDesenho("app", "zxp")).toBe(svgAppIcon());
+    expect(svgDoDesenho("maskable", "zxp")).toBe(svgMaskable());
+    expect(svgDoDesenho("badge", "zxp")).toBe(svgBadge());
+  });
+});
+
+describe("maskable ZXP (identidade neutra, Android)", () => {
   it("fundo sangra até a borda — quem arredonda é o sistema", async () => {
     const px = await pixels(svgMaskable(), 200);
     for (const [x, y] of [[0, 0], [199, 0], [0, 199], [199, 199]]) expect(perto(px(x, y), rgb(MARCA_ONYX))).toBe(true);
@@ -66,7 +134,7 @@ describe("maskable (ícone instalado no Android)", () => {
   });
 });
 
-describe("badge (ícone pequeno da notificação no Android)", () => {
+describe("badge ZXP (identidade neutra, notificação no Android)", () => {
   it("fundo transparente e traço branco — o Android usa só o alfa", async () => {
     const px = await pixels(svgBadge(), 96);
     expect(px(2, 2)[3]).toBe(0);

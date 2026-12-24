@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Gera app/favicon.ico a partir do MESMO desenho de lib/marca.ts.
+ * Gera app/favicon.ico a partir do MESMO desenho de lib/marca.ts — o da
+ * marca da instalação (VAZXPRESS no modo raiz, neutra no multiempresa).
  *
  *   node scripts/gerar-favicon.mjs
  *
@@ -15,11 +16,19 @@
  */
 import { writeFileSync } from "node:fs";
 import sharp from "sharp";
-import { svgFavicon } from "../lib/marca.ts";
+import { marcaDaInstalacao, svgAppIconVx, svgFavicon } from "../lib/marca.ts";
+import { VX_SIMBOLO_PNG_BASE64 } from "../lib/marca-vx-dados.ts";
+
+// A marca da INSTALAÇÃO (lib/marca.ts): raiz = VAZXPRESS; multiempresa =
+// identidade neutra. Na virada pro modo multiempresa, rode de novo com
+// NEXT_PUBLIC_ZXP_MODO_DADOS=tenant — este arquivo é estático e não muda sozinho.
+const desenho = marcaDaInstalacao() === "vazxpress"
+  ? svgAppIconVx(`data:image/png;base64,${VX_SIMBOLO_PNG_BASE64}`)
+  : svgFavicon();
 
 const tamanhos = [16, 32, 48];
 const pngs = await Promise.all(
-  tamanhos.map((t) => sharp(Buffer.from(svgFavicon()), { density: 384 }).resize(t, t).png().toBuffer()),
+  tamanhos.map((t) => sharp(Buffer.from(desenho), { density: 384 }).resize(t, t).png().toBuffer()),
 );
 
 const cabecalho = Buffer.alloc(6);
@@ -41,4 +50,4 @@ const entradas = pngs.map((png, i) => {
   return e;
 });
 writeFileSync(new URL("../app/favicon.ico", import.meta.url), Buffer.concat([cabecalho, ...entradas, ...pngs]));
-console.log(`app/favicon.ico: ${tamanhos.join(", ")} px`);
+console.log(`app/favicon.ico (${marcaDaInstalacao()}): ${tamanhos.join(", ")} px`);

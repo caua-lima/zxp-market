@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
-import { VERSAO_DOS_ICONES, comoDataUri, svgDoDesenho } from "@/lib/marca";
+import { VERSAO_DOS_ICONES } from "@/lib/marca";
+import { comoDataUri, svgDoDesenho } from "@/lib/icone-desenho";
 
 /**
  * Cache de ícone pela versão pedida.

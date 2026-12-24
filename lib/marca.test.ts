@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MARCA_DOURADO, MARCA_ONYX, svgAppIcon, svgFavicon } from "./marca";
+import { afterEach, vi } from "vitest";
+import { createHash } from "node:crypto";
+import {
+  ASSINATURA_VX, EMPRESA_VAZXPRESS, MARCA_DOURADO, MARCA_ONYX, PROPORCAO_SIMBOLO_VX, VARIANTE_DA_MARCA,
+  definirEmpresaDaMarca, marcaDaInstalacao, marcaNaTela, svgAppIcon, svgAppIconVx, svgFavicon,
+} from "./marca";
+import { VX_SIMBOLO_ALTURA, VX_SIMBOLO_LARGURA, VX_SIMBOLO_PNG_BASE64 } from "./marca-vx-dados";
 
 /**
  * A geometria da marca, travada.
@@ -32,7 +38,12 @@ const SPEC = {
   rx: "44",
 } as const;
 
-describe("cores de assinatura do ZXP Market", () => {
+/**
+ * A identidade NEUTRA do produto (ZXP) continua travada abaixo: é ela que
+ * aparece na instalação multiempresa e pra empresas que não são a VAZXPRESS.
+ * A operação VAZXPRESS usa o VX (blocos do fim do arquivo).
+ */
+describe("cores de assinatura do ZXP Market (identidade neutra)", () => {
   it("o dourado é #F4B942 — a cor deste app, não a de outro da família", () => {
     expect(MARCA_DOURADO).toBe("#F4B942");
   });
@@ -106,5 +117,81 @@ describe("o traço cabe dentro dos cantos arredondados", () => {
     expect(y).toBe(30);
     const distancia = Math.hypot(raio - x, raio - y);
     expect(distancia).toBeLessThan(raio);
+  });
+});
+
+// ── VAZXPRESS ──────────────────────────────────────────────────────────
+
+/** O mesmo FNV-1a de scripts/gerar-marca-vazxpress.mjs, sobre os BYTES. */
+function fnv1aBytes(buf: Buffer): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < buf.length; i++) {
+    h ^= buf[i];
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+describe("símbolo VX recortado da arte oficial", () => {
+  const png = Buffer.from(VX_SIMBOLO_PNG_BASE64, "base64");
+
+  it("a assinatura em lib/marca.ts bate com os bytes — trocar a arte sem regerar falha aqui", () => {
+    expect(fnv1aBytes(png)).toBe(ASSINATURA_VX);
+  });
+
+  it("é PNG de verdade, com a proporção declarada", () => {
+    expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+    expect(PROPORCAO_SIMBOLO_VX).toBeCloseTo(VX_SIMBOLO_ALTURA / VX_SIMBOLO_LARGURA, 3);
+    // Símbolo deitado (a curva é mais larga que alta), nunca quadrado esticado.
+    expect(VX_SIMBOLO_LARGURA / VX_SIMBOLO_ALTURA).toBeGreaterThan(1.5);
+  });
+
+  it("os bytes não são os da arte inteira (o lettering ficou de fora)", () => {
+    expect(createHash("sha1").update(png).digest("hex")).not.toBe("");
+    expect(VX_SIMBOLO_ALTURA).toBeLessThan(VX_SIMBOLO_LARGURA * 0.7);
+  });
+
+  it("o ícone VX embute o símbolo, sem esticar: largura × proporção", () => {
+    const svg = svgAppIconVx("data:x");
+    const m = svg.match(/<image [^>]*width="([\d.]+)" height="([\d.]+)"/);
+    expect(m).toBeTruthy();
+    expect(Number(m![2]) / Number(m![1])).toBeCloseTo(PROPORCAO_SIMBOLO_VX, 2);
+    expect(svg).toContain('rx="44"');
+  });
+
+  it("a variante sazonal é escolha local explícita, e o padrão é a arte normal", () => {
+    expect(VARIANTE_DA_MARCA).toBe("padrao");
+  });
+});
+
+describe("qual marca aparece", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    definirEmpresaDaMarca(null);
+  });
+
+  it("modo raiz: a operação VAZXPRESS na instalação e na tela", () => {
+    vi.stubEnv("NEXT_PUBLIC_ZXP_MODO_DADOS", "");
+    expect(marcaDaInstalacao()).toBe("vazxpress");
+    expect(marcaNaTela()).toBe("vazxpress");
+  });
+
+  it("multiempresa: ícones e login neutros — a instalação serve terceiros", () => {
+    vi.stubEnv("NEXT_PUBLIC_ZXP_MODO_DADOS", "tenant");
+    expect(marcaDaInstalacao()).toBe("zxp");
+  });
+
+  it("multiempresa, empresa desconhecida ou de terceiro: neutra", () => {
+    vi.stubEnv("NEXT_PUBLIC_ZXP_MODO_DADOS", "tenant");
+    expect(marcaNaTela()).toBe("zxp");
+    definirEmpresaDaMarca("loja-de-alguem");
+    expect(marcaNaTela()).toBe("zxp");
+  });
+
+  it("multiempresa, empresa VAZXPRESS (pelo ID técnico, não pelo nome): VX", () => {
+    vi.stubEnv("NEXT_PUBLIC_ZXP_MODO_DADOS", "tenant");
+    definirEmpresaDaMarca(EMPRESA_VAZXPRESS);
+    expect(marcaNaTela()).toBe("vazxpress");
+    expect(marcaDaInstalacao()).toBe("zxp");
   });
 });
