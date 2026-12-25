@@ -223,6 +223,9 @@ export function situacaoDaPromocao(cabecalho, botoes = "") {
  *   - "NOVA PROPOSTA PARA GANHAR COMPETITIVIDADE!" (a linha azul, em que o ML
  *     pede um preço menor): mostrar a margem e quanto se perde por venda, e só
  *     contar como oportunidade se ainda sobrarem 10%.
+ *   - PROMOÇÃO ATIVA QUE DEIXA MENOS DE 10%: avisar no topo e na linha, com o que
+ *     fazer pra voltar aos 10%. O cupom da loja ("carrinhos abandonados") fica
+ *     fora da conta: a margem é a mesma que aparece na promoção.
  *
  * E uma regra nossa: na dúvida, dizer que não leu. Nada de "✓" nem de "sem
  * promoção" quando a tela não deu certeza (estado "naoLido").
@@ -506,6 +509,15 @@ export function descontoProprio(amostra, item, precoCheio, minima = MARGEM_MINIM
 const maiorPor = (lista, campo) => lista.reduce((m, o) => (!m || o.conta[campo] > m.conta[campo] ? o : m), null);
 
 /**
+ * A promoção ativa deixa menos que a mínima (com mais de uma ativa, a pior), e como voltar.
+ * @typedef {object} Abaixo
+ * @property {Promocao} caixa
+ * @property {Conta} conta
+ * @property {{ caixa: Promocao, conta: Conta, quando: string } | null} melhor  oferta do ML que já vale, deixa a mínima e rende mais por venda
+ * @property {ReturnType<typeof descontoProprio>} desconto
+ */
+
+/**
  * O que a aba deve dizer de um anúncio.
  *
  * @typedef {object} Analise
@@ -515,6 +527,9 @@ const maiorPor = (lista, campo) => lista.reduce((m, o) => (!m || o.conta[campo] 
  *
  * Com promoção ativa:
  * @property {Promocao} [ativa]
+ * @property {Conta | null} [conta]  a da ativa; null sem custo no Dash
+ * @property {boolean} [semNumeros]  a ativa está sem preço ou sem "Você recebe": não dá pra dizer nada dela
+ * @property {Abaixo | null} [abaixo]
  * @property {{ caixa: Promocao, ganho: number, difPreco: number, comeca: string } | null} [margemMaior]
  *   outra de preço parecido que paga mais; `comeca` ("1/jan") quando ela ainda não está valendo
  * @property {{ caixa: Promocao, conta: Conta | null, perda: number, comeca: string, vale: boolean } | null} [proposta]
@@ -539,14 +554,21 @@ export function analisarAnuncio(a, item = null, hoje = new Date(), minima = MARG
   const caixas = a.caixas || [];
   if (a.pausado) return { estado: "pausado" };
   const ativa = caixas.find((c) => c.situacao === "ativa");
-  if (ativa) return { estado: "ativa", ativa, ...compararComAtiva(ativa, caixas, item, hoje, minima) };
+  if (ativa) {
+    return {
+      estado: "ativa",
+      ativa,
+      conta: contaDaPromocao(ativa, item),
+      semNumeros: caixas.some((c) => c.situacao === "ativa" && (c.precoFinal == null || c.recebeML == null)),
+      abaixo: ativaAbaixo(a, item, hoje, minima),
+      ...compararComAtiva(ativa, caixas, item, hoje, minima),
+    };
+  }
   // Uma caixa que não deu pra entender pode ser a ativa com outro nome: aí não se afirma nada.
   const entendi = (a.vazia || caixas.length > 0) && !caixas.some((c) => c.situacao === "outra");
   if (a.carregando || !entendi) return { estado: "naoLido" };
 
-  const ofertas = caixas.filter((c) => c.situacao === "oferecida")
-    .map((c) => ({ caixa: c, conta: contaDaPromocao(c, item), quando: quandoVale(c.periodo, hoje) }))
-    .filter((o) => o.quando !== "passou");
+  const ofertas = ofertasDoML(caixas, item, hoje);
   const comConta = ofertas.filter((o) => o.conta);
   const servem = comConta.filter((o) => chegaNaMinima(o.conta.margem, minima));
   // O anúncio está sem promoção HOJE: a que já vale resolve; a que só começa depois, só se não houver outra.
@@ -562,6 +584,33 @@ export function analisarAnuncio(a, item = null, hoje = new Date(), minima = MARG
     semCusto: !(Number(item && item.custo) >= CUSTO_MINIMO),
     desconto: descontoProprio(amostraDaLinha(caixas) || a.amostra || null, item, a.precoCheio, minima),
     proxima: programadas[0] || null,
+  };
+}
+
+/** As ofertas do ML que valem hoje ou ainda vão começar, com a conta de cada uma. */
+function ofertasDoML(caixas, item, hoje) {
+  return caixas.filter((c) => c.situacao === "oferecida")
+    .map((c) => ({ caixa: c, conta: contaDaPromocao(c, item), quando: quandoVale(c.periodo, hoje) }))
+    .filter((o) => o.quando !== "passou");
+}
+
+/** @returns {Abaixo | null} */
+function ativaAbaixo(a, item, hoje, minima) {
+  const pior = a.caixas.filter((c) => c.situacao === "ativa")
+    .map((c) => ({ caixa: c, conta: contaDaPromocao(c, item) }))
+    .filter((o) => o.conta && !chegaNaMinima(o.conta.margem, minima))
+    .reduce((m, o) => (!m || o.conta.margem < m.conta.margem ? o : m), null);
+  if (!pior) return null;
+  const { caixa, conta } = pior;
+  const trocas = ofertasDoML(a.caixas, item, hoje)
+    .filter((o) => o.quando === "agora" && o.conta && chegaNaMinima(o.conta.margem, minima) && o.conta.lucro > conta.lucro);
+  const d = descontoProprio(amostraDaLinha(a.caixas) || a.amostra || null, item, a.precoCheio, minima);
+  return {
+    caixa,
+    conta,
+    melhor: maiorPor(trocas, "lucro"),
+    // Preço menor que o de hoje só deixaria mais se o envio barateasse no caminho: isso a tela não garante.
+    desconto: d && d.cabe && d.preco <= caixa.precoFinal ? null : d,
   };
 }
 
@@ -588,33 +637,64 @@ function compararComAtiva(ativa, caixas, item, hoje, minima) {
   return { margemMaior, proposta };
 }
 
+const nomeDa = (c) => c.titulo || "promoção sem nome";
+const emPorcento = (n) => pct(n).replace(",0%", "%");
+
+/** '"Com redução de tarifas": R$ 75,00, margem 22,7%, lucro R$ 17,00 · até 24/jan' */
+function descreverOferta({ caixa, conta, quando }, hoje) {
+  const periodo = lerPeriodo(caixa.periodo, hoje);
+  const quandoTexto = quando === "depois" ? ` · só começa em ${diaMes(periodo.inicio)}`
+    : quando === "semData" ? (caixa.relampago ? " · dura poucas horas" : "")
+      : Number.isFinite(periodo.fim) ? ` · até ${diaMes(periodo.fim)}` : "";
+  return `"${nomeDa(caixa)}": ${reais(caixa.precoFinal)}, margem ${pct(conta.margem)}, lucro ${reais(conta.lucro)}${quandoTexto}`;
+}
+
+/**
+ * As frases da promoção ativa que deixa menos que a mínima, iguais no topo, na linha e na lista.
+ *
+ * Falam em PREÇO, não em "diminua o desconto de 26% pra 25%": o ML arredonda o
+ * desconto pra cima (26,04% aparece "27%"), e a frase não batia com a tela.
+ *
+ * @param {Abaixo} x
+ * @returns {{ resumo: string, acao: string, extra: string }}
+ */
+export function frasesAbaixo({ caixa, conta, melhor, desconto }, hoje = new Date(), minima = MARGEM_MINIMA) {
+  const min = emPorcento(minima);
+  const resumo = `"${nomeDa(caixa)}" a ${reais(caixa.precoFinal)}: ${conta.lucro < 0
+    ? `prejuízo de ${reais(-conta.lucro)} por venda (${pct(conta.margem)})`
+    : `margem ${pct(conta.margem)}, lucro ${reais(conta.lucro)}`}`;
+  // O desconto do próprio vendedor se corrige no lugar; de campanha do ML, a saída é sair.
+  const proprio = /^desconto por porcentagem/i.test(caixa.titulo);
+  const cabe = !!(desconto && desconto.cabe);
+  const subir = cabe && `o preço final de ${reais(caixa.precoFinal)} pra ${reais(desconto.preco)} (${desconto.pct}% de desconto)`;
+  const seu = cabe && `um desconto seu de até ${desconto.pct}% (${reais(desconto.preco)})`;
+  if (melhor) return { resumo, acao: `Troque por ${descreverOferta(melhor, hoje)}`, extra: !cabe ? "" : proprio ? `Ou suba ${subir}` : `Ou ${seu}` };
+  if (cabe) return { resumo, acao: proprio ? `Suba ${subir}: volta a deixar ${min}` : `Saia dela: ${seu} deixa ${min}`, extra: "" };
+  const motivo = desconto ? `qualquer desconto neste anúncio já deixa menos de ${min}` : `abaixo de ${min} não compensa`;
+  return { resumo, acao: `${proprio ? "Tire o desconto" : "Saia dela"}: ${motivo}`, extra: "" };
+}
+
 /**
  * As frases do anúncio sem promoção, iguais no topo, na linha e na lista.
  * @param {Analise} r  com estado "semPromo"
  */
 export function frasesSemPromo(r, hoje = new Date(), minima = MARGEM_MINIMA) {
-  const nome = (c) => c.titulo || "promoção sem nome";
-  const min = pct(minima).replace(",0%", "%");
+  const min = emPorcento(minima);
   let oferta;
   if (r.melhor) {
-    const { caixa, conta, quando } = r.melhor;
-    const periodo = lerPeriodo(caixa.periodo, hoje);
-    const quandoTexto = quando === "depois" ? ` · só começa em ${diaMes(periodo.inicio)}`
-      : quando === "semData" ? (caixa.relampago ? " · dura poucas horas" : "")
-        : Number.isFinite(periodo.fim) ? ` · até ${diaMes(periodo.fim)}` : "";
-    oferta = `Entre em "${nome(caixa)}": ${reais(caixa.precoFinal)}, margem ${pct(conta.margem)}, lucro ${reais(conta.lucro)}${quandoTexto}`;
+    oferta = `Entre em ${descreverOferta(r.melhor, hoje)}`;
   } else if (!r.ofertas) {
     oferta = "O ML não está oferecendo nenhuma promoção pra ele agora";
   } else if (!r.maisPerto) {
     oferta = r.semCusto ? "Sem custo no Estoque do Dash: não dá pra dizer qual oferta compensa"
       : "Não consegui ler os números das ofertas: confira na mão";
   } else {
-    oferta = `Não entre nas ofertas do ML: nenhuma deixa ${min} (a melhor, "${nome(r.maisPerto.caixa)}", deixa ${pct(r.maisPerto.conta.margem)})`;
+    oferta = `Não entre nas ofertas do ML: nenhuma deixa ${min} (a melhor, "${nomeDa(r.maisPerto.caixa)}", deixa ${pct(r.maisPerto.conta.margem)})`;
   }
   const desconto = !r.desconto ? ""
     : r.desconto.cabe ? `Desconto seu: até ${r.desconto.pct}% (${reais(r.desconto.preco)}) ainda deixa ${min}`
       : `Desconto seu não cabe: qualquer um já deixa menos de ${min}`;
   const proxima = !r.proxima ? ""
-    : `Já programada: ${nome(r.proxima.caixa)}${Number.isFinite(r.proxima.inicio) ? `, começa em ${diaMes(r.proxima.inicio)}` : ""}`;
+    : `Já programada: ${nomeDa(r.proxima.caixa)}${Number.isFinite(r.proxima.inicio) ? `, começa em ${diaMes(r.proxima.inicio)}` : ""}`;
   return { oferta, desconto, proxima };
 }

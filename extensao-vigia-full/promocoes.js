@@ -42,6 +42,8 @@
  * conferida (ele estava na 2; o anúncio, na 1). Agora:
  *   - SEM PROMOÇÃO ATIVA: aviso no topo e uma faixa na linha, com a oferta do ML
  *     que compensa e o desconto próprio que ainda deixa 10%;
+ *   - PROMOÇÃO ATIVA QUE DEIXA MENOS DE 10%: idem, com o que fazer pra voltar aos
+ *     10%. O cupom da loja fica fora da conta (escolha do dono);
  *   - "Nova proposta para ganhar competitividade!": margem e quanto se perde por
  *     venda, sempre; só vira oportunidade se ainda sobrarem 10%;
  *   - a LOJA INTEIRA: as outras páginas da lista são lidas com um GET cada (a
@@ -301,7 +303,7 @@
   const assinarUm = (a) => JSON.stringify([a.precoCheio, a.pausado, a.caixas.map((c) => [c.situacao, c.periodo, c.precoFinal, c.recebeML])]);
   const analisar = (a) => M.analisarAnuncio(a, a.mlb && temItens(dados) ? dados.itens[a.mlb] : null);
   /** Sem os custos do Dash só se sabe quem está sem promoção: até o imposto da diferença entre duas ofertas vem de lá. */
-  const pedeAviso = (r) => r.estado === "semPromo" || (temItens(dados) && !!(r.margemMaior || (r.proposta && r.proposta.vale)));
+  const pedeAviso = (r) => r.estado === "semPromo" || (temItens(dados) && !!(r.abaixo || r.margemMaior || (r.proposta && r.proposta.vale)));
   const certo = (a) => certos[a.mlb] === assinarUm(a);
   /** `duvida`: a leitura anterior dizia outra coisa dele. */
   const incerto = (a) => !!a.mlb && !certo(a) && (a.duvida || pedeAviso(analisar(a))) && !desistidos.has(assinarUm(a));
@@ -578,15 +580,18 @@
   // ── O que avisar ──
   /**
    * Tipos, na ordem em que aparecem: "semPromo" (nenhuma promoção ativa),
-   * "margem" (outra de preço parecido paga mais que a ativa) e "comp" (proposta
+   * "abaixo" (a ativa deixa menos de 10%), "margem" (outra de preço parecido
+   * paga mais que a ativa) e "comp" (proposta
    * de competitividade que ainda deixa 10%).
    */
-  const ORDEM = { semPromo: 0, margem: 1, comp: 2 };
+  const ORDEM = { semPromo: 0, abaixo: 1, margem: 2, comp: 3 };
+  /** Os que têm o que consertar ganham uma faixa na linha; os outros, só a etiqueta na promoção. */
+  const temFaixa = (o) => o.tipo === "semPromo" || o.tipo === "abaixo";
   let achados = []; // [{ tipo, chave, a, r, pagina, linha, caixa, ganho }]
   let naoLidos = []; // anúncios em que a tela não deu certeza
   let aConfirmar = []; // com aviso, em página que não está aberta, vistos uma vez só
   let pausados = 0;
-  let semConta = 0; // propostas de competitividade em anúncio sem custo no Dash: não dá pra dizer se deixam 10%
+  let semConta = 0; // com promoção ativa e sem custo no Dash: não dá pra dizer a margem
   let telaParcial = false; // filtro "Ver status" escondendo promoções
   let indo = null; // navegação: { chave, i, saiu } — `saiu` = o anúncio da vez foi resolvido e deixou a lista
   const faixas = new Map(); // linha → { el, html, caixa }
@@ -651,27 +656,35 @@
       if ((t.a.duvida || pedeAviso(r)) && !t.a.el && !certo(t.a)) { (t.a.mlb ? aConfirmar : naoLidos).push(t); continue; }
       const novo = (tipo, caixa, ganho) => achados.push({ ...t, tipo, r, caixa, ganho, chave: `${tipo}|${t.a.mlb}` });
       if (r.estado === "pausado") pausados += 1;
-      else if (r.estado === "naoLido" || (naoBate && t.a.el && r.estado === "semPromo")) naoLidos.push(t);
+      else if (r.estado === "naoLido" || r.semNumeros || (naoBate && t.a.el && r.estado === "semPromo")) naoLidos.push(t);
       else if (r.estado === "semPromo") novo("semPromo", r.melhor ? r.melhor.caixa.el : null, 0);
       else if (temItens(dados)) {
-        if (r.proposta && !r.proposta.conta) semConta += 1;
-        if (r.margemMaior) novo("margem", r.margemMaior.caixa.el, r.margemMaior.ganho);
+        if (!r.conta) semConta += 1;
+        const troca = r.abaixo && r.abaixo.melhor;
+        if (r.abaixo) novo("abaixo", troca ? troca.caixa.el : null, -r.abaixo.conta.margem);
+        // Um conselho por anúncio: se a faixa já diz por qual trocar, os outros dois não entram.
+        if (r.margemMaior && !troca) novo("margem", r.margemMaior.caixa.el, r.margemMaior.ganho);
         const p = r.proposta;
-        if (p && p.vale && !(r.margemMaior && r.margemMaior.caixa === p.caixa)) novo("comp", p.caixa.el, p.conta.margem);
+        if (p && p.vale && !troca && !(r.margemMaior && r.margemMaior.caixa === p.caixa)) novo("comp", p.caixa.el, p.conta.margem);
         else if (p && !p.vale) t.recusada = p; // mostra a perda na linha, sem contar como oportunidade
       }
     }
     achados.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo] || (x.pagina ?? 0) - (y.pagina ?? 0) || y.ganho - x.ganho);
   }
 
-  /** As frases do anúncio sem promoção. Sem os custos do Dash não dá pra escolher a oferta — e isso não é "sem custo no Estoque". */
-  function frases(o) {
+  /** O que a faixa, o topo e a lista dizem: o problema, o que fazer e o resto. */
+  function dizer(o) {
+    if (o.tipo === "abaixo") {
+      const { resumo, acao, extra } = M.frasesAbaixo(o.r.abaixo);
+      return { titulo: `▼ PROMOÇÃO ATIVA ${o.r.abaixo.conta.lucro < 0 ? "DÁ PREJUÍZO" : "DEIXA MENOS DE 10%"} · ${resumo}`, resumo, acao, outras: [extra].filter(Boolean) };
+    }
     const f = M.frasesSemPromo(o.r);
+    // Sem os custos do Dash não dá pra escolher a oferta — e isso não é "sem custo no Estoque".
     if (!temItens(dados) && o.r.ofertas) f.oferta = dados && dados.erro ? `Sem os custos do Dash (${dados.erro}): não dá pra dizer qual oferta compensa` : "Buscando os custos no Dash pra dizer qual oferta compensa…";
-    return f;
+    return { titulo: `⚠ SEM PROMOÇÃO ATIVA${o.a.precoCheio ? ` · vendendo a ${M.reais(o.a.precoCheio)}, preço cheio` : ""}`, resumo: "", acao: f.oferta, outras: [f.desconto, f.proxima].filter(Boolean) };
   }
 
-  // Faixa na linha do anúncio sem promoção: em cima das ofertas, com o que fazer.
+  // Faixa na linha do anúncio com o que consertar: em cima das promoções, com o que fazer.
   function porFaixa(o) {
     let f = faixas.get(o.linha);
     if (!f) {
@@ -687,15 +700,15 @@
       faixas.set(o.linha, f);
     }
     f.caixa = o.caixa;
-    const t = frases(o);
-    const html = `<div class="zxp-faixa-tit">⚠ SEM PROMOÇÃO ATIVA${o.a.precoCheio ? ` · vendendo a ${M.reais(o.a.precoCheio)}, preço cheio` : ""}</div>
-      <div><b>${esc(t.oferta)}</b>${o.caixa ? ' <button type="button" class="zxp-link" data-acao="oferta">Ver a oferta ↓</button>' : ""}</div>
-      ${[t.desconto, t.proxima].filter(Boolean).map((x) => `<div>${esc(x)}</div>`).join("")}`;
+    const t = dizer(o);
+    const html = `<div class="zxp-faixa-tit">${esc(t.titulo)}</div>
+      <div><b>${esc(t.acao)}</b>${o.caixa ? ' <button type="button" class="zxp-link" data-acao="oferta">Ver a oferta ↓</button>' : ""}</div>
+      ${t.outras.map((x) => `<div>${esc(x)}</div>`).join("")}`;
     if (f.html !== html) { f.el.innerHTML = html; f.html = html; }
     // Entra no FIM e o CSS mostra em cima (order: -1). Como primeiro filho, se o ML ainda estivesse
     // montando a página, o React dele tomaria a faixa pela lista de promoções e escreveria dentro dela.
     noFim(o.linha.querySelector(".sc-list-collapsible-row") || o.linha, [f.el]);
-    if (!o.linha.hasAttribute("data-zxp-sem")) o.linha.setAttribute("data-zxp-sem", "");
+    if (!o.linha.hasAttribute("data-zxp-aviso")) o.linha.setAttribute("data-zxp-aviso", "");
   }
 
   /** Etiqueta de uma caixa: o que ela é perto da ativa (ou, sem ativa, a que compensa). */
@@ -703,8 +716,8 @@
     const lista = new Map();
     for (const o of achados) {
       if (!o.caixa) continue;
-      if (o.tipo === "semPromo") {
-        const { conta } = o.r.melhor;
+      if (temFaixa(o)) {
+        const { conta } = (o.r.abaixo || o.r).melhor;
         lista.set(o.caixa, { tipo: "melhor", texto: `★ Compensa: sobra ${M.pct(conta.margem)}`, dica: "Das ofertas do ML pra este anúncio que deixam 10% ou mais, é a de maior lucro por venda." });
       } else if (o.tipo === "margem") {
         const { ativa, margemMaior: m } = o.r;
@@ -759,13 +772,13 @@
     procurar(todos);
     if (!terminouDeMontar()) { desenharCard(); agendarConferencia(); return; }
 
-    // Anúncio sem promoção: faixa na linha.
+    // Anúncio com o que consertar: faixa na linha.
     const comFaixa = new Set();
-    for (const o of achados) if (o.tipo === "semPromo" && o.linha && o.linha.isConnected) { comFaixa.add(o.linha); porFaixa(o); }
+    for (const o of achados) if (temFaixa(o) && o.linha && o.linha.isConnected) { comFaixa.add(o.linha); porFaixa(o); }
     for (const [linha, f] of [...faixas]) {
       if (comFaixa.has(linha)) continue;
       f.el.remove();
-      linha.removeAttribute("data-zxp-sem");
+      linha.removeAttribute("data-zxp-aviso");
       faixas.delete(linha);
     }
 
@@ -896,15 +909,16 @@
   let htmlCard = "";
   function desenharCard() {
     const de = (tipo) => achados.filter((o) => o.tipo === tipo);
-    const [sem, margem, comp] = [de("semPromo"), de("margem"), de("comp")];
+    const [sem, abaixo, margem, comp] = [de("semPromo"), de("abaixo"), de("margem"), de("comp")];
     const falta = pendencia();
-    const cor = sem.length ? "alerta" : margem.length ? "verde" : comp.length ? "azul" : "";
+    const cor = sem.length || abaixo.length ? "alerta" : margem.length ? "verde" : comp.length ? "azul" : "";
     const classe = `zxp-card${cor ? ` zxp-card-${cor}` : ""}`;
     if (card.className !== classe) card.className = classe;
     let html;
     if (cardMinimizado) {
       html = [
         sem.length ? `⚠ ${sem.length} sem promoção` : "",
+        abaixo.length ? `▼ ${abaixo.length} abaixo de 10%` : "",
         margem.length ? `▲ ${margem.length} com margem maior` : "",
         comp.length ? `◆ ${plural(comp.length, "proposta", "propostas")} com 10%` : "",
       ].filter(Boolean).join(" · ") || (!falta ? `ZXP ✓ ${plural(lidos(), "anúncio", "anúncios")}` : conferindo ? "ZXP · conferindo…" : "ZXP · falta conferir");
@@ -918,8 +932,13 @@
       const blocos = [];
       if (sem.length) {
         blocos.push(bloco(`⚠ ${plural(sem.length, "anúncio", "anúncios")} SEM PROMOÇÃO ATIVA`, sem.slice(0, 3)
-          .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${esc(frases(o).oferta)}`)
+          .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${esc(dizer(o).acao)}`)
           .concat(sem.length > 3 ? [`e mais ${sem.length - 3}`] : [])));
+      }
+      if (abaixo.length) {
+        blocos.push(bloco(`▼ ${plural(abaixo.length, "promoção ativa deixa", "promoções ativas deixam")} MENOS DE 10%`, abaixo.slice(0, 3)
+          .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${o.r.abaixo.conta.lucro < 0 ? "prejuízo" : `deixa ${M.pct(o.r.abaixo.conta.margem)}`}. ${esc(dizer(o).acao)}`)
+          .concat(abaixo.length > 3 ? [`e mais ${abaixo.length - 3}`] : [])));
       }
       if (margem.length) {
         const soma = margem.reduce((s, o) => s + o.ganho, 0);
@@ -934,7 +953,7 @@
         const ativos = lidos() - pausados - naoLidos.length - aConfirmar.length;
         blocos.push(!lidos() ? bloco("ZXP · conferindo as promoções…", [])
           : falta ? bloco(`ZXP · nada pra avisar em ${plural(ativos, "anúncio", "anúncios")} até aqui`, [])
-            : bloco(`ZXP ✓ ${ativos === 1 ? "o anúncio está" : `os ${ativos} anúncios estão`} com promoção ativa`, [`Nenhuma outra oferta de preço parecido paga mais, e nenhuma proposta de competitividade deixa 10%${semConta ? ` (fora ${plural(semConta, "proposta", "propostas")} de anúncio sem custo no Dash)` : ""}.`]));
+            : bloco(`ZXP ✓ ${ativos === 1 ? "o anúncio está" : `os ${ativos} anúncios estão`} com promoção ativa`, [`Todas deixam 10% ou mais${semConta ? ` (fora ${plural(semConta, "anúncio", "anúncios")} sem custo no Dash)` : ""}. Nenhuma outra oferta de preço parecido paga mais, e nenhuma proposta de competitividade deixa 10%.`]));
       }
       const desde = Math.min(...[...paginas.values()].map((g) => g.em));
       const rodape = falta
@@ -973,7 +992,7 @@
     [data-zxp-op] { --zxp-rgb: 0,166,80; animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
     [data-zxp-op="comp"] { --zxp-rgb: 41,104,200; }
     [data-zxp-atual] { outline: 3px dashed #00a650; outline-offset: 4px; }
-    [data-zxp-sem] { box-shadow: inset 5px 0 0 #c2410c; }
+    [data-zxp-aviso] { box-shadow: inset 5px 0 0 #c2410c; }
     .zxp-op-tag { margin-top:6px;padding:3px 8px;border-radius:6px;font:700 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;background:#00a650;color:#fff; }
     .zxp-op-comp { background:#2968c8; } .zxp-op-nota { background:#f0f0f0;color:#555;font-weight:600; }
     .zxp-faixa { order:-1;margin:12px 0 0;padding:9px 12px;border-radius:8px;border:1px solid #f3b391;background:#fff3ec;color:#5f2409;font:500 13px/1.5 system-ui,-apple-system,sans-serif; }
@@ -1013,7 +1032,8 @@
     fundo.className = "zxp-modal-fundo";
     fundo.innerHTML = `<div class="zxp-modal" role="dialog" aria-label="Promoções pra olhar">
       <h2>Promoções pra olhar</h2>
-      ${secao("semPromo", "alerta", "⚠ Sem promoção ativa", (o) => Object.values(frases(o)).filter(Boolean).map(esc).join("<br>"))}
+      ${secao("semPromo", "alerta", "⚠ Sem promoção ativa", (o) => [dizer(o).acao, ...dizer(o).outras].map(esc).join("<br>"))}
+      ${secao("abaixo", "alerta", "▼ Promoção ativa deixa menos de 10%", (o) => [dizer(o).resumo, dizer(o).acao, ...dizer(o).outras].map(esc).join("<br>"))}
       ${secao("margem", "verde", "▲ Outra promoção paga mais, com preço parecido", (o) => `${M.reais(o.r.ativa.precoFinal)} → ${M.reais(o.r.margemMaior.caixa.precoFinal)} (${esc(o.r.margemMaior.caixa.titulo)}): +${M.reais(o.ganho)} por venda${comeca(o.r.margemMaior)}`)}
       ${secao("comp", "azul", "◆ Proposta de competitividade que ainda deixa 10%", (o) => `${M.reais(o.r.ativa.precoFinal)} → ${M.reais(o.r.proposta.caixa.precoFinal)}: ${difPorVenda(o.r.proposta.perda)}, sobra ${M.pct(o.r.proposta.conta.margem)}${comeca(o.r.proposta)}`)}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
@@ -1112,8 +1132,8 @@
   }
 
   const tirarAtual = () => document.querySelectorAll("[data-zxp-atual]").forEach((b) => b.removeAttribute("data-zxp-atual"));
-  /** Onde parar a tela: no anúncio sem promoção, a faixa (diz o que fazer); nos outros, a promoção. */
-  const focoDe = (o) => (o.tipo === "semPromo" ? faixas.get(o.linha)?.el || o.linha : o.caixa || o.linha);
+  /** Onde parar a tela: na faixa, que diz o que fazer; nos que não têm faixa, na promoção. */
+  const focoDe = (o) => (temFaixa(o) ? faixas.get(o.linha)?.el || o.linha : o.caixa || o.linha);
   const IDA = "zxpIda";
   let navToken = 0;
   async function irPara(i) {
@@ -1179,6 +1199,7 @@
     } else if (indo) {
       const o = achados[indo.i];
       const oque = o.tipo === "semPromo" ? '<span style="color:#b93a08">sem promoção</span>'
+        : o.tipo === "abaixo" ? `<span style="color:#b93a08">ativa deixa ${M.pct(o.r.abaixo.conta.margem)}</span>`
         : o.tipo === "margem" ? `<span style="color:#008a43">+${M.reais(o.ganho)}</span>`
           : `<span style="color:#2968c8">competitividade, sobra ${M.pct(o.r.proposta.conta.margem)}</span>`;
       html = `<span>${indo.i + 1} de ${achados.length} · ${oque} · ${esc(nomeCurto(o.a))} ${numeroDo(o.a)}</span>
