@@ -32,7 +32,12 @@
  *    `player_role` de cada ação (o "tudo certo" e o "com problema" ficam aí).
  * Venda não entregue: nos casos de dez/2026 NÃO há reclamação (`claimId`
  * vazio). O que diz que o pacote voltou é o envio do pedido, `/shipments/{id}`:
- * `status_history.date_returned`.
+ * `status_history.date_returned` ou o subestado `returned` de `not_delivered`
+ * — no primeiro dia no ar, os dois pacotes assim já tinham voltado (o dono
+ * confirmou), e a data vinha vazia.
+ * Reclamação que o ML encerrou SEM devolução (ex.: "não recebi", resolvida
+ * com reembolso) e o envio do pedido entregue ao comprador: o produto ficou
+ * com ele (confirmado pelo dono em 24/12/2026) — não vai voltar.
  *
  * ─── A REGRA ───────────────────────────────────────────────────────────
  *
@@ -82,11 +87,12 @@ export type EnvioDeVolta = { tipo: string; status: string; substatus: string; de
 export type Revisao = { status: string; condicao: string; vendedor: string; faltando: number };
 
 /** Cada leitura sabe se deu certo (`ok`): o que falhou nunca vira "não tem". */
-export type LeituraDaReclamacao = { ok: boolean; status: string; acoesDoVendedor: string[]; prazo: string };
-export type LeituraDaDevolucao = { ok: boolean; existe: boolean; id: string; status: string; envios: EnvioDeVolta[]; voltam: number | null; temRevisao: boolean };
-export type LeituraDasRevisoes = { ok: boolean; itens: Revisao[] };
-export type LeituraDoHistorico = { ok: boolean; acoes: string[] };
-export type LeituraDoEnvio = { ok: boolean; status: string; substatus: string; devolvidoEm: string };
+/** `http` só vem quando a leitura falhou (0 = sem resposta): é o que aparece no resumo. */
+export type LeituraDaReclamacao = { ok: boolean; http?: number; status: string; acoesDoVendedor: string[]; prazo: string };
+export type LeituraDaDevolucao = { ok: boolean; http?: number; existe: boolean; id: string; status: string; envios: EnvioDeVolta[]; voltam: number | null; temRevisao: boolean };
+export type LeituraDasRevisoes = { ok: boolean; http?: number; itens: Revisao[] };
+export type LeituraDoHistorico = { ok: boolean; http?: number; acoes: string[] };
+export type LeituraDoEnvio = { ok: boolean; http?: number; status: string; substatus: string; devolvidoEm: string };
 
 /** O que se leu no ML de uma devolução. Campo ausente = não foi consultado. */
 export type EstadoNoML = {
@@ -100,7 +106,7 @@ export type EstadoNoML = {
 // ─── Leitura das respostas do ML (`http` 0 = sem resposta) ──────────────
 
 export function lerReclamacao(http: number, json: unknown): LeituraDaReclamacao {
-  if (http !== 200) return { ok: false, status: "", acoesDoVendedor: [], prazo: "" };
+  if (http !== 200) return { ok: false, http, status: "", acoesDoVendedor: [], prazo: "" };
   const c = obj(json);
   const jogadores = lista(c.players).map(obj);
   const vendedor = jogadores.find((p) => minusculo(p.role) === "respondent") ?? jogadores.find((p) => minusculo(p.type) === "seller");
@@ -116,7 +122,7 @@ export function lerReclamacao(http: number, json: unknown): LeituraDaReclamacao 
 export function lerDevolucaoDoML(http: number, json: unknown, mlb: string): LeituraDaDevolucao {
   const vazia = { existe: false, id: "", status: "", envios: [], voltam: null, temRevisao: false };
   if (http === 404) return { ok: true, ...vazia };
-  if (http !== 200) return { ok: false, ...vazia };
+  if (http !== 200) return { ok: false, http, ...vazia };
   const raiz = obj(json);
   const d = Array.isArray(json) ? obj(json[0]) : raiz.id == null && Array.isArray(raiz.data) ? obj(raiz.data[0]) : raiz;
   const envios: EnvioDeVolta[] = lista(d.shipments).map(obj).map((s) => ({
@@ -142,7 +148,7 @@ export function lerDevolucaoDoML(http: number, json: unknown, mlb: string): Leit
 /** A conferência. 404 = ainda não há conferência registrada. */
 export function lerRevisoes(http: number, json: unknown): LeituraDasRevisoes {
   if (http === 404) return { ok: true, itens: [] };
-  if (http !== 200) return { ok: false, itens: [] };
+  if (http !== 200) return { ok: false, http, itens: [] };
   const raiz = Array.isArray(json) ? json : lista(obj(json).reviews);
   const itens = raiz.map(obj).flatMap((r) => lista(r.resource_reviews).map(obj)).map((x) => ({
     status: minusculo(x.status), condicao: minusculo(x.product_condition), vendedor: minusculo(x.seller_status),
@@ -154,7 +160,7 @@ export function lerRevisoes(http: number, json: unknown): LeituraDasRevisoes {
 /** As ações já feitas na reclamação — só as do vendedor (ou sem papel informado). */
 export function lerHistorico(http: number, json: unknown): LeituraDoHistorico {
   if (http === 404) return { ok: true, acoes: [] };
-  if (http !== 200) return { ok: false, acoes: [] };
+  if (http !== 200) return { ok: false, http, acoes: [] };
   const raiz = Array.isArray(json) ? json : lista(obj(json).data ?? obj(json).results);
   const acoes = raiz.map(obj)
     .filter((a) => { const papel = minusculo(a.player_role); return !papel || papel === "respondent"; })
@@ -163,7 +169,7 @@ export function lerHistorico(http: number, json: unknown): LeituraDoHistorico {
 }
 
 export function lerEnvio(http: number, json: unknown): LeituraDoEnvio {
-  if (http !== 200) return { ok: false, status: "", substatus: "", devolvidoEm: "" };
+  if (http !== 200) return { ok: false, http, status: "", substatus: "", devolvidoEm: "" };
   const e = obj(json);
   return { ok: true, status: minusculo(e.status), substatus: minusculo(e.substatus), devolvidoEm: txt(obj(e.status_history).date_returned) };
 }
@@ -239,13 +245,20 @@ export function vereditoDaDevolucao(e: EstadoNoML, agora: number): Veredito {
     return { tipo: "esperar", motivo: "esperando o comprador mandar de volta" };
   }
 
-  // 3) Venda não entregue: o envio do pedido diz quando voltou.
+  // 3) Venda não entregue (ou reclamação sem devolução): o envio do pedido.
   const en = e.envioDoPedido;
   if (en?.ok) {
     const t = Date.parse(en.devolvidoEm);
     if (Number.isFinite(t) && t <= agora + 5 * 60000) return { tipo: "chegou", quantidade: null, motivo: `o ML marcou o pacote como devolvido a você em ${diaBR(en.devolvidoEm)}` };
+    if (en.status === "not_delivered" && en.substatus === "returned") return { tipo: "chegou", quantidade: null, motivo: "o ML marcou o pacote não entregue como devolvido a você" };
     if (PERDIDO[en.substatus]) return { tipo: "extraviado", motivo: `o ML informou que o pacote foi ${PERDIDO[en.substatus]}` };
     if (en.status === "not_delivered") return { tipo: "esperar", motivo: "não entregue — o pacote está voltando pra você" };
+    if (en.status === "delivered" && r?.ok && dv?.ok && !dv.existe) {
+      if (r.status === "closed") return { tipo: "nao_vai_chegar", motivo: "o ML encerrou a reclamação sem pedir devolução — o produto ficou com o comprador" };
+      return { tipo: "esperar", motivo: "o comprador abriu reclamação — esperando o ML resolver" };
+    }
+    if (dv && !dv.ok) return { tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo" };
+    if (r && !r.ok) return { tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo" };
     return { tipo: "esperar", motivo: "ainda sem notícia do pacote no ML" };
   }
   const falhou = (en && !en.ok) || (r && !r.ok) || (dv && !dv.ok);
@@ -256,18 +269,20 @@ export function vereditoDaDevolucao(e: EstadoNoML, agora: number): Veredito {
  * O que veio do ML, em uma linha e só com estados (nada do comprador) — fica
  * na devolução pra se conferir a leitura.
  */
+const semLeitura = (nome: string, http?: number) => `${nome}: sem leitura (${http ? `HTTP ${http}` : "sem resposta"})`;
+
 export function resumoDoEstado(e: EstadoNoML): string {
   const partes: string[] = [];
-  if (e.reclamacao) partes.push(e.reclamacao.ok ? `reclamação ${e.reclamacao.status || "?"}${e.reclamacao.acoesDoVendedor.length ? ` [${e.reclamacao.acoesDoVendedor.join(",")}]` : ""}` : "reclamação: sem leitura");
+  if (e.reclamacao) partes.push(e.reclamacao.ok ? `reclamação ${e.reclamacao.status || "?"}${e.reclamacao.acoesDoVendedor.length ? ` [${e.reclamacao.acoesDoVendedor.join(",")}]` : ""}` : semLeitura("reclamação", e.reclamacao.http));
   if (e.devolucao) {
     const d = e.devolucao;
-    partes.push(!d.ok ? "devolução: sem leitura" : !d.existe ? "sem devolução" : `devolução ${d.status || "?"}${d.envios.length ? ` (${d.envios.map((s) => `${s.tipo || "envio"} ${s.status || "?"}${s.substatus ? `/${s.substatus}` : ""}${s.destino ? `→${s.destino}` : ""}`).join("; ")})` : ""}${d.voltam != null ? ` volta ${d.voltam}` : ""}`);
+    partes.push(!d.ok ? semLeitura("devolução", d.http) : !d.existe ? "sem devolução" : `devolução ${d.status || "?"}${d.envios.length ? ` (${d.envios.map((s) => `${s.tipo || "envio"} ${s.status || "?"}${s.substatus ? `/${s.substatus}` : ""}${s.destino ? `→${s.destino}` : ""}`).join("; ")})` : ""}${d.voltam != null ? ` volta ${d.voltam}` : ""}`);
   }
-  if (e.revisoes) partes.push(e.revisoes.ok ? `conferência ${e.revisoes.itens.length ? e.revisoes.itens.map((i) => [i.vendedor, i.condicao, i.status].filter(Boolean).join("/") || "?").join("; ") : "—"}` : "conferência: sem leitura");
-  if (e.historico) partes.push(e.historico.ok ? `ações ${e.historico.acoes.length ? e.historico.acoes.join(",") : "—"}` : "ações: sem leitura");
+  if (e.revisoes) partes.push(e.revisoes.ok ? `conferência ${e.revisoes.itens.length ? e.revisoes.itens.map((i) => [i.vendedor, i.condicao, i.status].filter(Boolean).join("/") || "?").join("; ") : "—"}` : semLeitura("conferência", e.revisoes.http));
+  if (e.historico) partes.push(e.historico.ok ? `ações ${e.historico.acoes.length ? e.historico.acoes.join(",") : "—"}` : semLeitura("ações", e.historico.http));
   if (e.envioDoPedido) {
     const s = e.envioDoPedido;
-    partes.push(s.ok ? `envio ${s.status || "?"}${s.substatus ? `/${s.substatus}` : ""}${s.devolvidoEm ? ` devolvido ${s.devolvidoEm.slice(0, 16)}` : ""}` : "envio: sem leitura");
+    partes.push(s.ok ? `envio ${s.status || "?"}${s.substatus ? `/${s.substatus}` : ""}${s.devolvidoEm ? ` devolvido ${s.devolvidoEm.slice(0, 16)}` : ""}` : semLeitura("envio", s.http));
   }
   return partes.join(" · ").slice(0, 400);
 }

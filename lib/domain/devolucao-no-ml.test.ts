@@ -141,6 +141,12 @@ describe("venda não entregue (sem reclamação: o envio do pedido)", () => {
     const v = vereditoDaDevolucao({ envioDoPedido: lerEnvio(200, { status: "not_delivered", substatus: "returned", status_history: { date_returned: "2026-12-26T10:00:00.000-03:00" } }) }, AGORA);
     expect(v).toEqual({ tipo: "chegou", quantidade: null, motivo: "o ML marcou o pacote como devolvido a você em 26/12" });
   });
+  it("o ML marcou 'não entregue · devolvido' sem a data: Chegou (os casos reais de 24/12 já tinham voltado)", () => {
+    const v = vereditoDaDevolucao({ envioDoPedido: lerEnvio(200, { status: "not_delivered", substatus: "returned", status_history: { date_returned: null } }) }, AGORA);
+    expect(v).toEqual({ tipo: "chegou", quantidade: null, motivo: "o ML marcou o pacote não entregue como devolvido a você" });
+    // Voltando ainda não é chegada.
+    expect(vereditoDaDevolucao({ envioDoPedido: lerEnvio(200, { status: "not_delivered", substatus: "returning_to_sender" }) }, AGORA).tipo).toBe("esperar");
+  });
   it("data de devolução no futuro ou inválida: não sobe", () => {
     expect(vereditoDaDevolucao({ envioDoPedido: lerEnvio(200, { status: "not_delivered", status_history: { date_returned: "2027-01-05T10:00:00Z" } }) }, AGORA).tipo).toBe("esperar");
     expect(vereditoDaDevolucao({ envioDoPedido: lerEnvio(200, { status: "not_delivered", status_history: { date_returned: "ontem" } }) }, AGORA).tipo).toBe("esperar");
@@ -158,6 +164,14 @@ describe("venda não entregue (sem reclamação: o envio do pedido)", () => {
       envioDoPedido: lerEnvio(200, { status: "not_delivered", status_history: { date_returned: "2026-12-25T18:00:00.000-03:00" } }),
     };
     expect(vereditoDaDevolucao(e, AGORA)).toMatchObject({ tipo: "chegou", quantidade: null });
+    // Entregue ao comprador e a reclamação encerrada sem devolução: ficou com ele.
+    const ficou = { reclamacao: reclamacao("closed"), devolucao: lerDevolucaoDoML(404, null, MLB), envioDoPedido: lerEnvio(200, { status: "delivered" }) };
+    expect(vereditoDaDevolucao(ficou, AGORA)).toEqual({ tipo: "nao_vai_chegar", motivo: "o ML encerrou a reclamação sem pedir devolução — o produto ficou com o comprador" });
+    // Reclamação ainda aberta: o ML pode pedir a devolução.
+    expect(vereditoDaDevolucao({ ...ficou, reclamacao: reclamacao("opened") }, AGORA)).toEqual({ tipo: "esperar", motivo: "o comprador abriu reclamação — esperando o ML resolver" });
+    // Sem ler a devolução, não decide — e diz o que falhou.
+    expect(vereditoDaDevolucao({ ...ficou, devolucao: lerDevolucaoDoML(400, null, MLB) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo" });
+    expect(vereditoDaDevolucao({ ...ficou, reclamacao: lerReclamacao(0, null) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo" });
     // Sem o envio, reclamação encerrada sem devolução NÃO vira "não vai chegar": o pacote pode estar voltando.
     expect(vereditoDaDevolucao({ reclamacao: reclamacao("closed"), devolucao: lerDevolucaoDoML(404, null, MLB) }, AGORA))
       .toEqual({ tipo: "esperar", motivo: "ainda sem notícia do ML" });
@@ -190,6 +204,11 @@ describe("quando conferir", () => {
     expect(conclusaoVisivel({ conclusao: { tipo: "problema", texto: "x", em: AGORA - 8 * 86400000 } }, AGORA)).toBe(false);
     expect(conclusaoVisivel({}, AGORA)).toBe(false);
   });
+});
+
+it("o resumo diz o código da leitura que falhou", () => {
+  const r = resumoDoEstado({ reclamacao: reclamacao("closed"), devolucao: lerDevolucaoDoML(400, null, MLB), envioDoPedido: lerEnvio(0, null) });
+  expect(r).toBe("reclamação closed · devolução: sem leitura (HTTP 400) · envio: sem leitura (sem resposta)");
 });
 
 it("o resumo do que veio do ML só tem estados", () => {

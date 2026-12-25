@@ -318,6 +318,7 @@ export const TOPICOS: Topico[] = [
       + "e o ML encerrou como recebida. Venda não entregue volta quando o ML marca o pacote como devolvido a você. "
       + "Em cada caso chega um aviso no celular.\n\n"
       + "Se você marcar no ML que chegou com problema, ela não volta pro anúncio e o custo do produto entra no DRE como perda. "
+      + "Reclamação que o ML encerra sem pedir devolução (o produto ficou com o comprador) sai da lista sozinha. "
       + "Se o pacote chegar antes de o ML resolver, use o “Chegou” no Estoque.",
     relacionados: ["devolucao"],
   },

@@ -236,6 +236,18 @@ describe("devolução resolvida pelo ML, do começo ao fim", () => {
     expect(avariasDesfeitas).toEqual(["9"]);
   });
 
+  it("reclamação encerrada sem devolução e pacote entregue ao comprador: sai da lista sem mexer no anúncio", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    banco.set("devolucoes_ml/9", { claimId: "6" });
+    respostas.set("/post-purchase/v1/claims/6", { status: 200, body: { id: 6, status: "closed", players: [] } });
+    comEnvio({ status: "delivered" });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([]);
+    expect(dev()).toMatchObject({ claimId: "6", encerrada: true, chegaram: 0, conclusao: { tipo: "nao_vai_chegar" } });
+    expect(avisos.map((a) => a.dedupeKey)).toEqual([`devolucao-ml:nao_vai_chegar:${ID}`]);
+    expect(perguntas).toEqual(["/post-purchase/v1/claims/6", "/post-purchase/v2/claims/6/returns", "/shipments/900"]);
+  });
+
   it("você já marcou 'Chegou' em 1 de 2 e o ML encerra dizendo que volta 1: não sobe de novo", async () => {
     cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 2 });
     expect((await chegouDevolucao(ID, 1, "dono")).ok).toBe(true);
