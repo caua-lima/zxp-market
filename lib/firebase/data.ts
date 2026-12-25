@@ -120,13 +120,16 @@ async function chamarMembros(metodo: "POST" | "PATCH" | "DELETE", corpo?: unknow
 /**
  * A empresa de quem está logado, perguntada ao servidor no login (modo
  * empresa). A partir daqui os caminhos do navegador apontam pro dado dela.
- * Devolve null se a pessoa não pertence a empresa nenhuma.
+ * Devolve null se a pessoa não pertence a empresa nenhuma. LANÇA se o servidor
+ * não respondeu ou falhou: sem resposta não se sabe se ela tem empresa.
  */
 export async function carregarEmpresaDaSessao(): Promise<string | null> {
   if (!modoEmpresaAtivo()) return null;
   const { authedFetch } = await import("@/lib/api/authed-fetch");
   const r = await authedFetch("/api/sessao", { cache: "no-store" }).catch(() => null);
-  const sessao = r && r.ok ? ((await r.json().catch(() => ({}))) as { tenantId?: string; nomeDaEmpresa?: string }) : {};
+  // 401 é o token que não veio ou venceu (rede), não falta de empresa; quem não tem empresa recebe 403.
+  if (!r || r.status === 401 || r.status >= 500) throw new Error(`sessao sem resposta (${r?.status ?? "rede"})`);
+  const sessao = r.ok ? ((await r.json().catch(() => ({}))) as { tenantId?: string; nomeDaEmpresa?: string }) : {};
   const tenantId = String(sessao.tenantId ?? "") || null;
   definirEmpresaDoNavegador(tenantId);
   definirNomeDaEmpresa(sessao.nomeDaEmpresa ?? null);

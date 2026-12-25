@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/lib/firebase/auth-context";
 import {
@@ -16,6 +16,8 @@ import { podeCapacidade } from "@/lib/domain/capacidades";
 import CriarEmpresa from "@/components/CriarEmpresa";
 import { FaixaVerComo } from "@/components/VerComo";
 import CrieSuaSenha from "@/components/CrieSuaSenha";
+import TelaDeAviso from "@/components/TelaDeAviso";
+import { verificarAteResponder } from "@/lib/domain/verificacao-de-acesso";
 
 /** "Ver como": a pessoa cuja visão o Master está olhando (components/VerComo.tsx). */
 export type VisaoSimulada = { email: string; displayName: string; papel: Papel };
@@ -106,6 +108,9 @@ function readCachedAccess(email: string): AccessResult | null {
 
     const cached = JSON.parse(raw) as AccessCache;
     if (cached.email !== email) return null;
+    // Só o "liberado" adianta a tela. Um "negado" guardado é conferido de novo
+    // antes de aparecer: o cadastro pode ter sido criado há um minuto.
+    if (!cached.granted) return null;
     if (Date.now() - cached.checkedAt > ACCESS_CACHE_TTL_MS) return null;
 
     return {
@@ -146,6 +151,9 @@ function writeCachedAccess(result: AccessResult) {
 export function AccessGuard({ children }: { children: React.ReactNode }) {
   const { user, signOut } = useAuth();
   const [access, setAccess] = useState<AccessResult | null>(null);
+  /** A conferência falhou (sem conexão), o que é diferente de ter sido negada. */
+  const [falha, setFalha] = useState<{ email: string; vezes: number; tentando: boolean } | null>(null);
+  const tentarAgora = useRef<() => void>(() => {});
   // "Ver como" do Master — lido da aba do navegador; só vale pra quem é Master de verdade.
   const [visaoSalva, setVisaoSalva] = useState<VisaoSimulada | null>(() => (typeof window === "undefined" ? null : lerVisaoSalva()));
   const verComo = (v: VisaoSimulada | null) => {
@@ -163,110 +171,100 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function check(u: User, cached: AccessResult | null) {
-      try {
-        if (!email) {
-          if (!cancelled) {
-            setAccess((prev) =>
-              prev && prev.email === "" ? prev : { email: "", granted: false, entry: null },
-            );
-          }
-          return;
-        }
-
-        /**
-         * Modo empresa (segundo cliente): primeiro descobre a EMPRESA de quem
-         * logou (o servidor sabe; o navegador não lê memberships). Sem empresa,
-         * sem acesso. O "bootstrap" do primeiro dono é do modelo de empresa
-         * única — empresa nova nasce pelo script de criação, com dono.
-         */
-        const modoEmpresa = modoEmpresaAtivo();
-        if (modoEmpresa) {
-          const empresa = await carregarEmpresaDaSessao();
-          if (cancelled) return;
-          if (!empresa) {
-            setAccess((prev) =>
-              prev && prev.email === email && prev.granted === false ? prev : { email, granted: false, entry: null },
-            );
-            return;
-          }
-        }
-
-        const bootstrap = modoEmpresa ? { ownerEmail: "" } : await getAccessBootstrap();
-        if (cancelled) return;
-
-        if (!bootstrap) {
-          /**
-           * O navegador PEDE o bootstrap; quem decide e o servidor.
-           *
-           * Este bloco gravava `role: "owner"` direto, e as regras do Firestore
-           * permitiam isso a qualquer autenticado enquanto o config nao
-           * existisse. Quem abrisse o app logado virava dono do painel.
-           *
-           * Recusa nao vira acesso: cai no fluxo normal de "sem permissao".
-           */
-          const erro = await bootstrapAccessOwner();
-          if (cancelled) return;
-          if (!erro) {
-            const newEntry: AccessEntry = {
-              email,
-              role: "owner",
-              displayName: u.displayName ?? undefined,
-              photoURL: u.photoURL ?? undefined,
-            };
-            const nextAccess = { email, granted: true, entry: newEntry };
-            writeCachedAccess(nextAccess);
-            setAccess((prev) =>
-              prev && prev.email === email && prev.granted === true ? prev : nextAccess,
-            );
-            return;
-          }
+      if (!email) {
+        if (!cancelled) {
           setAccess((prev) =>
-            prev && prev.email === email && prev.granted === false
-              ? prev
-              : { email, granted: false, entry: null },
+            prev && prev.email === "" ? prev : { email: "", granted: false, entry: null },
+          );
+        }
+        return;
+      }
+
+      /**
+       * Modo empresa (segundo cliente): primeiro descobre a EMPRESA de quem
+       * logou (o servidor sabe; o navegador não lê memberships). Sem empresa,
+       * sem acesso. O "bootstrap" do primeiro dono é do modelo de empresa
+       * única — empresa nova nasce pelo script de criação, com dono.
+       */
+      const modoEmpresa = modoEmpresaAtivo();
+      if (modoEmpresa) {
+        const empresa = await carregarEmpresaDaSessao();
+        if (cancelled) return;
+        if (!empresa) {
+          setAccess((prev) =>
+            prev && prev.email === email && prev.granted === false ? prev : { email, granted: false, entry: null },
           );
           return;
         }
+      }
 
-        // Sincroniza o nome de exibição do Google — mas NÃO a foto: o usuário
-        // pode ter subido uma foto customizada (comprimida, guardada no
-        // Firestore), e sincronizar a do Google aqui sobrescreveria ela toda
-        // vez que a sessão recarregasse.
-        if (cached?.granted) {
+      const bootstrap = modoEmpresa ? { ownerEmail: "" } : await getAccessBootstrap();
+      if (cancelled) return;
+
+      if (!bootstrap) {
+        /**
+         * O navegador PEDE o bootstrap; quem decide e o servidor.
+         *
+         * Este bloco gravava `role: "owner"` direto, e as regras do Firestore
+         * permitiam isso a qualquer autenticado enquanto o config nao
+         * existisse. Quem abrisse o app logado virava dono do painel.
+         *
+         * Recusa nao vira acesso: cai no fluxo normal de "sem permissao".
+         */
+        const erro = await bootstrapAccessOwner();
+        if (cancelled) return;
+        if (!erro) {
+          const newEntry: AccessEntry = {
+            email,
+            role: "owner",
+            displayName: u.displayName ?? undefined,
+            photoURL: u.photoURL ?? undefined,
+          };
+          const nextAccess = { email, granted: true, entry: newEntry };
+          writeCachedAccess(nextAccess);
+          setAccess((prev) =>
+            prev && prev.email === email && prev.granted === true ? prev : nextAccess,
+          );
+          return;
+        }
+        setAccess((prev) =>
+          prev && prev.email === email && prev.granted === false
+            ? prev
+            : { email, granted: false, entry: null },
+        );
+        return;
+      }
+
+      // Sincroniza o nome de exibição do Google — mas NÃO a foto: o usuário
+      // pode ter subido uma foto customizada (comprimida, guardada no
+      // Firestore), e sincronizar a do Google aqui sobrescreveria ela toda
+      // vez que a sessão recarregasse.
+      if (cached?.granted) {
+        if (u.displayName) {
+          import("@/lib/firebase/data").then(({ updateAccessEntry }) =>
+            updateAccessEntry(email, { displayName: u.displayName ?? undefined }),
+          );
+        }
+      }
+
+      const found = await checkAccess(email);
+      if (cancelled) return;
+
+      if (!cancelled) {
+        if (found) {
           if (u.displayName) {
             import("@/lib/firebase/data").then(({ updateAccessEntry }) =>
               updateAccessEntry(email, { displayName: u.displayName ?? undefined }),
             );
           }
-        }
-
-        const found = await checkAccess(email);
-        if (cancelled) return;
-
-        if (!cancelled) {
-          if (found) {
-            if (u.displayName) {
-              import("@/lib/firebase/data").then(({ updateAccessEntry }) =>
-                updateAccessEntry(email, { displayName: u.displayName ?? undefined }),
-              );
-            }
-            const nextAccess = { email, granted: true, entry: found };
-            writeCachedAccess(nextAccess);
-            setAccess((prev) =>
-              prev && prev.email === email && prev.granted === true && prev.entry === found
-                ? prev
-                : nextAccess,
-            );
-          } else {
-            const nextAccess = { email, granted: false, entry: null };
-            writeCachedAccess(nextAccess);
-            setAccess((prev) =>
-              prev && prev.email === email && prev.granted === false ? prev : nextAccess,
-            );
-          }
-        }
-      } catch {
-        if (!cancelled) {
+          const nextAccess = { email, granted: true, entry: found };
+          writeCachedAccess(nextAccess);
+          setAccess((prev) =>
+            prev && prev.email === email && prev.granted === true && prev.entry === found
+              ? prev
+              : nextAccess,
+          );
+        } else {
           const nextAccess = { email, granted: false, entry: null };
           writeCachedAccess(nextAccess);
           setAccess((prev) =>
@@ -276,7 +274,14 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
       }
     }
 
-    async function hydrateAndCheck(u: User) {
+    function negar() {
+      if (cancelled) return;
+      const nextAccess = { email, granted: false, entry: null };
+      writeCachedAccess(nextAccess);
+      setAccess(nextAccess);
+    }
+
+    function hydrateAndCheck(u: User) {
       /**
        * Modo empresa: o acesso em cache NÃO libera a tela. Ele não diz de qual
        * empresa é (nem de qual modo — um "liberado" da operação antiga ficava
@@ -289,15 +294,30 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
 
       if (!cancelled) {
         setAccess(cached ?? null);
+        setFalha(null);
       }
 
-      await check(u, cached);
+      /**
+       * Falha não é recusa (lib/domain/verificacao-de-acesso.ts): quem já estava
+       * com a tela aberta pelo cache continua nela, e quem não estava vê o
+       * aviso de conexão enquanto a conferência se repete.
+       */
+      return verificarAteResponder({
+        conferir: () => check(u, cached),
+        aoRecusar: negar,
+        aoFalhar: (vezes) => setFalha({ email, vezes, tentando: false }),
+        aoTentar: () => setFalha((f) => (f ? { ...f, tentando: true } : f)),
+      });
     }
 
-    void hydrateAndCheck(user);
+    const verificacao = hydrateAndCheck(user);
+    tentarAgora.current = verificacao.agora;
+    window.addEventListener("online", verificacao.agora);
 
     return () => {
       cancelled = true;
+      verificacao.parar();
+      window.removeEventListener("online", verificacao.agora);
     };
   }, [user]);
 
@@ -306,6 +326,9 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
   const currentEmail = user.email?.toLowerCase() ?? "";
   const isPending = !access || access.email !== currentEmail;
 
+  if (isPending && falha?.email === currentEmail) {
+    return <SemConexaoScreen vezes={falha.vezes} tentando={falha.tentando} onTentar={() => tentarAgora.current()} onLogout={signOut} />;
+  }
   if (isPending) return <LoadingScreen />;
   if (!access.granted) {
     // S24: com o cadastro aberto, quem ainda não tem empresa cria a sua.
@@ -381,6 +404,23 @@ function LoadingScreen() {
       <p style={{ fontSize: ".9rem" }}>Verificando acesso…</p>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
+  );
+}
+
+/** A conferência do acesso não teve resposta. Repete sozinha; os botões são pra quem não quer esperar. */
+function SemConexaoScreen({ vezes, tentando, onTentar, onLogout }: { vezes: number; tentando: boolean; onTentar: () => void; onLogout: () => void }) {
+  return (
+    <TelaDeAviso
+      codigo="Sem conexão"
+      titulo="Não consegui confirmar seu acesso"
+      texto={`O banco de dados não respondeu. É falha de conexão, não falta de permissão. Estou tentando de novo, e o app abre assim que voltar.${vezes >= 3 ? " Se o app estiver aberto em outra aba, feche a outra." : ""}`}
+      acoes={
+        <>
+          <button type="button" className="btn btn-primary" onClick={onTentar} disabled={tentando}>{tentando ? "Tentando…" : "Tentar agora"}</button>
+          <button type="button" className="btn btn-ghost" onClick={onLogout}>Trocar conta / Sair</button>
+        </>
+      }
+    />
   );
 }
 
