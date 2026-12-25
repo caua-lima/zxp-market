@@ -25,6 +25,7 @@ import { useAccess } from "@/components/tabs/AccessGuard";
 import TelaHeader from "@/components/TelaHeader";
 import { resumirEstadoDaTela } from "@/lib/domain/estado-da-tela";
 import EntradaMassaModal from "@/components/tabs/estoque/EntradaMassaModal";
+import SomarNosAnunciosModal from "@/components/tabs/estoque/SomarNosAnunciosModal";
 import DestinacaoPanel from "@/components/tabs/estoque/Destinacao";
 import { calcularCompra, custoComDesconto, descontoValido } from "@/lib/domain/preco-com-desconto";
 import { comSkuAnterior } from "@/lib/domain/indice-sku";
@@ -85,6 +86,8 @@ export default function EstoqueTab({ uid, data }: { uid: string; data: UserData 
   const [remessasIgnoradas, setRemessasIgnoradas] = useState<Set<string>>(new Set());
   const [movModal, setMovModal] = useState<{ product: Product; tipo: MovimentoTipo } | null>(null);
   const [entradaMassa, setEntradaMassa] = useState(false);
+  /** Somar compra nos anúncios de agência: `{}` pelo menu; com `chegou`, depois de uma entrada em massa. */
+  const [somarNosAnuncios, setSomarNosAnuncios] = useState<{ chegou?: Record<string, number> } | null>(null);
   const [agenciasProduct, setAgenciasProduct] = useState<Product | null>(null);
   const [agendarProduct, setAgendarProduct] = useState<Product | null>(null);
   const [transferirDe, setTransferirDe] = useState<Product | null>(null);
@@ -424,6 +427,7 @@ export default function EstoqueTab({ uid, data }: { uid: string; data: UserData 
           { rotulo: "Imposto em massa", onClick: () => setImpostoMassa(true) },
           { rotulo: "Editar nome e SKU em massa", onClick: () => setNomeSkuMassa(true) },
           { rotulo: "＋ Entrada em massa", onClick: () => setEntradaMassa(true) },
+          { rotulo: "Somar compra nos anúncios", onClick: () => setSomarNosAnuncios({}) },
         ] : []}
       />
 
@@ -822,7 +826,17 @@ export default function EstoqueTab({ uid, data }: { uid: string; data: UserData 
           estoqueML={estoqueML}
           reservas={reservas}
           onClose={() => setEntradaMassa(false)}
-          onSaved={() => setEntradaMassa(false)}
+          onSaved={(chegou) => { setEntradaMassa(false); setSomarNosAnuncios({ chegou }); }}
+        />
+      )}
+
+      {somarNosAnuncios && (
+        <SomarNosAnunciosModal
+          produtos={data.products}
+          estoqueML={estoqueML}
+          chegou={somarNosAnuncios.chegou}
+          onClose={() => setSomarNosAnuncios(null)}
+          onMudou={() => void carregarEstoque()}
         />
       )}
 

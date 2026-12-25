@@ -25,7 +25,8 @@ export default function EntradaMassaModal({ produtos, estoqueML, reservas, onClo
   /** Reservas pro Full — a parte já fora do anúncio de agência ainda está em casa e entra na base. */
   reservas?: ReadonlyMap<string, { reservadoForaDoAnuncio?: number }>;
   onClose: () => void;
-  onSaved: () => void;
+  /** Recebe quantas unidades entraram em cada produto — é o que a tela oferece somar nos anúncios. */
+  onSaved: (chegou: Record<string, number>) => void;
 }) {
   const [data, setData] = useState(todayISO());
   const [obs, setObs] = useState("");
@@ -155,7 +156,7 @@ export default function EntradaMassaModal({ produtos, estoqueML, reservas, onClo
     }
     setSalvando(false);
     if (errosAoSalvar.length) { setFalhas(errosAoSalvar); return; }
-    onSaved();
+    onSaved(Object.fromEntries(resultado.linhas.map((l) => [l.produtoId, l.quantidade])));
   }
 
   return (
