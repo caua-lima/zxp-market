@@ -34,6 +34,27 @@
  *     que mudou é redesenhado (antes, a cada 10 min a página esperava o Dash
  *     responder pra mostrar qualquer margem).
  *
+ * ─── O QUE ELA AVISA, E O QUE ELA NÃO AFIRMA (25/12/2026) ────────────────
+ *
+ * O dono abriu esta aba com um anúncio sem promoção nenhuma e o topo dizia
+ * "ZXP ✓". Eram três cegueiras: anúncio sem promoção ativa era pulado, a
+ * proposta azul de competitividade nunca era lida, e só a página aberta era
+ * conferida (ele estava na 2; o anúncio, na 1). Agora:
+ *   - SEM PROMOÇÃO ATIVA: aviso no topo e uma faixa na linha, com a oferta do ML
+ *     que compensa e o desconto próprio que ainda deixa 10%;
+ *   - "Nova proposta para ganhar competitividade!": margem e quanto se perde por
+ *     venda, sempre; só vira oportunidade se ainda sobrarem 10%;
+ *   - a LOJA INTEIRA: as outras páginas da lista são lidas com um GET cada (a
+ *     mesma página que o ML abriria), guardadas por 15 min;
+ *   - o ML às vezes responde diferente por um instante: aviso de página que não
+ *     está aberta só aparece (ou some) depois de visto igual em duas leituras;
+ *   - "✓" só com todos os anúncios lidos e entendidos. Página que não abriu,
+ *     tela em formato novo ou o filtro "Ver status" escondendo promoção: o
+ *     topo diz o que falta conferir, em vez de dizer que está tudo certo.
+ *
+ * As regras estão em margem-promocao.js › analisarAnuncio (testadas); aqui é
+ * só ler a tela e desenhar.
+ *
  * Content script não pode ser módulo: a conta entra por import() dinâmico
  * (por isso margem-promocao.js está em web_accessible_resources).
  */
@@ -41,7 +62,13 @@
   const M = await import(chrome.runtime.getURL("margem-promocao.js"));
   const COR = { saudavel: "#00a650", atencao: "#b37400", prejuizo: "#f23d4f" };
   const FUNDO = { saudavel: "#e6f7ed", atencao: "#fff4dc", prejuizo: "#feecee" };
-  const NOSSO = ".zxp-margem, .zxp-op-tag, .zxp-margem-modal";
+  const NOSSO = ".zxp-margem, .zxp-op-tag, .zxp-margem-modal, .zxp-faixa";
+  /**
+   * CADA PROMOÇÃO é uma caixa — e a "Nova proposta para ganhar competitividade!"
+   * (fundo azul) é uma caixa DENTRO da ativa, com as próprias colunas. Ler "a
+   * coluna 3 da caixa" pegava sempre a da ativa, e a proposta ficava sem margem.
+   */
+  const CAIXA = '.sc-list-collapsible-row__promotion-box, [class*="promotion-box__suggested-discount"]';
 
   let dados = null; // { itens: { MLB…: { nome, custo, impostoPct } }, metaMargem, em } | { erro }
   let versaoDados = 0; // muda quando os custos mudam: as marcas são redesenhadas no lugar
@@ -72,13 +99,32 @@
     if (!forcar && dados && novo && !novo.erro && novo.em === dados.em) { atualizarBotao(); return; }
     dados = novo;
     versaoDados++;
-    assinaturaOps = "";
     atualizarBotao();
     agendar();
   }
 
-  const colunaDe = (box, n) => [...box.querySelectorAll('[class*="promotion-box__column__"]')]
-    .find((c) => [...c.classList].some((k) => k.endsWith(`promotion-box__column__${n}`)));
+  // ── Leitura da tela (só lê; nada aqui escreve na página) ──
+  const texto = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+
+  /**
+   * Os textos de um pedaço da página, UM POR NÓ, na ordem, sem as nossas marcas.
+   * É igual com a caixa aberta, recolhida ("Conferir mais promoções") ou numa
+   * página lida por fora; o innerText cola tudo quando a caixa está recolhida
+   * ("5 a 18/janPROGRAMADA") e o status não era reconhecido.
+   */
+  function textos(el) {
+    const lista = [];
+    const anda = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = anda.nextNode(); n; n = anda.nextNode()) {
+      const t = n.data.replace(/\s+/g, " ").trim();
+      if (t && !n.parentElement.closest(NOSSO)) lista.push(t);
+    }
+    return lista;
+  }
+
+  const caixaDe = (el) => el.parentElement && el.parentElement.closest(CAIXA);
+  const colunaDe = (caixa, n) => [...caixa.querySelectorAll('[class*="promotion-box__column__"]')]
+    .find((c) => caixaDe(c) === caixa && [...c.classList].some((k) => k.endsWith(`promotion-box__column__${n}`)));
 
   /**
    * Preço final da promoção: o PRIMEIRO texto da coluna 3. Ler o innerText da
@@ -87,52 +133,351 @@
    */
   const precoDaColuna = (col3) => {
     const el = col3.querySelector('[class*="column__line__text"]') || col3.querySelector('[class*="promotion-box__column__line"]');
-    return M.lerReais(el ? el.textContent : col3.innerText);
+    return M.lerReais(el ? el.textContent : textos(col3).join(" "));
   };
 
-  // ── Leitura da tela (só lê; nada aqui escreve na página) ──
-  function lerTela() {
-    const porLinha = new Map(); // linha → { mlb, nome, caixas: [] }
-    const caixas = [];
-    for (const box of document.querySelectorAll(".sc-list-collapsible-row__promotion-box")) {
-      const col1 = colunaDe(box, 1);
-      const col3 = colunaDe(box, 3);
-      const col4 = colunaDe(box, 4);
-      if (!col3 || !col4) continue;
-      const linha = box.closest(".sc-list-row");
-      let info = linha ? porLinha.get(linha) : null;
-      if (linha && !info) {
-        const desc = linha.querySelector(".sc-list-description") || linha;
-        const texto = desc.innerText;
-        info = { mlb: M.mlbDaLinha(texto), nome: (texto.split("\n").find((s) => s.trim()) || "").trim(), caixas: [] };
-        porLinha.set(linha, info);
-      }
-      const valorRecebe = col4.querySelector(".ps-total-charges-with-tooltip__value-container");
-      // O detalhe do ⓘ (escondido na página): de onde sai o envio que o ML descontou.
-      const detalhe = col4.querySelector(".ps-simulator-detail-content");
-      const c = {
-        box,
-        col4,
-        mlb: info ? info.mlb : null,
-        precoFinal: precoDaColuna(col3),
-        recebe: M.lerReais(valorRecebe ? valorRecebe.textContent : col4.innerText),
-        fretePagina: detalhe ? M.freteDoDetalhe(detalhe.textContent) : null,
-        recebeML: null,
-        ajusteFrete: 0,
-        freteReal: null,
-        situacao: "outra",
-        titulo: "",
+  /**
+   * Os anúncios de uma página da lista: a da tela, ou outra baixada por fora
+   * (lerPagina). Vai pela LINHA, não pela caixa: anúncio sem oferta nenhuma não
+   * tem caixa, e é justamente o que mais precisa de aviso.
+   *
+   * `detalhes`: a tarifa e o envio de cada promoção, na página baixada (na tela,
+   * estão no ⓘ de cada uma).
+   */
+  function lerTela(raiz = document, detalhes = null) {
+    const linhas = [];
+    for (const el of raiz.querySelectorAll(".sc-list-row")) {
+      const desc = el.querySelector(".sc-list-description");
+      const caixas = [...el.querySelectorAll(CAIXA)].filter((c) => c.closest(".sc-list-row") === el);
+      const esqueleto = caixas.filter((c) => c.className.includes("--skeleton"));
+      const a = {
+        el,
+        mlb: M.mlbDaLinha(texto(desc && desc.querySelector(".sc-list-description__id")) || texto(desc || el)),
+        nome: texto(desc && desc.querySelector(".sc-list-description__title")) || (desc ? textos(desc)[0] : "") || "",
+        sku: texto(desc && desc.querySelector(".sc-list-description__sku")).replace(/^SKU\s*/i, ""),
+        precoCheio: M.lerReais(texto(desc && desc.querySelector(".sc-list-description__price-text"))),
+        pausado: el.classList.contains("sc-list-row--inactive"),
+        vazia: el.querySelector('[class*="empty-state-box"]') != null,
+        carregando: esqueleto.length > 0,
+        caixas: [],
       };
-      if (col1) {
-        const cab = col1.innerText;
-        const botoes = [...box.querySelectorAll("button,a")].filter((b) => !b.closest(NOSSO)).map((b) => b.innerText).join(" | ");
-        c.situacao = M.situacaoDaPromocao(cab, botoes);
-        c.titulo = cab.replace(/\s+/g, " ").replace(/\b(ATIVA|PROGRAMADA)\b/g, "").replace(/Nova proposta!?/i, "").trim();
+      if (!a.mlb && !caixas.length) continue; // linha que ainda está carregando
+      for (const caixa of caixas) {
+        if (esqueleto.includes(caixa)) continue;
+        const col1 = colunaDe(caixa, 1);
+        const col3 = colunaDe(caixa, 3);
+        const col4 = colunaDe(caixa, 4);
+        const botoes = [...caixa.querySelectorAll("button, a")].filter((b) => caixaDe(b) === caixa && !b.closest(NOSSO)).map(texto).join(" | ");
+        const valor = col4 && col4.querySelector(".ps-total-charges-with-tooltip__value-container");
+        const precoFinal = col3 ? precoDaColuna(col3) : null;
+        const recebeML = col4 ? M.lerReais(valor ? valor.textContent : textos(col4).join(" ")) : null;
+        // O detalhe do ⓘ (escondido na página): de onde saem a tarifa e o envio que o ML descontou.
+        const detalhe = texto(col4 && col4.querySelector(".ps-simulator-detail-content"))
+          || (detalhes && detalhes.get(M.chaveDoDetalhe(a.mlb, precoFinal, recebeML))) || "";
+        a.caixas.push({
+          el: caixa,
+          col4: col4 || null,
+          mlb: a.mlb,
+          ...M.lerCabecalho(textos(col1 || caixa), botoes),
+          precoFinal,
+          recebeML,
+          fretePagina: M.freteDoDetalhe(detalhe),
+          tarifa: M.tarifaDoDetalhe(detalhe),
+          reducao: M.reducaoDoDetalhe(detalhe),
+        });
       }
-      caixas.push(c);
-      if (info) info.caixas.push(c);
+      linhas.push(a);
     }
-    return { caixas, linhas: [...porLinha.values()] };
+    const quantos = texto(raiz.querySelector(".sc-list-navbar-right__results-quantity")).match(/\d[\d.]*/);
+    const paginasDaLista = [...raiz.querySelectorAll('[class*="andes-pagination__button"]')].map((b) => Number(texto(b))).filter((n) => n > 0);
+    return { linhas, total: quantos ? Number(quantos[0].replace(/\./g, "")) : null, ultima: Math.max(1, ...paginasDaLista) };
+  }
+
+  /**
+   * DUAS FONTES: o que reconheci pelos textos e o status que o ML manda nos dados
+   * da página. Se o ML mudar a cara da promoção ativa, os textos dizem "nenhuma" e
+   * os dados dizem 24: aí a leitura não serve, em vez de virar 24 avisos falsos.
+   * Caixa que não entendi pode ser a que falta (o anúncio dela já é apontado).
+   */
+  const dadosDe = (doc) => {
+    const bloco = [...doc.scripts].find((s) => s.textContent.includes('"costs"'));
+    return bloco ? M.dadosDaPagina(bloco.textContent) : null;
+  };
+  const quantas = (linhas, situacao) => linhas.flatMap((a) => a.caixas).filter((c) => c.situacao === situacao).length;
+  function bate(linhas, extra) {
+    if (!extra || extra.ativas == null) return true;
+    const ativas = quantas(linhas, "ativa");
+    return ativas <= extra.ativas && extra.ativas <= ativas + quantas(linhas, "outra");
+  }
+  let conferiDados = false; // só na abertura: depois, os dados não acompanham o que muda na tela
+  let naoBate = false;
+
+  /**
+   * "Ver status (3)" escolhe QUAIS promoções aparecem em cada linha (Ativas,
+   * Programadas, Elegíveis). Com "Ativas" desmarcado nenhuma linha mostra a
+   * ativa, e a loja inteira pareceria sem promoção (conferido: 24 ativas viram
+   * 0). Com qualquer uma escondida, a tela não serve pra concluir nada.
+   */
+  let statusTodos = 3;
+  function escondePromocoes() {
+    // Linha em que o filtro escondeu tudo: o ML põe no lugar um aviso com esta classe.
+    if (document.querySelector('.sc-list-row [class*="display-options-empty-state"]')) return true;
+    const b = [...document.querySelectorAll(".sc-quick-filter__dropdown-trigger")].find((x) => /^Ver status/i.test(texto(x)));
+    const marcados = b && texto(b).match(/\((\d+)\)/);
+    if (!marcados) return false;
+    statusTodos = Math.max(statusTodos, Number(marcados[1]));
+    return Number(marcados[1]) < statusTodos;
+  }
+
+  // ── A loja inteira: a página da tela mais as outras, lidas por fora ──
+  const VALE_POR = 15 * 60000; // página lida há menos que isso não é pedida de novo
+  const VALE_NA_TELA = 30 * 60000; // com a aba aberta e parada na sua frente
+  const POR_PAGINA = 25;
+  const LIMITE_PAGINAS = 20;
+  const GUARDADO = "zxpPromos";
+  const paginas = new Map(); // nº → { em, total, ultima, tela, anuncios, mudou, mexida }
+  let totalDaLoja = null; // o total e a última página, na leitura mais nova
+  let ultimaPagina = 1;
+  let conferindo = false;
+  let lendoDeNovo = false; // a leitura de agora é pra confirmar
+  let erroPaginas = null; // { n, texto } da página que não abriu
+  let falhou = false; // alguma leitura da última volta deu errado
+  let ultimaTentativa = 0;
+  const horarios = []; // das leituras por fora que ninguém pediu
+
+  const naAba = () => /\/anuncios\/lista\/promos/.test(location.pathname);
+  /** O nº da página da lista completa que está na tela; null com busca, filtro ou outra ordem. */
+  function paginaNaTela() {
+    const q = new URLSearchParams(location.search);
+    if (["search", "filters", "sort", "calendarFilter"].some((k) => q.get(k))) return null;
+    return Number(texto(document.querySelector(".andes-pagination__button--current"))) || Number(q.get("page")) || 1;
+  }
+  const quantasPaginas = () => Math.min(LIMITE_PAGINAS, Math.max(ultimaPagina, totalDaLoja ? Math.ceil(totalDaLoja / POR_PAGINA) : 1));
+  /** Anúncios diferentes: a lista muda de ordem, e um que trocou de página entre duas leituras aparece duas vezes. */
+  const lidos = () => new Set([...paginas].flatMap(([n, g]) => g.anuncios.map((a, i) => a.mlb || `${n}/${i}`))).size;
+  const temTodos = () => totalDaLoja != null && lidos() >= totalDaLoja;
+  /** Lida com outro total: entrou ou saiu anúncio depois, e a lista toda andou. */
+  const velha = (n) => { const g = paginas.get(n); return !!g && g.total != null && g.total !== totalDaLoja; };
+  const paginasQueFaltam = () => Array.from({ length: quantasPaginas() }, (_, i) => i + 1).filter((n) => (paginas.has(n) ? velha(n) : !temTodos()));
+  const lojaCompleta = () => temTodos() && !paginasQueFaltam().length;
+  let relida = false; // nesta volta já reli as guardadas por causa de anúncio que trocou de página
+  const faltouAnuncio = () => totalDaLoja != null && !temTodos() && !relida;
+  function guardarPagina(n, g) {
+    paginas.set(n, g);
+    const nova = [...paginas.values()].filter((x) => x.total != null).reduce((a, b) => (a && a.em >= b.em ? a : b), null);
+    if (nova) { totalDaLoja = nova.total; ultimaPagina = nova.ultima; }
+  }
+
+  /** Cópia sem os elementos da tela: é o que se guarda de uma página que não está aberta. */
+  const semTela = (a) => ({ ...a, el: null, caixas: a.caixas.map((c) => ({ ...c, el: null, col4: null })) });
+  const assinar = (anuncios) => JSON.stringify(anuncios
+    .map((a) => [a.mlb, a.precoCheio, a.pausado, a.caixas.map((c) => [c.situacao, c.titulo, c.periodo, c.precoFinal, c.recebeML])])
+    .sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+
+  /**
+   * A leitura nova diz a mesma coisa que está na tela? De vez em quando o ML manda
+   * a página sem parte das propostas azuis (25/12/2026: vieram 3 de 10, e as 10 em
+   * todas as leituras seguintes). Faltar proposta não quer dizer que ele mudou algo.
+   */
+  function mesmaPagina(tela, nova) {
+    const azuis = (l) => l.flatMap((a) => a.caixas.filter((c) => c.competitividade).map((c) => `${a.mlb}|${c.precoFinal}|${c.recebeML}`));
+    const resto = (l) => assinar(l.map((a) => ({ ...a, caixas: a.caixas.filter((c) => !c.competitividade) })));
+    const naTela = new Set(azuis(tela));
+    return resto(tela) === resto(nova) && azuis(nova).every((k) => naTela.has(k));
+  }
+
+  /**
+   * DUAS LEITURAS IGUAIS ANTES DE AFIRMAR (25/12/2026). De vez em quando o ML
+   * responde diferente por um instante: numa leitura uma meia apareceu "pagando
+   * mais", e nas 36 seguintes não. Então:
+   *   - aviso de página que NÃO está aberta só aparece, ou some, depois de visto
+   *     igual em duas leituras. O confirmado fica guardado: enquanto os números
+   *     forem os mesmos, não custa leitura a mais;
+   *   - na página aberta vale o que está na tela, na hora, e uma leitura por fora
+   *     confirma. "O ML mudou esta página" também só com duas leituras iguais.
+   */
+  let certos = {}; // MLB → o anúncio com aviso, como foi visto igual em duas leituras
+  const desistidos = new Set(); // lidos três vezes sem duas iguais
+  const assinarUm = (a) => JSON.stringify([a.precoCheio, a.pausado, a.caixas.map((c) => [c.situacao, c.periodo, c.precoFinal, c.recebeML])]);
+  const analisar = (a) => M.analisarAnuncio(a, a.mlb && temItens(dados) ? dados.itens[a.mlb] : null);
+  /** Sem os custos do Dash só se sabe quem está sem promoção: até o imposto da diferença entre duas ofertas vem de lá. */
+  const pedeAviso = (r) => r.estado === "semPromo" || (temItens(dados) && !!(r.margemMaior || (r.proposta && r.proposta.vale)));
+  const certo = (a) => certos[a.mlb] === assinarUm(a);
+  /** `duvida`: a leitura anterior dizia outra coisa dele. */
+  const incerto = (a) => !!a.mlb && !certo(a) && (a.duvida || pedeAviso(analisar(a))) && !desistidos.has(assinarUm(a));
+  /** Página com aviso por confirmar. A que mudou com ela aberta (`mexida`) não: foi você mexendo, e o ML por trás pode estar atrasado. */
+  const incerta = (n) => { const g = paginas.get(n); return !!g && !g.mexida && n <= quantasPaginas() && g.anuncios.some(incerto); };
+  const faltaConfirmar = () => [...paginas.keys()].some(incerta);
+  const faltaLer = () => paginasQueFaltam().length > 0 || faltouAnuncio() || faltaConfirmar();
+
+  /** Compara uma leitura com as anteriores da mesma página: o que tem (ou tinha) aviso e veio igual está confirmado. */
+  function confirmar(anuncios, anteriores) {
+    let novo = false;
+    for (const a of anuncios) {
+      const antes = anteriores.filter((v) => v.mlb && v.mlb === a.mlb);
+      if (!pedeAviso(analisar(a)) && !antes.some((v) => v.duvida || pedeAviso(analisar(v)))) continue;
+      const s = assinarUm(a);
+      if (!antes.some((v) => assinarUm(v) === s)) a.duvida = true;
+      else if (certos[a.mlb] !== s) { certos[a.mlb] = s; novo = true; }
+    }
+    if (novo) try { chrome.storage.local.set({ promosCertos: certos }).catch(() => {}); } catch { /* extensão trocada */ }
+  }
+
+  function guardarTela(lida, n) {
+    if (n != null) {
+      if (erroPaginas && erroPaginas.n === n) { erroPaginas = null; falhou = false; } // a que não abria está na tela
+      const tela = `${lida.total}|${assinar(lida.linhas)}`;
+      const g = paginas.get(n);
+      const mesma = !!g && g.tela === tela;
+      // O ML já tem outra versão desta página, lida depois que ela abriu: vale a mais nova.
+      if (!(mesma && g.mudou)) {
+        const quando = mesma ? { em: g.em, total: g.total, ultima: g.ultima } : { em: Date.now(), total: lida.total, ultima: lida.ultima };
+        guardarPagina(n, { ...quando, tela, anuncios: lida.linhas, mexida: !!(g && g.tela) && (g.mexida || !mesma) });
+      }
+    } else {
+      // Lista filtrada não é uma página da loja, mas o que está na tela é mais novo que o guardado.
+      for (const a of lida.linhas) {
+        for (const g of paginas.values()) {
+          const i = g.anuncios.findIndex((x) => x.mlb && x.mlb === a.mlb);
+          if (i >= 0) g.anuncios[i] = a;
+        }
+      }
+    }
+    for (const g of paginas.values()) g.anuncios = g.anuncios.map((a) => (a.el && !a.el.isConnected ? semTela(a) : a));
+  }
+
+  const CONFIRMAR = "confirmar";
+  /**
+   * Lê a página n por fora. `vistas` são as leituras dela feitas agora há pouco.
+   * Devolve o motivo pra ler de novo, ou "" se já dá pra confiar: CONFIRMAR (está
+   * guardada, com aviso visto uma vez só) ou o defeito da resposta (não guardou).
+   */
+  async function lerPagina(n, vistas) {
+    const telaAntes = paginas.get(n)?.tela;
+    let r;
+    try {
+      r = await fetch(`${location.origin}${location.pathname}?page=${n}`, { cache: "no-store", signal: AbortSignal.timeout(25000) });
+    } catch { throw new Error("o ML não respondeu"); }
+    if (!r.ok) throw new Error(`o ML respondeu ${r.status}`);
+    if (!/\/anuncios\/lista\/promos/.test(new URL(r.url).pathname)) throw new Error("o ML pediu login");
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const extra = dadosDe(doc);
+    const lida = lerTela(doc, extra && extra.detalhes);
+    const anuncios = lida.linhas.map(semTela);
+    // Às vezes vem pela metade (25/12/2026: 20 das 25 linhas, num minuto em que o ML estava lento).
+    const deviaTer = Math.ceil(lida.total / POR_PAGINA) === lida.ultima ? Math.min(POR_PAGINA, lida.total - POR_PAGINA * (n - 1)) : 0;
+    const defeito = !anuncios.length ? "veio sem anúncios"
+      : !bate(anuncios, extra) ? `reconheci ${quantas(anuncios, "ativa")} promoções ativas e o ML diz que são ${extra.ativas}`
+        : anuncios.length < deviaTer ? `veio só com ${anuncios.length} dos ${deviaTer} anúncios dela` : "";
+    if (defeito) { vistas.push({ anuncios: [], total: null }); return defeito; }
+
+    const g = paginas.get(n);
+    confirmar(anuncios, [g ? g.anuncios : [], ...vistas.map((v) => v.anuncios)].flat());
+    const mesmoTotal = lida.total === totalDaLoja || totalDaLoja == null || vistas.some((v) => v.total === lida.total);
+    const repetiu = vistas.some((v) => v.total === lida.total && mesmaPagina(v.anuncios, anuncios));
+    vistas.push({ anuncios, total: lida.total });
+    const instavel = "ele respondeu diferente a cada leitura";
+    if (!mesmoTotal) return instavel;
+    const nova = { em: Date.now(), total: lida.total, ultima: Math.max(lida.ultima, n), tela: "", anuncios };
+    if (g && g.tela && n === paginaNaTela() && !escondePromocoes()) {
+      if (g.tela !== telaAntes) return ""; // mudou na tela enquanto eu lia: a tela é mais nova
+      const naTela = lerTela().linhas;
+      const igual = mesmaPagina(naTela, anuncios);
+      if (!igual && !repetiu) return instavel;
+      guardarPagina(n, { ...g, ...nova, tela: g.tela, anuncios: igual ? naTela : anuncios, mudou: !igual });
+    } else {
+      guardarPagina(n, nova);
+    }
+    for (const k of [...paginas.keys()]) if (k > quantasPaginas() && k !== paginaNaTela()) paginas.delete(k); // a lista encolheu
+    return incerta(n) ? CONFIRMAR : "";
+  }
+
+  /** Não deu pra confirmar (três leituras diferentes, ou o ML não respondeu): não insiste enquanto os números forem os de agora. */
+  function desistir(n) {
+    for (const a of paginas.get(n)?.anuncios || []) if (incerto(a)) desistidos.add(assinarUm(a));
+  }
+
+  async function conferirPaginas({ forcar = false, vale = VALE_POR } = {}) {
+    if (conferindo || !naAba()) return;
+    conferindo = true;
+    erroPaginas = null;
+    falhou = false;
+    relida = false;
+    ultimaTentativa = Date.now();
+    if (forcar) desistidos.clear();
+    let n = 1;
+    let pediu = false;
+    let seguidos = 0; // erros em sequência: com dois, o problema é geral e não adianta insistir
+    const ler = async () => {
+      const vistas = [];
+      let falta;
+      do {
+        lendoDeNovo = vistas.length > 0 || incerta(n);
+        agendar(); // o que já li aparece enquanto leio o resto
+        if (pediu) await new Promise((ok) => setTimeout(ok, 400));
+        pediu = true;
+        if (!forcar) horarios.push(Date.now());
+        falta = await lerPagina(n, vistas);
+      } while (falta && vistas.length < 3);
+      if (falta === CONFIRMAR) desistir(n);
+      else if (falta) throw new Error(falta);
+    };
+    /** Página com erro não impede as outras. A que está aberta não vira aviso de erro: ela está na tela. */
+    const tentar = async () => {
+      try {
+        await ler();
+        seguidos = 0;
+      } catch (e) {
+        seguidos += 1;
+        falhou = true;
+        desistir(n);
+        if (n !== paginaNaTela() && !erroPaginas) erroPaginas = { n, texto: String((e && e.message) || e) };
+      }
+    };
+    try {
+      for (; n <= quantasPaginas() && seguidos < 2; n++) {
+        const g = paginas.get(n);
+        if (g ? !forcar && Date.now() - g.em < vale && !incerta(n) && !velha(n) : temTodos()) continue;
+        await tentar();
+      }
+      // Li todas e faltou anúncio: a lista mudou de ordem no meio. Relê, uma vez, as que estavam guardadas.
+      if (!falhou && faltouAnuncio()) {
+        relida = true;
+        for (n = 1; n <= quantasPaginas() && seguidos < 2; n++) if (!(paginas.get(n)?.em >= ultimaTentativa)) await tentar();
+      }
+    } finally {
+      conferindo = false;
+      agendar();
+    }
+  }
+
+  /** Sem ninguém pedir: só com a aba à vista, só o que falta, envelheceu ou precisa confirmar, e depois de um erro espera 10 min. */
+  function conferirSozinho(vale = VALE_POR) {
+    if (document.hidden || conferindo || extensaoTrocada()) return;
+    if (falhou && Date.now() - ultimaTentativa < 10 * 60000) return;
+    // Trava: o normal são 1 a 4 leituras. Se algo nunca ficar satisfeito, não fica batendo no ML.
+    while (horarios.length && Date.now() - horarios[0] > 10 * 60000) horarios.shift();
+    if (horarios.length >= 6 * quantasPaginas()) return;
+    if (faltaLer() || [...paginas.values()].some((g) => Date.now() - g.em >= vale)) conferirPaginas({ vale });
+  }
+  let esperaConferir = 0;
+  const agendarConferencia = () => {
+    if (esperaConferir || conferindo || !faltaLer()) return;
+    esperaConferir = setTimeout(() => { esperaConferir = 0; conferirSozinho(); }, 1200);
+  };
+
+  /** Da página 1 pra 2 (ou recarregando) não se lê tudo de novo: fica nesta aba do Chrome. */
+  function guardarNaAba() {
+    try {
+      sessionStorage.setItem(GUARDADO, JSON.stringify({ v: 1, paginas: [...paginas].map(([n, g]) => [n, { em: g.em, total: g.total, ultima: g.ultima, tela: "", anuncios: g.anuncios.map(semTela) }]) }));
+    } catch { /* sem espaço: só relê */ }
+  }
+  function lerDaAba() {
+    try {
+      const g = JSON.parse(sessionStorage.getItem(GUARDADO) || "null");
+      if (!g || g.v !== 1) return;
+      for (const [n, p] of g.paginas) if (Date.now() - p.em < VALE_POR) guardarPagina(n, p);
+    } catch { /* guardado ilegível: relê */ }
   }
 
   // ── Marca de margem: uma por caixa, reaproveitada ──
@@ -158,10 +503,13 @@
     return el;
   }
 
-  function desenharMarca(el, c) {
+  function desenharMarca(el, promo) {
     el.zxp = null;
     el.title = "";
-    const item = c.mlb ? dados.itens[c.mlb] : null;
+    const item = promo.mlb ? dados.itens[promo.mlb] : null;
+    // O envio da página vira o frete real quando a diferença é grande (margem-promocao.js › ajusteDeFrete).
+    const { recebe: recebeCerto, ajuste } = M.recebeDeVerdade(promo, item);
+    const c = { ...promo, recebe: recebeCerto, ajusteFrete: ajuste, freteReal: item ? item.freteReal : null };
     if (!item) {
       el.textContent = "ZXP: anúncio sem cadastro no Estoque";
       el.style.cssText = BASE + "cursor:help;background:#f0f0f0;color:#666;";
@@ -227,127 +575,266 @@
     for (const n of quer) pai.appendChild(n);
   }
 
-  // ── Oportunidades de margem: outra promoção, preço parecido, lucro maior ──
-  let oportunidades = []; // [{ box, nome, ganho, ativa, candidata }]
-  let analisados = 0; // anúncios com promoção ativa nesta tela
-  let popupJaMostrado = false;
-  let navIdx = -1;
-  let assinaturaOps = "";
-  const tags = new WeakMap(); // caixa → { el, texto }
-  const comDestaque = new Set(); // caixas com data-zxp-op
+  // ── O que avisar ──
+  /**
+   * Tipos, na ordem em que aparecem: "semPromo" (nenhuma promoção ativa),
+   * "margem" (outra de preço parecido paga mais que a ativa) e "comp" (proposta
+   * de competitividade que ainda deixa 10%).
+   */
+  const ORDEM = { semPromo: 0, margem: 1, comp: 2 };
+  let achados = []; // [{ tipo, chave, a, r, pagina, linha, caixa, ganho }]
+  let naoLidos = []; // anúncios em que a tela não deu certeza
+  let aConfirmar = []; // com aviso, em página que não está aberta, vistos uma vez só
+  let pausados = 0;
+  let semConta = 0; // propostas de competitividade em anúncio sem custo no Dash: não dá pra dizer se deixam 10%
+  let telaParcial = false; // filtro "Ver status" escondendo promoções
+  let indo = null; // navegação: { chave, i, saiu } — `saiu` = o anúncio da vez foi resolvido e deixou a lista
+  const faixas = new Map(); // linha → { el, html, caixa }
+  const tags = new WeakMap(); // caixa → { el, chave }
+  const comDestaque = new Set(); // caixas com data-zxp-op ou etiqueta
 
-  function procurarOportunidades(linhas) {
-    const achadas = [];
-    let n = 0;
-    for (const info of linhas) {
-      const promos = info.caixas.filter((p) => p.precoFinal != null && p.recebe != null);
-      const ativa = promos.find((p) => p.situacao === "ativa");
-      if (!ativa) continue;
-      n += 1;
-      const item = info.mlb && temItens(dados) ? dados.itens[info.mlb] : null;
-      let melhor = null;
-      for (const p of promos) {
-        if (p === ativa || p.situacao !== "oferecida") continue;
-        const op = M.oportunidadeDeMargem(ativa, p, item ? item.impostoPct : 0);
-        if (op && (!melhor || op.ganho > melhor.op.ganho)) melhor = { p, op };
+  const nomeCurto = (a) => a.sku || a.nome.slice(0, 40) || a.mlb || "Anúncio";
+  const numeroDo = (a) => (a.mlb ? `#${a.mlb.slice(3)}` : "");
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  /**
+   * Todos os anúncios conhecidos, cada um com a página e a linha da tela (se
+   * estiver aberta). O que mudou de página na lista entre duas leituras está
+   * guardado nas duas: vale o da tela e, fora dela, o da leitura mais nova.
+   */
+  function anunciosDaLoja(linhas) {
+    const naTela = new Map(linhas.filter((a) => a.mlb).map((a) => [a.mlb, a.el]));
+    // Com promoção escondida, o ML reaproveita as caixas: a guardada pode estar mostrando outra. Só a linha vale.
+    const uso = telaParcial ? semTela : (a) => a;
+    const vistos = new Set();
+    const todos = [];
+    const aberta = paginaNaTela();
+    for (const [pagina, g] of [...paginas].sort(([m, x], [n, y]) => (n === aberta) - (m === aberta) || y.em - x.em)) {
+      for (const a of g.anuncios) {
+        if (a.mlb && vistos.has(a.mlb)) continue;
+        if (a.mlb) vistos.add(a.mlb);
+        todos.push({ a: uso(a), pagina, linha: naTela.get(a.mlb) || a.el || null });
       }
-      if (melhor) achadas.push({ box: melhor.p.box, nome: info.nome || info.mlb || "Anúncio", ganho: melhor.op.ganho, difPreco: melhor.op.difPreco, ativa, candidata: melhor.p });
     }
-    return { achadas, analisados: n };
+    // Lista filtrada antes de a loja toda ser lida: o que está na tela já vale.
+    if (!telaParcial) for (const a of linhas) if (a.mlb && !vistos.has(a.mlb)) todos.push({ a, pagina: null, linha: a.el });
+    return todos;
+  }
+
+  /** Tarifa e envio de cada anúncio, guardados pro dia em que o ML não oferecer nada pra ele (margem-promocao.js › amostraDaLinha). */
+  let amostras = {};
+  let esperaAmostras = 0;
+  function guardarAmostra(a) {
+    if (!a.mlb) return;
+    const nova = M.amostraDaLinha(a.caixas);
+    if (!nova) {
+      a.amostra = amostras[a.mlb] || null;
+      for (const c of a.caixas) if (c.fretePagina == null) c.fretePagina = M.freteDaAmostra(a.amostra, c.precoFinal);
+      return;
+    }
+    if (JSON.stringify(nova) === JSON.stringify(amostras[a.mlb])) return;
+    amostras[a.mlb] = nova;
+    clearTimeout(esperaAmostras);
+    esperaAmostras = setTimeout(() => { try { chrome.storage.local.set({ promosAmostras: amostras }).catch(() => {}); } catch { /* extensão trocada */ } }, 2000);
+  }
+
+  function procurar(todos) {
+    achados = [];
+    naoLidos = [];
+    aConfirmar = [];
+    pausados = 0;
+    semConta = 0;
+    for (const t of todos) {
+      guardarAmostra(t.a);
+      const r = analisar(t.a);
+      if ((t.a.duvida || pedeAviso(r)) && !t.a.el && !certo(t.a)) { (t.a.mlb ? aConfirmar : naoLidos).push(t); continue; }
+      const novo = (tipo, caixa, ganho) => achados.push({ ...t, tipo, r, caixa, ganho, chave: `${tipo}|${t.a.mlb}` });
+      if (r.estado === "pausado") pausados += 1;
+      else if (r.estado === "naoLido" || (naoBate && t.a.el && r.estado === "semPromo")) naoLidos.push(t);
+      else if (r.estado === "semPromo") novo("semPromo", r.melhor ? r.melhor.caixa.el : null, 0);
+      else if (temItens(dados)) {
+        if (r.proposta && !r.proposta.conta) semConta += 1;
+        if (r.margemMaior) novo("margem", r.margemMaior.caixa.el, r.margemMaior.ganho);
+        const p = r.proposta;
+        if (p && p.vale && !(r.margemMaior && r.margemMaior.caixa === p.caixa)) novo("comp", p.caixa.el, p.conta.margem);
+        else if (p && !p.vale) t.recusada = p; // mostra a perda na linha, sem contar como oportunidade
+      }
+    }
+    achados.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo] || (x.pagina ?? 0) - (y.pagina ?? 0) || y.ganho - x.ganho);
+  }
+
+  /** As frases do anúncio sem promoção. Sem os custos do Dash não dá pra escolher a oferta — e isso não é "sem custo no Estoque". */
+  function frases(o) {
+    const f = M.frasesSemPromo(o.r);
+    if (!temItens(dados) && o.r.ofertas) f.oferta = dados && dados.erro ? `Sem os custos do Dash (${dados.erro}): não dá pra dizer qual oferta compensa` : "Buscando os custos no Dash pra dizer qual oferta compensa…";
+    return f;
+  }
+
+  // Faixa na linha do anúncio sem promoção: em cima das ofertas, com o que fazer.
+  function porFaixa(o) {
+    let f = faixas.get(o.linha);
+    if (!f) {
+      const el = document.createElement("div");
+      el.className = "zxp-faixa";
+      f = { el, html: "", caixa: null };
+      const dono = f;
+      el.addEventListener("click", (e) => {
+        if (!(e.target && e.target.dataset && e.target.dataset.acao === "oferta") || !dono.caixa) return;
+        e.preventDefault(); e.stopPropagation();
+        abrirLinha(() => dono.caixa).then((caixa) => { if (caixa) rolarAte(caixa); });
+      });
+      faixas.set(o.linha, f);
+    }
+    f.caixa = o.caixa;
+    const t = frases(o);
+    const html = `<div class="zxp-faixa-tit">⚠ SEM PROMOÇÃO ATIVA${o.a.precoCheio ? ` · vendendo a ${M.reais(o.a.precoCheio)}, preço cheio` : ""}</div>
+      <div><b>${esc(t.oferta)}</b>${o.caixa ? ' <button type="button" class="zxp-link" data-acao="oferta">Ver a oferta ↓</button>' : ""}</div>
+      ${[t.desconto, t.proxima].filter(Boolean).map((x) => `<div>${esc(x)}</div>`).join("")}`;
+    if (f.html !== html) { f.el.innerHTML = html; f.html = html; }
+    // Entra no FIM e o CSS mostra em cima (order: -1). Como primeiro filho, se o ML ainda estivesse
+    // montando a página, o React dele tomaria a faixa pela lista de promoções e escreveria dentro dela.
+    noFim(o.linha.querySelector(".sc-list-collapsible-row") || o.linha, [f.el]);
+    if (!o.linha.hasAttribute("data-zxp-sem")) o.linha.setAttribute("data-zxp-sem", "");
+  }
+
+  /** Etiqueta de uma caixa: o que ela é perto da ativa (ou, sem ativa, a que compensa). */
+  function etiquetas(todos) {
+    const lista = new Map();
+    for (const o of achados) {
+      if (!o.caixa) continue;
+      if (o.tipo === "semPromo") {
+        const { conta } = o.r.melhor;
+        lista.set(o.caixa, { tipo: "melhor", texto: `★ Compensa: sobra ${M.pct(conta.margem)}`, dica: "Das ofertas do ML pra este anúncio que deixam 10% ou mais, é a de maior lucro por venda." });
+      } else if (o.tipo === "margem") {
+        const { ativa, margemMaior: m } = o.r;
+        lista.set(o.caixa, { tipo: "margem", texto: `▲ +${M.reais(m.ganho)} por venda vs. a ativa${comeca(m)}`, dica: `Ativa: ${M.reais(ativa.precoFinal)}, você recebe ${M.reais(ativa.recebeML)}.\nEsta: ${M.reais(m.caixa.precoFinal)}, você recebe ${M.reais(m.caixa.recebeML)}.\nLucro por venda sobe ${M.reais(m.ganho)} (já descontada a diferença de imposto).` });
+      } else {
+        const p = o.r.proposta;
+        lista.set(o.caixa, { tipo: "comp", texto: `◆ ${difPorVenda(p.perda)}, ainda sobra ${M.pct(p.conta.margem)}${comeca(p)}`, dica: `O ML pede ${M.reais(p.caixa.precoFinal)} no lugar de ${M.reais(o.r.ativa.precoFinal)} pra você ganhar da concorrência.` });
+      }
+    }
+    for (const { recusada: p } of todos) {
+      if (!p || !p.caixa.el || lista.has(p.caixa.el)) continue;
+      lista.set(p.caixa.el, { tipo: "nota", texto: difPorVenda(p.perda) + (p.conta ? " · abaixo de 10%" : ""), dica: "Comparado com a promoção ativa deste anúncio." });
+    }
+    return lista;
+  }
+  const comeca = (x) => (x.comeca ? ` · só começa em ${x.comeca}` : "");
+  const difPorVenda = (perda) => `${perda > 0 ? "−" : "+"}${M.reais(Math.abs(perda))} por venda`;
+
+  function soltarCaixa(caixa) {
+    caixa.removeAttribute("data-zxp-op");
+    const t = tags.get(caixa);
+    if (t) t.el.remove();
+    tags.delete(caixa);
+    comDestaque.delete(caixa);
   }
 
   /**
-   * Troca o envio da página pelo frete real do anúncio (margem-promocao.js ›
-   * ajusteDeFrete), antes de qualquer conta — margem E oportunidades usam o
-   * "você recebe" já corrigido. Guarda o envio da página por anúncio pra
-   * janela da promoção, que não traz o detalhe.
+   * SÓ ESCREVE DEPOIS QUE O ML TERMINA DE MONTAR A PÁGINA (medido em 25/12/2026).
+   * Ela chega pronta do servidor e o React do ML assume uns 250 ms depois, bem
+   * quando a extensão começava a escrever. Achando um elemento que não era dele,
+   * ele jogava a lista fora e montava outra: a tela piscava a cada carregamento.
+   * O detalhe do ⓘ só existe depois que ele assume — é o sinal. Sem o sinal (o ML
+   * mudou), vale o fim do carregamento, ou 8 s.
    */
-  const fretePaginaPorMlb = new Map();
-  function corrigirFrete(caixas) {
-    if (!temItens(dados)) return;
-    for (const c of caixas) {
-      const item = c.mlb ? dados.itens[c.mlb] : null;
-      if (c.mlb && c.fretePagina != null) fretePaginaPorMlb.set(c.mlb, c.fretePagina);
-      if (!item || c.recebe == null || item.freteReal == null) continue;
-      const ajuste = M.ajusteDeFrete(c.fretePagina, item.freteReal);
-      if (!ajuste) continue;
-      c.recebeML = c.recebe;
-      c.ajusteFrete = ajuste;
-      c.freteReal = item.freteReal;
-      c.recebe = Math.round((c.recebe + ajuste) * 100) / 100;
-    }
-  }
+  let montada = false;
+  const terminouDeMontar = () => (montada = montada || document.readyState === "complete" || document.querySelector(".ps-simulator-detail-content") != null);
+  window.addEventListener("load", () => agendar(), { once: true });
+  setTimeout(() => { if (!montada) { montada = true; agendar(); } }, 8000);
 
   // ── A passada: lê tudo, depois escreve só o que mudou ──
+  const fretePaginaPorMlb = new Map(); // o envio da página por anúncio, pra janela da promoção, que não traz o detalhe
   function passada() {
-    const { caixas, linhas } = lerTela();
-    corrigirFrete(caixas);
-    const { achadas, analisados: n } = procurarOportunidades(linhas);
+    const aqui = naAba();
+    for (const el of [card, botao]) el.style.display = aqui ? "" : "none";
+    if (!aqui) return;
 
-    // Destaque das oportunidades (atributo: o ML reescreve a classe da caixa).
-    const novas = new Map(achadas.map((o) => [o.box, o]));
-    for (const box of [...comDestaque]) {
-      if (novas.has(box) && box.isConnected) continue;
-      box.removeAttribute("data-zxp-op");
-      box.removeAttribute("data-zxp-atual");
-      const t = tags.get(box);
-      if (t) t.el.remove();
-      tags.delete(box);
-      comDestaque.delete(box);
+    const lida = lerTela();
+    telaParcial = escondePromocoes();
+    if (!conferiDados && !telaParcial && lida.linhas.length) { conferiDados = true; naoBate = !bate(lida.linhas, dadosDe(document)); }
+    if (!telaParcial && lida.linhas.length) guardarTela(lida, paginaNaTela());
+    const todos = anunciosDaLoja(lida.linhas);
+    procurar(todos);
+    if (!terminouDeMontar()) { desenharCard(); agendarConferencia(); return; }
+
+    // Anúncio sem promoção: faixa na linha.
+    const comFaixa = new Set();
+    for (const o of achados) if (o.tipo === "semPromo" && o.linha && o.linha.isConnected) { comFaixa.add(o.linha); porFaixa(o); }
+    for (const [linha, f] of [...faixas]) {
+      if (comFaixa.has(linha)) continue;
+      f.el.remove();
+      linha.removeAttribute("data-zxp-sem");
+      faixas.delete(linha);
     }
-    for (const o of achadas) {
-      if (!o.box.hasAttribute("data-zxp-op")) o.box.setAttribute("data-zxp-op", "");
-      comDestaque.add(o.box);
-      let t = tags.get(o.box);
-      if (!t) { t = { el: document.createElement("div"), texto: "" }; t.el.className = "zxp-op-tag"; tags.set(o.box, t); }
-      const texto = `▲ +${M.reais(o.ganho)} por venda vs. a ativa`;
-      if (t.texto !== texto) {
-        t.el.textContent = texto;
-        t.el.title = `Ativa: ${M.reais(o.ativa.precoFinal)}, você recebe ${M.reais(o.ativa.recebe)}.\nEsta: ${M.reais(o.candidata.precoFinal)}, você recebe ${M.reais(o.candidata.recebe)}.\nLucro por venda sobe ${M.reais(o.ganho)} (já descontada a diferença de imposto).`;
-        t.texto = texto;
+
+    // Destaque e etiqueta das caixas (atributo: o ML reescreve a classe da caixa ao clicar).
+    const etiqueta = etiquetas(todos);
+    for (const caixa of [...comDestaque]) if (!etiqueta.has(caixa) || !caixa.isConnected) soltarCaixa(caixa);
+    for (const [caixa, e] of etiqueta) {
+      comDestaque.add(caixa);
+      if (e.tipo === "nota") caixa.removeAttribute("data-zxp-op");
+      else if (caixa.getAttribute("data-zxp-op") !== e.tipo) caixa.setAttribute("data-zxp-op", e.tipo);
+      let t = tags.get(caixa);
+      if (!t) { t = { el: document.createElement("div"), chave: "" }; tags.set(caixa, t); }
+      const chave = `${e.tipo}|${e.texto}|${e.dica}`;
+      if (t.chave !== chave) {
+        t.el.className = `zxp-op-tag zxp-op-${e.tipo}`;
+        t.el.textContent = e.texto;
+        t.el.title = e.dica;
+        t.chave = chave;
       }
     }
 
     // Margem de cada promoção.
     const comCustos = temItens(dados);
-    for (const c of caixas) {
-      let m = marcas.get(c.box);
-      if (comCustos && c.precoFinal != null && c.recebe != null) {
-        const assinatura = `${versaoDados}|${c.mlb}|${c.precoFinal}|${c.recebe}|${c.fretePagina}`;
-        if (!m) { m = { el: novaMarca(), assinatura: "" }; marcas.set(c.box, m); }
+    for (const c of lida.linhas.flatMap((a) => a.caixas)) {
+      if (c.mlb && c.fretePagina != null) fretePaginaPorMlb.set(c.mlb, c.fretePagina);
+      if (!c.col4) continue;
+      let m = marcas.get(c.el);
+      if (comCustos && c.precoFinal != null && c.recebeML != null) {
+        const assinatura = `${versaoDados}|${c.mlb}|${c.precoFinal}|${c.recebeML}|${c.fretePagina}`;
+        if (!m) { m = { el: novaMarca(), assinatura: "" }; marcas.set(c.el, m); }
         if (m.assinatura !== assinatura) { desenharMarca(m.el, c); m.assinatura = assinatura; }
       }
       // Sem números agora (o ML está recarregando a caixa): a marca anterior fica.
-      noFim(c.col4, [m && m.el, tags.get(c.box)?.el]);
+      noFim(c.col4, [m && m.el, tags.get(c.el)?.el]);
     }
 
-    // Navegação: a caixa da vez pode ter sido trocada pelo ML.
-    oportunidades = achadas;
-    analisados = n;
-    if (navIdx >= 0 && oportunidades.length) {
-      const atual = oportunidades[Math.min(navIdx, oportunidades.length - 1)].box;
-      if (!atual.hasAttribute("data-zxp-atual")) {
-        document.querySelectorAll("[data-zxp-atual]").forEach((b) => b.removeAttribute("data-zxp-atual"));
-        atual.setAttribute("data-zxp-atual", "");
-      }
+    // Navegação: segue o ANÚNCIO, não a posição — entrou na promoção, ele sai da lista e os outros sobem.
+    if (indo) {
+      const i = achados.findIndex((o) => o.chave === indo.chave);
+      indo.saiu = i < 0;
+      if (i >= 0) indo.i = i;
+      const foco = i >= 0 ? focoDe(achados[i]) : null; // pode ter sido trocado pelo ML
+      if (!foco) tirarAtual();
+      else if (!foco.hasAttribute("data-zxp-atual")) { tirarAtual(); foco.setAttribute("data-zxp-atual", ""); }
     }
-
-    // Card, botão e aviso: só quando a lista de oportunidades muda de verdade.
-    const assinatura = `${versaoDados}#${n}#` + achadas.map((o) => `${o.nome}|${o.candidata.precoFinal}|${o.candidata.recebe}`).join("¦");
-    if (assinatura !== assinaturaOps) {
-      assinaturaOps = assinatura;
-      atualizarBotao();
-      atualizarNav();
-      if (achadas.length && !popupJaMostrado) { popupJaMostrado = true; mostrarPopup(); }
-    }
-
+    desenharCard();
+    atualizarNav();
+    retomarIda();
+    avisarNovidade();
+    agendarConferencia();
     marcarModal();
   }
 
   let quadro = 0;
+  let quebrou = false; // a última passada deu erro: o que está desenhado é de antes, e o topo avisa
   function agendar() {
     if (quadro) return;
-    quadro = requestAnimationFrame(() => { quadro = 0; passada(); });
+    quadro = requestAnimationFrame(() => {
+      quadro = 0;
+      const antes = quebrou;
+      try {
+        passada();
+        quebrou = false;
+      } catch (e) {
+        quebrou = true;
+        console.error("ZXP, aba de promoções:", e);
+      }
+      if (quebrou || antes) desenharCard();
+    });
   }
 
   // ── Botão flutuante: estado e "atualizar custos" ──
@@ -358,13 +845,15 @@
     if (extensaoTrocada()) { location.reload(); return; }
     botao.textContent = "ZXP · atualizando custos…";
     carregar(true);
+    conferirPaginas({ forcar: true });
   });
   const vigiaDaTroca = setInterval(() => { if (extensaoTrocada()) { clearInterval(vigiaDaTroca); atualizarBotao(); } }, 5000);
   document.documentElement.appendChild(botao);
   /**
    * O CARD DO TOPO — sempre visível (pedido do dono, 23/11/2026: "não aparece
-   * nada lá em cima"). Sem oportunidade ele diz que conferiu e não achou, com a
-   * versão da extensão: assim dá pra saber que ela está rodando.
+   * nada lá em cima"). Vermelho com anúncio sem promoção, verde com margem
+   * maior, azul só com competitividade, branco sem nada. O rodapé diz o que foi
+   * conferido e quando — é o que diferencia "está tudo certo" de "não vi".
    */
   const VERSAO = (() => { try { return chrome.runtime.getManifest().version; } catch { return ""; } })();
   const card = document.createElement("div");
@@ -375,38 +864,85 @@
     const acao = e.target?.dataset?.acao;
     if (acao === "ir") irPara(0);
     else if (acao === "lista") mostrarPopup();
+    else if (acao === "reler") conferirPaginas({ forcar: true });
+    else if (acao === "recarregar") location.reload();
     else if (acao === "min") { cardMinimizado = true; desenharCard(); }
     else if (cardMinimizado) { cardMinimizado = false; desenharCard(); }
   });
+  const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+  /** O que falta pra poder dizer que a loja está conferida, ou null se não falta nada. */
+  function pendencia() {
+    if (quebrou) return { texto: "Deu erro ao ler esta tela: confira na mão.", acao: "recarregar", botao: "Recarregar" };
+    const n = paginaNaTela();
+    if (telaParcial) return { texto: 'O filtro "Ver status" está escondendo promoções: marque as três opções pra eu conferir esta página.' };
+    const nomes = (l) => l.slice(0, 3).map((t) => nomeCurto(t.a)).join(", ") + (l.length > 3 ? ` e mais ${l.length - 3}` : "");
+    if (conferindo) return { texto: lendoDeNovo ? "Lendo de novo pra ter certeza…" : temTodos() ? "Conferindo de novo…" : `Lendo as outras páginas…${totalDaLoja ? ` ${lidos()} de ${totalDaLoja} anúncios` : ""}` };
+    if (erroPaginas) return { texto: `Não consegui ler a página ${erroPaginas.n} da lista: ${erroPaginas.texto}.`, acao: "reler", botao: "Tentar de novo" };
+    if (!lidos()) return { texto: "Lendo a tela…" };
+    if (paginasQueFaltam().length || faltouAnuncio()) return { texto: temTodos() ? "A lista mudou no ML; já leio de novo." : `Li ${lidos()} de ${totalDaLoja} anúncios; já leio o resto.` };
+    if (faltaConfirmar()) return { texto: "Achei um aviso e já leio de novo pra ter certeza." };
+    if (aConfirmar.length) return { texto: `O ML respondeu diferente a cada leitura em ${nomes(aConfirmar)}: confira na mão.`, acao: "reler", botao: "Ler de novo" };
+    const estranhos = naoLidos.filter((t) => !t.a.carregando);
+    if (estranhos.length) return { texto: `Não entendi a tela em ${nomes(estranhos)}: confira na mão.` };
+    if (naoBate) return { texto: "As promoções ativas que reconheci nesta página não batem com as do ML: confira na mão." };
+    if (naoLidos.length) return { texto: `O ML ainda está carregando ${plural(naoLidos.length, "anúncio", "anúncios")}…` };
+    if (n != null && paginas.get(n)?.mudou) return { texto: "O ML mudou esta página depois que você abriu.", acao: "recarregar", botao: "Recarregar" };
+    if (!lojaCompleta()) return { texto: totalDaLoja ? `Li ${lidos()} dos ${totalDaLoja} anúncios.` : `Li ${lidos()} anúncios; o ML não disse quantos são.`, acao: "reler", botao: "Ler de novo" };
+    if (!temItens(dados)) return { texto: dados && dados.erro ? `Sem os custos do Dash (${dados.erro}): só conferi quem está sem promoção.` : "Buscando os custos no Dash pra conferir as margens…" };
+    return null;
+  }
+
   let htmlCard = "";
   function desenharCard() {
-    const n = oportunidades.length;
-    card.classList.toggle("zxp-card-verde", n > 0);
+    const de = (tipo) => achados.filter((o) => o.tipo === tipo);
+    const [sem, margem, comp] = [de("semPromo"), de("margem"), de("comp")];
+    const falta = pendencia();
+    const cor = sem.length ? "alerta" : margem.length ? "verde" : comp.length ? "azul" : "";
+    const classe = `zxp-card${cor ? ` zxp-card-${cor}` : ""}`;
+    if (card.className !== classe) card.className = classe;
     let html;
     if (cardMinimizado) {
-      html = n ? `▲ ${n} oportunidade${n === 1 ? "" : "s"}` : "ZXP ✓";
+      html = [
+        sem.length ? `⚠ ${sem.length} sem promoção` : "",
+        margem.length ? `▲ ${margem.length} com margem maior` : "",
+        comp.length ? `◆ ${plural(comp.length, "proposta", "propostas")} com 10%` : "",
+      ].filter(Boolean).join(" · ") || (!falta ? `ZXP ✓ ${plural(lidos(), "anúncio", "anúncios")}` : conferindo ? "ZXP · conferindo…" : "ZXP · falta conferir");
       card.title = "Clique pra abrir";
       card.style.cursor = "pointer";
     } else {
       card.style.cursor = "default";
       card.title = "";
-      if (!dados) html = `<b>ZXP</b> · procurando oportunidades de margem…`;
-      else if (n > 0) {
-        const total = oportunidades.reduce((s, o) => s + o.ganho, 0);
-        html = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
-          <div><div style="font-size:15px">▲ ${n} oportunidade${n === 1 ? "" : "s"} de melhoria na margem</div>
-          <div style="font-weight:500;opacity:.95">+${M.reais(total)} por venda somando todas · preço parecido, lucro maior</div></div>
-          <button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
-        <div style="display:flex;gap:8px;margin-top:8px">
-          <button type="button" class="zxp-btn zxp-btn-branco" data-acao="ir">Ir aos anúncios →</button>
-          <button type="button" class="zxp-btn zxp-btn-contorno" data-acao="lista">Ver lista</button></div>`;
-      } else {
-        html = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
-          <div><div><b>ZXP</b> · nenhuma oportunidade de margem agora</div>
-          <div style="font-weight:500;color:#666">Conferi ${analisados} anúncio${analisados === 1 ? "" : "s"} com promoção ativa: nenhuma outra oferta de preço parecido paga mais. Quando aparecer, ela pisca em verde aqui.</div></div>
-          <button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
-        <div style="font-weight:500;color:#999;font-size:11px;margin-top:4px">extensão ${VERSAO}</div>`;
+      const bloco = (titulo, linhas) => `<div class="zxp-bloco"><div class="zxp-tit">${titulo}</div>${linhas.map((l) => `<div class="zxp-sub">${l}</div>`).join("")}</div>`;
+      const onde = (o) => (o.linha || o.pagina == null ? "" : ` (página ${o.pagina})`);
+      const blocos = [];
+      if (sem.length) {
+        blocos.push(bloco(`⚠ ${plural(sem.length, "anúncio", "anúncios")} SEM PROMOÇÃO ATIVA`, sem.slice(0, 3)
+          .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${esc(frases(o).oferta)}`)
+          .concat(sem.length > 3 ? [`e mais ${sem.length - 3}`] : [])));
       }
+      if (margem.length) {
+        const soma = margem.reduce((s, o) => s + o.ganho, 0);
+        blocos.push(bloco(`▲ ${plural(margem.length, "anúncio", "anúncios")} com promoção que paga mais`, [`+${M.reais(soma)} por venda somando todos · preço parecido, lucro maior`]));
+      }
+      if (comp.length) {
+        blocos.push(bloco(`◆ ${plural(comp.length, "proposta", "propostas")} de competitividade que ainda ${comp.length === 1 ? "deixa" : "deixam"} 10%`, comp.slice(0, 3)
+          .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${difPorVenda(o.r.proposta.perda)}, sobra ${M.pct(o.r.proposta.conta.margem)}`)
+          .concat(comp.length > 3 ? [`e mais ${comp.length - 3}`] : [])));
+      }
+      if (!blocos.length) {
+        const ativos = lidos() - pausados - naoLidos.length - aConfirmar.length;
+        blocos.push(!lidos() ? bloco("ZXP · conferindo as promoções…", [])
+          : falta ? bloco(`ZXP · nada pra avisar em ${plural(ativos, "anúncio", "anúncios")} até aqui`, [])
+            : bloco(`ZXP ✓ ${ativos === 1 ? "o anúncio está" : `os ${ativos} anúncios estão`} com promoção ativa`, [`Nenhuma outra oferta de preço parecido paga mais, e nenhuma proposta de competitividade deixa 10%${semConta ? ` (fora ${plural(semConta, "proposta", "propostas")} de anúncio sem custo no Dash)` : ""}.`]));
+      }
+      const desde = Math.min(...[...paginas.values()].map((g) => g.em));
+      const rodape = falta
+        ? `<div class="zxp-falta">${esc(falta.texto)}${falta.acao ? ` <button type="button" class="zxp-link" data-acao="${falta.acao}">${falta.botao}</button>` : ""}</div>`
+        : `<div>Conferi os ${lidos()} anúncios${paginas.size > 1 ? ` (${paginas.size} páginas)` : ""} às ${hora(desde)}${pausados ? ` (${plural(pausados, "pausado", "pausados")})` : ""} · <button type="button" class="zxp-link" data-acao="reler">conferir de novo</button></div>`;
+      html = `<div class="zxp-topo"><div>${blocos.join("")}</div><button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
+        ${achados.length ? `<div class="zxp-acoes"><button type="button" class="zxp-btn zxp-btn-branco" data-acao="ir">Ir aos anúncios →</button><button type="button" class="zxp-btn zxp-btn-contorno" data-acao="lista">Ver lista</button></div>` : ""}
+        <div class="zxp-rodape">${rodape}<div>extensão ${VERSAO}</div></div>`;
     }
     // Reescrever igual apagava o botão debaixo do mouse no meio do clique.
     if (html !== htmlCard) { card.innerHTML = html; htmlCard = html; }
@@ -421,139 +957,245 @@
     }
     if (!dados) { botao.textContent = "ZXP · carregando custos…"; desenharCard(); return; }
     if (dados.erro) { botao.textContent = `ZXP · ${dados.erro}`; botao.style.color = "#f23d4f"; desenharCard(); return; }
-    const hora = new Date(dados.em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const em = hora(dados.em);
     botao.style.color = erroAgora ? "#b37400" : "#333";
     botao.textContent = erroAgora
-      ? `ZXP · custos de ${hora} (não atualizou: ${erroAgora}) ↻`
-      : `ZXP · margem com custos de ${hora} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
-    botao.title = "Clique pra buscar de novo os custos do Dash (depois de mudar custo ou imposto no Estoque).";
+      ? `ZXP · custos de ${em} (não atualizou: ${erroAgora}) ↻`
+      : `ZXP · margem com custos de ${em} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
+    botao.title = "Clique pra buscar de novo os custos do Dash (depois de mudar custo ou imposto no Estoque) e reler as promoções da loja.";
     desenharCard();
   }
 
   const estilo = document.createElement("style");
   estilo.textContent = `
-    @keyframes zxpPisca { 0%,100% { box-shadow: 0 0 0 3px rgba(0,166,80,.95), 0 0 14px rgba(0,166,80,.55); background-color: rgba(0,166,80,.10); }
-                          50%     { box-shadow: 0 0 0 3px rgba(0,166,80,.25), 0 0 0 rgba(0,166,80,0);   background-color: rgba(0,166,80,.02); } }
-    [data-zxp-op] { animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
+    @keyframes zxpPisca { 0%,100% { box-shadow: 0 0 0 3px rgba(var(--zxp-rgb),.95), 0 0 14px rgba(var(--zxp-rgb),.55); background-color: rgba(var(--zxp-rgb),.10); }
+                          50%     { box-shadow: 0 0 0 3px rgba(var(--zxp-rgb),.25), 0 0 0 rgba(var(--zxp-rgb),0);   background-color: rgba(var(--zxp-rgb),.02); } }
+    [data-zxp-op] { --zxp-rgb: 0,166,80; animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
+    [data-zxp-op="comp"] { --zxp-rgb: 41,104,200; }
     [data-zxp-atual] { outline: 3px dashed #00a650; outline-offset: 4px; }
+    [data-zxp-sem] { box-shadow: inset 5px 0 0 #c2410c; }
     .zxp-op-tag { margin-top:6px;padding:3px 8px;border-radius:6px;font:700 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;background:#00a650;color:#fff; }
+    .zxp-op-comp { background:#2968c8; } .zxp-op-nota { background:#f0f0f0;color:#555;font-weight:600; }
+    .zxp-faixa { order:-1;margin:12px 0 0;padding:9px 12px;border-radius:8px;border:1px solid #f3b391;background:#fff3ec;color:#5f2409;font:500 13px/1.5 system-ui,-apple-system,sans-serif; }
+    .zxp-faixa-tit { font-weight:700;color:#b93a08;letter-spacing:.01em; }
+    .zxp-link { border:0;background:transparent;padding:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer; }
     .zxp-modal-fundo { position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100000;display:flex;align-items:center;justify-content:center; }
-    .zxp-modal { background:#fff;color:#333;border-radius:12px;max-width:520px;width:calc(100% - 32px);max-height:80vh;overflow:auto;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,sans-serif; }
-    .zxp-modal h2 { margin:0 0 6px;font-size:18px;color:#00a650; }
-    .zxp-modal li { margin:6px 0; }
+    .zxp-modal { background:#fff;color:#333;border-radius:12px;max-width:600px;width:calc(100% - 32px);max-height:80vh;overflow:auto;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,sans-serif; }
+    .zxp-modal h2 { margin:0 0 4px;font-size:18px;font-weight:700;color:#333; }
+    .zxp-modal h3 { margin:16px 0 4px;font-size:15px;font-weight:700; } .zxp-modal h3.alerta { color:#b93a08; } .zxp-modal h3.verde { color:#008a43; } .zxp-modal h3.azul { color:#2968c8; }
+    .zxp-modal ul { padding-left:18px;margin:4px 0 0;list-style:disc; } .zxp-modal li { margin:8px 0; } .zxp-modal li .zxp-link { color:#2968c8; }
     .zxp-btn { border:0;border-radius:8px;padding:9px 14px;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer; }
     .zxp-btn-verde { background:#00a650;color:#fff; } .zxp-btn-claro { background:#f0f0f0;color:#333; }
-    .zxp-card { position:fixed;top:72px;right:16px;z-index:99999;max-width:380px;background:#fff;color:#333;border:1px solid #ddd;border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:600 13px/1.4 system-ui,-apple-system,sans-serif; }
-    .zxp-card-verde { background:#00a650;color:#fff;border-color:#00a650;animation:zxpCard 1.1s ease-in-out infinite; }
-    @keyframes zxpCard { 0%,100% { box-shadow:0 0 0 4px rgba(0,166,80,.45),0 4px 16px rgba(0,0,0,.2); } 50% { box-shadow:0 0 0 0 rgba(0,166,80,0),0 4px 16px rgba(0,0,0,.2); } }
+    .zxp-card { position:fixed;top:72px;right:16px;z-index:99999;max-width:400px;background:#fff;color:#333;border:1px solid #ddd;border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:500 13px/1.4 system-ui,-apple-system,sans-serif; }
+    .zxp-card-alerta { --zxp-cor:#b93a08;--zxp-luz:185,58,8; } .zxp-card-verde { --zxp-cor:#00873f;--zxp-luz:0,166,80; } .zxp-card-azul { --zxp-cor:#2968c8;--zxp-luz:41,104,200; }
+    .zxp-card-alerta, .zxp-card-verde, .zxp-card-azul { background:var(--zxp-cor);color:#fff;border-color:var(--zxp-cor);animation:zxpCard 1.1s ease-in-out infinite; }
+    @keyframes zxpCard { 0%,100% { box-shadow:0 0 0 4px rgba(var(--zxp-luz),.45),0 4px 16px rgba(0,0,0,.2); } 50% { box-shadow:0 0 0 0 rgba(var(--zxp-luz),0),0 4px 16px rgba(0,0,0,.2); } }
+    .zxp-topo { display:flex;justify-content:space-between;gap:10px;align-items:flex-start; }
+    .zxp-bloco + .zxp-bloco { margin-top:8px; } .zxp-tit { font-weight:700;font-size:14px; } .zxp-sub { margin-top:2px; }
+    .zxp-acoes { display:flex;gap:8px;margin-top:10px; }
+    .zxp-rodape { margin-top:8px;font-size:12px;opacity:.9; } .zxp-falta { font-weight:700; }
     .zxp-x { border:0;background:transparent;color:inherit;font:700 16px system-ui;cursor:pointer;line-height:1;padding:0 2px; }
-    .zxp-btn-branco { background:#fff;color:#00a650; } .zxp-btn-contorno { background:transparent;color:#fff;border:1px solid #fff; }
-    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:#fff;border:2px solid #00a650;border-radius:24px;padding:6px 8px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);font:600 13px system-ui,-apple-system,sans-serif;color:#333; }
+    .zxp-btn-branco { background:#fff;color:var(--zxp-cor); } .zxp-btn-contorno { background:transparent;color:#fff;border:1px solid #fff; }
+    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:#fff;border:2px solid #333;border-radius:24px;padding:6px 8px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);font:600 13px system-ui,-apple-system,sans-serif;color:#333; }
+    @media (prefers-reduced-motion: reduce) { [data-zxp-op], .zxp-card { animation:none !important; } [data-zxp-op] { box-shadow:0 0 0 3px rgba(var(--zxp-rgb),.9); } }
   `;
   document.documentElement.appendChild(estilo);
 
   function mostrarPopup() {
     document.querySelector(".zxp-modal-fundo")?.remove();
-    if (!oportunidades.length) return;
+    if (!achados.length) return;
+    const quem = (o) => `<b>${esc(nomeCurto(o.a))}</b> ${numeroDo(o.a)}${o.linha || o.pagina == null ? "" : ` · página ${o.pagina}`} · <button type="button" class="zxp-link" data-acao="abrir" data-chave="${esc(o.chave)}">ir ao anúncio</button>`;
+    const secao = (tipo, cor, titulo, linha) => {
+      const lista = achados.filter((o) => o.tipo === tipo);
+      return lista.length ? `<h3 class="${cor}">${titulo} (${lista.length})</h3><ul>${lista.map((o) => `<li>${quem(o)}<br>${linha(o)}</li>`).join("")}</ul>` : "";
+    };
     const fundo = document.createElement("div");
     fundo.className = "zxp-modal-fundo";
-    const total = oportunidades.reduce((s, o) => s + o.ganho, 0);
-    fundo.innerHTML = `<div class="zxp-modal" role="dialog" aria-label="Oportunidades de melhoria na margem">
-      <h2>▲ Oportunidades de melhoria na margem</h2>
-      <div>${oportunidades.length === 1 ? "1 anúncio tem" : `${oportunidades.length} anúncios têm`} outra promoção com <b>preço parecido</b> e <b>lucro maior</b> que a ativa
-      (+${M.reais(total)} por venda somando todos).</div>
-      <ul style="padding-left:18px;margin:10px 0 14px"></ul>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
+    fundo.innerHTML = `<div class="zxp-modal" role="dialog" aria-label="Promoções pra olhar">
+      <h2>Promoções pra olhar</h2>
+      ${secao("semPromo", "alerta", "⚠ Sem promoção ativa", (o) => Object.values(frases(o)).filter(Boolean).map(esc).join("<br>"))}
+      ${secao("margem", "verde", "▲ Outra promoção paga mais, com preço parecido", (o) => `${M.reais(o.r.ativa.precoFinal)} → ${M.reais(o.r.margemMaior.caixa.precoFinal)} (${esc(o.r.margemMaior.caixa.titulo)}): +${M.reais(o.ganho)} por venda${comeca(o.r.margemMaior)}`)}
+      ${secao("comp", "azul", "◆ Proposta de competitividade que ainda deixa 10%", (o) => `${M.reais(o.r.ativa.precoFinal)} → ${M.reais(o.r.proposta.caixa.precoFinal)}: ${difPorVenda(o.r.proposta.perda)}, sobra ${M.pct(o.r.proposta.conta.margem)}${comeca(o.r.proposta)}`)}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button type="button" class="zxp-btn zxp-btn-claro" data-acao="fechar">Agora não</button>
         <button type="button" class="zxp-btn zxp-btn-verde" data-acao="ir">Ir aos anúncios →</button>
       </div></div>`;
-    const ul = fundo.querySelector("ul");
-    for (const o of oportunidades) {
-      const li = document.createElement("li");
-      li.textContent = `${o.nome}: ${M.reais(o.ativa.precoFinal)} → ${M.reais(o.candidata.precoFinal)} (${o.candidata.titulo}) · +${M.reais(o.ganho)} por venda`;
-      ul.appendChild(li);
-    }
     fundo.addEventListener("click", (e) => {
       const acao = e.target?.dataset?.acao;
       if (e.target === fundo || acao === "fechar") fundo.remove();
       if (acao === "ir") { fundo.remove(); irPara(0); }
+      if (acao === "abrir") {
+        fundo.remove();
+        const i = achados.findIndex((o) => o.chave === e.target.dataset.chave);
+        if (i >= 0) irPara(i);
+      }
     });
     document.documentElement.appendChild(fundo);
   }
 
-  // Navegação um por um: "Oportunidade 2 de 5 · Próxima →" até acabar.
+  /**
+   * A lista abre sozinha uma vez por dia pra cada novidade, e só depois de ler
+   * a loja inteira e confirmar. Um anúncio sem promoção fica nesse estado até alguém agir:
+   * abrir a janela a cada página carregada viraria barulho — o topo já avisa. E
+   * nunca por cima de uma janela do ML em uso ("Altere os detalhes da promoção"):
+   * espera fechar.
+   */
+  const janelaDoMlAberta = () => [...document.querySelectorAll('[role="dialog"], .andes-modal')].some((d) => {
+    if (d.closest(".zxp-modal-fundo")) return false;
+    // Os painéis do ML (notificações, monitor) ficam sempre na página, fora da tela e transparentes: só conta o que se vê.
+    const r = d.getBoundingClientRect();
+    const c = getComputedStyle(d);
+    return r.width > 0 && r.height > 0 && r.left < innerWidth && r.right > 0 && r.top < innerHeight && r.bottom > 0 && c.visibility !== "hidden" && Number(c.opacity) > 0;
+  });
+  let novidadeVista = false;
+  async function avisarNovidade() {
+    if (novidadeVista || conferindo || !achados.length || !temItens(dados) || indo) return;
+    if ((faltaLer() && !erroPaginas) || janelaDoMlAberta()) return;
+    novidadeVista = true;
+    const dia = new Date().toLocaleDateString("pt-BR");
+    const chaves = achados.map((o) => o.chave);
+    try {
+      const { promosVistas } = await chrome.storage.local.get("promosVistas");
+      const jaVistas = promosVistas && promosVistas.dia === dia ? promosVistas.chaves : [];
+      if (chaves.every((c) => jaVistas.includes(c))) return;
+      await chrome.storage.local.set({ promosVistas: { dia, chaves: [...new Set([...jaVistas, ...chaves])] } });
+    } catch { /* extensão trocada no meio: mostra assim mesmo */ }
+    mostrarPopup();
+  }
+
+  // Navegação um por um: "2 de 5 · Próxima →" até acabar, inclusive em outra página da lista.
   const nav = document.createElement("div");
   nav.className = "zxp-nav";
   nav.style.display = "none";
   document.documentElement.appendChild(nav);
 
   /**
+   * "instant": a página do ML liga a rolagem animada (scroll-behavior: smooth), e
+   * um salto de 8.000 px levava 3 s — ou parava no caminho.
+   */
+  function rolarAte(el, oferta) {
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    if (!oferta || !caixaVisivel(oferta)) return;
+    // Sobe o que der pra oferta indicada aparecer junto: a barra de baixo ficava em cima do selo dela.
+    const teto = (document.querySelector(".sc-list-grid-header")?.getBoundingClientRect().bottom || 187) + 12;
+    const piso = (nav.offsetHeight ? nav.getBoundingClientRect().top : innerHeight) - 12;
+    const subir = Math.min(oferta.getBoundingClientRect().bottom - piso, el.getBoundingClientRect().top - teto);
+    if (subir > 0) window.scrollBy({ top: subir, behavior: "instant" });
+  }
+
+  const caixaVisivel = (box) => box.isConnected && box.getClientRects().length > 0 && box.offsetHeight > 0;
+  /**
    * As promoções "oferecidas" ficam numa seção RECOLHIDA da linha ("Conferir
    * mais promoções"): com `display:none` a caixa não tem tamanho e rolar até
    * ela não faz nada — era por isso que o "Ir aos anúncios" parecia morto
    * (30/11/2026). Abre a linha antes de rolar.
+   *
+   * `pegar` diz qual é a caixa AGORA: ao abrir, o ML joga fora todas as caixas da
+   * linha e cria outras (25/12/2026). Esperar pela de antes dava 2 s de espera à
+   * toa, e o "Ver a oferta" abria a linha e não mostrava nada.
+   * Devolve a caixa que está na tela, ou null se não abriu.
    */
-  const caixaVisivel = (box) => box.isConnected && box.getClientRects().length > 0 && box.offsetHeight > 0;
-  async function abrirLinha(box) {
-    if (caixaVisivel(box)) return;
-    const linha = box.closest(".sc-list-row");
-    const raiz = linha && linha.querySelector(".sc-list-collapsible-row");
-    const gatilho = linha && linha.querySelector(".sc-list-collapsible-row__trigger");
-    // Só abre quando está fechada: clicar numa já aberta fecharia.
-    if (gatilho && (!raiz || raiz.className.includes("children-container--close"))) gatilho.click();
-    for (let t = 0; t < 15 && !caixaVisivel(box); t++) await new Promise((r) => setTimeout(r, 120));
+  async function abrirLinha(pegar) {
+    for (let t = 0; t < 36; t++) {
+      const caixa = pegar();
+      if (caixa && caixaVisivel(caixa)) return caixa;
+      if (t === 0 && caixa) {
+        const linha = caixa.closest(".sc-list-row");
+        const raiz = linha && linha.querySelector(".sc-list-collapsible-row");
+        const gatilho = linha && linha.querySelector(".sc-list-collapsible-row__trigger");
+        // Só abre quando está fechada: clicar numa já aberta fecharia.
+        if (gatilho && (!raiz || raiz.className.includes("children-container--close"))) gatilho.click();
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return null;
   }
 
   const tirarAtual = () => document.querySelectorAll("[data-zxp-atual]").forEach((b) => b.removeAttribute("data-zxp-atual"));
+  /** Onde parar a tela: no anúncio sem promoção, a faixa (diz o que fazer); nos outros, a promoção. */
+  const focoDe = (o) => (o.tipo === "semPromo" ? faixas.get(o.linha)?.el || o.linha : o.caixa || o.linha);
+  const IDA = "zxpIda";
   let navToken = 0;
   async function irPara(i) {
     const token = ++navToken;
     tirarAtual();
-    if (i >= oportunidades.length) { navIdx = -1; atualizarNav(true); return; }
-    navIdx = i;
+    if (i >= achados.length) { indo = null; atualizarNav(true); return; }
+    let o = achados[i];
+    indo = { chave: o.chave, i, saiu: false };
+    // Está em outra página da lista (ou fora do filtro): abre a página e continua de lá.
+    if (!o.linha) {
+      if (o.pagina == null) return;
+      sessionStorage.setItem(IDA, JSON.stringify({ chave: o.chave, em: Date.now() }));
+      indo = null;
+      htmlNav = "";
+      nav.textContent = `Abrindo a página ${o.pagina} da lista…`;
+      nav.style.display = "flex";
+      location.assign(`${location.pathname}?page=${o.pagina}`);
+      return;
+    }
     atualizarNav();
-    let o = oportunidades[i];
-    await abrirLinha(o.box);
-    // O ML pode refazer a lista ao abrir a linha: pega a caixa atual desta oportunidade.
-    await new Promise((r) => setTimeout(r, 350));
-    if (token !== navToken) return;
-    o = oportunidades[Math.min(i, oportunidades.length - 1)] || o;
-    if (!caixaVisivel(o.box)) await abrirLinha(o.box);
-    if (token !== navToken) return;
-    tirarAtual();
-    o.box.setAttribute("data-zxp-atual", "");
-    /**
-     * Rolagem direta, e de novo logo depois: a lista carrega imagens e abre
-     * linhas no caminho, o que empurra a caixa pra fora do centro. A rolagem
-     * "smooth" nem chegava em saltos longos (medido: caixa a 3.000 px da tela).
-     */
-    o.box.scrollIntoView({ block: "center" });
-    await new Promise((r) => setTimeout(r, 450));
-    if (token === navToken && o.box.isConnected) o.box.scrollIntoView({ block: "center" });
+    /** A caixa de agora: abrindo a linha (e quando quer) o ML troca os elementos da tela por outros. */
+    const deAgora = () => { o = achados.find((x) => x.chave === o.chave) || o; return o.caixa; };
+    const parar = () => {
+      const foco = focoDe(o);
+      if (!foco || !foco.isConnected) return;
+      if (!foco.hasAttribute("data-zxp-atual")) { tirarAtual(); foco.setAttribute("data-zxp-atual", ""); }
+      rolarAte(caixaVisivel(foco) ? foco : o.linha, o.caixa);
+    };
+    parar(); // na hora: abrir a linha depende do ML
+    // De novo logo depois: a lista carrega imagens e abre linhas no caminho, o que empurra a caixa pra fora do centro.
+    for (const ms of [0, 350, 450]) {
+      await new Promise((r) => setTimeout(r, ms));
+      if (token !== navToken) return;
+      const abriu = !deAgora() || (await abrirLinha(deAgora));
+      if (token !== navToken) return;
+      parar();
+      if (!abriu) return; // não abre: fica no anúncio, sem puxar a tela de novo
+    }
   }
 
+  /** Chegou na página pedida pelo irPara: segue pro anúncio. */
+  function retomarIda() {
+    let ida;
+    try { ida = JSON.parse(sessionStorage.getItem(IDA) || "null"); } catch { ida = null; }
+    if (!ida) return;
+    const velha = Date.now() - ida.em > 60000;
+    const i = achados.findIndex((o) => o.chave === ida.chave && o.linha);
+    if (i < 0 && !velha) return; // a página ainda está montando
+    sessionStorage.removeItem(IDA);
+    if (i >= 0 && !velha) irPara(i);
+  }
+
+  let htmlNav = "";
   function atualizarNav(acabou = false) {
+    const botaoNav = (acao, cor, rotulo, extra = "") => `<button type="button" class="zxp-btn zxp-btn-${cor}" data-acao="${acao}" ${extra}>${rotulo}</button>`;
+    const seguir = (o) => (!o ? "Concluir ✓" : o.linha ? "Próximo →" : `Próximo (página ${o.pagina}) →`);
+    let html = "";
     if (acabou) {
-      nav.innerHTML = `<span>✓ Você viu todas as oportunidades.</span><button type="button" class="zxp-btn zxp-btn-claro" data-acao="sair">Fechar</button>`;
-      nav.style.display = "flex";
-    } else if (navIdx < 0 || !oportunidades.length) {
-      nav.style.display = "none";
-      return;
-    } else {
-      const idx = Math.min(navIdx, oportunidades.length - 1);
-      const o = oportunidades[idx];
-      nav.innerHTML = `<span>Oportunidade ${idx + 1} de ${oportunidades.length} · <span style="color:#00a650">+${M.reais(o.ganho)}</span> · ${o.nome.slice(0, 40)}</span>
-        <button type="button" class="zxp-btn zxp-btn-claro" data-acao="ant" ${idx === 0 ? "disabled" : ""}>←</button>
-        <button type="button" class="zxp-btn zxp-btn-verde" data-acao="prox">${idx + 1 < oportunidades.length ? "Próxima →" : "Concluir ✓"}</button>
-        <button type="button" class="zxp-btn zxp-btn-claro" data-acao="sair" title="Parar">✕</button>`;
-      nav.style.display = "flex";
+      html = `<span>✓ Você viu todos.</span>${botaoNav("sair", "claro", "Fechar")}`;
+    } else if (indo && indo.saiu) {
+      const restam = achados.length;
+      html = `<span>✓ Esse saiu da lista${restam ? ` · ${restam === 1 ? "resta" : "restam"} ${restam}` : ""}</span>${restam ? botaoNav("prox", "verde", seguir(achados[indo.i])) : ""}${botaoNav("sair", "claro", restam ? "✕" : "Fechar", 'title="Parar"')}`;
+    } else if (indo) {
+      const o = achados[indo.i];
+      const oque = o.tipo === "semPromo" ? '<span style="color:#b93a08">sem promoção</span>'
+        : o.tipo === "margem" ? `<span style="color:#008a43">+${M.reais(o.ganho)}</span>`
+          : `<span style="color:#2968c8">competitividade, sobra ${M.pct(o.r.proposta.conta.margem)}</span>`;
+      html = `<span>${indo.i + 1} de ${achados.length} · ${oque} · ${esc(nomeCurto(o.a))} ${numeroDo(o.a)}</span>
+        ${botaoNav("ant", "claro", "←", indo.i === 0 ? "disabled" : "")}${botaoNav("prox", "verde", seguir(achados[indo.i + 1]))}${botaoNav("sair", "claro", "✕", 'title="Parar"')}`;
+    } else if (htmlNav.startsWith("<span>✓ Você viu")) {
+      return; // fica até fechar
     }
+    if (html === htmlNav) return;
+    htmlNav = html;
+    nav.innerHTML = html;
+    nav.style.display = html ? "flex" : "none";
   }
   nav.addEventListener("click", (e) => {
     const acao = e.target?.dataset?.acao;
-    if (acao === "prox") irPara(navIdx + 1);
-    if (acao === "ant" && navIdx > 0) irPara(navIdx - 1);
-    if (acao === "sair") { navIdx = -1; nav.style.display = "none"; tirarAtual(); }
+    if (acao === "prox" && indo) irPara(indo.saiu ? indo.i : indo.i + 1);
+    if (acao === "ant" && indo && indo.i > 0) irPara(indo.i - 1);
+    if (acao === "sair") { indo = null; navToken += 1; htmlNav = ""; nav.innerHTML = ""; nav.style.display = "none"; tirarAtual(); }
   });
 
   // ── Margem dentro da janela "Altere os detalhes da promoção" (pedido do dono, 25/11/2026) ──
@@ -718,6 +1360,17 @@
     if (recs.some(precisaPassada)) agendar();
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { agendar(); conferirSozinho(); } });
+  setInterval(() => { conferirSozinho(VALE_NA_TELA); }, 60000);
+  window.addEventListener("pagehide", guardarNaAba);
+
+  lerDaAba();
+  try {
+    const guardado = await chrome.storage.local.get(["promosAmostras", "promosCertos"]);
+    amostras = guardado.promosAmostras || {};
+    certos = guardado.promosCertos || {};
+  } catch { /* sem guardado: usa só o que a tela mostrar */ }
   atualizarBotao();
+  agendar(); // o aviso de "sem promoção" não depende dos custos do Dash
   await carregar(false);
 })();
