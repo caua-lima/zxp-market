@@ -49,12 +49,18 @@ export type DevolucaoGravada = Devolucao & {
   conferidaNoMLEm?: number;
   /** Reclamação da devolução, quando há (é por ela que se lê a conferência). */
   claimId?: string;
+  /** Envio do pedido, guardado na primeira leitura (não relê o pedido a cada conferência). */
+  envioId?: string;
   /** Concluída pelo que o ML informou, sem clique. */
   conclusao?: Conclusao;
   /** Chegou com problema: não voltou pro anúncio e o custo do produto entra no DRE. */
   avariada?: boolean;
   /** Avisos já mandados por esta devolução (um de cada). */
   avisos?: string[];
+  /** A última leitura no ML falhou: tenta de novo antes (lib/domain/devolucao-no-ml.ts). */
+  leituraFalhou?: boolean;
+  /** Reserva de quem está pondo a chegada no anúncio agora (reservarChegada). */
+  registrandoAte?: number;
 };
 
 const normMlb = (s: unknown) => {
@@ -366,7 +372,7 @@ async function rodar(opcoes: { conferirNoML?: boolean } = {}): Promise<Resultado
       .filter((d) => String(d.get("tipo") ?? "") === "devolucao" && String(d.get("claim_id") ?? ""))
       .map((d) => [d.id, String(d.get("claim_id"))]));
     try {
-      automaticas = await conferirNoML(db, devolucoes, claimDoRetorno, falhas);
+      automaticas = await conferirNoML(db, devolucoes, claimDoRetorno, falhas, agora);
     } catch (e) {
       falhas.push(`conferência das devoluções no ML: ${String(e instanceof Error ? e.message : e).slice(0, 160)}`);
     }
@@ -379,31 +385,49 @@ async function rodar(opcoes: { conferirNoML?: boolean } = {}): Promise<Resultado
 type Banco = ReturnType<typeof getAdminDb>;
 
 /**
+ * A rodada inteira roda segurando o cadeado (55 s): depois de 30 s dela, não
+ * começa outra leitura — o que sobrar fica pra próxima rodada.
+ */
+const PRAZO_DA_CONFERENCIA_MS = 30_000;
+/** Entre duas devoluções com reclamação: lidas em sequência, o ML respondeu 429 (24/12/2026). */
+const PAUSA_ENTRE_RECLAMACOES_MS = 1000;
+
+/**
  * Lê no ML as devoluções a caminho (no máximo 6 por rodada, a mais tempo sem
  * leitura primeiro; cada uma no máximo a cada 30 min) e age pelo veredito.
  */
-async function conferirNoML(db: Banco, devolucoes: Map<string, DevolucaoGravada>, claimDoRetorno: Map<string, string>, falhas: string[]): Promise<string[]> {
+async function conferirNoML(db: Banco, devolucoes: Map<string, DevolucaoGravada>, claimDoRetorno: Map<string, string>, falhas: string[], inicioDaRodada: number): Promise<string[]> {
   const agora = Date.now();
   const candidatas = [...devolucoes.values()]
     .filter((d) => precisaConferir(d, agora))
     .sort((a, b) => (a.conferidaNoMLEm ?? 0) - (b.conferidaNoMLEm ?? 0))
     .slice(0, MAXIMO_POR_RODADA);
   if (!candidatas.length) return [];
-  const ids = [...new Set(candidatas.map((d) => d.orderId))];
+  /**
+   * Leitura no banco só do que falta: o envio do pedido, uma vez (fica
+   * guardado na devolução), e o caso da aba Devoluções enquanto a devolução
+   * não tem reclamação (é por ele que aparece uma reclamação aberta depois).
+   */
+  const lerDocs = async (col: string, ids: string[]): Promise<FirebaseFirestore.DocumentSnapshot[]> =>
+    ids.length ? db.getAll(...[...new Set(ids)].map((id) => db.collection(col).doc(id))) : [];
   const [pedidos, casos] = await Promise.all([
-    db.getAll(...ids.map((id) => db.collection("ml_orders").doc(id))),
-    db.getAll(...ids.map((id) => db.collection(COLECAO_CASOS).doc(id))),
+    lerDocs("ml_orders", candidatas.filter((d) => !d.envioId).map((d) => d.orderId)),
+    lerDocs(COLECAO_CASOS, candidatas.filter((d) => !d.claimId && !claimDoRetorno.get(d.orderId)).map((d) => d.orderId)),
   ]);
   const envioDe = new Map(pedidos.filter((s) => s.exists).map((s) => [s.id, String(s.get("shipping_id") ?? "")]));
   const claimDoCaso = new Map(casos.filter((s) => s.exists).map((s) => [s.id, String(s.get("claimId") ?? "")]));
   const headers = await cabecalhos();
   const feitas: string[] = [];
+  let leuReclamacao = false;
   for (const d of candidatas) {
+    if (Date.now() - inicioDaRodada > PRAZO_DA_CONFERENCIA_MS) break;
     const claimId = d.claimId || claimDoRetorno.get(d.orderId) || claimDoCaso.get(d.orderId) || "";
-    const envioId = envioDe.get(d.orderId) || "";
+    const envioId = d.envioId || envioDe.get(d.orderId) || "";
     if (!claimId && !envioId) continue; // nada a perguntar ao ML
+    if (claimId && leuReclamacao) await new Promise((r) => setTimeout(r, PAUSA_ENTRE_RECLAMACOES_MS));
+    leuReclamacao = leuReclamacao || !!claimId;
     const estado = await lerDevolucaoNoML({ mlb: d.mlb, claimId: claimId || null, envioId: envioId || null }, headers);
-    const feito = await aplicarVeredito(db, d, vereditoDaDevolucao(estado, Date.now()), resumoDoEstado(estado), claimId, falhas);
+    const feito = await aplicarVeredito(db, d, vereditoDaDevolucao(estado, Date.now()), resumoDoEstado(estado), { claimId, envioId }, falhas);
     devolucoes.set(d.id, feito.d);
     if (feito.texto) feitas.push(feito.texto);
   }
@@ -412,10 +436,11 @@ async function conferirNoML(db: Banco, devolucoes: Map<string, DevolucaoGravada>
 
 /** O que cada veredito faz na devolução (e no anúncio, só no "chegou"). Grava e devolve a devolução nova. */
 async function aplicarVeredito(
-  db: Banco, antes: DevolucaoGravada, v: Veredito, detalhe: string, claimId: string, falhas: string[],
+  db: Banco, antes: DevolucaoGravada, v: Veredito, detalhe: string, ids: { claimId: string; envioId: string }, falhas: string[],
 ): Promise<{ d: DevolucaoGravada; texto: string | null }> {
   const agora = Date.now();
   const ref = db.collection(COLECAO_DEVOLUCOES).doc(antes.id);
+  const guardar = { ...(ids.claimId ? { claimId: ids.claimId } : {}), ...(ids.envioId ? { envioId: ids.envioId } : {}) };
 
   // Já voltou ao anúncio sozinha: só um problema registrado depois mexe — e desfaz.
   if (emObservacao(antes, agora)) {
@@ -441,7 +466,18 @@ async function aplicarVeredito(
     return { d, texto: `${d.produto}: problema depois do Chegou automático` };
   }
 
-  let d: DevolucaoGravada = { ...antes, conferidaNoMLEm: agora, noML: { situacao: v.motivo, detalhe, em: agora }, ...(claimId ? { claimId } : {}) };
+  /**
+   * Leitura que falhou (ex.: o ML respondeu 429): a tela continua mostrando a
+   * última leitura boa, o histórico não ganha linha e tenta de novo em 10 min.
+   */
+  if (v.tipo === "esperar" && v.semLeitura) {
+    const d: DevolucaoGravada = { ...antes, conferidaNoMLEm: agora, leituraFalhou: true, noML: antes.noML ?? { situacao: v.motivo, detalhe, em: agora }, ...guardar };
+    await ref.set(d);
+    return { d, texto: null };
+  }
+
+  let d: DevolucaoGravada = { ...antes, conferidaNoMLEm: agora, noML: { situacao: v.motivo, detalhe, em: agora }, ...guardar };
+  delete d.leituraFalhou;
   const anotar = (linha: string) => { d.historico = [...d.historico, `${quandoBR(agora)} · ${linha}`]; };
   const mudou = antes.noML?.situacao !== v.motivo;
 
@@ -492,6 +528,10 @@ async function aplicarVeredito(
     await avisarDaDevolucao(d, "nao_vai_chegar", `Devolução não vai voltar: ${d.produto}`, `${comMaiuscula(motivo)}. Tirei da lista de devoluções a caminho.`).catch(() => {});
     return { d, texto: `${d.produto}: ${motivo}` };
   }
+  const atual = await reservarChegada(db, antes);
+  if (!atual) return { d: antes, texto: null }; // outro já registrou ou está registrando
+  d = { ...atual, conferidaNoMLEm: agora, noML: { situacao: v.motivo, detalhe, em: agora }, ...guardar };
+  delete d.leituraFalhou;
   const feito = await registrarNoAnuncio(d, quantidade, `devolução ${d.orderId}: ${v.motivo} (automático)`);
   if (!feito.ok) {
     d.noML = { situacao: `${v.motivo} — mas não consegui pôr de volta no anúncio; tento de novo`, detalhe, em: agora };
@@ -511,6 +551,31 @@ async function aplicarVeredito(
   await ref.set(d);
   await avisarDaDevolucao(d, "chegou", `Devolução de volta no estoque: ${d.produto}`, `${quantidade} un voltaram ao anúncio. ${comMaiuscula(v.motivo)}. ${feito.texto}`).catch(() => {});
   return { d, texto: `${d.produto}: +${quantidade} un (${v.motivo})` };
+}
+
+/** Quanto vale a reserva de quem está pondo a chegada no anúncio (uma rodada cabe folgada). */
+const RESERVA_DA_CHEGADA_MS = 60_000;
+
+/**
+ * Só um põe a chegada de cada devolução no anúncio: uma rodada que passou do
+ * tempo do cadeado e outra rodada (ou o clique do dono) não somam a mesma
+ * unidade duas vezes. null = alguém já registrou, ou está registrando agora.
+ * Devolve a devolução como está no banco AGORA — é ela a base da conta (o que
+ * outra rodada tirou ou pôs entra). A reserva sai quando a devolução é gravada
+ * de novo (o `set` inteiro a apaga).
+ */
+async function reservarChegada(db: Banco, antes: DevolucaoGravada): Promise<DevolucaoGravada | null> {
+  const ref = db.collection(COLECAO_DEVOLUCOES).doc(antes.id);
+  return db.runTransaction(async (tx) => {
+    const atual = (await tx.get(ref)).data() as DevolucaoGravada | undefined;
+    const agora = Date.now();
+    if (!atual || atual.chegaram !== antes.chegaram || !!atual.encerrada !== !!antes.encerrada) return null;
+    if (Number(atual.registrandoAte ?? 0) > agora) return null;
+    tx.set(ref, { registrandoAte: agora + RESERVA_DA_CHEGADA_MS }, { merge: true });
+    const base: DevolucaoGravada = { ...atual };
+    delete base.registrandoAte;
+    return base;
+  });
 }
 
 /**
@@ -544,13 +609,19 @@ export async function chegouDevolucao(id: string, quantidade: number, por: strin
     const ref = db.collection(COLECAO_DEVOLUCOES).doc(id);
     const s = await ref.get();
     if (!s.exists) return { ok: false, texto: "Devolução não encontrada." };
-    const antes = s.data() as DevolucaoGravada;
+    const lida = s.data() as DevolucaoGravada;
+    const antes = await reservarChegada(db, lida);
+    if (!antes) return { ok: false, texto: "Essa devolução está sendo registrada agora. Confira de novo em um minuto." };
     const feito = await registrarNoAnuncio(antes, quantidade, `chegou ${quantidade} un da devolução ${antes.orderId} (${por})`);
-    if (!feito.ok) return { ok: false, texto: feito.texto };
+    if (!feito.ok) {
+      await ref.set(antes); // tira a reserva: nada foi mudado
+      return { ok: false, texto: feito.texto };
+    }
     // O dono confirmou que chegou: o que o ML tinha concluído (problema, não vai chegar) deixa de valer.
     const d: DevolucaoGravada = { ...feito.d, historico: [...antes.historico, `${quandoBR(Date.now())} · ${por} confirmou: chegaram ${quantidade} un. ${feito.texto}`] };
     delete d.conclusao;
     delete d.avariada;
+    delete d.registrandoAte;
     await ref.set(d);
     if (antes.avariada) await desfazerAvariaNaChegada(d.orderId).catch(() => {});
     return { ok: true, texto: feito.texto };

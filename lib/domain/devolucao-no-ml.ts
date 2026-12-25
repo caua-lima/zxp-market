@@ -185,8 +185,11 @@ export type Veredito =
   | { tipo: "nao_vai_chegar"; motivo: string }
   /** O ML diz que o pacote se perdeu no caminho: continua na lista, avisa. */
   | { tipo: "extraviado"; motivo: string }
-  /** Nada a fazer ainda; `motivo` é o que aparece na tela. */
-  | { tipo: "esperar"; motivo: string };
+  /**
+   * Nada a fazer ainda; `motivo` é o que aparece na tela. `semLeitura`: foi
+   * uma leitura que falhou — não troca o que a tela já mostra e tenta de novo antes.
+   */
+  | { tipo: "esperar"; motivo: string; semLeitura?: true };
 
 /** "27/12" no horário de Brasília. */
 export function diaBR(iso: string): string {
@@ -216,7 +219,7 @@ export function vereditoDaDevolucao(e: EstadoNoML, agora: number): Veredito {
 
   // 2) Devolução com envio de volta (reclamação).
   if (r && dv?.ok && dv.existe) {
-    if (!r.ok) return { tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo" };
+    if (!r.ok) return { tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo", semLeitura: true };
     const praVoce = dv.envios.filter((s) => s.destino !== "warehouse");
     if (praVoce.some((s) => s.status === "delivered")) {
       if (dv.voltam === 0) return { tipo: "esperar", motivo: "chegou uma devolução, mas o ML não lista este produto nela — confira" };
@@ -228,7 +231,7 @@ export function vereditoDaDevolucao(e: EstadoNoML, agora: number): Veredito {
        * lê-la, não sobe. O histórico de ações é a segunda fonte (e diz se foi
        * clique ou prazo); se só ele falhar, a conferência basta.
        */
-      if (!rv?.ok) return { tipo: "esperar", motivo: "chegou aí — não consegui ler a conferência no ML agora; tento de novo" };
+      if (!rv?.ok) return { tipo: "esperar", motivo: "chegou aí — não consegui ler a conferência no ML agora; tento de novo", semLeitura: true };
       return {
         tipo: "chegou",
         quantidade: dv.voltam,
@@ -257,12 +260,12 @@ export function vereditoDaDevolucao(e: EstadoNoML, agora: number): Veredito {
       if (r.status === "closed") return { tipo: "nao_vai_chegar", motivo: "o ML encerrou a reclamação sem pedir devolução — o produto ficou com o comprador" };
       return { tipo: "esperar", motivo: "o comprador abriu reclamação — esperando o ML resolver" };
     }
-    if (dv && !dv.ok) return { tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo" };
-    if (r && !r.ok) return { tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo" };
+    if (dv && !dv.ok) return { tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo", semLeitura: true };
+    if (r && !r.ok) return { tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo", semLeitura: true };
     return { tipo: "esperar", motivo: "ainda sem notícia do pacote no ML" };
   }
   const falhou = (en && !en.ok) || (r && !r.ok) || (dv && !dv.ok);
-  return { tipo: "esperar", motivo: falhou ? "não consegui ler no ML agora — tento de novo" : "ainda sem notícia do ML" };
+  return falhou ? { tipo: "esperar", motivo: "não consegui ler no ML agora — tento de novo", semLeitura: true } : { tipo: "esperar", motivo: "ainda sem notícia do ML" };
 }
 
 /**
@@ -291,6 +294,11 @@ export function resumoDoEstado(e: EstadoNoML): string {
 
 /** Cada devolução a caminho é relida no ML no máximo a cada 30 min. */
 export const RECONFERIR_APOS_MS = 30 * 60000;
+/**
+ * Leitura que falhou tenta de novo em 10 min. No primeiro dia no ar o ML
+ * respondeu 429 ("muitas requisições") à devolução de vez em quando.
+ */
+export const RECONFERIR_APOS_FALHA_MS = 10 * 60000;
 /** Depois de 60 dias a caminho, o ML já resolveu o que tinha de resolver: para de perguntar. */
 export const CONFERIR_ATE_DIAS = 60;
 /**
@@ -314,6 +322,8 @@ export type Conclusao = {
 
 export type DevolucaoParaConferir = {
   unidades: number; chegaram: number; encerrada?: boolean; criadaEm: number; conferidaNoMLEm?: number;
+  /** A última leitura falhou (veredito `semLeitura`). */
+  leituraFalhou?: boolean;
   claimId?: string; conclusao?: Conclusao;
 };
 
@@ -326,7 +336,7 @@ export function precisaConferir(d: DevolucaoParaConferir, agora: number): boolea
   if (emObservacao(d, agora)) return !d.conferidaNoMLEm || agora - d.conferidaNoMLEm >= RECONFERIR_DEPOIS_DO_CHEGOU_MS;
   if (d.encerrada || d.unidades - d.chegaram <= 0) return false;
   if (agora - d.criadaEm > CONFERIR_ATE_DIAS * 86400000) return false;
-  return !d.conferidaNoMLEm || agora - d.conferidaNoMLEm >= RECONFERIR_APOS_MS;
+  return !d.conferidaNoMLEm || agora - d.conferidaNoMLEm >= (d.leituraFalhou ? RECONFERIR_APOS_FALHA_MS : RECONFERIR_APOS_MS);
 }
 
 /** O que o ML concluiu sozinho fica 7 dias à vista no Estoque — pra se ver o que o app fez. */

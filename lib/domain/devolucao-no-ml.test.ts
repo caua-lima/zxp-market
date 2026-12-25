@@ -93,7 +93,7 @@ describe("devolução com reclamação", () => {
   });
   it("reclamação não lida: NÃO sobe", () => {
     const v = vereditoDaDevolucao({ reclamacao: lerReclamacao(0, null), devolucao: devolucao("closed", [{ status: "delivered" }]), revisoes: semConferencia, historico: historico() }, AGORA);
-    expect(v.tipo).toBe("esperar");
+    expect(v).toEqual({ tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo", semLeitura: true });
   });
   it("você marcou 'chegou com problema': problema, mesmo com a reclamação encerrada", () => {
     const porRevisao = vereditoDaDevolucao({
@@ -156,7 +156,7 @@ describe("venda não entregue (sem reclamação: o envio do pedido)", () => {
       .toEqual({ tipo: "extraviado", motivo: "o ML informou que o pacote foi danificado no caminho" });
   });
   it("envio não lido: espera", () => {
-    expect(vereditoDaDevolucao({ envioDoPedido: lerEnvio(502, null) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler no ML agora — tento de novo" });
+    expect(vereditoDaDevolucao({ envioDoPedido: lerEnvio(502, null) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler no ML agora — tento de novo", semLeitura: true });
   });
   it("reclamação sem devolução (ex.: 'não recebi'): vale o envio do pedido", () => {
     const e: EstadoNoML = {
@@ -170,8 +170,8 @@ describe("venda não entregue (sem reclamação: o envio do pedido)", () => {
     // Reclamação ainda aberta: o ML pode pedir a devolução.
     expect(vereditoDaDevolucao({ ...ficou, reclamacao: reclamacao("opened") }, AGORA)).toEqual({ tipo: "esperar", motivo: "o comprador abriu reclamação — esperando o ML resolver" });
     // Sem ler a devolução, não decide — e diz o que falhou.
-    expect(vereditoDaDevolucao({ ...ficou, devolucao: lerDevolucaoDoML(400, null, MLB) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo" });
-    expect(vereditoDaDevolucao({ ...ficou, reclamacao: lerReclamacao(0, null) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo" });
+    expect(vereditoDaDevolucao({ ...ficou, devolucao: lerDevolucaoDoML(429, null, MLB) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a devolução no ML agora — tento de novo", semLeitura: true });
+    expect(vereditoDaDevolucao({ ...ficou, reclamacao: lerReclamacao(0, null) }, AGORA)).toEqual({ tipo: "esperar", motivo: "não consegui ler a reclamação no ML agora — tento de novo", semLeitura: true });
     // Sem o envio, reclamação encerrada sem devolução NÃO vira "não vai chegar": o pacote pode estar voltando.
     expect(vereditoDaDevolucao({ reclamacao: reclamacao("closed"), devolucao: lerDevolucaoDoML(404, null, MLB) }, AGORA))
       .toEqual({ tipo: "esperar", motivo: "ainda sem notícia do ML" });
@@ -185,6 +185,11 @@ describe("quando conferir", () => {
     expect(precisaConferir({ ...base, conferidaNoMLEm: AGORA - 10 * 60000 }, AGORA)).toBe(false);
     expect(precisaConferir({ ...base, conferidaNoMLEm: AGORA - 31 * 60000 }, AGORA)).toBe(true);
     expect(precisaConferir({ ...base, criadaEm: AGORA - 61 * 86400000 }, AGORA)).toBe(false);
+  });
+  it("a última leitura falhou: tenta de novo em 10 min, não em 30", () => {
+    expect(precisaConferir({ ...base, leituraFalhou: true, conferidaNoMLEm: AGORA - 9 * 60000 }, AGORA)).toBe(false);
+    expect(precisaConferir({ ...base, leituraFalhou: true, conferidaNoMLEm: AGORA - 11 * 60000 }, AGORA)).toBe(true);
+    expect(precisaConferir({ ...base, conferidaNoMLEm: AGORA - 11 * 60000 }, AGORA)).toBe(false);
   });
   it("encerrada ou já chegou: não", () => {
     expect(precisaConferir({ ...base, encerrada: true }, AGORA)).toBe(false);

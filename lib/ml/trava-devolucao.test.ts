@@ -8,10 +8,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 type Doc = Record<string, unknown>;
 const banco = new Map<string, Doc>();
+/** Documentos lidos por getAll (é a leitura que a conferência no ML faz no banco). */
+const lidosNoGetAll: string[] = [];
 const refDe = (col: string, id: string) => {
   const k = `${col}/${id}`;
   return {
     id,
+    caminho: k,
     get: async () => ({ id, exists: banco.has(k), data: () => banco.get(k), get: (c: string) => banco.get(k)?.[c] }),
     set: async (d: Doc, o?: { merge?: boolean }) => { banco.set(k, o?.merge ? { ...(banco.get(k) ?? {}), ...d } : { ...d }); },
   };
@@ -27,7 +30,7 @@ const db = {
       where: (c: string, _op: string, v: string) => ({ get: async () => ({ docs: docs((d) => String(d[c] ?? "") >= v) }) }),
     };
   },
-  getAll: async (...refs: Ref[]) => Promise.all(refs.map((r) => r.get())),
+  getAll: async (...refs: Ref[]) => { lidosNoGetAll.push(...refs.map((r) => r.caminho)); return Promise.all(refs.map((r) => r.get())); },
   runTransaction: async <T,>(fn: (tx: { get: (r: Ref) => unknown; set: (r: Ref, d: Doc, o?: { merge?: boolean }) => void }) => Promise<T>) =>
     fn({ get: (r) => r.get(), set: (r, d, o) => { void r.set(d, o); } }),
 };
@@ -88,7 +91,7 @@ function cenario(o: { lidaHaHoras: number; antes: number; agora: number; devoluc
 }
 beforeEach(() => {
   banco.clear(); gravou.length = 0; loteVazio = false;
-  respostas.clear(); perguntas.length = 0; avisos.length = 0; avarias.length = 0; avariasDesfeitas.length = 0;
+  respostas.clear(); perguntas.length = 0; avisos.length = 0; avarias.length = 0; avariasDesfeitas.length = 0; lidosNoGetAll.length = 0;
 });
 
 describe("trava de devolução, do começo ao fim", () => {
@@ -189,6 +192,8 @@ describe("devolução resolvida pelo ML, do começo ao fim", () => {
     comReclamacao({ status: "opened", acoes: [{ action: "return_review_ok", due_date: "2026-12-29T23:59:00.000-03:00" }, { action: "return_review_fail" }] });
     await rodarTravaDeDevolucao();
     expect([gravou, avisos.length, dev().conclusao]).toEqual([[], 0, undefined]);
+    // Enquanto dá pra conferir, nem conferência nem histórico: a resposta seria a mesma.
+    expect(perguntas).toEqual(["/post-purchase/v1/claims/5", "/post-purchase/v2/claims/5/returns"]);
     expect(dev().noML).toMatchObject({ situacao: "chegou aí — confira no ML até 29/12" });
     expect(dev().historico.at(-1)).toContain("no ML: chegou aí — confira no ML até 29/12");
     const lidas = perguntas.length;
@@ -203,6 +208,67 @@ describe("devolução resolvida pelo ML, do começo ao fim", () => {
     await rodarTravaDeDevolucao();
     expect([gravou, avisos.length, dev().conclusao, dev().chegaram]).toEqual([[], 0, undefined, 0]);
     expect(dev().noML).toMatchObject({ situacao: "não consegui ler no ML agora — tento de novo" });
+  });
+
+  it("leitura que falha não troca a situação nem enche o histórico, e tenta de novo em 10 min", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comEnvio({ status: "not_delivered", substatus: "returning_to_sender" });
+    await rodarTravaDeDevolucao();
+    const linhas = dev().historico.length;
+    expect(dev().noML).toMatchObject({ situacao: "não entregue — o pacote está voltando pra você" });
+
+    respostas.set("/shipments/900", { status: 429, body: {} });
+    conferidaHa(1);
+    await rodarTravaDeDevolucao();
+    expect(dev()).toMatchObject({ leituraFalhou: true, noML: { situacao: "não entregue — o pacote está voltando pra você" } });
+    expect(dev().historico).toHaveLength(linhas);
+
+    // 5 min depois não relê; 11 min depois, sim — e a leitura boa limpa a falha.
+    respostas.set("/shipments/900", { status: 200, body: { status: "not_delivered", substatus: "returning_to_sender" } });
+    const lidas = perguntas.length;
+    banco.set(`devolucoes_a_caminho/${ID}`, { ...dev(), conferidaNoMLEm: Date.now() - 5 * 60000 });
+    await rodarTravaDeDevolucao();
+    expect(perguntas.length).toBe(lidas);
+    banco.set(`devolucoes_a_caminho/${ID}`, { ...dev(), conferidaNoMLEm: Date.now() - 11 * 60000 });
+    await rodarTravaDeDevolucao();
+    expect(perguntas.length).toBe(lidas + 1);
+    expect(dev().leituraFalhou).toBeUndefined();
+    expect(gravou).toEqual([]);
+  });
+
+  it("não relê o pedido a cada conferência: o envio fica guardado na devolução", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comEnvio({ status: "not_delivered", substatus: "returning_to_sender" });
+    await rodarTravaDeDevolucao();
+    expect(lidosNoGetAll).toEqual(["ml_orders/9", "devolucoes_ml/9"]);
+    expect(dev().envioId).toBe("900");
+    lidosNoGetAll.length = 0;
+    conferidaHa(1);
+    await rodarTravaDeDevolucao();
+    // Só o caso da aba Devoluções (pra achar uma reclamação aberta depois); o pedido, não.
+    expect(lidosNoGetAll).toEqual(["devolucoes_ml/9"]);
+    expect(perguntas.at(-1)).toBe("/shipments/900");
+  });
+
+  it("outro já está pondo a chegada no anúncio: não soma de novo", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    banco.set(`devolucoes_a_caminho/${ID}`, { ...dev(), registrandoAte: Date.now() + 30000 });
+    comEnvio({ status: "not_delivered", substatus: "returned" });
+    await rodarTravaDeDevolucao();
+    expect([gravou, avisos.length, dev().chegaram, dev().conclusao]).toEqual([[], 0, 0, undefined]);
+    // E o clique do dono, nesse meio tempo, pede pra esperar em vez de somar.
+    const r = await chegouDevolucao(ID, 1, "dono");
+    expect(r).toEqual({ ok: false, texto: "Essa devolução está sendo registrada agora. Confira de novo em um minuto." });
+    expect(gravou).toEqual([]);
+  });
+
+  it("a chegada automática usa a devolução relida do banco e apaga a reserva", async () => {
+    cenario({ lidaHaHoras: 1, antes: 10, agora: 10, devolucao: 1 });
+    comEnvio({ status: "not_delivered", substatus: "returned" });
+    await rodarTravaDeDevolucao();
+    expect(gravou).toEqual([11]);
+    expect(dev()).toMatchObject({ chegaram: 1, posto: 1, conclusao: { tipo: "chegou", quantidade: 1 } });
+    expect(dev().registrandoAte).toBeUndefined();
   });
 
   it("devolução parcial: sobe só o que voltou e tira o resto da lista", async () => {

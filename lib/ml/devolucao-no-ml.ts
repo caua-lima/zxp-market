@@ -1,6 +1,6 @@
 import "server-only";
 import { fetchML } from "@/lib/ml/fetch-ml";
-import { lerDevolucaoDoML, lerEnvio, lerHistorico, lerReclamacao, lerRevisoes, type EstadoNoML } from "@/lib/domain/devolucao-no-ml";
+import { ACOES_DE_CONFERENCIA, lerDevolucaoDoML, lerEnvio, lerHistorico, lerReclamacao, lerRevisoes, type EstadoNoML } from "@/lib/domain/devolucao-no-ml";
 
 /**
  * Lê no ML o estado de UMA devolução a caminho — regras em
@@ -14,8 +14,13 @@ import { lerDevolucaoDoML, lerEnvio, lerHistorico, lerReclamacao, lerRevisoes, t
  */
 const ML_API = "https://api.mercadolibre.com";
 
+/**
+ * Uma chamada por vez, sem repetir e com espera curta: a leitura roda dentro
+ * da rodada da trava (que segura o cadeado por 55 s). O que falhar fica pra
+ * próxima rodada (lib/domain/devolucao-no-ml.ts, RECONFERIR_APOS_FALHA_MS).
+ */
 async function pegar(url: string, headers: Record<string, string>): Promise<{ http: number; json: unknown }> {
-  const r = await fetchML(url, { headers, cache: "no-store" }, { maxTentativas: 1 }).catch(() => null);
+  const r = await fetchML(url, { headers, cache: "no-store" }, { maxTentativas: 1, timeoutMs: 6000 }).catch(() => null);
   if (!r) return { http: 0, json: null };
   return { http: r.status, json: r.ok ? await r.json().catch(() => null) : null };
 }
@@ -26,19 +31,23 @@ export async function lerDevolucaoNoML(alvo: AlvoNoML, headers: Record<string, s
   const e: EstadoNoML = {};
   const claim = String(alvo.claimId ?? "").replace(/\D/g, "");
   if (claim) {
-    const [c, d] = await Promise.all([
-      pegar(`${ML_API}/post-purchase/v1/claims/${claim}`, headers),
-      pegar(`${ML_API}/post-purchase/v2/claims/${claim}/returns`, headers),
-    ]);
+    // Em sequência, não em paralelo: juntas, o ML respondeu 429 à devolução (24/12/2026).
+    const c = await pegar(`${ML_API}/post-purchase/v1/claims/${claim}`, headers);
+    const d = await pegar(`${ML_API}/post-purchase/v2/claims/${claim}/returns`, headers);
     e.reclamacao = lerReclamacao(c.http, c.json);
     e.devolucao = lerDevolucaoDoML(d.http, d.json, alvo.mlb);
     const dv = e.devolucao;
-    if (dv.ok && dv.existe && (dv.temRevisao || dv.envios.some((s) => s.status === "delivered"))) {
+    /**
+     * Conferência e histórico só quando decidem alguma coisa: pacote entregue
+     * (ou conferência registrada) e o prazo de conferir já fechado. Enquanto
+     * você ainda pode conferir, o veredito é "confira no ML até dd/mm" de
+     * qualquer jeito — duas leituras a menos a cada 30 min.
+     */
+    const podeConferir = e.reclamacao.ok && e.reclamacao.acoesDoVendedor.some((a) => ACOES_DE_CONFERENCIA.has(a));
+    if (dv.ok && dv.existe && !podeConferir && (dv.temRevisao || dv.envios.some((s) => s.status === "delivered"))) {
       const devolucaoId = dv.id.replace(/\D/g, "");
-      const [rv, h] = await Promise.all([
-        devolucaoId ? pegar(`${ML_API}/post-purchase/v1/returns/${devolucaoId}/reviews`, headers) : Promise.resolve({ http: 0, json: null }),
-        pegar(`${ML_API}/post-purchase/v1/claims/${claim}/actions-history`, headers),
-      ]);
+      const rv = devolucaoId ? await pegar(`${ML_API}/post-purchase/v1/returns/${devolucaoId}/reviews`, headers) : { http: 0, json: null };
+      const h = await pegar(`${ML_API}/post-purchase/v1/claims/${claim}/actions-history`, headers);
       e.revisoes = lerRevisoes(rv.http, rv.json);
       e.historico = lerHistorico(h.http, h.json);
     }
