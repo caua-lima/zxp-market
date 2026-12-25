@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusteDeFrete, custoSuspeito, freteDoDetalhe, lerReais, margemDaPromocao, parearColunas, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem } from "../../extensao-vigia-full/margem-promocao.js";
+import { ajusteDeFrete, amostraDaLinha, analisarAnuncio, chaveDoDetalhe, chegaNaMinima, custoSuspeito, dadosDaPagina, descontoProprio, freteDaAmostra, freteDoDetalhe, frasesSemPromo, lerCabecalho, lerPeriodo, lerReais, margemDaPromocao, parearColunas, quandoVale, reducaoDoDetalhe, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem, tarifaDoDetalhe } from "../../extensao-vigia-full/margem-promocao.js";
 import { simularPreco } from "./preco-simulacao";
 
 describe("leitura dos números da página de promoções", () => {
@@ -196,5 +196,247 @@ describe("colunas da janela da promoção", () => {
     expect(parearColunas([{ x: 500, usavel: true }], [{ x: 520 }])).toEqual([{ preco: 0, recebe: 0 }]);
     expect(parearColunas([], [{ x: 520 }])).toEqual([]);
     expect(parearColunas([{ x: 500, usavel: true }], [])).toEqual([]);
+  });
+});
+
+// ── O que dizer de cada anúncio na aba de promoções (25/12/2026) ──
+// Números inventados: o repositório é público. O formato dos textos é o da página do ML.
+
+const NATAL = new Date(2026, 11, 25, 14, 0);
+const produto = { nome: "Produto de teste", custo: 40, impostoPct: 4 };
+
+/** Uma promoção como o promocoes.js entrega. Tarifa de 12% e envio de R$ 10, salvo se o teste disser outra coisa. */
+function promo(p: { situacao: string; preco: number; titulo?: string; periodo?: string; tarifa?: number; frete?: number; reducao?: number; competitividade?: boolean; relampago?: boolean }) {
+  const tarifa = p.tarifa ?? Math.round(p.preco * 12) / 100;
+  const frete = p.frete ?? 10;
+  return {
+    situacao: p.situacao, titulo: p.titulo ?? "Desconto por porcentagem", periodo: p.periodo ?? "16 a 31/dez",
+    competitividade: p.competitividade ?? false, relampago: p.relampago ?? false,
+    precoFinal: p.preco, tarifa, fretePagina: frete, reducao: p.reducao ?? 0,
+    recebeML: Math.round((p.preco - tarifa - frete) * 100) / 100,
+  };
+}
+
+describe("cabeçalho da promoção, um texto por nó da página", () => {
+  it("ativa e programada, com o período separado do nome", () => {
+    expect(lerCabecalho(["Desconto por porcentagem", "16 a 31/dez", "ATIVA"], "Alterar")).toMatchObject({ titulo: "Desconto por porcentagem", periodo: "16 a 31/dez", situacao: "ativa" });
+    // O selo da campanha repete o nome dela.
+    expect(lerCabecalho(["CAMPANHA", "CAMPANHA", "5 a 18/jan", "PROGRAMADA"], "Alterar")).toMatchObject({ titulo: "CAMPANHA", periodo: "5 a 18/jan", situacao: "programada" });
+  });
+
+  it("'Nova proposta!' é só o aviso; a de competitividade tem isso no nome", () => {
+    expect(lerCabecalho(["Nova proposta!", "Com redução de tarifas", "25/dez a 24/jan"], "Participar")).toMatchObject({ titulo: "Com redução de tarifas", situacao: "oferecida", competitividade: false });
+    expect(lerCabecalho(["Nova proposta para ganhar competitividade!", "16 a 31/dez"], "Melhorar")).toMatchObject({ titulo: "Nova proposta para ganhar competitividade!", situacao: "oferecida", competitividade: true });
+  });
+
+  it("oferta relâmpago vem com o nome partido e sem data", () => {
+    expect(lerCabecalho(["Nova proposta!", "Oferta", "relâmpago"], "Participar")).toMatchObject({ titulo: "Oferta relâmpago", periodo: "", relampago: true });
+  });
+
+  it("status que a tela não diz fica 'outra' — não vira 'sem promoção'", () => {
+    expect(lerCabecalho(["Desconto por porcentagem", "16 a 31/dez"], "Alterar").situacao).toBe("outra");
+  });
+});
+
+describe("período sem ano: vale o mais perto de hoje", () => {
+  it("janeiro lido em dezembro é o que vem", () => {
+    expect(new Date(lerPeriodo("5 a 18/jan", NATAL)!.inicio).getFullYear()).toBe(2027);
+    expect(quandoVale("5 a 18/jan", NATAL)).toBe("depois");
+  });
+
+  it("atravessa a virada do ano, dos dois lados dela", () => {
+    expect(quandoVale("21/dez a 11/jan", NATAL)).toBe("agora");
+    expect(quandoVale("21/dez a 11/jan", new Date(2027, 0, 3))).toBe("agora");
+    expect(new Date(lerPeriodo("21/dez a 11/jan", new Date(2027, 0, 3))!.inicio).getFullYear()).toBe(2026);
+  });
+
+  it("o último dia ainda vale, o seguinte não", () => {
+    expect(quandoVale("16 a 25/dez", new Date(2026, 11, 25, 23, 50))).toBe("agora");
+    expect(quandoVale("16 a 25/dez", new Date(2026, 11, 26, 0, 10))).toBe("passou");
+  });
+
+  it("um dia só, 'até', 'a partir de', e texto que não é data", () => {
+    expect(quandoVale("25/dez das 12 h às 0 h", NATAL)).toBe("agora");
+    expect(quandoVale("até 31/dez", NATAL)).toBe("agora");
+    expect(quandoVale("a partir de 2/jan", NATAL)).toBe("depois");
+    expect(quandoVale("", NATAL)).toBe("semData");
+    expect(lerPeriodo("Nova proposta!", NATAL)).toBeNull();
+  });
+});
+
+describe("tarifa, redução e a margem mínima", () => {
+  const detalhe = "Preço* Preço original R$ 100,00 R$ 80,00 Tarifa de venda** Clássico -R$ 6,00 Custo de envio do Mercado Livre Você oferece frete grátis -R$ 10,00 Você recebe R$ 64,00 *Calculamos os custos sobre o preço em promoção. **Você tem uma redução de R$ 3,60 aplicada aos seus custos.";
+
+  it("lê a tarifa sem confundir com o envio, e a redução da campanha", () => {
+    expect(tarifaDoDetalhe(detalhe)).toBe(6);
+    expect(freteDoDetalhe(detalhe)).toBe(10);
+    expect(reducaoDoDetalhe(detalhe)).toBe(3.6);
+    expect(tarifaDoDetalhe("sem detalhe")).toBeNull();
+    expect(reducaoDoDetalhe("sem detalhe")).toBe(0);
+  });
+
+  it("10% é o número escrito na tela, com uma casa", () => {
+    expect(chegaNaMinima(9.96)).toBe(true); // aparece "10,0%"
+    expect(chegaNaMinima(9.94)).toBe(false); // aparece "9,9%"
+    expect(chegaNaMinima(null)).toBe(false);
+  });
+
+  it("a tarifa do desconto próprio é a cheia, sem a redução da campanha", () => {
+    expect(amostraDaLinha([promo({ situacao: "oferecida", preco: 80, tarifa: 6, reducao: 3.6 })])!.tarifa).toBe(0.12);
+    expect(amostraDaLinha([])).toBeNull();
+  });
+});
+
+describe("até quanto dá pra baixar num desconto próprio", () => {
+  const amostra = { tarifa: 0.12, pontos: [{ preco: 80, frete: 10 }] };
+  const margemEm = (preco: number, frete: number) => margemDaPromocao({ recebe: preco * 0.88 - frete, precoFinal: preco, custo: 40, impostoPct: 4 })!.margem;
+
+  it("o maior desconto inteiro que ainda deixa 10%", () => {
+    const d = descontoProprio(amostra, produto, 100) as { cabe: true; pct: number; preco: number };
+    expect(d).toEqual({ cabe: true, pct: 32, preco: 68 });
+    expect(margemEm(68, 10)).toBeGreaterThanOrEqual(10);
+    expect(margemEm(67, 10)).toBeLessThan(10);
+  });
+
+  it("usa o envio da faixa de preço em que o desconto cai", () => {
+    const faixas = { tarifa: 0.12, pontos: [{ preco: 60, frete: 6 }, { preco: 90, frete: 12 }] };
+    const d = descontoProprio(faixas, produto, 100) as { cabe: true; pct: number; preco: number };
+    expect(d).toEqual({ cabe: true, pct: 37, preco: 63 });
+    expect(margemEm(63, 6)).toBeGreaterThanOrEqual(10);
+  });
+
+  it("frete real no lugar do da página quando a diferença é grande", () => {
+    expect(descontoProprio({ tarifa: 0.12, pontos: [{ preco: 80, frete: 16 }] }, { ...produto, freteReal: 9 }, 100)).toEqual({ cabe: true, pct: 33, preco: 67 });
+  });
+
+  it("não cabe, ou não dá pra saber", () => {
+    expect(descontoProprio(amostra, { ...produto, custo: 70 }, 100)).toEqual({ cabe: false });
+    expect(descontoProprio(amostra, { ...produto, custo: 0 }, 100)).toBeNull();
+    expect(descontoProprio(null, produto, 100)).toBeNull();
+  });
+});
+
+describe("anúncio SEM promoção ativa", () => {
+  const reducao = promo({ situacao: "oferecida", titulo: "Com redução de tarifas", periodo: "25/dez a 24/jan", preco: 75, tarifa: 5 }); // lucro 17,00 · 22,7%
+  const fraca = promo({ situacao: "oferecida", titulo: "Campanha", periodo: "20 a 30/dez", preco: 66 }); // lucro 5,44 · 8,2%
+  const futura = promo({ situacao: "oferecida", titulo: "Campanha de janeiro", periodo: "2/jan a 8/fev", preco: 90 }); // lucro 25,60
+  const programada = promo({ situacao: "programada", titulo: "ANIVERSÁRIO", periodo: "5 a 18/jan", preco: 80 });
+  const analisar = (caixas: ReturnType<typeof promo>[], extra = {}, item: typeof produto | null = produto) => analisarAnuncio({ caixas, precoCheio: 100, ...extra }, item, NATAL);
+
+  it("era o caso do dono: só uma programada pra janeiro conta como sem promoção hoje", () => {
+    const r = analisar([fraca, reducao, programada]);
+    expect(r.estado).toBe("semPromo");
+    expect(frasesSemPromo(r, NATAL)).toEqual({
+      oferta: 'Entre em "Com redução de tarifas": R$ 75,00, margem 22,7%, lucro R$ 17,00 · até 24/jan',
+      desconto: "Desconto seu: até 32% (R$ 68,00) ainda deixa 10%",
+      proxima: "Já programada: ANIVERSÁRIO, começa em 5/jan",
+    });
+  });
+
+  it("a que já vale ganha da que só começa depois, mesmo rendendo menos", () => {
+    expect(analisar([futura, reducao]).melhor!.caixa).toBe(reducao);
+    const so = analisar([futura, fraca]);
+    expect(so.melhor!.caixa).toBe(futura);
+    expect(frasesSemPromo(so, NATAL).oferta).toMatch(/só começa em 2\/jan$/);
+  });
+
+  it("nenhuma deixa 10%: diz pra não entrar, e quanto a melhor deixa", () => {
+    const r = analisar([fraca]);
+    expect(r.melhor).toBeNull();
+    expect(frasesSemPromo(r, NATAL).oferta).toBe('Não entre nas ofertas do ML: nenhuma deixa 10% (a melhor, "Campanha", deixa 8,2%)');
+  });
+
+  it("o ML não oferece nada: avisa, e o desconto próprio sai da amostra guardada", () => {
+    const r = analisar([], { vazia: true, amostra: { tarifa: 0.12, pontos: [{ preco: 80, frete: 10 }] } });
+    expect(frasesSemPromo(r, NATAL)).toEqual({
+      oferta: "O ML não está oferecendo nenhuma promoção pra ele agora",
+      desconto: "Desconto seu: até 32% (R$ 68,00) ainda deixa 10%",
+      proxima: "",
+    });
+  });
+
+  it("oferta que já passou não conta; relâmpago avisa que dura pouco", () => {
+    expect(analisar([promo({ situacao: "oferecida", periodo: "1 a 10/dez", preco: 90 })]).ofertas).toBe(0);
+    const r = analisar([promo({ situacao: "oferecida", titulo: "Oferta relâmpago", periodo: "", relampago: true, preco: 80 })]);
+    expect(frasesSemPromo(r, NATAL).oferta).toMatch(/dura poucas horas$/);
+  });
+
+  it("sem custo no Dash, não escolhe oferta nem desconto", () => {
+    const f = frasesSemPromo(analisar([reducao], {}, null), NATAL);
+    expect(f.oferta).toMatch(/^Sem custo no Estoque do Dash/);
+    expect(f.desconto).toBe("");
+  });
+
+  it("na dúvida, não afirma: tela carregando, caixa que não entendi, linha sem nada", () => {
+    expect(analisar([reducao], { carregando: true }).estado).toBe("naoLido");
+    expect(analisar([reducao, promo({ situacao: "outra", preco: 80 })]).estado).toBe("naoLido");
+    expect(analisar([]).estado).toBe("naoLido");
+    expect(analisar([], { vazia: true, pausado: true }).estado).toBe("pausado");
+  });
+});
+
+describe("anúncio COM promoção ativa", () => {
+  const ativa = promo({ situacao: "ativa", preco: 80 }); // recebe 60,40 · lucro 17,20
+  const analisar = (caixas: ReturnType<typeof promo>[], item = produto) => analisarAnuncio({ caixas, precoCheio: 100 }, item, NATAL);
+  const proposta = (preco: number) => promo({ situacao: "oferecida", titulo: "Nova proposta para ganhar competitividade!", competitividade: true, preco });
+
+  it("proposta de competitividade: quanto se perde por venda, e se ainda deixa 10%", () => {
+    const boa = analisar([ativa, proposta(78)]).proposta!;
+    expect(boa.vale).toBe(true);
+    expect(boa.perda).toBeCloseTo(17.2 - (78 - 9.36 - 10 - 40 - 3.12), 6);
+    const ruim = analisar([ativa, proposta(66)]).proposta!;
+    expect(ruim.vale).toBe(false);
+    expect(ruim.conta!.margem).toBeCloseTo(8.24, 2);
+    // Sem custo dá pra dizer a perda, mas não se vale.
+    expect(analisar([ativa, proposta(78)], { ...produto, custo: 0 }).proposta).toMatchObject({ conta: null, vale: false });
+  });
+
+  it("outra de preço parecido que paga mais, e quando ela começa", () => {
+    const melhor = promo({ situacao: "oferecida", titulo: "Com redução de tarifas", periodo: "2/jan a 8/fev", preco: 79, tarifa: 6 });
+    const m = analisar([ativa, melhor]).margemMaior!;
+    expect(m.caixa).toBe(melhor);
+    expect(m.ganho).toBeCloseTo(63 - 60.4 + 0.04, 6);
+    expect(m.comeca).toBe("2/jan");
+    expect(analisar([ativa, { ...melhor, periodo: "20/dez a 5/jan" }]).margemMaior!.comeca).toBe("");
+    expect(analisar([ativa, { ...melhor, periodo: "1 a 10/dez" }]).margemMaior).toBeNull();
+  });
+});
+
+describe("dados que o ML manda com a página (anúncio lido por fora)", () => {
+  // Espaço que não quebra entre "R$" e o número, aspas e chaves dentro de texto, e outro comando depois: como vem do ML.
+  const cobranca = (mlb: string, preco: string, tarifa: string, envio: string, recebe: string, extra: string[] = []) => ({
+    lines: [{ totalCharges: { value: recebe, detail: { descriptions: ["*Calculamos os custos sobre o preço em promoção.", ...extra], costs: [{ id: "price", label: "Preço*", value: preco }, { id: "sale_fee", label: "Tarifa de venda**", value: `-${tarifa}`, description: "Clássico" }, { id: "shipping", label: "Custo de envio Full", value: `-${envio}` }], summary: { label: "Você recebe", value: recebe } } }, itemId: mlb }],
+  });
+  const dados = {
+    aviso: 'texto com "aspas" e } solto',
+    linhas: [
+      { itemStatus: "active", isCoupon: false, columns: [cobranca("MLB1000000001", "R$\u00a080,00", "R$\u00a06,00", "R$\u00a010,00", "R$\u00a064,00", ["**Você tem uma redução de R$\u00a03,60 aplicada aos seus custos."])] },
+      { itemStatus: "eligible", isCoupon: false, columns: [cobranca("MLB1000000002", "R$\u00a080,00", "R$\u00a09,60", "R$\u00a06,40", "R$\u00a064,00")] },
+      { itemStatus: "active", isCoupon: true },
+    ],
+  };
+  const lido = dadosDaPagina(`_n.ctx.r=${JSON.stringify(dados)};_n.ctx.s={scripts:new Set(["a.js"])};`)!;
+
+  it("tarifa e envio de cada promoção, pelo anúncio, preço e 'você recebe'", () => {
+    const um = lido.detalhes.get(chaveDoDetalhe("MLB1000000001", 80, 64))!;
+    expect([tarifaDoDetalhe(um), freteDoDetalhe(um), reducaoDoDetalhe(um)]).toEqual([6, 10, 3.6]);
+    const dois = lido.detalhes.get(chaveDoDetalhe("MLB1000000002", 80, 64))!;
+    expect([tarifaDoDetalhe(dois), freteDoDetalhe(dois), reducaoDoDetalhe(dois)]).toEqual([9.6, 6.4, 0]);
+  });
+
+  it("conta as ativas pelo status do ML, sem os cupons", () => {
+    expect(lido.ativas).toBe(1);
+    expect(dadosDaPagina('x={"linhas":[]};')!.ativas).toBeNull();
+  });
+
+  it("bloco cortado ou diferente não derruba a leitura", () => {
+    expect(dadosDaPagina('_n.ctx.r={"linhas":[{"a":1}')).toBeNull();
+    expect(dadosDaPagina("nada aqui")).toBeNull();
+  });
+
+  it("sem o bloco, vale o envio já visto no preço mais perto", () => {
+    const amostra = { tarifa: 0.12, pontos: [{ preco: 60, frete: 6 }, { preco: 90, frete: 12 }] };
+    expect(freteDaAmostra(amostra, 88)).toBe(12);
+    expect(freteDaAmostra(null, 88)).toBeNull();
   });
 });
