@@ -61,7 +61,7 @@ export const ESQUEMA_DA_LEITURA: Esquema = objeto({
 /** As 51 cores do ML cabem. Com 15, "Branco" ficava de fora e a IA punha a cor mais parecida da lista. */
 const MAX_OPCOES = 60;
 
-function opcoesDoAtributo({ valores = [], livre }: AtributoParaIA): string {
+export function opcoesDoAtributo({ valores = [], livre }: Pick<AtributoParaIA, "valores" | "livre">): string {
   if (!valores.length) return "";
   const sobra = valores.length - MAX_OPCOES;
   return ` | opções: ${valores.slice(0, MAX_OPCOES).join(", ")}${sobra > 0 ? ` e mais ${sobra} que não couberam aqui` : ""}${livre ? " (aceita outro valor)" : ""}`;
@@ -98,7 +98,7 @@ export function lerLeitura(bruto: unknown): LeituraDasFotos | null {
     nome: corta(b.nome, 120), marca: corta(b.marca, 60), descricaoVisual: corta(b.descricaoVisual, 900), cores: cortaLista(b.cores, 5, 30),
     estilo: b.estilo === "rico" || b.estilo === "limpo" ? b.estilo : sugerirEstilo(b.nome),
     buscaDeCategoria: corta(b.buscaDeCategoria, 80),
-    dados: lerDados(Array.isArray(b.dados) ? (b.dados as Record<string, unknown>[]).map((d) => ({ ...registro(d), situacao: "a_confirmar", origem: registro(d).origem === "pessoa" ? "suposicao" : registro(d).origem })) : []),
+    dados: lerDados(Array.isArray(b.dados) ? (b.dados as Record<string, unknown>[]).map((d) => ({ ...registro(d), situacao: "a_confirmar", origem: registro(d).origem === "foto" || registro(d).origem === "fornecedor" ? registro(d).origem : "suposicao" })) : []),
     acompanha: cortaLista(b.acompanha, 12, 90),
   };
 }
