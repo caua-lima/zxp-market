@@ -36,6 +36,14 @@ export function opcoesDoEstoque(produtos: readonly ProdutoParaAnunciar[]): Opcao
   }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
+/**
+ * Os outros anúncios do mesmo produto. A ficha de um costuma ter o que falta no
+ * outro, porque Full e Agências são o mesmo produto cadastrado duas vezes.
+ */
+export function irmaosDoAnuncio(produtos: readonly ProdutoParaAnunciar[], mlbs: readonly string[]): string[] {
+  return [...new Set(opcoesDoEstoque(produtos).filter((o) => o.mlbs.some((m) => mlbs.includes(m))).flatMap((o) => o.mlbs))].filter((m) => !mlbs.includes(m));
+}
+
 /** Todas as palavras digitadas, em qualquer ordem, no nome ou no SKU. */
 export function filtrarOpcoes(opcoes: readonly OpcaoDoEstoque[], busca: string): OpcaoDoEstoque[] {
   const palavras = semAcento(busca).split(/\s+/).filter(Boolean);
