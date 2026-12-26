@@ -65,7 +65,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
             <h2>{anuncio.produto.nome || "Anúncio novo"}</h2>
             {publicado
               ? <span className={s.salvo}>Publicado</span>
-              : <span className={s.salvo} data-situacao={salvo.situacao} role="status">{salvo.situacao === "falhou" ? `Ainda não salvou: ${salvo.erro} Tentando de novo…` : salvo.situacao === "parado" ? salvo.erro : SALVO[salvo.situacao]}</span>}
+              : <span className={s.salvo} data-situacao={salvo.situacao} role="status">{salvo.situacao === "falhou" ? `Ainda não salvou: ${salvo.erro.replace(/\s*Tente de novo\.$/, "")} Tentando de novo…` : salvo.situacao === "parado" ? salvo.erro : SALVO[salvo.situacao]}</span>}
           </div>
           <div className={s.topoAcoes}>
             <MenuDeAcoes className="btn btn-ghost btn-sm" rotuloAcessivel="Mais ações deste anúncio" itens={[
