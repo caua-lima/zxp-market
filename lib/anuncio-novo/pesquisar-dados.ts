@@ -11,9 +11,9 @@ import { falhar, somar, type FalhaDaTarefa } from "./tarefas-ia";
 /**
  * Os dados que o Mercado Livre não tem, achados na internet.
  *
- * Dois caminhos, a mesma leitura: a IA pesquisa sozinha (chave ligada) ou a
- * pessoa cola a resposta do ChatGPT dela. O resultado fica guardado pelo texto,
- * junto com o que veio do ML, e não se paga duas vezes pela mesma pesquisa.
+ * Três caminhos, a mesma leitura: a IA pesquisa com a chave, o programa do ChatGPT
+ * pesquisa no computador da pessoa, ou ela cola a resposta. O resultado fica guardado
+ * pelo texto, junto com o que veio do ML, e não se paga duas vezes pela mesma pesquisa.
  */
 
 const oQueTem = async (db: Firestore, texto: string, por: string): Promise<DadosDaDescricao> =>
@@ -36,9 +36,13 @@ export async function pesquisarDados(db: Firestore, e: { titulo: string; texto: 
   return guardarDados(db, e.texto, { ...tem, dados: juntarPesquisa(tem.dados, achados), pesquisado: Date.now() });
 }
 
-/** A resposta que a pessoa trouxe do ChatGPT. `null` quando não veio nenhum dado que sirva. */
-export async function colarDados(db: Firestore, e: { texto: string; resposta: unknown; por: string }): Promise<DadosDaDescricao | null> {
+/**
+ * A resposta que veio do ChatGPT da pessoa. Colada, não dá pra saber se ele pesquisou:
+ * sem nenhum dado que sirva, é `null` e ela tenta de novo. Pelo programa vêm as
+ * `paginas` que ele abriu: aí "não achei" também é resposta, e fica guardada.
+ */
+export async function colarDados(db: Firestore, e: { texto: string; resposta: unknown; por: string; paginas?: readonly string[] }): Promise<DadosDaDescricao | null> {
   const perguntas = perguntasDoTexto(e.texto), tem = await oQueTem(db, e.texto, e.por);
-  const achados = lerPesquisa(e.resposta, { perguntas, marca: marcaDaFicha(tem.fontes) });
-  return achados.some(Boolean) ? guardarDados(db, e.texto, { ...tem, dados: juntarPesquisa(tem.dados, achados), pesquisado: Date.now() }) : null;
+  const achados = lerPesquisa(e.resposta, { perguntas, marca: marcaDaFicha(tem.fontes), paginas: e.paginas });
+  return achados.some(Boolean) || e.paginas?.length ? guardarDados(db, e.texto, { ...tem, dados: juntarPesquisa(tem.dados, achados), pesquisado: Date.now() }) : null;
 }

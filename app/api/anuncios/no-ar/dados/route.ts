@@ -12,7 +12,7 @@ import { FalhaNoAr } from "@/lib/ml/no-ar";
  *
  *   POST { onde: "ml", ids, irmaos, texto }     → procura no Mercado Livre. Só leitura lá.
  *   POST { onde: "internet", titulo, texto }    → a IA pesquisa o que ainda falta. Gasta crédito.
- *   PUT  { texto, resposta }                    → o que o ChatGPT da pessoa respondeu
+ *   PUT  { texto, resposta, paginas? }          → o que o ChatGPT da pessoa respondeu. `paginas` vem do programa: as que ele abriu
  *
  * Tudo que se acha fica guardado, e o GET de /api/anuncios/no-ar já devolve junto.
  *
@@ -25,7 +25,7 @@ const MAX_TEXTO = 50_000;
 const codigos = (v: unknown, n: number) => [...new Set((Array.isArray(v) ? v : []).map(String))].filter((m) => /^MLB\d{1,15}$/.test(m)).slice(0, n);
 
 async function ler(req: Request) {
-  const corpo = ((await req.json().catch(() => null)) ?? {}) as { onde?: unknown; ids?: unknown; irmaos?: unknown; titulo?: unknown; texto?: unknown; resposta?: unknown };
+  const corpo = ((await req.json().catch(() => null)) ?? {}) as { onde?: unknown; ids?: unknown; irmaos?: unknown; titulo?: unknown; texto?: unknown; resposta?: unknown; paginas?: unknown };
   return { ...corpo, texto: String(corpo.texto ?? "").slice(0, MAX_TEXTO), titulo: String(corpo.titulo ?? "").replace(/\s+/g, " ").trim().slice(0, 200) };
 }
 const semAnuncio = () => erro(400, "anuncio_invalido", "Não entendi qual é o anúncio.");
@@ -50,10 +50,10 @@ export async function POST(req: Request) {
 export async function PUT(req: Request) {
   const gate = await requireAccess(req, { capacidade: "publicar_anuncio" });
   if (gate instanceof NextResponse) return gate;
-  const e = await ler(req);
+  const e = await ler(req), paginas = Array.isArray(e.paginas) ? e.paginas.filter((p): p is string => typeof p === "string").slice(0, 500) : undefined;
   if (!e.texto.trim()) return semAnuncio();
   try {
-    const dados = await colarDados(getAdminDb(), { texto: e.texto, resposta: e.resposta, por: gate.email });
+    const dados = await colarDados(getAdminDb(), { texto: e.texto, resposta: e.resposta, por: gate.email, paginas });
     return dados ? ok({ dados }) : erro(422, "nada_achado", "O ChatGPT não trouxe nenhum destes dados com a página onde achou. Peça pra ele pesquisar de novo, ou deixe em branco.");
   } catch (x) { return falha(x); }
 }

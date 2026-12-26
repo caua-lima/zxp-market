@@ -112,7 +112,7 @@ export const api = {
     /** Os dados que faltam: no Mercado Livre (só leitura), pela IA na internet, ou da resposta que a pessoa trouxe do ChatGPT. */
     procurarDados: (ids: readonly string[], irmaos: readonly string[], texto: string) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("POST", { onde: "ml", ids, irmaos, texto })).then((r) => r.dados),
     pesquisarDados: (titulo: string, texto: string) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("POST", { onde: "internet", titulo, texto })).then((r) => r.dados),
-    colarDados: (texto: string, resposta: unknown) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("PUT", { texto, resposta })).then((r) => r.dados),
+    colarDados: (texto: string, resposta: unknown, paginas?: readonly string[]) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("PUT", { texto, resposta, paginas })).then((r) => r.dados),
     voltar: (mlb: string) => { esquecerLista(); return chamar<SaidaDaTroca>(`/no-ar${q({ id: mlb })}`, { method: "DELETE" }); },
   },
 

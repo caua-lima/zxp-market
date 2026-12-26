@@ -62,4 +62,13 @@ describe("a resposta colada do ChatGPT", () => {
     expect(valores(await dadosGuardados(banco.db, TEXTO))).toEqual(valores(d));
     expect(await gasto()).toBe(0);
   });
+  it("pelo programa, só vale link de página que o ChatGPT abriu, e 'não achei' fica guardado", async () => {
+    await guardarDados(banco.db, TEXTO, doML);
+    const d = await colarDados(banco.db, { ...E, paginas: [PAGINA], resposta: { dados: [item(2, "9,5 cm", "https://inventado.com.br/x")] } });
+    expect(valores(d)).toEqual(["ficha: Aço inoxidável", null, "pacote: 350 g com a embalagem"]);
+    expect(d?.pesquisado).toBeGreaterThan(0);
+    expect(await dadosGuardados(banco.db, TEXTO)).toEqual(d);
+    expect(valores(await colarDados(banco.db, { ...E, paginas: [PAGINA], resposta: { dados: [item(2, "9,5 cm")] } }))[1]).toBe("internet: 9,5 cm");
+    expect(await gasto()).toBe(0);
+  });
 });
