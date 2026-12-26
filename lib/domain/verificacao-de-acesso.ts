@@ -3,8 +3,12 @@
  *
  * Até 25/12/2026 qualquer erro na leitura do cadastro (internet, banco sem
  * responder, aba presa) mostrava "Acesso não autorizado" — ao próprio dono. E
- * ficava guardado por 10 minutos. Agora só é recusa o que o banco recusou, ou
- * cadastro que não existe; o resto é falha: avisa e tenta de novo sozinho.
+ * ficava guardado por 10 minutos. Agora falha avisa e tenta de novo sozinha.
+ *
+ * E o "não" só vale confirmado pelo SERVIDOR. Ao recarregar, o banco no
+ * navegador confia no que a página anterior deixou anotado e responde pela cópia
+ * local, sem perguntar a ninguém: em 26/12/2026 ela disse "não existe" pro
+ * próprio dono, enquanto o servidor respondia normalmente à mesma conta.
  *
  * Isto decide só a TELA. Quem protege o dado são as regras do Firestore e o
  * servidor, que continuam exigindo o cadastro.
@@ -12,7 +16,7 @@
  * Puro e autossuficiente (sem `@/`).
  */
 
-/** O banco respondeu e disse não. Qualquer outro erro é falha de conexão ou do serviço. */
+/** O banco disse não. Qualquer outro erro é falha de conexão ou do serviço. */
 export function ehRecusa(erro: unknown): boolean {
   const codigo = String((erro as { code?: unknown } | null)?.code ?? "");
   return codigo === "permission-denied" || codigo === "firestore/permission-denied";
@@ -32,11 +36,14 @@ export type Verificacao = {
 };
 
 /**
- * Roda `conferir` até ele responder. `conferir` trata sozinho o "tem" e o "não
- * tem"; aqui só chega o que ele LANÇOU.
+ * Roda `conferir` até ter certeza. `conferir` responde se achou o cadastro
+ * (`true` = liberado, e aí ela mesma abre a tela); quando não achou, ou o banco
+ * recusou, quem decide é `confirmarRecusa`. Tudo que LANÇA é falha, e repete.
  */
 export function verificarAteResponder(e: {
-  conferir: () => Promise<void>;
+  conferir: () => Promise<boolean>;
+  /** O servidor também diz que esta conta não tem acesso? Lança se ele não respondeu. */
+  confirmarRecusa: () => Promise<boolean>;
   aoRecusar: () => void;
   aoFalhar: (falhas: number) => void;
   aoTentar?: () => void;
@@ -47,17 +54,29 @@ export function verificarAteResponder(e: {
   let falhas = 0;
   let espera: ReturnType<typeof setTimeout> | undefined;
 
+  async function achouCadastro(): Promise<boolean> {
+    try {
+      return await e.conferir();
+    } catch (erro) {
+      if (ehRecusa(erro)) return false;
+      throw erro;
+    }
+  }
+
   async function tentar() {
     if (parado || rodando || pronto) return;
     clearTimeout(espera);
     rodando = true;
     if (falhas > 0) e.aoTentar?.();
     try {
-      await e.conferir();
-      pronto = true;
-    } catch (erro) {
+      if (await achouCadastro()) { pronto = true; return; }
+      // Quem saiu da conta no meio não gasta mais uma pergunta ao servidor.
       if (parado) return;
-      if (ehRecusa(erro)) { pronto = true; e.aoRecusar(); return; }
+      if (!(await e.confirmarRecusa())) throw new Error("o servidor confirma o acesso; a leitura daqui é que veio errada");
+      pronto = true;
+      if (!parado) e.aoRecusar();
+    } catch {
+      if (parado) return;
       falhas += 1;
       e.aoFalhar(falhas);
       espera = setTimeout(() => void tentar(), esperaDepoisDaFalha(falhas));

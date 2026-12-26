@@ -9,6 +9,7 @@ import {
   checkAccess,
   getAccessBootstrap,
   modoEmpresaAtivo,
+  servidorRecusaAcesso,
 } from "@/lib/firebase/data";
 import { papelDe, podeVerAba, type AccessEntry, type Papel, type PermissionTab } from "@/lib/domain/types";
 import { cadastroAbertoNaTela } from "@/lib/marca";
@@ -170,15 +171,9 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
     const email = user.email?.toLowerCase() ?? "";
     let cancelled = false;
 
-    async function check(u: User, cached: AccessResult | null) {
-      if (!email) {
-        if (!cancelled) {
-          setAccess((prev) =>
-            prev && prev.email === "" ? prev : { email: "", granted: false, entry: null },
-          );
-        }
-        return;
-      }
+    /** `true` = achou o cadastro e abriu a tela. O "não achei" quem confirma é o servidor. */
+    async function check(u: User, cached: AccessResult | null): Promise<boolean> {
+      if (!email) return false;
 
       /**
        * Modo empresa (segundo cliente): primeiro descobre a EMPRESA de quem
@@ -189,17 +184,11 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
       const modoEmpresa = modoEmpresaAtivo();
       if (modoEmpresa) {
         const empresa = await carregarEmpresaDaSessao();
-        if (cancelled) return;
-        if (!empresa) {
-          setAccess((prev) =>
-            prev && prev.email === email && prev.granted === false ? prev : { email, granted: false, entry: null },
-          );
-          return;
-        }
+        if (cancelled || !empresa) return false;
       }
 
       const bootstrap = modoEmpresa ? { ownerEmail: "" } : await getAccessBootstrap();
-      if (cancelled) return;
+      if (cancelled) return false;
 
       if (!bootstrap) {
         /**
@@ -212,27 +201,19 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
          * Recusa nao vira acesso: cai no fluxo normal de "sem permissao".
          */
         const erro = await bootstrapAccessOwner();
-        if (cancelled) return;
-        if (!erro) {
-          const newEntry: AccessEntry = {
-            email,
-            role: "owner",
-            displayName: u.displayName ?? undefined,
-            photoURL: u.photoURL ?? undefined,
-          };
-          const nextAccess = { email, granted: true, entry: newEntry };
-          writeCachedAccess(nextAccess);
-          setAccess((prev) =>
-            prev && prev.email === email && prev.granted === true ? prev : nextAccess,
-          );
-          return;
-        }
+        if (cancelled || erro) return false;
+        const newEntry: AccessEntry = {
+          email,
+          role: "owner",
+          displayName: u.displayName ?? undefined,
+          photoURL: u.photoURL ?? undefined,
+        };
+        const nextAccess = { email, granted: true, entry: newEntry };
+        writeCachedAccess(nextAccess);
         setAccess((prev) =>
-          prev && prev.email === email && prev.granted === false
-            ? prev
-            : { email, granted: false, entry: null },
+          prev && prev.email === email && prev.granted === true ? prev : nextAccess,
         );
-        return;
+        return true;
       }
 
       // Sincroniza o nome de exibição do Google — mas NÃO a foto: o usuário
@@ -248,30 +229,21 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
       }
 
       const found = await checkAccess(email);
-      if (cancelled) return;
+      if (cancelled || !found) return false;
 
-      if (!cancelled) {
-        if (found) {
-          if (u.displayName) {
-            import("@/lib/firebase/data").then(({ updateAccessEntry }) =>
-              updateAccessEntry(email, { displayName: u.displayName ?? undefined }),
-            );
-          }
-          const nextAccess = { email, granted: true, entry: found };
-          writeCachedAccess(nextAccess);
-          setAccess((prev) =>
-            prev && prev.email === email && prev.granted === true && prev.entry === found
-              ? prev
-              : nextAccess,
-          );
-        } else {
-          const nextAccess = { email, granted: false, entry: null };
-          writeCachedAccess(nextAccess);
-          setAccess((prev) =>
-            prev && prev.email === email && prev.granted === false ? prev : nextAccess,
-          );
-        }
+      if (u.displayName) {
+        import("@/lib/firebase/data").then(({ updateAccessEntry }) =>
+          updateAccessEntry(email, { displayName: u.displayName ?? undefined }),
+        );
       }
+      const nextAccess = { email, granted: true, entry: found };
+      writeCachedAccess(nextAccess);
+      setAccess((prev) =>
+        prev && prev.email === email && prev.granted === true && prev.entry === found
+          ? prev
+          : nextAccess,
+      );
+      return true;
     }
 
     function negar() {
@@ -304,6 +276,7 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
        */
       return verificarAteResponder({
         conferir: () => check(u, cached),
+        confirmarRecusa: servidorRecusaAcesso,
         aoRecusar: negar,
         aoFalhar: (vezes) => setFalha({ email, vezes, tentando: false }),
         aoTentar: () => setFalha((f) => (f ? { ...f, tentando: true } : f)),

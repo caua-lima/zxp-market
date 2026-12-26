@@ -1110,6 +1110,18 @@ export async function checkAccess(email: string): Promise<AccessEntry | null> {
   return snap.data() as AccessEntry;
 }
 
+/**
+ * O servidor também diz que esta conta não tem acesso? Só o 403 dele é recusa;
+ * sem resposta clara, lança (lib/domain/verificacao-de-acesso.ts).
+ */
+export async function servidorRecusaAcesso(): Promise<boolean> {
+  const { authedFetch } = await import("@/lib/api/authed-fetch");
+  const r = await authedFetch("/api/sessao", { cache: "no-store" });
+  if (r.status === 403) return true;
+  if (!r.ok) throw new Error(`sessao sem resposta (${r.status})`);
+  return false;
+}
+
 /** Acompanha em tempo real o registro de acesso de UM e-mail (ex.: a própria foto de perfil). */
 export function watchAccessEntry(
   email: string,
