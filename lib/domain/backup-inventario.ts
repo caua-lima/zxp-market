@@ -248,6 +248,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "A pessoa põe as fotos de novo e gera as imagens outra vez; as de anúncio publicado estão no Mercado Livre.",
   },
   {
+    colecao: "anuncios_no_ar",
+    classe: "efemero",
+    conteudo: "Resultado da conferência das descrições no ar, e o texto de antes de cada descrição trocada pelo Dash.",
+    perda: "Conferir de novo refaz a lista. O que se perde é o botão de voltar ao texto antigo.",
+  },
+  {
     colecao: "ia_config",
     classe: "efemero",
     conteudo: "Chave da OpenAI (cifrada), limite de gasto e o contador de uso de cada mês.",

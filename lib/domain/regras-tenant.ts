@@ -38,6 +38,7 @@ export const BLOCOS_DO_TENANT = [
   "/senhas_cofre/{docId}",
   "/anuncios_novos/{docId}",
   "/anuncios_novos_imagens/{docId}",
+  "/anuncios_no_ar/{docId}",
   "/ia_config/{docId}",
   "/vendas_presenciais/{docId}",
   "/fin_contas/{docId}",

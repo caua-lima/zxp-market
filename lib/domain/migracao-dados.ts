@@ -70,6 +70,7 @@ export const DESTINOS: Readonly<Record<string, DecisaoDeColecao>> = {
   rascunho: { destino: "tenant", motivo: "texto em edição" },
   anuncios_novos: { destino: "tenant", motivo: "anúncios em montagem na aba Criar anúncio (só o servidor)" },
   anuncios_novos_imagens: { destino: "tenant", motivo: "fotos e imagens dos anúncios em montagem (só o servidor)" },
+  anuncios_no_ar: { destino: "tenant", motivo: "conferência das descrições no ar e o texto de antes de cada troca (só o servidor)" },
   ia_config: { destino: "tenant", motivo: "chave cifrada da OpenAI, limite e gasto do mês (só o servidor)" },
   alertasDispensados: { destino: "tenant", motivo: "alertas já tratados" },
   snapshots_diarios: { destino: "tenant", motivo: "fotografia diária dos anúncios" },

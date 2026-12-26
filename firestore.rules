@@ -431,6 +431,9 @@ service cloud.firestore {
     match /anuncios_novos_imagens/{docId} {
       allow read, write: if false;
     }
+    match /anuncios_no_ar/{docId} {
+      allow read, write: if false;
+    }
     match /ia_config/{docId} {
       allow read, write: if false;
     }
@@ -962,6 +965,9 @@ service cloud.firestore {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /anuncios_novos_imagens/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /anuncios_no_ar/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /ia_config/{docId} {
