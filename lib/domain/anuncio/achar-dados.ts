@@ -207,16 +207,17 @@ export function ehParecido(titulo: string, nome: string): boolean {
 export const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : palavrasDe(v).map((p) => chaveDaPalavra(p) || semAcento(p)).sort().join(" "); };
 
 /**
- * O valor que mais se repete. Um concorrente sozinho pode ter errado; dois dizendo
- * o mesmo, dificilmente. Se cada um diz uma coisa (1 g, 100 g, 320 g), nenhum serve.
+ * O que a maioria diz. Um concorrente sozinho pode ter errado; dois dizendo o mesmo,
+ * dificilmente. Se cada um diz uma coisa (1 g, 100 g, 320 g), ou se dois concordam e
+ * cinco não, nenhum serve.
  */
 function maisComum(lista: readonly { valor: string; fonte: FonteDeDados }[]): DadoAchado | null {
   const grupos = new Map<string, { valor: string; fonte: FonteDeDados }[]>();
   for (const x of lista) { const k = chaveDoValor(x.valor); grupos.set(k, [...(grupos.get(k) ?? []), x]); }
-  const [maior, segundo] = [...grupos.values()].sort((a, b) => b.length - a.length);
-  if (!maior || (segundo && segundo.length === maior.length)) return null;
+  const [maior] = [...grupos.values()].sort((a, b) => b.length - a.length);
+  if (!maior || maior.length * 2 <= lista.length) return null;
   const [{ valor, fonte }] = maior;
-  return { valor, origem: "parecidos", aproximado: true, fonte: maior.length > 1 ? `${maior.length} produtos parecidos` : fonte.nome, ...(fonte.link ? { link: fonte.link } : {}) };
+  return { valor, origem: "parecidos", aproximado: true, fonte: maior.length > 1 ? `${maior.length < lista.length ? `${maior.length} de ${lista.length}` : maior.length} produtos parecidos` : fonte.nome, ...(fonte.link ? { link: fonte.link } : {}) };
 }
 
 const PEDE_PESO = /^peso\b/;
@@ -245,7 +246,7 @@ export function acharDados(perguntas: readonly Pergunta[], fontes: readonly Font
   });
 }
 
-const VARIOS = /^\d+ produtos/;
+const VARIOS = /^\d+ (?:de \d+ )?produtos/;
 /** Um parecido sozinho, ou o peso do pacote: serve enquanto não aparece coisa melhor. */
 export const ehPalpite = (d: DadoAchado): boolean => d.origem === "pacote" || (d.origem === "parecidos" && !VARIOS.test(d.fonte));
 

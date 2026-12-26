@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharDados, aindaVale, ehPaginaDeBusca, ehParecido, fichaDoNome, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, mesmoTipo, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
+import { acharDados, aindaVale, ehPaginaDeBusca, ehPalpite, ehParecido, fichaDoNome, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, mesmoTipo, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
 import { perguntasDasLacunas } from "./dados-que-faltam";
 import { lacunasDaDescricao } from "./descricao";
 
@@ -58,11 +58,16 @@ describe("de onde veio", () => {
   it("o próprio produto vem antes; o de outra loja entra como aproximado, pelo que mais se repete", () => {
     const parecidos = [fonte("parecidos", { Peso: "300 g" }, "Um"), fonte("parecidos", { Peso: "0.25 kg" }, "Dois", "https://ml/2"), fonte("parecidos", { Peso: "250 g" }, "Três"), fonte("parecidos", { Peso: "250 g" }, "Quatro", "https://ml/4")];
     expect(acharDados(p, [...parecidos, fonte("loja", { Peso: "260 g" }, "Anúncio irmão", "https://ml/9")])).toEqual([{ valor: "260 g", origem: "loja", aproximado: false, fonte: "Anúncio irmão", link: "https://ml/9" }]);
-    expect(acharDados(p, parecidos)[0]).toMatchObject({ valor: "250 g", origem: "parecidos", aproximado: true, fonte: "3 produtos parecidos" });
+    expect(acharDados(p, parecidos)[0]).toMatchObject({ valor: "250 g", origem: "parecidos", aproximado: true, fonte: "3 de 4 produtos parecidos" });
+    expect(acharDados(p, parecidos.slice(1))[0]).toMatchObject({ valor: "250 g", fonte: "3 produtos parecidos" });
     expect(acharDados(p, parecidos.slice(0, 1))[0]).toMatchObject({ valor: "300 g", fonte: "Um" });
   });
   it("cada parecido dizendo uma coisa: nenhum serve", () => {
     expect(acharDados(p, [fonte("parecidos", { Peso: "1 g" }), fonte("parecidos", { Peso: "100 g" }), fonte("parecidos", { Peso: "320 g" })])).toEqual([null]);
+  });
+  it("dois concordam e a maioria não: também não serve", () => {
+    const pesos = (...l: string[]) => acharDados(p, l.map((Peso) => fonte("parecidos", { Peso })))[0]?.fonte;
+    expect([pesos("300 g", "300 g", "150 g", "200 g", "450 g"), pesos("300 g", "300 g", "150 g", "200 g"), pesos("300 g", "300 g", "150 g")]).toEqual([undefined, undefined, "2 de 3 produtos parecidos"]);
   });
   it("o que está no parêntese só explica, e o mesmo material dito de outro jeito é o mesmo", () => {
     const b = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]"), saco = (a: Record<string, string>, nome: string) => fonte("parecidos", a, nome);
@@ -174,5 +179,7 @@ describe("o que fica guardado", () => {
   });
   it("diz de onde veio cada um", () => {
     expect([dado("parecidos", true), { ...dado("parecidos", true), fonte: "Varal X" }, { ...dado("internet", true), fonte: "loja.com.br" }, { ...dado("internet"), fonte: "produto.mercadolivre.com.br" }].map(origemEmPalavras)).toEqual(["Igual em 2 produtos parecidos no Mercado Livre", "De um produto parecido: Varal X", "De um produto parecido, em loja.com.br", "Do mesmo produto, no Mercado Livre"]);
+    const maioria = { ...dado("parecidos", true), fonte: "2 de 3 produtos parecidos" };
+    expect([origemEmPalavras(maioria), ehPalpite(maioria)]).toEqual(["Igual em 2 de 3 produtos parecidos no Mercado Livre", false]);
   });
 });
