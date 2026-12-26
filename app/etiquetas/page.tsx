@@ -43,6 +43,7 @@ function TelaDeEtiquetas() {
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
           {podeVer("tarefas") && <Link className="btn btn-ghost btn-sm" href="/tarefas">Tarefas</Link>}
           {podeVer("atendimento") && <Link className="btn btn-ghost btn-sm" href="/atendimento">Atendimento</Link>}
+          {podeVer("criar-anuncio") && <Link className="btn btn-ghost btn-sm" href="/anuncios">Anúncios</Link>}
           {papel !== "equipe" && <Link className="btn btn-ghost btn-sm" href="/?tab=etiquetas">Painel</Link>}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>Sair</button>
         </div>

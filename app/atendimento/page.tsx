@@ -89,6 +89,7 @@ function TelaDoAtendimento() {
           <PushNotificationToggle />
           {podeVer("tarefas") && <Link className="btn btn-ghost btn-sm" href="/tarefas">Tarefas</Link>}
           {podeVer("etiquetas") && <Link className="btn btn-ghost btn-sm" href="/etiquetas">Etiquetas</Link>}
+          {podeVer("criar-anuncio") && <Link className="btn btn-ghost btn-sm" href="/anuncios">Anúncios</Link>}
           {papel !== "equipe" && <Link className="btn btn-ghost btn-sm" href={papel === "member" ? "/" : "/?tab=atendimento"}>Painel</Link>}
           <BotaoMinhaSenha className="btn btn-ghost btn-sm" />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>Sair</button>

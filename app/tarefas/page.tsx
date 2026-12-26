@@ -75,6 +75,7 @@ function TelaDeTarefas() {
           <PushNotificationToggle />
           {podeVer("atendimento") && <Link className="btn btn-ghost btn-sm" href="/atendimento">Atendimento</Link>}
           {podeVer("etiquetas") && <Link className="btn btn-ghost btn-sm" href="/etiquetas">Etiquetas</Link>}
+          {podeVer("criar-anuncio") && <Link className="btn btn-ghost btn-sm" href="/anuncios">Anúncios</Link>}
           {papel !== "equipe" && <Link className="btn btn-ghost btn-sm" href="/">Painel</Link>}
           <BotaoMinhaSenha className="btn btn-ghost btn-sm" />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>Sair</button>
