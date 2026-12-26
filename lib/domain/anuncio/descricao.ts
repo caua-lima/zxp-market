@@ -221,7 +221,7 @@ export function corrigirDescricao(texto: unknown, respostas: readonly string[] =
   const mudancas: string[] = [], promessas: PromessaNoTexto[] = [];
   let n = 0, preenchidos = 0;
   let t = String(texto ?? "").replace(/\r\n?/g, "\n").replace(CONFIRMAR, (trecho) => { const r = umaLinha(respostas[n++]); if (r) preenchidos++; return r || trecho; });
-  if (preenchidos) mudancas.push(`preenchi ${preenchidos} ${preenchidos === 1 ? "dado que faltava" : "dados que faltavam"}`);
+  if (preenchidos) mudancas.push(`completei ${preenchidos} ${preenchidos === 1 ? "lugar que estava" : "lugares que estavam"} em branco`);
   const aplica = (rotulo: string, f: (x: string) => string) => { const novo = f(t); if (novo !== t) { mudancas.push(rotulo); t = novo; } };
 
   aplica("tirei o HTML", (x) => x.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?[a-z][^>]*>/gi, "")

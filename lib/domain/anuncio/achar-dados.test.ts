@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharDados, ehParecido, linhasComoFicha, type FonteDeDados } from "./achar-dados";
+import { acharDados, ehParecido, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, origemEmPalavras, type DadoAchado, type FonteDeDados } from "./achar-dados";
 import { perguntasDasLacunas } from "./dados-que-faltam";
 import { lacunasDaDescricao } from "./descricao";
 
@@ -76,5 +76,24 @@ describe("ehParecido", () => {
 describe("linhasComoFicha", () => {
   it("lê as linhas \"Rótulo: valor\" e ignora pergunta, buraco e link", () => {
     expect(linhasComoFicha("Um varal ótimo.\n- Peso: 900 g;\n• Material: Alumínio.\nP: Pesa quanto?\nR: 900 g\n- Altura: [CONFIRMAR: medida]\n- Site: https://x.com")).toEqual([{ nome: "Peso", valor: "900 g" }, { nome: "Material", valor: "Alumínio" }]);
+  });
+});
+
+describe("o que fica guardado", () => {
+  const dado = (origem: DadoAchado["origem"], aproximado = false, valor = "1 kg"): DadoAchado => ({ valor, origem, aproximado, fonte: "2 produtos parecidos" });
+  it("volta igual, e o que não serve é jogado fora", () => {
+    const d = { em: 5, por: "dono@x.com", dados: [dado("ficha"), null], fontes: [fonte("ficha", { Peso: "1 kg" }, "Anúncio", "https://ml/1")], pesquisado: 0 };
+    expect(lerDadosDaDescricao(JSON.parse(JSON.stringify(d)), 2)).toEqual(d);
+    // O texto mudou de tamanho: as respostas não seriam mais das mesmas perguntas.
+    expect(lerDadosDaDescricao(d, 3)).toBeNull();
+    expect(lerDadosDaDescricao({ em: 5, dados: [{ valor: "x", origem: "chute" }, { ...dado("internet"), link: "javascript:alert(1)" }] }, 2)?.dados).toEqual([null, dado("internet")]);
+  });
+  it("a pesquisa completa o vazio e melhora o aproximado, sem trocar o que é do produto", () => {
+    const novo = dado("internet", true, "80 g"), exato = dado("internet", false, "82 g");
+    expect(juntarPesquisa([dado("ficha"), null, dado("pacote", true), dado("parecidos", true), dado("parecidos", true)], [novo, novo, novo, novo, exato]).map((d) => d?.origem + " " + d?.valor)).toEqual(["ficha 1 kg", "internet 80 g", "internet 80 g", "parecidos 1 kg", "internet 82 g"]);
+    expect(juntarPesquisa([null, dado("pacote", true)], [null, null]).map((d) => d?.origem ?? null)).toEqual([null, "pacote"]);
+  });
+  it("diz de onde veio cada um", () => {
+    expect([dado("parecidos", true), { ...dado("parecidos", true), fonte: "Varal X" }, { ...dado("internet", true), fonte: "loja.com.br" }].map(origemEmPalavras)).toEqual(["Igual em 2 produtos parecidos no Mercado Livre", "De um produto parecido: Varal X", "De um produto parecido, em loja.com.br"]);
   });
 });

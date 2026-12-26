@@ -122,8 +122,8 @@ describe("corrigirDescricao", () => {
     const { texto, mudancas } = corrigirDescricao(antes, ["", " 73 x 49 cm ", "", "3 cm"]);
     // Num parágrafo sai só a frase que dependia do dado.
     expect(texto).toBe("Suporta 5 kg. Cabe em qualquer canto!\n\nESPECIFICAÇÕES TÉCNICAS\n\n- Aberto: aprox. 73 x 49 cm\n\nP: Serve na grade?\nR: Serve até 3 cm de espessura.");
-    expect(mudancas).toEqual(["preenchi 2 dados que faltavam", "tirei 2 trechos [CONFIRMAR] e as linhas que dependiam deles"]);
-    expect(corrigirDescricao(antes, ["900 g", "73 x 49 cm", "3 cm", "3 cm"]).mudancas).toEqual(["preenchi 4 dados que faltavam"]);
+    expect(mudancas).toEqual(["completei 2 lugares que estavam em branco", "tirei 2 trechos [CONFIRMAR] e as linhas que dependiam deles"]);
+    expect(corrigirDescricao(antes, ["900 g", "73 x 49 cm", "3 cm", "3 cm"]).mudancas).toEqual(["completei 4 lugares que estavam em branco"]);
   });
   it("a lista continua terminando em ponto quando o último item sai", () => {
     expect(corrigirDescricao("- Leve;\n- Firme;\n- Pesa [CONFIRMAR].\n\nCompre já!").texto).toBe("- Leve;\n- Firme.\n\nCompre já!");

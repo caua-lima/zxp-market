@@ -161,6 +161,16 @@ export function acharDados(perguntas: readonly Pergunta[], fontes: readonly Font
   });
 }
 
+/** De onde veio, dito pra quem vai conferir. */
+export function origemEmPalavras(d: DadoAchado): string {
+  if (d.origem === "ficha") return "Da ficha deste anúncio";
+  if (d.origem === "loja") return `De outro anúncio seu: ${d.fonte}`;
+  if (d.origem === "catalogo") return "Do catálogo do Mercado Livre";
+  if (d.origem === "pacote") return "O peso do pacote cadastrado no anúncio";
+  if (d.origem === "internet") return `${d.aproximado ? "De um produto parecido" : "Do mesmo produto"}, em ${d.fonte}`;
+  return /^\d+ produtos/.test(d.fonte) ? `Igual em ${d.fonte} no Mercado Livre` : `De um produto parecido: ${d.fonte}`;
+}
+
 // ── o que fica guardado ─────────────────────────────────────────────────
 
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */
