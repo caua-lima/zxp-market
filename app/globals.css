@@ -1794,6 +1794,8 @@ details.ver-mais[open] .ver-mais-aberto { display: block; text-align: right; pad
 .app-update::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--success);flex-shrink:0}
 .app-update-texto{flex:1;min-width:180px;line-height:1.4}
 .app-update-acoes{display:flex;gap:6px}
+/* Com uma janela aberta ele sobe: embaixo cobria os botões dela. */
+body:has(.modal-overlay.active) .app-update{top:calc(12px + env(safe-area-inset-top));bottom:auto}
 @media(pointer:coarse){.app-update-acoes .btn{min-height:44px}}
 
 /* ── Atendimento (perguntas e mensagens pós-venda) ─────────────────────── */
