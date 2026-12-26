@@ -89,7 +89,8 @@ describe("conferirDescricao", () => {
     expect(com("- Dimensões: aprox. 26cm (altura) x 16cm\n- Código: 7891234567895\n- Marca Modelo® 127V ou 220V\n- 1.200W")).toEqual([]);
   });
   it("promessa de saúde e seção faltando só avisam", () => {
-    expect(com("Ajuda no tratamento de gripe").map((a) => a.nivel)).toEqual(["avisa"]);
+    expect(com("Ajuda no tratamento de gripe")).toMatchObject([{ nivel: "avisa", codigo: "descricao_doenca", texto: expect.stringContaining('"Ajuda no tratamento de gripe"') }]);
+    expect(com("- Previne gripe\n- Combate a insônia\n- Ajuda a emagrecer")).toMatchObject([{ codigo: "descricao_doenca", texto: expect.stringMatching(/^2 frases.*"Previne gripe"/) }, { nivel: "avisa", codigo: "descricao_saude" }]);
     const curta = conferirDescricao("Garrafa boa!\n\nBENEFÍCIOS E DIFERENCIAIS\n\n- Leve.");
     expect(codigos(curta)).toEqual(["descricao_secao"]);
     expect(temBloqueio(curta)).toBe(false);
@@ -132,6 +133,7 @@ describe("corrigirDescricao", () => {
     expect(p.filter((x) => x.ruim).map((x) => x.texto)).toEqual(["**", "**", "##", "[CONFIRMAR: peso]", "🚚"]);
     expect(p.map((x) => x.texto).join("")).toBe("**Varal**\n## Medidas\n- Peso: [CONFIRMAR: peso] 🚚\nFim #1");
     expect(pedacosDaDescricao("")).toEqual([]);
+    expect(pedacosDaDescricao("Leve. **Previne** gripe!").filter((x) => x.ruim).map((x) => x.texto)).toEqual(["**", "Previne** gripe"]);
   });
   it("colchete que ninguém fechou não engole o resto do texto", () => {
     expect(corrigirDescricao("- Peso: [CONFIRMAR: peso\n- Cor: Azul", ["2 kg"]).texto).toBe("- Peso: 2 kg\n- Cor: Azul");
@@ -140,7 +142,19 @@ describe("corrigirDescricao", () => {
   it("tira emoji e HTML", () => {
     expect(corrigirDescricao("✅ Leve<br>🚚 Resistente &amp; firme").texto).toBe("Leve\nResistente & firme");
   });
-  it("texto bom não muda", () => { expect(corrigirDescricao(PRONTA)).toEqual({ texto: PRONTA, mudancas: [] }); });
+  it("texto bom não muda", () => { expect(corrigirDescricao(PRONTA)).toEqual({ texto: PRONTA, mudancas: [], promessas: [] }); });
+  it("promessa contra doença sai; a de efeito no corpo fica até alguém decidir", () => {
+    const antes = "Erva boa pra roda de amigos. Ajuda na prevenção de doenças. Rende muito!\n\nBENEFÍCIOS DA ERVA:\n\nDIURÉTICO - estimula a micção;\nANTIFÚNGICO - previne doenças micóticas.\n\nPROPRIEDADES\n\n- Combate a gripe;\n- Controla o colesterol.\n\nPERGUNTAS FREQUENTES\n\nP: Serve pra diabetes?\nR: Sim, ajuda a controlar a glicemia.\n\nP: Tem glúten?\nR: Não!";
+    const { texto, mudancas, promessas } = corrigirDescricao(antes);
+    // A lista volta a fechar com ponto, a pergunta sai com a resposta e a seção vazia perde o título.
+    expect(texto).toBe("Erva boa pra roda de amigos. Rende muito!\n\nBENEFÍCIOS DA ERVA:\n\nDIURÉTICO - estimula a micção.\n\nPERGUNTAS FREQUENTES\n\nP: Tem glúten?\nR: Não!");
+    expect(mudancas).toEqual(["tirei 5 promessas de saúde"]);
+    expect(promessas.filter((p) => !p.saiu)).toEqual([{ tipo: "corpo", frase: "DIURÉTICO - estimula a micção;", saiu: false }]);
+    // Quem decide é a pessoa, frase por frase.
+    const tudo = corrigirDescricao(antes, [], (p) => p.tipo === "corpo");
+    expect(tudo.texto).toContain("Ajuda na prevenção de doenças.");
+    expect(tudo.texto).not.toContain("DIURÉTICO");
+  });
   it("deixa link e telefone pra pessoa decidir", () => {
     const { texto } = corrigirDescricao("**Fale** no www.exemplo.com.br");
     expect(codigos(conferirDescricao(texto))).toContain("descricao_link");

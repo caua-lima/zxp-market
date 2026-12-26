@@ -1,5 +1,6 @@
 import { avisa, bloqueia, type Achado } from "./achado";
 import { semAcento } from "./palavras";
+import { promessasDeSaude, trechosDeSaude, type Promessa } from "./saude";
 
 /**
  * A descrição do anúncio, no modelo da loja.
@@ -90,7 +91,6 @@ const EMAIL = /[\w.+-]+@[\w-]+\.\w+/;
 const TELEFONE = /(?:^|[^\d])(\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4})(?!\d)/;
 const REDE = /\b(?:whats\s?app|instagram|facebook|telegram|tiktok|youtube)\b/i;
 const OUTRA_LOJA = /\b(?:shopee|amazon|magalu|magazine luiza|americanas|aliexpress|shein|temu|casas bahia|nosso site)\b/i;
-const SAUDE = /\b(?:cura|curam|curar|emagrec\w*|tratamento d[aeo]|previne|preveni\w*|queima gordura|elimina (?:toxinas|gordura))\b/i;
 
 function acha(re: RegExp, texto: string): string | undefined {
   const m = texto.match(re);
@@ -117,8 +117,9 @@ export function conferirDescricao(texto: unknown): Achado[] {
   if (rede) achados.push(bloqueia("descricao_rede", `Tire "${rede}": rede social é proibida na descrição.`, rede));
   const loja = acha(OUTRA_LOJA, t);
   if (loja) achados.push(bloqueia("descricao_loja", `Tire "${loja}": não cite outra loja.`, loja));
-  const saude = acha(SAUDE, t);
-  if (saude) achados.push(avisa("descricao_saude", `"${saude}" soa como promessa de saúde, que derruba anúncio. Só deixe se estiver no rótulo.`, saude));
+  const doenca = trechosDeSaude(t, "doenca"), corpo = trechosDeSaude(t, "corpo");
+  if (doenca.length) achados.push(avisa("descricao_doenca", `${doenca.length === 1 ? `Promete efeito contra doença: "${doenca[0]}".` : `${doenca.length} frases prometem efeito contra doença, como "${doenca[0]}".`} A Anvisa proíbe em alimento, e o anúncio pode sair do ar.`, doenca[0]));
+  if (corpo.length) achados.push(avisa("descricao_saude", `${corpo.length === 1 ? `Promete efeito no corpo: "${corpo[0]}".` : `${corpo.length} frases prometem efeito no corpo, como "${corpo[0]}".`} Só deixe o que estiver no rótulo.`, corpo[0]));
 
   const titulos = semAcento(t);
   const faltando = Object.values(SECAO).filter((s) => !titulos.includes(semAcento(s)));
@@ -131,8 +132,14 @@ export function conferirDescricao(texto: unknown): Achado[] {
 /** O texto cortado nos pedaços que aparecem errados pro comprador, pra tela marcar cada um. */
 export function pedacosDaDescricao(texto: string): { texto: string; ruim: boolean }[] {
   const ruim = new RegExp(`${CONFIRMAR.source}|\\*\\*|__|\`|^#{1,6}(?=\\s)|<\\/?[a-z][^>]*>|${EMOJI.source}`, "gimu"), partes: { texto: string; ruim: boolean }[] = [];
+  const marcas = [...[...texto.matchAll(ruim)].map((m) => ({ inicio: m.index, fim: m.index + m[0].length })), ...promessasDeSaude(texto)].sort((a, b) => a.inicio - b.inicio);
   let i = 0;
-  for (const m of texto.matchAll(ruim)) { if (m.index > i) partes.push({ texto: texto.slice(i, m.index), ruim: false }); partes.push({ texto: m[0], ruim: true }); i = m.index + m[0].length; }
+  for (const m of marcas) {
+    if (m.inicio < i) continue;
+    if (m.inicio > i) partes.push({ texto: texto.slice(i, m.inicio), ruim: false });
+    partes.push({ texto: texto.slice(m.inicio, m.fim), ruim: true });
+    i = m.fim;
+  }
   if (i < texto.length) partes.push({ texto: texto.slice(i), ruim: false });
   return partes;
 }
@@ -157,21 +164,61 @@ function frases(linha: string): string[] {
 }
 
 const ehTitulo = (l: string) => { const s = l.trim(); return s.length > 2 && s.length < 60 && !/^[-PR]\s?[:\s]/.test(s) && /\p{L}/u.test(s) && s === s.toUpperCase(); };
+const marcador = (l: string) => l.match(/^\s*([-•*])\s/)?.[1] ?? "";
+
+/**
+ * Tira do texto os trechos que `sai` apontar. Num parágrafo sai só a frase. Item
+ * de lista, pergunta e resposta saem inteiros, e a pergunta leva a resposta
+ * junto (e a resposta, a pergunta). Seção que perdeu tudo perde o título.
+ */
+function tirarTrechos(t: string, sai: (trecho: string) => boolean): string {
+  const linhas = t.split("\n"), fora = new Set<number>();
+  let mexeu = false;
+  linhas.forEach((l, i) => {
+    const partes = marcador(l) || /^\s*[PR]:/i.test(l) ? [l] : frases(l), ficam = partes.filter((f) => !sai(f));
+    if (ficam.length === partes.length) return;
+    mexeu = true;
+    linhas[i] = ficam.join("").trim();
+    if (linhas[i]) return;
+    fora.add(i);
+    const par = /^\s*R:/i.test(l) ? { passo: -1, letra: /^\s*P:/i } : /^\s*P:/i.test(l) ? { passo: 1, letra: /^\s*R:/i } : null;
+    if (!par) return;
+    let j = i + par.passo;
+    while (linhas[j] !== undefined && !linhas[j].trim()) j += par.passo;
+    if (par.letra.test(linhas[j] ?? "")) fora.add(j);
+  });
+  if (!mexeu) return t;
+  linhas.forEach((l, i) => {
+    if (fora.has(i) || !ehTitulo(l)) return;
+    let j = i + 1, perdeu = false;
+    while (j < linhas.length && (fora.has(j) || !linhas[j].trim())) { perdeu ||= fora.has(j); j++; }
+    if (perdeu && (j === linhas.length || ehTitulo(linhas[j]))) fora.add(i);
+  });
+  const ficou = linhas.filter((_, i) => !fora.has(i));
+  // O item que fechava a lista com ponto pode ter saído.
+  const acabaAqui = (i: number) => { const proxima = ficou.slice(i + 1).find((l) => l.trim()); return proxima === undefined || ehTitulo(proxima) || marcador(proxima) !== marcador(ficou[i]) || (!marcador(proxima) && !ficou[i + 1].trim()); };
+  return ficou.map((l, i) => (/;\s*$/.test(l) && acabaAqui(i) ? l.replace(/;\s*$/, ".") : l)).join("\n");
+}
+
+/** Uma promessa de saúde achada na correção. `frase` é o que sai do texto, inteiro. */
+export type PromessaNoTexto = { tipo: Promessa["tipo"]; frase: string; saiu: boolean };
 
 /**
  * Conserta sem reescrever: tira a formatação que aparece escrita, o emoji, o
- * HTML e as linhas com `[CONFIRMAR]`. Uma pergunta cuja resposta depende do
- * dado que falta sai inteira, e seção que ficou vazia perde o título.
+ * HTML, as linhas com `[CONFIRMAR]` e as promessas de saúde.
  *
  * `respostas` preenche os `[CONFIRMAR]`, na ordem de `lacunasDaDescricao`: o que
  * tem resposta entra no texto, e só o que ficou em branco leva a linha embora.
+ *
+ * `tira` decide cada promessa. Sem ninguém decidir, sai a que é contra doença; a
+ * de efeito no corpo fica, que o rótulo pode autorizar.
  *
  * Link, telefone e nome de outra loja NÃO são tirados aqui: cortar no meio da
  * frase deixaria o texto quebrado. Eles continuam em `conferirDescricao`, pra
  * uma pessoa decidir.
  */
-export function corrigirDescricao(texto: unknown, respostas: readonly string[] = []): { texto: string; mudancas: string[] } {
-  const mudancas: string[] = [];
+export function corrigirDescricao(texto: unknown, respostas: readonly string[] = [], tira: (p: { tipo: Promessa["tipo"]; frase: string }) => boolean = (p) => p.tipo === "doenca"): { texto: string; mudancas: string[]; promessas: PromessaNoTexto[] } {
+  const mudancas: string[] = [], promessas: PromessaNoTexto[] = [];
   let n = 0, preenchidos = 0;
   let t = String(texto ?? "").replace(/\r\n?/g, "\n").replace(CONFIRMAR, (trecho) => { const r = umaLinha(respostas[n++]); if (r) preenchidos++; return r || trecho; });
   if (preenchidos) mudancas.push(`preenchi ${preenchidos} ${preenchidos === 1 ? "dado que faltava" : "dados que faltavam"}`);
@@ -188,28 +235,18 @@ export function corrigirDescricao(texto: unknown, respostas: readonly string[] =
   aplica("tirei os emojis", (x) => x.replace(EMOJI, "").replace(/^[ \t]+(?=\S)/gm, "").replace(/(\S) {2,}/g, "$1 "));
 
   const vazios = (t.match(CONFIRMAR) ?? []).length;
-  if (vazios) {
-    const linhas = t.split("\n"), sai = new Set<number>(), temBuraco = (l: string) => /\[\s*CONFIRMAR/i.test(l);
-    const levaJunto = (i: number, passo: 1 | -1, letra: RegExp) => { let j = i + passo; while (linhas[j] !== undefined && !linhas[j].trim()) j += passo; if (letra.test(linhas[j] ?? "")) sai.add(j); };
-    linhas.forEach((l, i) => {
-      if (!temBuraco(l)) return;
-      // Num parágrafo sai só a frase. Item de lista, pergunta e resposta saem inteiros.
-      if (!/^\s*(?:[-•*]|[PR]:)/i.test(l)) { linhas[i] = frases(l).filter((f) => !temBuraco(f)).join("").trim(); if (linhas[i]) return; }
-      sai.add(i);
-      if (/^\s*R:/i.test(l)) levaJunto(i, -1, /^\s*P:/i);
-      if (/^\s*P:/i.test(l)) levaJunto(i, 1, /^\s*R:/i);
-    });
-    const ficou = linhas.filter((_, i) => !sai.has(i));
-    // O item que fechava a lista com ponto pode ter saído.
-    t = ficou.map((l, i) => (/^\s*-\s.*;$/.test(l) && !/^\s*-\s/.test(ficou.slice(i + 1).find((x) => x.trim()) ?? "") ? l.replace(/;$/, ".") : l)).join("\n");
-    mudancas.push(`tirei ${vazios} ${vazios === 1 ? "trecho" : "trechos"} [CONFIRMAR] e as linhas que dependiam ${vazios === 1 ? "dele" : "deles"}`);
-  }
+  aplica(`tirei ${vazios} ${vazios === 1 ? "trecho" : "trechos"} [CONFIRMAR] e as linhas que dependiam ${vazios === 1 ? "dele" : "deles"}`, (x) => tirarTrechos(x, (f) => /\[\s*CONFIRMAR/i.test(f)));
 
-  // Seção que ficou sem conteúdo: título seguido direto de outro título (ou do fim).
-  const linhas = t.split("\n");
-  const vazia = (i: number) => { const resto = linhas.slice(i + 1).find((l) => l.trim()); return resto === undefined || ehTitulo(resto); };
-  const conhecidas = new Set(Object.values(SECAO).map(semAcento));
-  t = linhas.filter((l, i) => !(vazios && ehTitulo(l) && conhecidas.has(semAcento(l.trim())) && vazia(i))).join("\n");
+  t = tirarTrechos(t, (f) => {
+    const tipos = promessasDeSaude(f).map((p) => p.tipo);
+    if (!tipos.length) return false;
+    const p = { tipo: tipos.includes("doenca") ? "doenca" as const : "corpo" as const, frase: semMarcador(f) }, saiu = tira(p);
+    promessas.push({ ...p, saiu });
+    return saiu;
+  });
+  const sairam = promessas.filter((p) => p.saiu).length;
+  if (sairam) mudancas.push(`tirei ${sairam} ${sairam === 1 ? "promessa" : "promessas"} de saúde`);
+
   t = t.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
-  return { texto: t, mudancas };
+  return { texto: t, mudancas, promessas };
 }
