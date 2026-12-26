@@ -1,0 +1,24 @@
+/* A lista de anúncios em montagem. */
+.grupo{margin:0 0 10px;font-size:.92rem;font-weight:700;display:flex;align-items:center;gap:8px}
+.grupo span{font-size:.8rem;font-weight:650;color:var(--muted);font-variant-numeric:tabular-nums}
+.lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:12px}
+.item{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);transition:background-color .16s,border-color .16s}
+.item:hover{background:var(--surface-hover);border-color:var(--border-strong)}
+.foto{width:64px;height:64px;border-radius:10px;overflow:hidden;background:var(--surface2);display:grid;place-items:center;font-family:var(--font-display);font-size:1.3rem;font-weight:700;color:var(--muted)}
+.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.texto{display:flex;flex-direction:column;gap:3px;min-width:0}
+.abrir{padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:.98rem;font-weight:700;line-height:1.35;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+/* O cartão inteiro abre: a área do botão cobre tudo, e o menu fica por cima. */
+.abrir::after{content:"";position:absolute;inset:0;border-radius:14px}
+.abrir:focus-visible{outline:none}
+.abrir:focus-visible::after{outline:2px solid var(--focus);outline-offset:2px}
+.titulo{font-size:.84rem;line-height:1.4;color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lado{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+
+.primeira{display:flex;flex-direction:column;align-items:flex-start;gap:22px;padding:26px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--surface)}
+.primeira ol{list-style:none;counter-reset:n;margin:0;padding:0;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:22px}
+.primeira li{counter-increment:n;display:flex;flex-direction:column;gap:6px}
+.primeira li::before{content:counter(n);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--brand);font-family:var(--font-display);font-size:1.05rem;font-weight:700}
+.primeira b{font-size:1rem;line-height:1.3}
+.primeira li span{font-size:.88rem;line-height:1.55;color:var(--muted)}
+@media(max-width:640px){.primeira{padding:18px}.primeira > :global(.btn){width:100%}}
