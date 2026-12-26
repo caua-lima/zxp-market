@@ -39,6 +39,17 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   return corpo as T;
 }
 
+/** Escolher a categoria e abrir a ficha pedem a mesma coisa em seguida: vai ao servidor uma vez só. */
+const categorias = new Map<string, Promise<CategoriaDaTela>>();
+function lerCategoria(id: string): Promise<CategoriaDaTela> {
+  const jaLida = categorias.get(id);
+  if (jaLida) return jaLida;
+  const nova = chamar<{ categoria: CategoriaDaTela }>(`/categoria${q({ id })}`).then((r) => r.categoria);
+  categorias.set(id, nova);
+  nova.catch(() => categorias.delete(id));
+  return nova;
+}
+
 const json = (method: string, corpo: unknown, extra: RequestInit = {}): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), ...extra });
 const q = (p: Record<string, string>) => `?${new URLSearchParams(p)}`;
 
@@ -67,7 +78,7 @@ export const api = {
   gerarImagem: (id: string, n: NumeroDaImagem, ajuste?: string) => chamar<{ anuncio: Rascunho }>("/gerar-imagem", json("POST", { id, n, ajuste })).then((r) => r.anuncio),
 
   buscarCategorias: (busca: string) => chamar<{ sugestoes: { id: string; nome: string; dominio: string }[] }>(`/categoria${q({ q: busca })}`).then((r) => r.sugestoes),
-  categoria: (id: string) => chamar<{ categoria: CategoriaDaTela }>(`/categoria${q({ id })}`).then((r) => r.categoria),
+  categoria: lerCategoria,
   produtos: () => chamar<{ produtos: ProdutoParaAnunciar[] }>("/produtos").then((r) => r.produtos),
 
   preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo })),

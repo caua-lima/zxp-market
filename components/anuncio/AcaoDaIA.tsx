@@ -26,7 +26,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   compacta?: boolean;
   children?: ReactNode;
 }) {
-  const { ia, textos, andamento } = useMontagem();
+  const { ia, textos, andamento, ligarIA } = useMontagem();
   const [manual, setManual] = useState(false);
   const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
   const falha = andamento.falhas[tarefa];
@@ -45,6 +45,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
             <button type="button" className={`btn ${semAutomatico ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => setManual((v) => !v)}>
               {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
             </button>
+            {semAutomatico && ligarIA && !compacta && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
           </div>
         )}
       </div>
