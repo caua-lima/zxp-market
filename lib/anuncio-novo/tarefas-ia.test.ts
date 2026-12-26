@@ -37,7 +37,7 @@ describe("pesquisar a ficha", () => {
   const PAGINA = "https://loja.com.br/garrafa", inicial = { produto: { nome: "Garrafa" }, categoria: { id: "MLB2", nome: "Garrafas" } };
   it("guarda o que achou com a página, e soma a pesquisa no gasto do mês", async () => {
     const r = await criarRascunho(banco.db, inicial, POR, 1);
-    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: 1, valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 4, paginas: [PAGINA] });
+    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: "Material", valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 4, paginas: [PAGINA] });
     const saida = (await pesquisarFicha(banco.db, r.id, POR)) as Rascunho;
     expect(responderNoFormato.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [] });
     expect(saida.dados[0]).toMatchObject({ atributo: "MATERIAL", valor: "Inox", situacao: "a_confirmar", origem: "internet", link: PAGINA });
@@ -46,7 +46,7 @@ describe("pesquisar a ficha", () => {
   });
   it("sem busca de verdade não guarda nada, e sem categoria nem pergunta", async () => {
     const r = await criarRascunho(banco.db, inicial, POR, 1), semCategoria = await criarRascunho(banco.db, { produto: { nome: "Garrafa" } }, POR, 1);
-    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: 1, valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 0, paginas: [] });
+    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: "Material", valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 0, paginas: [] });
     expect(await pesquisarFicha(banco.db, r.id, POR)).toMatchObject({ codigo: "sem_pesquisa" });
     expect((await buscarRascunho(banco.db, r.id))?.dados).toEqual([]);
     expect(await pesquisarFicha(banco.db, semCategoria.id, POR)).toMatchObject({ codigo: "sem_categoria" });

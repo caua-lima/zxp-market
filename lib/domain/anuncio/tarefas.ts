@@ -8,8 +8,7 @@ import {
 import { juntarAnuncio, juntarLeitura, type PedidoDeMudanca } from "./juntar";
 import { ligarNaFicha } from "./ligar-ficha";
 import { entradaDaLeitura, entradaDoAnuncio } from "./pedidos";
-import { juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa } from "./pesquisa-da-ficha";
-import { ESQUEMA_DA_PESQUISA } from "./pesquisa-web";
+import { juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa, ESQUEMA_DA_PESQUISA_DA_FICHA } from "./pesquisa-da-ficha";
 import type { Rascunho } from "./rascunho";
 
 /**
@@ -97,7 +96,7 @@ export async function pesquisarAFicha(m: Pick<Maos, "ler" | "perguntar" | "categ
   if (!categoria) return falhar("sem_categoria", "O Mercado Livre não respondeu o que esta categoria pede. Tente de novo.");
   const perguntas = oQuePesquisar(r, categoria.ficha);
   if (!perguntas.length) return juntarPesquisaDaFicha(r, []);
-  const resposta = await m.perguntar({ tarefa: "pesquisar", nome: "pesquisa", pedido: pedidoDaPesquisaDaFicha(r, perguntas), fotos: 0, pesquisar: true, esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", maxTokens: 16_000, prazoMs: 270_000 });
+  const resposta = await m.perguntar({ tarefa: "pesquisar", nome: "pesquisa", pedido: pedidoDaPesquisaDaFicha(r, perguntas), fotos: 0, pesquisar: true, esquema: ESQUEMA_DA_PESQUISA_DA_FICHA, esforco: "medium", maxTokens: 16_000, prazoMs: 270_000 });
   if (falhou(resposta)) return resposta;
   // Respondeu de memória, sem buscar nada: não vale.
   if (!resposta.buscas && !resposta.paginas?.length) return falhar("sem_pesquisa", "A IA respondeu sem pesquisar. Tente de novo.");

@@ -3,11 +3,14 @@
 import { useEffect, useId, useState } from "react";
 import { confirmados, deOndeVeio, juntarSugestoes, responder, valorNoTexto, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
 import { sugerirPelaFicha, respostaPronta } from "@/lib/domain/anuncio/ficha-de-parecidos";
-import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type Pacote } from "@/lib/domain/anuncio/ficha";
+import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type FichaDaCategoria, type Pacote } from "@/lib/domain/anuncio/ficha";
 import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
+import { jaPesquisou, juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa, ESQUEMA_DA_PESQUISA_DA_FICHA, type PerguntaDaFicha } from "@/lib/domain/anuncio/pesquisa-da-ficha";
 import type { Garantia } from "@/lib/domain/anuncio/rascunho";
+import { AcaoDaIA } from "./AcaoDaIA";
 import { api } from "./api";
 import { useMontagem } from "./contexto";
+import { usePrograma } from "./programa";
 import { Achados, Andando, Campo, CampoLista, Cartao, Escolha } from "./pecas";
 import s from "./anuncio.module.css";
 import f from "./ficha.module.css";
@@ -109,13 +112,51 @@ function useParecidos() {
       if (!vale || agora.categoria?.id !== lida.id) return;
       setFeita(`${lida.id} ${chave}`);
       // Sugestão da busca de antes que ninguém confirmou sai: com o código de barras a de agora é a exata.
-      const dados = agora.dados.filter((d) => !respostaPronta(d));
+      // A da internet custou uma pesquisa: fica, se o nome ainda é o mesmo.
+      const dados = agora.dados.filter((d) => !respostaPronta(d) || (d.origem === "internet" && jaPesquisou(agora)));
       mudar({ categoria: { ...agora.categoria, procurada: chave }, dados: juntarSugestoes(dados, sugerirPelaFicha({ nome, pesoDoPacote: agora.pacote?.peso, campos: lida.ficha.campos, dados, fontes })) });
     }, (e: Error) => { if (vale) setFalha({ chave, texto: e.message }); });
     return () => { vale = false; };
   }, [falta, parou, lida, nome, gtin, chave, oficina, mudar]);
   return { procurando: falta && !parou, falha: falta && parou ? falha.texto : "", tentar: () => setFalha({ chave: "", texto: "" }) };
 }
+
+/** "largura, peso, material e mais 4". */
+function nomesDe(perguntas: readonly PerguntaDaFicha[]): string {
+  const nomes = perguntas.slice(0, 4).map((p) => p.rotulo.charAt(0).toLowerCase() + p.rotulo.slice(1)), mais = perguntas.length - nomes.length;
+  return mais > 0 ? `${nomes.join(", ")} e mais ${mais}` : nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0] ?? "";
+}
+
+/**
+ * O que nem o nome nem os parecidos responderam, a IA procura na internet.
+ *
+ * Pelo plano começa sozinha, uma vez por produto. Pela chave, que é cobrada, espera
+ * o clique. Numa cópia também: a ficha já veio do outro anúncio.
+ */
+function Pesquisa({ ficha, pronta }: { ficha: FichaDaCategoria; /** O Mercado Livre já respondeu o que tinha. */ pronta: boolean }) {
+  const { oficina, anuncio, textos, andamento, manual, mudar } = useMontagem();
+  const noPlano = usePrograma() === "ligado", ja = jaPesquisou(anuncio), perguntas = oQuePesquisar(anuncio, ficha), nome = nomePesquisado(anuncio);
+  const falhou = Boolean(andamento.falhas.pesquisar), rodando = textos.rodando.includes("pesquisar") || textos.esperando.includes("pesquisar"), lendoFotos = textos.rodando.includes("ler_fotos") || textos.esperando.includes("ler_fotos");
+  const sozinha = pronta && noPlano && !ja && !falhou && !rodando && !lendoFotos && !anuncio.copia && anuncio.situacao === "montando" && nome.length >= 3 && perguntas.length > 0;
+  useEffect(() => { if (sozinha) oficina.pesquisar(); }, [sozinha, oficina]);
+  if (!perguntas.length && !rodando && manual !== "pesquisar") return null;
+  return (
+    <AcaoDaIA
+      tarefa="pesquisar" compacta feita={ja} semFotos rotulo={ja ? "Pesquisar de novo" : "Pesquisar"} andando={noPlano ? "O seu ChatGPT está pesquisando na internet…" : "Pesquisando na internet…"} costuma={75}
+      titulo={rodando ? "Procurando o que ficou em branco" : ja ? "O que nenhuma página diz" : "Ainda tem campo em branco"}
+      texto={rodando ? `Pode ir confirmando o resto. Falta: ${nomesDe(perguntas)}.` : ja ? `Procurei na internet e não achei: ${nomesDe(perguntas)}. Se tiver o produto à mão, meça e preencha.` : `Falta: ${nomesDe(perguntas)}. O ChatGPT procura na internet, e cada resposta vem com o link da página e espera o seu sim.`}
+      falta={nome.length >= 3 ? undefined : "Escreva o nome do produto no primeiro passo."} aoRodar={() => oficina.pesquisar()}
+      copiar={{ pedido: () => pedidoDaPesquisaDaFicha(anuncio, perguntas), esquema: ESQUEMA_DA_PESQUISA_DA_FICHA, deuCerto: "Pronto. O que ele achou está logo abaixo, esperando o seu sim.", aoColar: (r) => {
+        const achou = sugestoesDaPesquisa(r, { perguntas, marca: anuncio.produto.marca });
+        if (!achou.length) return "A resposta não trouxe nenhum dado com o link da página. Peça pro ChatGPT pesquisar na internet e mandar os links.";
+        mudar(juntarPesquisaDaFicha(anuncio, achou)); return null;
+      } }}
+    />
+  );
+}
+
+/** De onde veio a resposta. Com página, é nela que se confere. */
+const DeOnde = ({ dado }: { dado: DadoDoProduto }) => <small>{dado.link ? <a href={dado.link} target="_blank" rel="noreferrer">{deOndeVeio(dado)} ↗</a> : deOndeVeio(dado)}</small>;
 
 function Dados() {
   const { anuncio, categoria, mudar } = useMontagem();
@@ -149,10 +190,11 @@ function Dados() {
       {falha && <p className={s.vazio} role="status">Não consegui ver a ficha de produtos parecidos. {falha} <button type="button" className="btn btn-ghost btn-xs" onClick={tentar}>Tentar de novo</button></p>}
       {prontas.length > 0 && (
         <div className={f.conferir}>
-          <p>{prontas.length === 1 ? "Uma resposta já veio pronta" : `${prontas.length} respostas já vieram prontas`}, do nome do produto ou de parecidos no Mercado Livre. Corrija ou tire o que não for do seu e confirme o resto. Medida que você não digitar sai com &ldquo;aprox.&rdquo; no texto.</p>
+          <p>{prontas.length === 1 ? "Uma resposta já veio pronta" : `${prontas.length} respostas já vieram prontas`}, do nome do produto, de parecidos no Mercado Livre ou da internet. Corrija ou tire o que não for do seu e confirme o resto. Medida tirada de um produto parecido sai com &ldquo;aprox.&rdquo; no texto.</p>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (respostaPronta(d) ? { ...d, situacao: "confirmado" } : d)) })}>{prontas.length === 1 ? "Confirmar" : `Confirmar as ${prontas.length}`}</button>
         </div>
       )}
+      {ficha && <Pesquisa ficha={ficha} pronta={!procurando && !falha} />}
       {principais.length > 0 && <ul className={f.linhas}>{principais.map((l) => <Linha key={l.campo.id} linha={l} aoMudar={mudarDado} />)}</ul>}
       {avulsos.length > 0 && (
         <>
@@ -186,7 +228,7 @@ function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMud
       <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
       <span className={f.nome}>
         {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
-        {sugerida && dado && <small>{deOndeVeio(dado)}</small>}
+        {dado && !fora && (sugerida || dado.link) && <DeOnde dado={dado} />}
         {situacao === "confirmado" && dado && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
         {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
       </span>
@@ -244,7 +286,7 @@ function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar:
       <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
       <span className={f.nome}>
         <label htmlFor={id}>{dado.nome}</label>
-        {sugerida && <small>{deOndeVeio(dado)}</small>}
+        {(sugerida || dado.link) && <DeOnde dado={dado} />}
         {dado.situacao === "confirmado" && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
       </span>
       <span className={f.resposta}>

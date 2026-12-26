@@ -21,6 +21,8 @@
 .nome em{font-style:normal;font-weight:500;font-size:.76rem;color:var(--muted)}
 .nome small{font-size:.78rem;color:var(--muted);line-height:1.4}
 .nome small[data-erro]{color:var(--red-text)}
+.nome small a{color:var(--info);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+@media(pointer:coarse){.nome small a{display:inline-block;padding:8px 0}}
 .resposta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .resposta > input,.resposta > select{flex:1 1 180px;min-width:0;width:auto}
 .linha[data-situacao="a_confirmar"] .resposta > input,.linha[data-situacao="a_confirmar"] .resposta > select{border-color:rgba(var(--warning-rgb),.5)}

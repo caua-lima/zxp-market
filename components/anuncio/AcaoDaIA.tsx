@@ -21,7 +21,7 @@ export const idDaAcao = (tarefa: TarefaDeTexto) => `ia-${tarefa.replace(":", "-"
  * eles, o mesmo pedido é copiado pro ChatGPT que a pessoa já paga e a resposta
  * volta colada: o resultado passa pelas mesmas travas.
  */
-export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, compacta, feita, children }: {
+export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, semFotos, compacta, feita, children }: {
   tarefa: TarefaDeTexto;
   titulo: string; texto?: ReactNode; rotulo: string;
   andando: string; costuma: number;
@@ -29,13 +29,15 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   falta?: string;
   aoRodar: () => void;
   copiar: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; deuCerto: string };
+  /** O pedido é só texto: copiando e colando, não pede pra anexar foto. */
+  semFotos?: boolean;
   compacta?: boolean;
   /** Já foi feito: repetir vira opção, não o próximo passo. */
   feita?: boolean;
   children?: ReactNode;
 }) {
   const { anuncio, ia, textos, andamento, ligarIA, manual: aberto, abrirManual } = useMontagem();
-  const fotos = [anuncio.fotoPrincipal, ...anuncio.fotos.map((f) => f.id).filter((f) => f !== anuncio.fotoPrincipal)].filter(Boolean).slice(0, 3);
+  const fotos = semFotos ? [] : [anuncio.fotoPrincipal, ...anuncio.fotos.map((f) => f.id).filter((f) => f !== anuncio.fotoPrincipal)].filter(Boolean).slice(0, 3);
   const manual = aberto === tarefa, [recebido, setRecebido] = useState(false);
   const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
   const falha = andamento.falhas[tarefa];

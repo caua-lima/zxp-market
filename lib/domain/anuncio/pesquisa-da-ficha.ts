@@ -1,6 +1,7 @@
 import type { DadoAchado } from "./achar-dados";
 import { juntarSugestoes, type DadoDoProduto } from "./dados";
 import type { Pergunta } from "./dados-que-faltam";
+import { lista, objeto, texto, type Esquema } from "./esquema";
 import { resolverAtributo, type CampoDaFicha, type FichaDaCategoria } from "./ficha";
 import { daParaCopiar, emBranco, extrasDaFicha } from "./ficha-de-parecidos";
 import { opcoesDoAtributo } from "./ia";
@@ -8,7 +9,7 @@ import type { PedidoDeMudanca } from "./juntar";
 import { soOlhandoOProduto } from "./nao-se-copia";
 import { sugerirEstilo } from "./imagens";
 import { mesmasPalavras, semAcento } from "./palavras";
-import { COMO_PESQUISAR, lerPesquisa, marcaDaFicha } from "./pesquisa-web";
+import { COMO_PESQUISAR, ESQUEMA_DA_PESQUISA, lerPesquisa, marcaDaFicha } from "./pesquisa-web";
 import type { Rascunho } from "./rascunho";
 
 /**
@@ -70,6 +71,22 @@ export function oQuePesquisar(r: Pick<Rascunho, "produto" | "categoria" | "dados
   ].filter((p) => !soOlhandoOProduto(p)).slice(0, MAX_PERGUNTAS);
 }
 
+/**
+ * Aqui a resposta diz o NOME do campo, e não o número da linha: quem copia e cola pode
+ * responder um campo antes de colar, a lista encolhe, e o número passaria a ser de outro.
+ */
+export const ESQUEMA_DA_PESQUISA_DA_FICHA: Esquema = objeto({
+  dados: lista("Um item para cada dado da lista O QUE FALTA", objeto({
+    ...(((ESQUEMA_DA_PESQUISA.properties as Record<string, Esquema>).dados.items as Esquema).properties as Record<string, Esquema>),
+    campo: texto("O nome do dado, igual ao da lista O QUE FALTA, sem o que vem depois da barra"),
+  })),
+});
+const doNome = (perguntas: readonly PerguntaDaFicha[], campo: unknown): number => {
+  const nome = String(campo ?? "").split("|")[0].replace(/^\s*(?:-|\d{1,2}[.)])\s*/, "").trim(), simples = (t: string) => semAcento(t).trim();
+  const exata = perguntas.findIndex((p) => [p.rotulo, ...p.nomes].some((n) => simples(n) === simples(nome)));
+  return nome && exata < 0 ? perguntas.findIndex((p) => [p.rotulo, ...p.nomes].some((n) => mesmasPalavras(n, nome))) : exata;
+};
+
 function comoResponder({ rotulo, nomes, campo }: PerguntaDaFicha): string {
   if (!campo) return nomes[0];
   if (campo.tipo === "sim_nao") return `${rotulo} | responda Sim ou Não`;
@@ -84,7 +101,7 @@ export function pedidoDaPesquisaDaFicha(r: Pick<Rascunho, "produto" | "categoria
     "Complete a ficha técnica de um produto vendido no Brasil, pesquisando na internet.",
     [`PRODUTO\n${nomePesquisado(r)}`, `Marca: ${r.produto.marca || "sem marca"}`, ...(r.categoria?.nome ? [`Tipo: ${r.categoria.nome}`] : []), ...(r.produto.descricaoVisual ? [`Aparência: ${r.produto.descricaoVisual}`] : [])].join("\n"),
     ...(sabidos.length ? [`O QUE JÁ SE SABE\n${sabidos.map((d) => `- ${d.nome}: ${d.valor}`).join("\n")}`] : []),
-    `O QUE FALTA\n${perguntas.map((p, i) => `${i + 1}. ${comoResponder(p)}`).join("\n")}`,
+    `O QUE FALTA\n${perguntas.map((p) => `- ${comoResponder(p)}`).join("\n")}`,
     `${COMO_PESQUISAR}
 - Cada medida vai no campo dela: "73 x 49 cm" é largura numa linha e profundidade na outra.
 - Onde há opções, use uma delas como está escrita. Se nenhuma serve e o campo não aceita outro valor, deixe vazio.`,
@@ -96,7 +113,9 @@ const origemEscrita = (a: DadoAchado) => `${a.aproximado ? "produto parecido" : 
 /** A resposta vira sugestão, uma por pergunta. O que o campo do Mercado Livre não aceita fica de fora. */
 export function sugestoesDaPesquisa(resposta: unknown, e: { perguntas: readonly PerguntaDaFicha[]; marca: string; paginas?: readonly string[] }): DadoDoProduto[] {
   const marca = marcaDaFicha([{ origem: "ficha", nome: "", atributos: [{ nome: "Marca", valor: e.marca }] }]);
-  return lerPesquisa(resposta, { perguntas: e.perguntas, marca, paginas: e.paginas }).flatMap((a, i): DadoDoProduto[] => {
+  const b = (resposta && typeof resposta === "object" ? resposta : {}) as { dados?: unknown }, itens = Array.isArray(resposta) ? (resposta as unknown[]) : Array.isArray(b.dados) ? (b.dados as unknown[]) : [];
+  const numerados = itens.map((i) => (i && typeof i === "object" ? { ...i, campo: doNome(e.perguntas, (i as { campo?: unknown }).campo) + 1 } : i));
+  return lerPesquisa(numerados, { perguntas: e.perguntas, marca, paginas: e.paginas }).flatMap((a, i): DadoDoProduto[] => {
     const { campo, rotulo } = e.perguntas[i];
     if (!a?.link || (campo && !resolverAtributo(campo, a.valor).ok)) return [];
     return [{

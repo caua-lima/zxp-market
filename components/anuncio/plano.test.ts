@@ -103,7 +103,7 @@ describe("textos pelo plano do ChatGPT", () => {
 });
 
 describe("pesquisa da ficha pelo plano", () => {
-  const PAGINA = "https://loja.com.br/varal", achou = (valor: string) => noPlano({ dados: [{ campo: 1, valor, produto: "parecido", link: PAGINA }] }, { buscas: 3, paginas: [PAGINA] });
+  const PAGINA = "https://loja.com.br/varal", achou = (valor: string) => noPlano({ dados: [{ campo: "Material", valor, produto: "parecido", link: PAGINA }] }, { buscas: 3, paginas: [PAGINA] });
   const comCategoria = () => (servidor = aplicarMudancas(servidor, { categoria: { id: "MLB2", nome: "Varais" } }, PODE));
   it("preenche o que ficou em branco com a página, esperando o sim, sem encostar na chave", async () => {
     comCategoria();
@@ -111,7 +111,7 @@ describe("pesquisa da ficha pelo plano", () => {
     const o = abrirOficina(servidor, PODE);
     o.pesquisar();
     await parar(o);
-    expect(responder.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [], pedido: expect.stringContaining("1. Material") });
+    expect(responder.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [], pedido: expect.stringContaining("- Material") });
     expect(servidor.dados).toEqual([expect.objectContaining({ atributo: "MATERIAL", valor: "Alumínio", situacao: "a_confirmar", origem: "internet", link: PAGINA, aproximado: true })]);
     expect(servidor.categoria).toMatchObject({ id: "MLB2", pesquisada: "Varal de Janela" });
     expect(daChave).not.toHaveBeenCalled();
@@ -127,7 +127,7 @@ describe("pesquisa da ficha pelo plano", () => {
   it("respondeu de memória, ou o produto mudou no meio: não vale", async () => {
     comCategoria();
     const o = abrirOficina(servidor, PODE);
-    responder.mockResolvedValueOnce(noPlano({ dados: [{ campo: 1, valor: "Aço", produto: "parecido", link: PAGINA }] }));
+    responder.mockResolvedValueOnce(noPlano({ dados: [{ campo: "Material", valor: "Aço", produto: "parecido", link: PAGINA }] }));
     o.pesquisar();
     await vi.waitFor(() => expect(o.andamento.ler().falhas.pesquisar?.codigo).toBe("sem_pesquisa"));
     responder.mockImplementationOnce(async () => { o.salvador.mudar({ campos: { nome: "Coador de Café" } }); return achou("Alumínio"); });
