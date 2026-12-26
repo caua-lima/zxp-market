@@ -70,6 +70,25 @@ como qualquer outra, dizem de onde vieram, e um botão confirma todas de uma vez
 
 Não precisa da chave da OpenAI.
 
+### O que sobrou em branco, a internet responde
+
+Depois do nome e dos parecidos, a IA pesquisa na internet o que ninguém respondeu
+(`pesquisa-da-ficha.ts`). Cada resposta chega com o link da página e espera o sim, como
+as outras.
+
+- **Pelo plano do ChatGPT, começa sozinha** ao abrir a Ficha, uma vez por produto. Mudou o
+  nome ou a categoria, pesquisa de novo. **Pela chave, que é cobrada, espera o clique.** Sem
+  nenhum dos dois, copia e cola.
+- São no máximo 15 perguntas: o obrigatório, as medidas e depois o resto. O que a categoria
+  não pergunta e o comprador quer saber (peso, material, espessura) entra conforme o
+  produto. Alimento não ganha pergunta de altura.
+- Valor sem página não entra, nem o de página que a IA não abriu. O que o campo do
+  Mercado Livre não aceita também fica de fora.
+- "Mesmo produto" é só da mesma marca. O resto é parecido, e a medida leva "aprox.".
+- A resposta volta com o **nome** do campo, e não com o número da linha: quem copia e cola
+  pode responder um campo no meio, e o número passaria a ser de outro.
+- O que não estava em página nenhuma aparece com o nome, pra medir no produto.
+
 ### O que nunca vem de outro produto
 
 Vale pra ficha nova, pra correção do que já está no ar e pra pesquisa na internet
@@ -205,6 +224,7 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 | O que pode vir da ficha de produtos parecidos num anúncio novo | `lib/domain/anuncio/ficha-de-parecidos.ts` |
 | O que nunca é copiado de outro produto | `lib/domain/anuncio/nao-se-copia.ts` |
 | O pedido da pesquisa na internet e o que ela pode trazer | `lib/domain/anuncio/pesquisa-web.ts` |
+| O que a ficha nova pergunta pra internet | `lib/domain/anuncio/pesquisa-da-ficha.ts` |
 | Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
 | A ordem dos passos da IA, igual nos dois automáticos | `lib/domain/anuncio/tarefas.ts` |
 | A conversa do Dash com o programa do ChatGPT | `components/anuncio/programa.ts` e `plano.ts` |

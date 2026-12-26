@@ -478,7 +478,8 @@ export const TOPICOS: Topico[] = [
       "Aba Criar anúncio › Novo anúncio. São seis passos, e dá pra parar em qualquer um: tudo fica salvo.\n\n"
       + "1. Produto: as fotos reais e o nome. Se ele já está no Estoque, use Escolher do Estoque.\n"
       + "2. Ficha: já vem com o que o nome diz, o que a IA viu na foto e o que produtos parecidos dizem no Mercado Livre. "
-      + "Confira: só o que você confirma entra no anúncio, e medida que você não digitou sai com “aprox.”. Marca, cor, voltagem "
+      + "O que sobrar em branco, o ChatGPT procura na internet e traz com o link da página. "
+      + "Confira: só o que você confirma entra no anúncio, e medida tirada de um produto parecido sai com “aprox.”. Marca, cor, voltagem "
       + "e glúten ficam pra você, olhando o produto.\n"
       + "3. Textos: título, palavras de busca e descrição.\n"
       + "4. Imagens: as sete, feitas em cima da sua foto principal.\n"
@@ -499,7 +500,7 @@ export const TOPICOS: Topico[] = [
       + "PELO PLANO DO CHATGPT, também sem pagar a mais: um clique escreve os textos e pesquisa os dados que faltam, "
       + "gastando do limite do Plus. Precisa do programa aberto no computador do dono. As imagens continuam copiando e colando.\n\n"
       + "PELA CHAVE DA OPENAI: faz tudo isso e também gera as imagens. É cobrada à parte do Plus: perto de US$ 0,60 por "
-      + "anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam num anúncio que já está no ar. Dá pra escolher "
+      + "anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam, num anúncio novo ou num que já está no ar. Dá pra escolher "
       + "quanto gastar por mês.\n\n"
       + "O dono liga os dois em Criar anúncio › Ligar o ChatGPT automático, no menu de três pontos.\n\n"
       + "Em qualquer jeito, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
