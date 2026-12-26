@@ -19,7 +19,7 @@ export type Promessa = { tipo: "doenca" | "corpo"; inicio: number; fim: number }
 /** O que faz a frase ser promessa, e não aviso. */
 const CONTRA = [
   "previn\\w*", "preven(?:ir|cao)\\w*", "combat\\w*", "cura[mr]?", "trata[mr]?(?!-se)", "tratamento", "elimin\\w*", "reduz\\w*", "alivi\\w*", "diminu\\w*", "control(?:a|am|ar|ando)", "regula\\w*",
-  "evita[mr]?", "proteg\\w*", "revert\\w*", "contra(?!\\s?-?\\s?indica)",
+  "evita[mr]?", "proteg\\w*", "revert\\w*", "ajud(?:a|am|ar|ando)", "auxili\\w*", "contra(?!\\s?-?\\s?indica)",
 ].join("|");
 const DOENCA = [
   "cancer\\w*", "tumor\\w*", "doencas?", "diabet\\w*", "glicemi\\w*", "glicemico", "obesidade", "gripes?", "resfriados?", "infecc\\w*", "inflamac\\w*", "reumat\\w*", "artrit\\w*", "artros\\w*", "colesterol",
@@ -29,7 +29,7 @@ const DOENCA = [
 /** "Anticancerígeno" já é a promessa inteira. Antibacteriano sozinho não: tábua e meia podem ser. */
 const ANTI = "anti-?r?(?:cancer|tumor|diabet|obes|reumat|hipertens|depress)\\w*|hipocolesterol\\w*";
 
-const MELHORA = "melhor\\w*|aument\\w*|aceler\\w*|facilit\\w*|favorec\\w*|estimul\\w*|fortalec\\w*|desenvolv\\w*|regulari[sz]\\w*|ativ[ao]\\w*";
+const MELHORA = "ajud(?:a|am|ar|ando)|auxili\\w*|melhor\\w*|aument\\w*|aceler\\w*|facilit\\w*|favorec\\w*|estimul\\w*|fortalec\\w*|desenvolv\\w*|regulari[sz]\\w*|ativ[ao]\\w*";
 const NO_ORGANISMO = "memoria(?! (?:ram|interna|do))|circulacao(?! d[eo] ar)|ritmo cardiaco|gasto calorico|metabolismo|digest\\w+|evacuacao|miccao|faculdades? mentais|defesas do (?:corpo|organismo)|atividade (?:fisica|mental)|libido|testosterona|respiracao";
 const CORPO = [
   "emagrec\\w*", "perda de peso", "perder peso", "queima\\w*(?: de| a)? gorduras?", "elimina\\w* (?:toxinas?|gorduras?)", "detox\\w*", "sistema imunologico", "imunidade", "laxante\\w*", "diuretic\\w*",

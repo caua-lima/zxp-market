@@ -19,15 +19,16 @@ describe("promessa contra doença", () => {
       "Trata-se de uma erva para quem controla tudo.", "Tampa que previne vazamentos e evita queimaduras.", "Tábua antibacteriana, fácil de lavar.", "Protege contra luz e umidade.", "Combate o mofo do armário.", "Consulte seu médico em caso de doenças crônicas.",
     ]) expect([t, doencas(t)]).toEqual([t, []]);
     expect(doencas("Não contém açúcar e previne diabetes.")).toHaveLength(1);
+    expect(doencas("Ajuda no diabetes.")).toEqual(["Ajuda no diabetes"]);
   });
 });
 
 describe("promessa no corpo", () => {
   it("acha o que mexe com o organismo", () => {
-    for (const t of ["Ajuda a emagrecer", "Fortalece a imunidade", "Aumenta o gasto calórico", "Estimulante de atividade física e mental", "Facilita a digestão e favorece a evacuação", "Melhora a memória", "Aumenta a circulação e o ritmo cardíaco"]) expect(corpo(`${t}.`)).toEqual([t]);
+    for (const t of ["Ajuda a emagrecer", "Fortalece a imunidade", "Aumenta o gasto calórico", "Estimulante de atividade física e mental", "Facilita a digestão e favorece a evacuação", "Melhora a memória", "Aumenta a circulação e o ritmo cardíaco", "Ajuda na digestão", "Auxilia o metabolismo"]) expect(corpo(`${t}.`)).toEqual([t]);
   });
   it("curar cuia não é curar gente, e circulação de ar não é a do sangue", () => {
-    for (const t of ["Como curar a cuia: encha de erva e espere.", "A cura da panela leva dez minutos.", "Tempo de cura: 24 horas.", "Leve e resistente.", "Procura um varal?", "Melhora a circulação de ar no armário.", "Aumenta a memória do aparelho."]) expect([t, corpo(t)]).toEqual([t, []]);
+    for (const t of ["Como curar a cuia: encha de erva e espere.", "A cura da panela leva dez minutos.", "Tempo de cura: 24 horas.", "Leve e resistente.", "Procura um varal?", "Melhora a circulação de ar no armário.", "Aumenta a memória do aparelho.", "Ajuda a organizar a gaveta."]) expect([t, corpo(t)]).toEqual([t, []]);
   });
   it("frase comprida mostra o pedaço em volta, uma vez só", () => {
     expect(corpo("Rico em antocianinas, este alimento oferece um potente efeito antioxidante, ajudando a combater os radicais livres e prevenir o envelhecimento precoce da pele.")).toEqual(["…ajudando a combater os radicais livres e prevenir o envelhecimento precoce da pele"]);
