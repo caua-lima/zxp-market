@@ -66,7 +66,7 @@ describe("grupoRepetido", () => {
  */
 describe("a navegação real do app", () => {
   const fonte = fs.readFileSync(path.join(process.cwd(), "app", "page.tsx"), "utf8");
-  const itens = [...fonte.matchAll(/\{ id: "(\w+)", label: "[^"]+", grupo: "(\w+)" \}/g)]
+  const itens = [...fonte.matchAll(/\{ id: "([\w-]+)", label: "[^"]+", grupo: "(\w+)" \}/g)]
     .map((m) => ({ id: m[1], grupo: m[2] }));
 
   it("todos os itens foram encontrados", () => {
