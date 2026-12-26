@@ -4,7 +4,10 @@ import { useState, type ReactNode } from "react";
 import type { Esquema } from "@/lib/domain/anuncio/esquema";
 import type { TarefaDeTexto } from "./oficina";
 import { useMontagem } from "./contexto";
+import { AVISO_DO_PROGRAMA } from "@/lib/domain/anuncio/programa";
+import { SaidaDoPlano, UsandoOPlano } from "./LigarPlano";
 import { PeloChatGPT } from "./PeloChatGPT";
+import { useAutomatico } from "./programa";
 import { Andando } from "./pecas";
 import s from "./anuncio.module.css";
 
@@ -12,11 +15,11 @@ import s from "./anuncio.module.css";
 export const idDaAcao = (tarefa: TarefaDeTexto) => `ia-${tarefa.replace(":", "-")}`;
 
 /**
- * Um trabalho da IA, pelos dois caminhos.
+ * Um trabalho da IA, pelos três caminhos.
  *
- * Com a chave da OpenAI ligada, um botão faz tudo. Sem ela (ou sem crédito), o
- * mesmo pedido é copiado pro ChatGPT que a pessoa já paga e a resposta volta
- * colada: o resultado passa pelas mesmas travas.
+ * Com o programa do ChatGPT ou a chave da OpenAI ligados, um botão faz tudo. Sem
+ * eles, o mesmo pedido é copiado pro ChatGPT que a pessoa já paga e a resposta
+ * volta colada: o resultado passa pelas mesmas travas.
  */
 export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, compacta, feita, children }: {
   tarefa: TarefaDeTexto;
@@ -36,7 +39,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   const manual = aberto === tarefa, [recebido, setRecebido] = useState(false);
   const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
   const falha = andamento.falhas[tarefa];
-  const semAutomatico = !ia.ligada;
+  const { automatico, plano } = useAutomatico(ia), semAutomatico = !automatico, noPlano = plano === "ligado", aviso = AVISO_DO_PROGRAMA[plano];
 
   return (
     <div id={idDaAcao(tarefa)} className={`${s.ia} ${compacta ? s.iaCompacta : ""}`}>
@@ -49,17 +52,22 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
           <div className={s.botoes}>
             {!semAutomatico && <button type="button" className={`btn ${feita ? "btn-ghost" : "btn-primary"}`} onClick={() => { setRecebido(false); aoRodar(); }} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
             <button type="button" className={`btn ${semAutomatico && !feita ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => { setRecebido(false); abrirManual(manual ? "" : tarefa); }}>
-              {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
+              {semAutomatico ? `${rotulo} pelo ChatGPT` : noPlano ? "Copiar e colar" : "Fazer pelo ChatGPT"}
             </button>
-            {semAutomatico && ligarIA && !compacta && !feita && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
+            {semAutomatico && !aviso && ligarIA && !compacta && !feita && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
           </div>
         )}
       </div>
+      {aviso && !rodando && !compacta && !feita && (
+        <p className={s.vazio}>{aviso} {ia.ligada ? "Por enquanto sai pela chave, que é cobrada." : "Por enquanto, dá pra copiar e colar."} {ligarIA && <button type="button" className="btn btn-ghost btn-xs" onClick={ligarIA}>Resolver</button>}</p>
+      )}
+      {noPlano && !compacta && <UsandoOPlano />}
       {recebido && !rodando && <p className={s.ok} role="status">{copiar.deuCerto}</p>}
       {children}
       {falta && !rodando && <p className={s.vazio}>{falta}</p>}
       {rodando && <Andando texto={textos.esperando.includes(tarefa) ? "Na fila…" : andando} desde={andamento.desde[tarefa]} costuma={costuma} />}
-      {falha && !rodando && <p className={s.falha} role="alert">{falha.texto}</p>}
+      {rodando && noPlano && <p className={s.plano}>Deixe esta aba do Dash aberta até terminar.</p>}
+      {falha && !rodando && <p className={s.falha} role="alert">{falha.texto} <SaidaDoPlano codigo={falha.codigo} /></p>}
       {manual && !rodando && !falta && <PeloChatGPT {...copiar} fotos={fotos} aoReceber={() => { setRecebido(true); abrirManual(""); }} aoFechar={() => abrirManual("")} />}
     </div>
   );

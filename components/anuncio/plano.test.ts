@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { semDados } from "@/lib/domain/anuncio/achar-dados";
-import { perguntasDasLacunas } from "@/lib/domain/anuncio/dados-que-faltam";
-import { lacunasDaDescricao } from "@/lib/domain/anuncio/descricao";
 import { lerFicha } from "@/lib/domain/anuncio/ficha";
 import { aplicarMudancas, lerRascunho, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 
@@ -105,12 +103,12 @@ describe("textos pelo plano do ChatGPT", () => {
 });
 
 describe("pesquisa pelo plano", () => {
-  const texto = "- Altura: [CONFIRMAR]", e = { titulo: "Coador", texto, perguntas: perguntasDasLacunas(lacunasDaDescricao(texto)), dados: semDados(1, "", 1) };
+  const e = { titulo: "Coador", texto: "- Altura: [CONFIRMAR]", dados: semDados(1, "", 1) };
   it("manda pro servidor a resposta com as páginas que o ChatGPT abriu", async () => {
     responder.mockResolvedValue(noPlano({ dados: [] }, { buscas: 2, paginas: ["https://loja.com.br/a"] }));
     colarDados.mockResolvedValue("guardado");
     expect(await peloPlano.pesquisar(e)).toBe("guardado");
-    expect(responder.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [] });
+    expect(responder.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [], pedido: expect.stringContaining("1. Altura") });
     expect(colarDados).toHaveBeenCalledWith(e.texto, { dados: [] }, ["https://loja.com.br/a"]);
   });
   it("respondeu de memória, sem pesquisar: não vale", async () => {

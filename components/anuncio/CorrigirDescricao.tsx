@@ -19,7 +19,7 @@ export function CorrigirDescricao({ grupo, produtos, ligada, aoFechar, aoMudar }
   grupo: GrupoNoAr | null;
   /** Os do Estoque, quando a tela já tem: dizem quais são os outros anúncios do mesmo produto. */
   produtos?: readonly ProdutoParaAnunciar[];
-  /** A chave da OpenAI está ligada: o que o Mercado Livre não tiver, a IA pesquisa. */
+  /** O automático está ligado (plano ou chave): o que o Mercado Livre não tiver, a IA pesquisa. */
   ligada: boolean;
   aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void;
 }) {

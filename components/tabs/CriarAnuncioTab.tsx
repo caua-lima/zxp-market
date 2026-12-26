@@ -8,12 +8,17 @@ import { ListaDeAnuncios } from "@/components/anuncio/ListaDeAnuncios";
 import { Montagem } from "@/components/anuncio/Montagem";
 import { NoAr } from "@/components/anuncio/NoAr";
 import { descartarVazios, fecharOficina } from "@/components/anuncio/oficina";
+import { useAutomatico, useProcurarPrograma } from "@/components/anuncio/programa";
 import s from "@/components/anuncio/anuncio.module.css";
 import { useAccess } from "@/components/tabs/AccessGuard";
 import { podeCapacidade } from "@/lib/domain/capacidades";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
+import { AVISO_DO_PROGRAMA } from "@/lib/domain/anuncio/programa";
 import type { Rascunho, ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
+
+/** O programa do ChatGPT manda pra cá depois do login, já na janela de conectar. */
+const LINK_DE_LIGAR = "#ligar-chatgpt";
 
 /**
  * Criar anúncio: a lista do que está sendo montado e o anúncio aberto por cima.
@@ -26,11 +31,14 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
   const [lista, setLista] = useState<ResumoDoRascunho[] | null>(null);
   const [daConta, setPode] = useState<PodeNaTela>({ preco: false, publicar: false }), [ia, setIa] = useState<EstadoDaIA>({ ligada: false });
   const [aberto, setAberto] = useState<Rascunho | null>(null), [fazendo, setFazendo] = useState(""), [erro, setErro] = useState("");
-  const [janela, setJanela] = useState(false), [noAr, setNoAr] = useState<ConferenciaNoAr | null>(null);
+  const [janela, setJanela] = useState(() => typeof window !== "undefined" && window.location.hash === LINK_DE_LIGAR), [noAr, setNoAr] = useState<ConferenciaNoAr | null>(null);
 
   // "Ver como": o servidor responde por quem entrou, que é o Master. A tela corta pro que a pessoa vista teria.
   const { visao } = useAccess(), visto = visao?.papel;
   const pode = useMemo((): PodeNaTela => (visto ? { preco: daConta.preco && podeCapacidade(visto, [], "ver_financeiro"), publicar: daConta.publicar && podeCapacidade(visto, [], "publicar_anuncio") } : daConta), [visto, daConta]);
+
+  useProcurarPrograma();
+  const { automatico, plano } = useAutomatico(ia), avisoDoPlano = AVISO_DO_PROGRAMA[plano];
 
   const carregar = useCallback(() => api.listar().then((r) => { setLista(r.anuncios); setPode(r.pode); setIa(r.ia); setNoAr(r.noAr ?? null); setErro(""); }, (e: Error) => setErro(e.message)), []);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -62,6 +70,10 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
   const criar = () => void comecar("novo", () => api.criar({}));
   const duplicar = (id: string) => void comecar(id, () => api.duplicar(id));
   const ligarIA = pode.publicar ? () => setJanela(true) : undefined, abrindo = fazendo || falta || "";
+  function fecharJanela() {
+    setJanela(false);
+    if (window.location.hash === LINK_DE_LIGAR) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
 
   return (
     <div className={s.tela}>
@@ -74,22 +86,22 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
       ) : (
         <>
           <TelaHeader titulo="Criar anúncio" subtitulo="Da foto ao anúncio pausado no Mercado Livre" acao={{ rotulo: fazendo === "novo" ? "Abrindo…" : "Novo anúncio", onClick: criar, desabilitada: Boolean(abrindo) }}
-            secundarias={ligarIA ? [{ rotulo: ia.ligada ? "ChatGPT automático: ligado" : "Ligar o ChatGPT automático", onClick: ligarIA }] : []} />
+            secundarias={ligarIA ? [{ rotulo: automatico ? "ChatGPT automático: ligado" : "Ligar o ChatGPT automático", onClick: ligarIA }] : []} />
           {erro && <p className={s.falha} role="alert">{erro}{!lista && <> <button type="button" className="btn btn-ghost btn-xs" onClick={() => void carregar()}>Tentar de novo</button></>}</p>}
           {!lista && !erro && <p className={s.vazio} role="status">Carregando os anúncios…</p>}
-          {lista && ligarIA && !ia.ligada && (
+          {lista && ligarIA && !automatico && plano !== "procurando" && (
             <div className={`${s.ia} ${s.iaCompacta}`}>
               <div className={s.iaLinha}>
-                <div className={s.iaTexto}><p className={s.iaTitulo}>O ChatGPT automático está desligado</p><p className={s.explica}>Dá pra fazer tudo copiando e colando no seu ChatGPT Plus. Ligado, o Dash escreve e gera as imagens sozinho, por volta de US$ 0,60 por anúncio.</p></div>
-                <button type="button" className="btn btn-ghost" onClick={ligarIA}>Ver como ligar</button>
+                <div className={s.iaTexto}><p className={s.iaTitulo}>{avisoDoPlano ?? "O ChatGPT automático está desligado"}</p><p className={s.explica}>{avisoDoPlano ? "Enquanto isso, dá pra fazer tudo copiando e colando." : "Dá pra fazer tudo copiando e colando. Ligado, o Dash escreve e pesquisa sozinho pelo seu plano Plus, sem pagar a mais."}</p></div>
+                <button type="button" className="btn btn-ghost" onClick={ligarIA}>{avisoDoPlano ? "Resolver" : "Ver como ligar"}</button>
               </div>
             </div>
           )}
           {lista && <ListaDeAnuncios anuncios={lista} abrindo={abrindo} dono={pode.publicar} aoCriar={criar} aoAbrir={aoMudarItem} aoDuplicar={duplicar} aoApagar={(a) => void apagar(a.id, a.nome || "este anúncio", a.situacao === "publicado")} />}
-          {lista && pode.publicar && <NoAr conferencia={noAr} produtos={produtos} ligada={ia.ligada} aoMudar={setNoAr} />}
+          {lista && pode.publicar && <NoAr conferencia={noAr} produtos={produtos} ligada={automatico} aoMudar={setNoAr} />}
         </>
       )}
-      <LigarIA ia={ia} aberto={janela} aoFechar={() => setJanela(false)} aoMudar={setIa} />
+      <LigarIA ia={ia} aberto={janela && pode.publicar} aoFechar={fecharJanela} aoMudar={setIa} />
     </div>
   );
 }

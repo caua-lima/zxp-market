@@ -9,6 +9,7 @@ import { idDaAcao } from "./AcaoDaIA";
 import { api, type CategoriaDaTela, type EstadoDaIA, type PodeNaTela } from "./api";
 import { MontagemCtx, type Montagem as DadosDaMontagem } from "./contexto";
 import { abrirOficina, useOficina } from "./oficina";
+import { useAutomatico } from "./programa";
 import { PassoFicha } from "./PassoFicha";
 import { PassoImagens } from "./PassoImagens";
 import { PassoPreco } from "./PassoPreco";
@@ -34,7 +35,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const conferencia = useMemo(() => conferirAnuncio(anuncio, categoria.lida?.ficha ?? null), [anuncio, categoria.lida]);
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
   const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(naVisao, pode)));
-  const [manual, abrirManual] = useState("");
+  const [manual, abrirManual] = useState(""), { automatico } = useAutomatico(ia);
   const trilha = useAtualAVista<HTMLOListElement>(passo);
 
   const irPara = (p: Passo) => { setPasso(p); window.scrollTo({ top: 0 }); };
@@ -42,7 +43,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const noManual = vezDaIA && manual === vezDaIA.tarefa, oferecer = vezDaIA && !trabalhando && !noManual;
   function chamarIA(tarefa: string) {
     document.getElementById(idDaAcao(tarefa))?.scrollIntoView({ block: "center" });
-    if (!ia.ligada) abrirManual(tarefa);
+    if (!automatico) abrirManual(tarefa);
     else if (tarefa === "ler_fotos") oficina.lerFotos();
     else oficina.escrever();
   }
@@ -100,7 +101,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
             {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
             <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : noManual ? <><b>Siga os três passos na tela.</b> Quando a resposta entrar, este aviso some.</> : vezDaIA ? vezDaIA.texto : oQueFalta(naVisao, passo)}</span>
             {depois && <button type="button" className={`btn ${vezDaIA && !trabalhando ? "btn-ghost" : "btn-primary"}`} onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
-            {oferecer && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{ia.ligada ? "" : " pelo ChatGPT"}</button>}
+            {oferecer && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{automatico ? "" : " pelo ChatGPT"}</button>}
           </div>
         )}
       </div>

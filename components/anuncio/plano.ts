@@ -1,7 +1,8 @@
 "use client";
 
 import type { DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
-import type { Pergunta as PerguntaDaDescricao } from "@/lib/domain/anuncio/dados-que-faltam";
+import { perguntasDasLacunas } from "@/lib/domain/anuncio/dados-que-faltam";
+import { lacunasDaDescricao } from "@/lib/domain/anuncio/descricao";
 import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import { ESQUEMA_DA_PESQUISA, pedidoDaPesquisa } from "@/lib/domain/anuncio/pesquisa-web";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
@@ -37,8 +38,9 @@ export const peloPlano = {
   escrever: async (ler: () => Rascunho, refazer?: Refazer): Promise<PedidoDeMudanca> => ouErro(await escreverOAnuncio(comOPlano(ler), ler(), refazer)),
 
   /** Pesquisa na internet o que falta na descrição. Quem confere e guarda é o servidor. */
-  async pesquisar(e: { titulo: string; texto: string; perguntas: readonly PerguntaDaDescricao[]; dados: DadosDaDescricao }): Promise<DadosDaDescricao> {
-    const r = ouErro(await programa.responder({ nome: "pesquisa", pedido: pedidoDaPesquisa(e), esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", fotos: [], pesquisar: true }));
+  async pesquisar(e: { titulo: string; texto: string; dados: DadosDaDescricao }): Promise<DadosDaDescricao> {
+    const pedido = pedidoDaPesquisa({ ...e, perguntas: perguntasDasLacunas(lacunasDaDescricao(e.texto)) });
+    const r = ouErro(await programa.responder({ nome: "pesquisa", pedido, esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", fotos: [], pesquisar: true }));
     // Respondeu de memória, sem buscar nada: não vale.
     if (!r.buscas && !r.paginas.length) throw new FalhaDaApi("O ChatGPT respondeu sem pesquisar. Tente de novo.", 0, "sem_pesquisa");
     return api.noAr.colarDados(e.texto, r.json, r.paginas);
