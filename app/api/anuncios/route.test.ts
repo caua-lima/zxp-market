@@ -41,6 +41,7 @@ const ia = await import("./ia/route");
 const gerar = await import("./gerar-imagem/route");
 const preco = await import("./preco/route");
 const publicar = await import("./publicar/route");
+const produtos = await import("./produtos/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -238,5 +239,16 @@ describe("pronto e publicar", () => {
     expect((await ir({ id, modo: "conferir" })).status).toBe(422);
     expect(conferirNoML).toHaveBeenCalledTimes(1);
     expect(publicarNoML).not.toHaveBeenCalled();
+  });
+});
+
+describe("produtos do Estoque", () => {
+  it("a equipe escolhe o produto, mas o custo não sai", async () => {
+    banco = bancoDeMemoria({ estoque: { a: { name: "Garrafa", sku: "GAR", canal: "full", custo: "9,90", custoMedio: 9.9, imposto: "8" }, b: { name: "Velho", ativo: false } } });
+    entrar("equipe");
+    const r = await produtos.GET(req("/produtos"));
+    expect(await r.json()).toEqual({ produtos: [{ id: "a", nome: "Garrafa", sku: "GAR", canal: "full", grupo: "", mlbs: [] }] });
+    entrar("member");
+    expect((await produtos.GET(req("/produtos"))).status).toBe(403);
   });
 });
