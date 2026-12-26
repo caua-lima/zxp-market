@@ -2,18 +2,13 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { lerImagem } from "@/lib/domain/anuncio/arquivo-imagem";
 import { custoDaImagem, custoDoTexto, type Tarefa } from "@/lib/domain/anuncio/custo-ia";
-import {
-  ESQUEMA_DA_CATEGORIA, ESQUEMA_DA_CONFERENCIA, ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, esquemaDaParte, juntarCategorias, lerAnuncio, lerConferencia, lerEscolhaDaCategoria, lerLeitura, PARTES_DO_ANUNCIO, PEDIDO_DA_CONFERENCIA,
-  pedidoDaCategoria, pedidoDaLeitura, pedidoDoAnuncio, type ParteDoAnuncio, type SugestaoDeCategoria,
-} from "@/lib/domain/anuncio/ia";
+import { ESQUEMA_DA_CONFERENCIA, lerConferencia, PARTES_DO_ANUNCIO, PEDIDO_DA_CONFERENCIA, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
 import { montarPrompt, montarPromptDeAjuste, type NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
-import { juntarAnuncio, juntarLeitura } from "@/lib/domain/anuncio/juntar";
-import { ligarNaFicha } from "@/lib/domain/anuncio/ligar-ficha";
-import { entradaDoAnuncio, entradaDaLeitura } from "@/lib/domain/anuncio/pedidos";
 import { lerMudancas, type Rascunho } from "@/lib/domain/anuncio/rascunho";
+import { escreverOAnuncio, falhar, falhou, fotosNaOrdem, lerAsFotos, type FalhaDaTarefa, type Maos } from "@/lib/domain/anuncio/tarefas";
 import { abrirIA, somarGasto } from "@/lib/ia/chave";
 import { criarImagem, responderNoFormato, type FotoParaIA } from "@/lib/ia/openai";
-import { lerCategoria, sugerirCategorias, type CategoriaLida } from "@/lib/ml/categorias";
+import { lerCategoria, sugerirCategorias } from "@/lib/ml/categorias";
 import { buscarImagem, buscarRascunho, comecarTrabalho, falharTrabalho, gravarConferencia, gravarMudancas, guardarVersao, type Recusa } from "./banco";
 
 /**
@@ -25,47 +20,32 @@ import { buscarImagem, buscarRascunho, comecarTrabalho, falharTrabalho, gravarCo
  * O que foi cobrado é somado mesmo quando a resposta não serve.
  */
 
-export type FalhaDaTarefa = { falha: string; codigo: string };
-export const falhar = (codigo: string, falha: string): FalhaDaTarefa => ({ codigo, falha });
-export const falhou = (v: unknown): v is FalhaDaTarefa => Boolean(v) && typeof v === "object" && "falha" in (v as object);
+export { falhar, falhou, type FalhaDaTarefa };
 
 const MAX_FOTOS_NO_PEDIDO = 3;
 /** Depois disto não dá mais tempo de conferir a imagem antes da função acabar (300 s). */
 const TEMPO_PRA_CONFERIR_MS = 200_000;
 
-/** As fotos reais, a principal primeiro: é ela que manda no desenho do produto. */
 async function fotosReais(db: Firestore, r: Rascunho, quantas = MAX_FOTOS_NO_PEDIDO): Promise<FotoParaIA[]> {
-  const ids = [r.fotoPrincipal, ...r.fotos.map((f) => f.id).filter((id) => id !== r.fotoPrincipal)].filter(Boolean).slice(0, quantas);
-  return (await Promise.all(ids.map((id) => buscarImagem(db, id)))).flatMap((f) => (f ? [{ mime: f.mime, bytes: f.bytes }] : []));
+  return (await Promise.all(fotosNaOrdem(r, quantas).map((id) => buscarImagem(db, id)))).flatMap((f) => (f ? [{ mime: f.mime, bytes: f.bytes }] : []));
 }
 
 export const somar = (db: Firestore, tarefa: Tarefa, usd: number) => somarGasto(db, tarefa, usd, Date.now()).catch((e) => console.error("ia_gasto", e));
 
-/** As que o ML sugere. Sem resposta, lista vazia: a leitura segue e a pessoa escolhe na ficha. */
-const procurar = (busca: string) => sugerirCategorias(busca).catch((): SugestaoDeCategoria[] => []);
-
-async function primeiraQueAceita(ids: readonly string[]): Promise<CategoriaLida | null> {
-  for (const id of ids.slice(0, 3)) { const c = await lerCategoria(id).catch(() => null); if (c?.aceitaAnuncio) return c; }
-  return null;
+/** A chave faz as perguntas, e cada resposta cobrada entra na soma do mês. */
+function comAChave(db: Firestore, chave: string, r: Rascunho): Maos {
+  return {
+    ler: async () => (await buscarRascunho(db, r.id)) ?? r,
+    categoria: (id) => lerCategoria(id).catch(() => null),
+    sugerir: (busca) => sugerirCategorias(busca).catch(() => []),
+    perguntar: async ({ tarefa, fotos, ...p }) => {
+      const resposta = await responderNoFormato({ ...p, chave, fotos: await fotosReais(db, r, fotos) });
+      if (resposta.ok || resposta.usage) await somar(db, tarefa, custoDoTexto(resposta.usage, tarefa));
+      return resposta.ok ? { json: resposta.json } : falhar(resposta.erro.codigo, resposta.erro.texto);
+    },
+  };
 }
-
-/**
- * Qual categoria é a deste produto. A primeira que o ML sugere não serve sozinha:
- * pra "varal de janela" ele responde cortina. A IA olha a foto e escolhe entre as
- * sugeridas; se nenhuma é a dele, ela diz como procurar.
- */
-async function escolherCategoria(db: Firestore, chave: string, r: Rascunho, nome: string, buscas: readonly string[]): Promise<CategoriaLida | null> {
-  const lista = juntarCategorias(await Promise.all(buscas.map(procurar)));
-  // Uma sugestão só é o ML com certeza: "erva-mate" volta Erva-Mate e mais nada.
-  if (lista.length < 2) return primeiraQueAceita(lista.map((c) => c.id));
-  const resposta = await responderNoFormato({
-    chave, pedido: pedidoDaCategoria({ nome, marca: r.produto.marca, sobre: r.produto.sobre }, lista), fotos: await fotosReais(db, r, 1), esquema: ESQUEMA_DA_CATEGORIA, nome: "categoria", esforco: "low", maxTokens: 3_000, prazoMs: 40_000,
-  }).catch(() => null);
-  if (resposta?.usage) await somar(db, "ler_fotos", custoDoTexto(resposta.usage, "ler_fotos"));
-  const escolha = resposta?.ok ? lerEscolhaDaCategoria(resposta.json, lista) : null;
-  if (escolha && !escolha.id) return primeiraQueAceita((await procurar(escolha.busca)).map((c) => c.id));
-  return primeiraQueAceita([...(escolha ? [escolha.id] : []), ...lista.map((c) => c.id).filter((id) => id !== escolha?.id)]);
-}
+const guardar = (db: Firestore, id: string, por: string, m: Record<string, unknown>) => gravarMudancas(db, id, lerMudancas(m, { preco: false }), por, Date.now());
 
 /** Olha as fotos e sugere nome, aparência, dados da ficha e o que vem na caixa. */
 export async function lerFotos(db: Firestore, id: string, por: string): Promise<Rascunho | Recusa | FalhaDaTarefa> {
@@ -75,26 +55,8 @@ export async function lerFotos(db: Firestore, id: string, por: string): Promise<
   if (!r.fotos.length) return falhar("sem_foto", "Ponha pelo menos uma foto do produto antes.");
   const ia = await abrirIA(db, "ler_fotos", Date.now());
   if (!ia.ok) return falhar(ia.codigo, ia.texto);
-
-  // Com a categoria conhecida, a IA já responde nos campos que o ML exige.
-  let categoria = r.categoria ? await lerCategoria(r.categoria.id).catch(() => null) : r.produto.nome ? await escolherCategoria(db, ia.chave, r, r.produto.nome, [r.produto.nome]) : null;
-  const resposta = await responderNoFormato({ chave: ia.chave, pedido: pedidoDaLeitura(entradaDaLeitura(r, categoria?.ficha ?? null)), fotos: await fotosReais(db, r, 4), esquema: ESQUEMA_DA_LEITURA, nome: "leitura", esforco: "medium", maxTokens: 12_000 });
-  if (resposta.ok || resposta.usage) await somar(db, "ler_fotos", custoDoTexto(resposta.usage, "ler_fotos"));
-  if (!resposta.ok) return falhar(resposta.erro.codigo, resposta.erro.texto);
-  const leitura = lerLeitura(resposta.json);
-  if (!leitura) return falhar("resposta_vazia", "A IA não conseguiu ler as fotos. Tente com uma foto mais nítida.");
-
-  if (!categoria && !r.categoria) categoria = await escolherCategoria(db, ia.chave, r, r.produto.nome || leitura.nome, [leitura.buscaDeCategoria, leitura.nome].filter(Boolean));
-  // Relê antes de juntar: a pessoa pode ter preenchido algo enquanto a IA pensava.
-  const agora = (await buscarRascunho(db, id)) ?? r;
-  const mudancas = juntarLeitura(agora, leitura);
-  // Escolheu a categoria nesse meio-tempo? Vale a dela, com a ficha dela.
-  if (agora.categoria && agora.categoria.id !== categoria?.id) categoria = await lerCategoria(agora.categoria.id).catch(() => null);
-  if (categoria) {
-    mudancas.dados = ligarNaFicha(mudancas.dados as Rascunho["dados"], categoria.ficha);
-    if (!agora.categoria) mudancas.categoria = { id: categoria.id, nome: categoria.nome, caminho: categoria.caminho, limiteTitulo: categoria.limiteTitulo, sugerida: true };
-  }
-  return gravarMudancas(db, id, lerMudancas(mudancas, { preco: false }), por, Date.now());
+  const m = await lerAsFotos(comAChave(db, ia.chave, r), r);
+  return falhou(m) ? m : guardar(db, id, por, m);
 }
 
 export type Refazer = { parte: ParteDoAnuncio; pedido?: string; imagem?: number };
@@ -115,16 +77,8 @@ export async function escreverAnuncio(db: Firestore, id: string, por: string, re
   if (!r.produto.nome) return falhar("sem_nome", "Escreva o nome do produto antes.");
   const ia = await abrirIA(db, "escrever", Date.now());
   if (!ia.ok) return falhar(ia.codigo, ia.texto);
-  const resposta = await responderNoFormato({
-    chave: ia.chave, pedido: pedidoDoAnuncio(entradaDoAnuncio(r, refazer)), fotos: await fotosReais(db, r, 2),
-    esquema: refazer ? esquemaDaParte(refazer.parte) : ESQUEMA_DO_ANUNCIO, nome: "anuncio", esforco: refazer ? "low" : "medium", maxTokens: 20_000,
-  });
-  if (resposta.ok || resposta.usage) await somar(db, "escrever", custoDoTexto(resposta.usage, "escrever"));
-  if (!resposta.ok) return falhar(resposta.erro.codigo, resposta.erro.texto);
-  const anuncio = lerAnuncio(resposta.json, r.categoria?.limiteTitulo);
-  if (!anuncio) return falhar("resposta_vazia", "A IA respondeu vazio. Tente de novo.");
-  const agora = (await buscarRascunho(db, id)) ?? r;
-  return gravarMudancas(db, id, lerMudancas(juntarAnuncio(agora, anuncio, refazer), { preco: false }), por, Date.now());
+  const m = await escreverOAnuncio(comAChave(db, ia.chave, r), r, refazer);
+  return falhou(m) ? m : guardar(db, id, por, m);
 }
 
 /** Compara a imagem pronta com a foto real. É conferência: se falhar, a imagem continua valendo. */
