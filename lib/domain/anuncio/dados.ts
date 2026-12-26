@@ -1,4 +1,4 @@
-import { semAcento } from "./palavras";
+import { mesmasPalavras, semAcento } from "./palavras";
 import { siglaDaUnidade } from "./unidades";
 
 /**
@@ -16,7 +16,7 @@ import { siglaDaUnidade } from "./unidades";
 export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_aplica";
 export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao";
 
-export const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
+const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
   pessoa: "informado por você", foto: "visto na foto", fornecedor: "do texto que você colou", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
 };
 
@@ -33,6 +33,12 @@ export type DadoDoProduto = {
   /** De onde a IA tirou: "escrito no rótulo", "parece alumínio escovado". */
   porque?: string;
 };
+
+/** "visto na foto: escrito no rótulo". O motivo que só repete a origem não aparece duas vezes. */
+export function deOndeVeio(d: Pick<DadoDoProduto, "origem" | "porque">): string {
+  const origem = ROTULO_ORIGEM[d.origem];
+  return d.porque && !mesmasPalavras(d.porque, origem) ? `${origem}: ${d.porque}` : origem;
+}
 
 export const MAX_DADOS = 80;
 const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);

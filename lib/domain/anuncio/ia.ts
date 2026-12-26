@@ -57,7 +57,7 @@ export const ESQUEMA_DA_LEITURA: Esquema = objeto({
     valor: texto("O valor, só se dá pra ver na foto ou ler no texto recebido. Vazio se não dá pra saber."),
     atributo: texto("O id do atributo do Mercado Livre que corresponde (da lista recebida). Vazio se nenhum."),
     origem: { type: "string", enum: ["foto", "fornecedor", "suposicao"], description: "foto: visto ou lido na foto. fornecedor: estava no texto recebido. suposicao: palpite." },
-    porque: texto("Em poucas palavras, de onde veio. Ex.: escrito no rótulo; parece alumínio."),
+    porque: texto("Em poucas palavras, o que mostra isso, sem repetir a origem. Ex.: escrito no rótulo; parece alumínio."),
     opcoes: lista("De 2 a 4 respostas prováveis pra pessoa escolher com um toque, quando houver dúvida. Vazio se não ajuda."),
   })),
   acompanha: lista("O que vem na caixa, só se dá pra ver ou está escrito. Ex.: 1x Garrafa."),

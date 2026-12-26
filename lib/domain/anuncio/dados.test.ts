@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { aConfirmar, confirmados, juntarSugestoes, lerDados, numerosSemOrigem, responder, type DadoDoProduto } from "./dados";
+import { aConfirmar, confirmados, deOndeVeio, juntarSugestoes, lerDados, numerosSemOrigem, responder, type DadoDoProduto } from "./dados";
 
 const dado = (d: Partial<DadoDoProduto> & { nome: string }): DadoDoProduto => ({ id: d.nome, valor: "", situacao: "a_confirmar", origem: "pessoa", ...d });
+
+describe("deOndeVeio", () => {
+  it("diz a origem e o motivo, sem repetir o que a origem já disse", () => {
+    expect(deOndeVeio({ origem: "foto", porque: "escrito no rótulo" })).toBe("visto na foto: escrito no rótulo");
+    expect(deOndeVeio({ origem: "foto", porque: "Visto na foto." })).toBe("visto na foto");
+    expect(deOndeVeio({ origem: "suposicao" })).toBe("palpite da IA");
+  });
+});
 
 describe("lerDados", () => {
   it("normaliza, corta repetido e não aceita confirmação de valor vazio", () => {

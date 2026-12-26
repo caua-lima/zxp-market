@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { confirmados, responder, ROTULO_ORIGEM, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
+import { confirmados, deOndeVeio, responder, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
 import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type Pacote } from "@/lib/domain/anuncio/ficha";
 import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
 import type { Garantia } from "@/lib/domain/anuncio/rascunho";
@@ -147,7 +147,7 @@ function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMud
       <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
       <span className={f.nome}>
         {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
-        {situacao === "a_confirmar" && dado?.valor && <small>{ROTULO_ORIGEM[dado.origem]}{dado.porque ? `: ${dado.porque}` : ""}</small>}
+        {situacao === "a_confirmar" && dado?.valor && <small>{deOndeVeio(dado)}</small>}
         {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
       </span>
       <span className={f.resposta}>
@@ -202,7 +202,7 @@ function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar:
   return (
     <li className={f.linha} data-situacao={dado.situacao}>
       <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
-      <span className={f.nome}><label htmlFor={id}>{dado.nome}</label>{dado.situacao === "a_confirmar" && dado.valor && <small>{ROTULO_ORIGEM[dado.origem]}{dado.porque ? `: ${dado.porque}` : ""}</small>}</span>
+      <span className={f.nome}><label htmlFor={id}>{dado.nome}</label>{dado.situacao === "a_confirmar" && dado.valor && <small>{deOndeVeio(dado)}</small>}</span>
       <span className={f.resposta}>
         <input id={id} className="inp" autoComplete="off" value={digitando ?? dado.valor} onFocus={() => setDigitando(dado.valor)} onBlur={() => setDigitando(null)} onChange={(e) => { setDigitando(e.target.value); aoMudar(dado, { valor: e.target.value }); }} />
         {dado.situacao === "a_confirmar" && dado.valor && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
