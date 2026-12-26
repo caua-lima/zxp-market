@@ -1,0 +1,20 @@
+/* Passo Preço: a conta de cada canal. */
+.resultado{margin:0;font-size:.9rem;line-height:1.55;color:var(--muted)}
+.resultado b{color:var(--text);font-variant-numeric:tabular-nums}
+.canais{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px;transition:opacity .16s}
+.canais[data-calculando]{opacity:.5}
+.canal{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);min-width:0}
+.canal h4{margin:0;font-size:.85rem;font-weight:700;color:var(--muted)}
+.sobra{margin:4px 0 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sobra b{font-family:var(--font-display);font-size:1.5rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.sobra span{font-size:.82rem;color:var(--muted)}
+.canal[data-tom="bom"] .sobra b{color:var(--success)}
+.canal[data-tom="baixo"] .sobra b{color:var(--warning)}
+.canal[data-tom="ruim"] .sobra b{color:var(--red-text)}
+.canal dl{margin:0;display:flex;flex-direction:column;gap:5px;font-size:.85rem}
+.canal dl > div{display:flex;justify-content:space-between;gap:10px}
+.canal dt{color:var(--muted)}
+.canal dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.minimos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.minimos li{display:flex;justify-content:space-between;gap:10px}
+.minimos b{font-variant-numeric:tabular-nums}

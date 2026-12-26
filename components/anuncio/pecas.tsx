@@ -69,14 +69,14 @@ export function Escolha<T extends string>({ rotulo, opcoes, valor, aoMudar, desl
 }
 
 /** O que falta e o que dá pra melhorar. O nível vai escrito: cor sozinha não diz nada a quem não a distingue. */
-export function Achados({ lista, semNada, acao }: { lista: readonly Achado[]; semNada?: string; acao?: (a: Achado) => ReactNode }) {
+export function Achados({ lista, semNada, acao, nomes = { bloqueia: "Falta", avisa: "Melhore" } }: { lista: readonly Achado[]; semNada?: string; acao?: (a: Achado) => ReactNode; nomes?: Record<Achado["nivel"], string> }) {
   if (!lista.length) return semNada ? <p className={s.achadosOk}><span aria-hidden="true">✓</span>{semNada}</p> : null;
   const emOrdem = [...lista].sort((a, b) => Number(b.nivel === "bloqueia") - Number(a.nivel === "bloqueia"));
   return (
     <ul className={s.achados}>
       {emOrdem.map((a) => (
         <li key={`${a.codigo}:${a.trecho ?? ""}`} className={s.achado} data-nivel={a.nivel}>
-          <strong>{a.nivel === "bloqueia" ? "Falta" : "Melhore"}</strong>
+          <strong>{nomes[a.nivel]}</strong>
           <span>{a.texto}</span>
           {acao?.(a)}
         </li>
