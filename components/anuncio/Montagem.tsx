@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import MenuDeAcoes from "@/components/MenuDeAcoes";
 import { conferirAnuncio, PASSOS, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
@@ -23,8 +23,7 @@ const SALVO = { salvo: "Salvo", salvando: "Salvando…" } as const;
 
 type DaMontagem = {
   inicial: Rascunho; pode: PodeNaTela; ia: EstadoDaIA; produtos?: ProdutoParaAnunciar[];
-  /** Recebe o anúncio como está na tela, pra lista não precisar ler de novo. */
-  aoVoltar: (anuncio: Rascunho) => void; aoDuplicar: (anuncio: Rascunho) => void; aoApagar: (anuncio: Rascunho) => void; ligarIA?: () => void;
+  aoVoltar: () => void; aoDuplicar: (anuncio: Rascunho) => void; aoApagar: (anuncio: Rascunho) => void; ligarIA?: () => void;
 };
 
 /** O anúncio aberto: seis passos em qualquer ordem, tudo salvo sozinho. */
@@ -36,9 +35,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
   const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(naVisao, pode)));
   const [manual, abrirManual] = useState("");
-  const topo = useRef<HTMLDivElement>(null), trilha = useAtualAVista<HTMLOListElement>(passo);
+  const trilha = useAtualAVista<HTMLOListElement>(passo);
 
-  const irPara = (p: Passo) => { setPasso(p); topo.current?.scrollIntoView({ block: "start" }); };
+  const irPara = (p: Passo) => { setPasso(p); window.scrollTo({ top: 0 }); };
   const vezDaIA = trabalhoDaIA(passo, anuncio), trabalhando = vezDaIA && (textos.rodando.includes(vezDaIA.tarefa) || textos.esperando.includes(vezDaIA.tarefa));
   const noManual = vezDaIA && manual === vezDaIA.tarefa, oferecer = vezDaIA && !trabalhando && !noManual;
   function chamarIA(tarefa: string) {
@@ -55,9 +54,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   };
   return (
     <MontagemCtx.Provider value={dados}>
-      <div className={s.montagem} ref={topo}>
+      <div className={s.montagem}>
         <div className={s.topo}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => aoVoltar(anuncio)}>‹ Anúncios</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={aoVoltar}>‹ Anúncios</button>
           {anuncio.miniatura && (
             // eslint-disable-next-line @next/next/no-img-element
             <img className={s.topoFoto} src={anuncio.miniatura} alt="" />
