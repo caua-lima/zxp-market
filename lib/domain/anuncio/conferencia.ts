@@ -1,7 +1,7 @@
 import { avisa, bloqueia, temBloqueio, type Achado } from "./achado";
 import { BOM_ML, MINIMO_ML } from "./arquivo-imagem";
 import { igualAoOriginal, sobrasDaCopia } from "./copia";
-import { aConfirmar, confirmados, numerosSemOrigem } from "./dados";
+import { aConfirmar, confirmados, numerosSemOrigem, valorNoTexto } from "./dados";
 import { conferirDescricao, montarDescricao } from "./descricao";
 import { montarFicha, type AtributoML, type FichaDaCategoria } from "./ficha";
 import { compararTextos, IMAGENS, saudeNaImagem, textosDaImagem } from "./imagens";
@@ -30,7 +30,7 @@ export type TextosFinais = { titulo: string; modelo: string; descricao: string }
 /** As linhas de ESPECIFICAÇÕES TÉCNICAS: marca e tudo que foi confirmado. */
 export function especificacoes(r: Rascunho): { nome: string; valor: string }[] {
   const dados = confirmados(r.dados).filter((d) => d.atributo !== "BRAND" && !/^marca$/i.test(d.nome));
-  return [...(r.produto.marca ? [{ nome: "Marca", valor: r.produto.marca }] : []), ...dados.map((d) => ({ nome: d.nome, valor: d.valor }))];
+  return [...(r.produto.marca ? [{ nome: "Marca", valor: r.produto.marca }] : []), ...dados.map((d) => ({ nome: d.nome, valor: valorNoTexto(d) }))];
 }
 
 /** O texto que vai pro ML. O segundo canal usa o segundo título, e o Modelo é refeito pra não repetir as palavras dele. */

@@ -33,6 +33,10 @@ describe("itensDeMedida", () => {
   it("medida confirmada primeiro; sem confirmar ou comprido demais fica fora", () => {
     expect(itensDeMedida(base.dados)).toEqual(["Altura: 24 cm", "Material: Inox"]);
   });
+  it("espessura em micras é medida, e a que veio de um produto parecido sai com \"aprox.\"", () => {
+    const de = (nome: string, valor: string, origem: "pessoa" | "parecidos") => ({ id: nome, nome, valor, situacao: "confirmado" as const, origem });
+    expect(itensDeMedida([de("Material", "Nylon", "parecidos"), de("Espessura", "120 micras", "parecidos"), de("Largura", "25 cm", "pessoa")])).toEqual(["Espessura: aprox. 120 micras", "Largura: 25 cm", "Material: Nylon"]);
+  });
 });
 
 describe("juntarAnuncio", () => {

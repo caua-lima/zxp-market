@@ -41,6 +41,13 @@ export function deOndeVeio(d: Pick<DadoDoProduto, "origem" | "porque">): string 
   return d.porque && !mesmasPalavras(d.porque, origem) ? `${origem}: ${d.porque}` : origem;
 }
 
+/**
+ * Como o dado entra no texto e na imagem. A medida de um produto parecido leva
+ * "aprox.": aceitar a sugestão não é ter medido o seu, e número errado volta como
+ * devolução. Quem mediu digita por cima, e aí sai sem.
+ */
+export const valorNoTexto = (d: Pick<DadoDoProduto, "origem" | "valor">): string => (d.origem === "parecidos" && /^\d+(?:[.,]\d+)?\s*[\p{L}"%°]/u.test(d.valor) ? `aprox. ${d.valor}` : d.valor);
+
 export const MAX_DADOS = 80;
 const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei", "nao_se_aplica"];

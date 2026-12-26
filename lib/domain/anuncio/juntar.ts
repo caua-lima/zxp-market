@@ -1,4 +1,4 @@
-import { confirmados, juntarSugestoes, type DadoDoProduto } from "./dados";
+import { confirmados, juntarSugestoes, valorNoTexto, type DadoDoProduto } from "./dados";
 import type { AnuncioEscrito, LeituraDasFotos, ParteDoAnuncio } from "./ia";
 import { IMAGENS, LETRAS, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
 import { semAcento } from "./palavras";
@@ -31,11 +31,11 @@ export function juntarLeitura(r: Rascunho, l: LeituraDasFotos): PedidoDeMudanca 
   };
 }
 
-const MEDIDA = /\d\s?(?:mm|cm|m|km|mg|g|kg|ml|l|w|v|a|mah|hz|pol|"|°c|litros?|gramas?|metros?|cent[ií]metros?)(?![\p{L}])/iu;
+const MEDIDA = /\d\s?(?:micras?|µm|mm|cm|m|km|mg|g|kg|ml|l|w|v|a|mah|hz|pol|"|°c|litros?|gramas?|metros?|cent[ií]metros?)(?![\p{L}])/iu;
 
 /** Os dados da imagem de medidas: só confirmados, medida primeiro, que caibam numa linha. */
 export function itensDeMedida(dados: readonly DadoDoProduto[]): string[] {
-  const linhas = confirmados(dados).map((d) => ({ texto: `${d.nome}: ${d.valor}`, medida: MEDIDA.test(d.valor) })).filter((l) => l.texto.length <= LETRAS.item);
+  const linhas = confirmados(dados).map((d) => ({ texto: `${d.nome}: ${valorNoTexto(d)}`, medida: MEDIDA.test(d.valor) })).filter((l) => l.texto.length <= LETRAS.item);
   return [...linhas.filter((l) => l.medida), ...linhas.filter((l) => !l.medida)].slice(0, 5).map((l) => l.texto);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aConfirmar, confirmados, deOndeVeio, juntarSugestoes, lerDados, numerosSemOrigem, responder, type DadoDoProduto } from "./dados";
+import { aConfirmar, confirmados, deOndeVeio, juntarSugestoes, lerDados, numerosSemOrigem, responder, valorNoTexto, type DadoDoProduto } from "./dados";
 
 const dado = (d: Partial<DadoDoProduto> & { nome: string }): DadoDoProduto => ({ id: d.nome, valor: "", situacao: "a_confirmar", origem: "pessoa", ...d });
 
@@ -9,6 +9,14 @@ describe("deOndeVeio", () => {
     expect(deOndeVeio({ origem: "foto", porque: "Visto na foto." })).toBe("visto na foto");
     expect(deOndeVeio({ origem: "suposicao" })).toBe("palpite da IA");
     expect(deOndeVeio({ origem: "parecidos", porque: "igual em 3 no Mercado Livre" })).toBe("de produtos parecidos: igual em 3 no Mercado Livre");
+  });
+});
+
+describe("valorNoTexto", () => {
+  it("medida de um produto parecido leva \"aprox.\"; a digitada, a do código de barras e o que não é medida, não", () => {
+    const de = (origem: DadoDoProduto["origem"], valor: string) => valorNoTexto({ origem, valor });
+    expect([de("parecidos", "73 cm"), de("parecidos", "1,5 L"), de("parecidos", "120 micras")]).toEqual(["aprox. 73 cm", "aprox. 1,5 L", "aprox. 120 micras"]);
+    expect([de("pessoa", "73 cm"), de("catalogo", "73 cm"), de("parecidos", "Não"), de("parecidos", "5"), de("parecidos", "Alumínio")]).toEqual(["73 cm", "73 cm", "Não", "5", "Alumínio"]);
   });
 });
 
