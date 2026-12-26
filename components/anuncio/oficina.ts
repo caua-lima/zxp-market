@@ -18,7 +18,11 @@ import { api, FalhaDaApi, type PodeNaTela, type Refazer } from "./api";
  * uma imagem que está saindo, e reabrir o anúncio acha tudo no lugar.
  */
 
-export type Falha = { texto: string; codigo: string };
+export type Falha = {
+  texto: string; codigo: string;
+  /** A versão mais nova da imagem quando falhou. Chegou outra depois, a falha é velha. */
+  ultima?: string;
+};
 /** "ler_fotos", "escrever", "titulos", "imagens:3" (o roteiro da imagem 3). */
 export type TarefaDeTexto = string;
 export const chaveDaTarefa = (r?: Refazer): TarefaDeTexto => (r ? `${r.parte}${r.imagem ? `:${r.imagem}` : ""}` : "escrever");
@@ -54,9 +58,9 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
   const avisos = new Set<() => void>();
   const mudarEstado = (n: Partial<Andamento>) => { estado = { ...estado, ...n }; for (const a of [...avisos]) a(); };
   const comecou = (chave: string) => { const falhas = { ...estado.falhas }; delete falhas[chave]; mudarEstado({ desde: { ...estado.desde, [chave]: Date.now() }, falhas }); };
-  const naoDeu = (chave: string, e: unknown) => {
-    const falha = falhaDe(e);
+  const naoDeu = (chave: string, e: unknown, n?: NumeroDaImagem) => {
     if (e instanceof FalhaDaApi && e.corpo.anuncio) salvador.receber(e.corpo.anuncio as Rascunho);
+    const falha: Falha = { ...falhaDe(e), ...(n ? { ultima: salvador.ler().anuncio.imagens[n].versoes[0]?.id ?? "" } : {}) };
     if (PARA_TUDO.has(falha.codigo)) imagens.limpar();
     mudarEstado({ falhas: { ...estado.falhas, [chave]: falha } });
   };
@@ -73,7 +77,7 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
     escrever: (refazer) => texto(chaveDaTarefa(refazer), () => api.ia(id, "escrever", refazer)),
     gerar: (n, ajuste) => imagens.pedir(n, async () => {
       comecou(`imagem:${n}`);
-      try { await guardar(); salvador.receber(await api.gerarImagem(id, n, ajuste)); } catch (e) { naoDeu(`imagem:${n}`, e); }
+      try { await guardar(); salvador.receber(await api.gerarImagem(id, n, ajuste)); } catch (e) { naoDeu(`imagem:${n}`, e, n); }
     }),
     atualizar: async () => { salvador.receber(await api.abrir(id)); },
   };
