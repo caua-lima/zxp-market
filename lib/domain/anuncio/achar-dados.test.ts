@@ -154,6 +154,8 @@ describe("o que fica guardado", () => {
     const novo = dado("internet", true, "80 g"), exato = dado("internet", false, "82 g");
     expect(juntarPesquisa([dado("ficha"), null, dado("pacote", true), dado("parecidos", true), dado("parecidos", true)], [novo, novo, novo, novo, exato]).map((d) => d?.origem + " " + d?.valor)).toEqual(["ficha 1 kg", "internet 80 g", "internet 80 g", "parecidos 1 kg", "internet 82 g"]);
     expect(juntarPesquisa([null, dado("pacote", true)], [null, null]).map((d) => d?.origem ?? null)).toEqual([null, "pacote"]);
+    // Um parecido sozinho é palpite: a pesquisa troca, mesmo sendo aproximada também.
+    expect(juntarPesquisa([{ ...dado("parecidos", true), fonte: "Varal X" }], [novo])[0]?.valor).toBe("80 g");
   });
   it("diz de onde veio cada um", () => {
     expect([dado("parecidos", true), { ...dado("parecidos", true), fonte: "Varal X" }, { ...dado("internet", true), fonte: "loja.com.br" }].map(origemEmPalavras)).toEqual(["Igual em 2 produtos parecidos no Mercado Livre", "De um produto parecido: Varal X", "De um produto parecido, em loja.com.br"]);

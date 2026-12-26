@@ -1,4 +1,4 @@
-import { linkSeguro, type DadoAchado, type DadosDaDescricao, type FonteDeDados } from "./achar-dados";
+import { ehPalpite, linkSeguro, type DadoAchado, type DadosDaDescricao, type FonteDeDados } from "./achar-dados";
 import type { Pergunta } from "./dados-que-faltam";
 import { lista, objeto, texto, type Esquema } from "./esquema";
 import { mesmasPalavras, semAcento } from "./palavras";
@@ -15,8 +15,8 @@ import { mesmasPalavras, semAcento } from "./palavras";
 const simples = (t: unknown) => semAcento(t).replace(/[^a-z0-9]+/g, " ").trim();
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** O que ainda vale pesquisar: o que ficou sem resposta e o peso do pacote, que não é o do produto. */
-export const faltaPesquisar = (perguntas: readonly Pergunta[], dados: readonly (DadoAchado | null)[]): number[] => perguntas.flatMap((_, i) => (!dados[i] || dados[i].origem === "pacote" ? [i] : []));
+/** O que ainda vale pesquisar: o que ficou sem resposta e o que é só palpite. */
+export const faltaPesquisar = (perguntas: readonly Pergunta[], dados: readonly (DadoAchado | null)[]): number[] => perguntas.flatMap((_, i) => { const d = dados[i]; return !d || ehPalpite(d) ? [i] : []; });
 
 /** A marca escrita na ficha. Vazia quando é genérica: aí não existe "o mesmo produto" em outra loja. */
 export function marcaDaFicha(fontes: readonly FonteDeDados[]): string {
@@ -56,6 +56,7 @@ export function pedidoDaPesquisa(e: { titulo: string; texto: string; perguntas: 
 - O link é o da página onde o valor está escrito, e não o da busca.
 - O número do nome manda: coador 103 não serve pra 104, e varal de 3 varetas não serve pra 5.
 - Se as páginas discordam, use o valor que mais se repete.
+- Confira a unidade. Loja de embalagem a vácuo escreve "12 micras" pra 0,12 mm, que são 120 micras.
 - O valor vai direto pro texto: curto, com unidade e vírgula no decimal, sem "aprox." e sem explicação. Exemplos: 12,5 cm; 120 micras; 73 x 49 cm; 34 ao 40.
 - "mesmo" é só quando a página é da mesma marca e do mesmo modelo. Produto sem marca é sempre "parecido".
 - A descrição acima não é fonte: ela é o que está incompleto.`,

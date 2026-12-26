@@ -239,6 +239,10 @@ export function acharDados(perguntas: readonly Pergunta[], fontes: readonly Font
   });
 }
 
+const VARIOS = /^\d+ produtos/;
+/** Um parecido sozinho, ou o peso do pacote: serve enquanto não aparece coisa melhor. */
+export const ehPalpite = (d: DadoAchado): boolean => d.origem === "pacote" || (d.origem === "parecidos" && !VARIOS.test(d.fonte));
+
 /** De onde veio, dito pra quem vai conferir. */
 export function origemEmPalavras(d: DadoAchado): string {
   if (d.origem === "ficha") return "Da ficha deste anúncio";
@@ -246,7 +250,7 @@ export function origemEmPalavras(d: DadoAchado): string {
   if (d.origem === "catalogo") return "Do catálogo do Mercado Livre";
   if (d.origem === "pacote") return "O peso do pacote cadastrado no anúncio";
   if (d.origem === "internet") return `${d.aproximado ? "De um produto parecido" : "Do mesmo produto"}, em ${d.fonte}`;
-  return /^\d+ produtos/.test(d.fonte) ? `Igual em ${d.fonte} no Mercado Livre` : `De um produto parecido: ${d.fonte}`;
+  return VARIOS.test(d.fonte) ? `Igual em ${d.fonte} no Mercado Livre` : `De um produto parecido: ${d.fonte}`;
 }
 
 // ── o que fica guardado ─────────────────────────────────────────────────
@@ -295,7 +299,7 @@ export function lerDadosDaDescricao(bruto: unknown, perguntas: number): DadosDaD
   return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, vistos: lista(b.vistos).map((x) => texto(x, 160)).filter(Boolean), pesquisado: Number(b.pesquisado) || 0, regra: Number(b.regra) || 1 };
 }
 
-/** O que a pesquisa trouxe entra onde faltava. O que é do próprio produto não é trocado por palpite de fora. */
+/** O que a pesquisa trouxe entra onde faltava ou onde só havia palpite. O que é do próprio produto não é trocado por coisa de fora. */
 export function juntarPesquisa(tem: readonly (DadoAchado | null)[], novos: readonly (DadoAchado | null)[]): (DadoAchado | null)[] {
-  return tem.map((t, i) => { const n = novos[i] ?? null; return !t || (n && (t.origem === "pacote" || (t.aproximado && !n.aproximado))) ? n ?? t : t; });
+  return tem.map((t, i) => { const n = novos[i] ?? null; return !t || (n && (ehPalpite(t) || (t.aproximado && !n.aproximado))) ? n ?? t : t; });
 }
