@@ -3,13 +3,15 @@ import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { erro, ok } from "@/lib/anuncio-novo/resposta";
 import { conferirDescricao } from "@/lib/domain/anuncio/descricao";
+import { dadosGuardados } from "@/lib/ml/dados-que-faltam";
 import { conferirNoAr, descricaoDeAgora, FalhaNoAr, trocarDescricao, voltarDescricao } from "@/lib/ml/no-ar";
 
 /**
  * As descrições dos anúncios que já estão no ar. Só do dono.
  *
  *   POST                          → lê todos os anúncios e guarda o resultado. Só leitura no ML.
- *   GET ?id=MLB…&catalogo=MLB…    → o texto que está no ar agora. Sem nenhum, o que o catálogo usa no produto
+ *   GET ?id=MLB…&catalogo=MLB…    → o texto que está no ar agora, com o que já se achou pros dados que faltam.
+ *                                   Sem nenhum, o que o catálogo usa no produto
  *   PUT { ids, antes, texto }     → troca a descrição, se ainda for a que a pessoa viu
  *   DELETE ?id=MLB…               → volta ao texto de antes da troca
  *
@@ -40,7 +42,10 @@ export async function GET(req: Request) {
   const gate = await requireAccess(req, { capacidade: "publicar_anuncio" });
   if (gate instanceof NextResponse) return gate;
   const id = idDe(req), catalogo = new URL(req.url).searchParams.get("catalogo") ?? "";
-  return id ? responder("ler", () => descricaoDeAgora(id, MLB.test(catalogo) ? catalogo : null)) : semAnuncio();
+  return id ? responder("ler", async () => {
+    const d = await descricaoDeAgora(id, MLB.test(catalogo) ? catalogo : null);
+    return { ...d, dados: await dadosGuardados(getAdminDb(), d.texto || d.doCatalogo) };
+  }) : semAnuncio();
 }
 
 export async function PUT(req: Request) {

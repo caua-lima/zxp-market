@@ -18,11 +18,11 @@ import { abrirToken, COLECAO, lerTexto, marcaDe } from "./no-ar";
  */
 
 const MAX_IRMAOS = 3, MAX_PARECIDOS = 8, MAX_ATRIBUTOS = 40;
-const doTexto = (texto: string): Pergunta[] => perguntasDasLacunas(lacunasDaDescricao(texto));
+export const perguntasDoTexto = (texto: string): Pergunta[] => perguntasDasLacunas(lacunasDaDescricao(texto));
 const documento = (db: Firestore, texto: string) => db.collection(COLECAO).doc(`dados_${marcaDe(texto)}`);
 
 export async function dadosGuardados(db: Firestore, texto: string): Promise<DadosDaDescricao | null> {
-  const perguntas = doTexto(texto);
+  const perguntas = perguntasDoTexto(texto);
   return perguntas.length ? lerDadosDaDescricao((await documento(db, texto).get()).data(), perguntas.length) : null;
 }
 export async function guardarDados(db: Firestore, texto: string, d: DadosDaDescricao): Promise<DadosDaDescricao> {
@@ -88,7 +88,7 @@ async function lerFontes(token: string, mlbs: readonly string[], irmaos: readonl
 
 /** Procura no ML os dados que faltam neste texto e guarda o que achou. */
 export async function procurarDados(db: Firestore, e: { mlbs: readonly string[]; irmaos: readonly string[]; texto: string; por: string; agora: number }): Promise<DadosDaDescricao> {
-  const perguntas = doTexto(e.texto), vazio: DadosDaDescricao = { em: e.agora, por: e.por, dados: perguntas.map(() => null), fontes: [], pesquisado: 0 };
+  const perguntas = perguntasDoTexto(e.texto), vazio: DadosDaDescricao = { em: e.agora, por: e.por, dados: perguntas.map(() => null), fontes: [], pesquisado: 0 };
   if (!perguntas.length) return vazio;
   const fontes = await lerFontes(await abrirToken(), e.mlbs, e.irmaos, perguntas);
   // Nem a ficha do próprio anúncio veio: o ML não respondeu. Não guarda, pra tentar de novo na próxima.

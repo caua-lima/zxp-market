@@ -26,7 +26,7 @@ import { buscarImagem, buscarRascunho, comecarTrabalho, falharTrabalho, gravarCo
  */
 
 export type FalhaDaTarefa = { falha: string; codigo: string };
-const falhar = (codigo: string, falha: string): FalhaDaTarefa => ({ codigo, falha });
+export const falhar = (codigo: string, falha: string): FalhaDaTarefa => ({ codigo, falha });
 export const falhou = (v: unknown): v is FalhaDaTarefa => Boolean(v) && typeof v === "object" && "falha" in (v as object);
 
 const MAX_FOTOS_NO_PEDIDO = 3;
@@ -39,7 +39,7 @@ async function fotosReais(db: Firestore, r: Rascunho, quantas = MAX_FOTOS_NO_PED
   return (await Promise.all(ids.map((id) => buscarImagem(db, id)))).flatMap((f) => (f ? [{ mime: f.mime, bytes: f.bytes }] : []));
 }
 
-const somar = (db: Firestore, tarefa: Tarefa, usd: number) => somarGasto(db, tarefa, usd, Date.now()).catch((e) => console.error("ia_gasto", e));
+export const somar = (db: Firestore, tarefa: Tarefa, usd: number) => somarGasto(db, tarefa, usd, Date.now()).catch((e) => console.error("ia_gasto", e));
 
 /** As que o ML sugere. Sem resposta, lista vazia: a leitura segue e a pessoa escolhe na ficha. */
 const procurar = (busca: string) => sugerirCategorias(busca).catch((): SugestaoDeCategoria[] => []);
