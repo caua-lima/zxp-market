@@ -111,6 +111,8 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
 
   if (!r.produto.nome) passos.produto.push(bloqueia("produto_nome", "Escreva o nome do produto."));
   if (!r.fotos.length) passos.produto.push(bloqueia("produto_foto", "Ponha pelo menos uma foto real do produto."));
+  // Sem a leitura a ficha começa vazia e as imagens saem sem a descrição do produto.
+  else if (!r.produto.descricaoVisual) passos.produto.push(avisa("produto_sem_leitura", "A IA ainda não olhou as fotos. É ela que preenche a ficha e descreve o produto pras imagens."));
   const principal = r.fotos.find((f) => f.id === r.fotoPrincipal);
   if (principal && Math.max(principal.largura, principal.altura) < 800) passos.produto.push(avisa("produto_foto_pequena", `A foto principal tem ${principal.largura}×${principal.altura}. Com uma foto maior a IA copia melhor os detalhes do produto.`));
 

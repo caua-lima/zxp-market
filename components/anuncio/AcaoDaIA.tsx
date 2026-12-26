@@ -8,6 +8,9 @@ import { baixarFoto, copiarFoto } from "./fotos";
 import { Andando } from "./pecas";
 import s from "./anuncio.module.css";
 
+/** Onde a caixa deste trabalho está na tela, pro rodapé levar até ela. */
+export const idDaAcao = (tarefa: TarefaDeTexto) => `ia-${tarefa.replace(":", "-")}`;
+
 /**
  * Um trabalho da IA, pelos dois caminhos.
  *
@@ -26,14 +29,14 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   compacta?: boolean;
   children?: ReactNode;
 }) {
-  const { ia, textos, andamento, ligarIA } = useMontagem();
-  const [manual, setManual] = useState(false);
+  const { ia, textos, andamento, ligarIA, manual: aberto, abrirManual } = useMontagem();
+  const manual = aberto === tarefa;
   const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
   const falha = andamento.falhas[tarefa];
   const semAutomatico = !ia.ligada;
 
   return (
-    <div className={`${s.ia} ${compacta ? s.iaCompacta : ""}`}>
+    <div id={idDaAcao(tarefa)} className={`${s.ia} ${compacta ? s.iaCompacta : ""}`}>
       <div className={s.iaLinha}>
         <div className={s.iaTexto}>
           <p className={s.iaTitulo}>{titulo}</p>
@@ -42,7 +45,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
         {!rodando && (
           <div className={s.botoes}>
             {!semAutomatico && <button type="button" className="btn btn-primary" onClick={aoRodar} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
-            <button type="button" className={`btn ${semAutomatico ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => setManual((v) => !v)}>
+            <button type="button" className={`btn ${semAutomatico ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => abrirManual(manual ? "" : tarefa)}>
               {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
             </button>
             {semAutomatico && ligarIA && !compacta && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
@@ -53,7 +56,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
       {falta && !rodando && <p className={s.vazio}>{falta}</p>}
       {rodando && <Andando texto={textos.esperando.includes(tarefa) ? "Na fila…" : andando} desde={andamento.desde[tarefa]} costuma={costuma} />}
       {falha && !rodando && <p className={s.falha} role="alert">{falha.texto}</p>}
-      {manual && !rodando && !falta && <PeloChatGPT {...copiar} aoFechar={() => setManual(false)} />}
+      {manual && !rodando && !falta && <PeloChatGPT {...copiar} aoFechar={() => abrirManual("")} />}
     </div>
   );
 }

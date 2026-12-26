@@ -5,6 +5,7 @@ import MenuDeAcoes from "@/components/MenuDeAcoes";
 import { conferirAnuncio, PASSOS, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
+import { idDaAcao } from "./AcaoDaIA";
 import { api, type CategoriaDaTela, type EstadoDaIA, type PodeNaTela } from "./api";
 import { MontagemCtx, type Montagem as DadosDaMontagem } from "./contexto";
 import { abrirOficina, useOficina } from "./oficina";
@@ -33,13 +34,21 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const conferencia = useMemo(() => conferirAnuncio(anuncio, categoria.lida?.ficha ?? null), [anuncio, categoria.lida]);
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
   const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(conferencia, pode)));
+  const [manual, abrirManual] = useState("");
   const topo = useRef<HTMLDivElement>(null);
 
   const irPara = (p: Passo) => { setPasso(p); topo.current?.scrollIntoView({ block: "start" }); };
+  const vezDaIA = trabalhoDaIA(passo, anuncio), trabalhando = vezDaIA && (textos.rodando.includes(vezDaIA.tarefa) || textos.esperando.includes(vezDaIA.tarefa));
+  function chamarIA(tarefa: string) {
+    document.getElementById(idDaAcao(tarefa))?.scrollIntoView({ block: "center" });
+    if (!ia.ligada) abrirManual(tarefa);
+    else if (tarefa === "ler_fotos") oficina.lerFotos();
+    else oficina.escrever();
+  }
   const i = PASSOS.findIndex((p) => p.id === passo), antes = PASSOS[i - 1], depois = PASSOS[i + 1], Tela = TELA[publicado ? "publicar" : passo];
 
   const dados: DadosDaMontagem = {
-    oficina, anuncio, pode, ia, produtos, categoria, conferencia: naVisao, textos, imagens, andamento, ligarIA, irPara,
+    oficina, anuncio, pode, ia, produtos, categoria, conferencia: naVisao, textos, imagens, andamento, ligarIA, irPara, manual, abrirManual,
     mudar: oficina.salvador.mudar, mudarProduto: (campos) => oficina.salvador.mudar({ campos }), duplicar: () => aoDuplicar(anuncio),
   };
   return (
@@ -88,8 +97,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
         {!publicado && (
           <div className={s.rodape}>
             {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
-            <span className={s.rodapeTexto}>{oQueFalta(naVisao, passo)}</span>
-            {depois && <button type="button" className="btn btn-primary" onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
+            <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : vezDaIA ? vezDaIA.texto : oQueFalta(naVisao, passo)}</span>
+            {depois && <button type="button" className={`btn ${vezDaIA && !trabalhando ? "btn-ghost" : "btn-primary"}`} onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
+            {vezDaIA && !trabalhando && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{ia.ligada ? "" : " pelo ChatGPT"}</button>}
           </div>
         )}
       </div>
@@ -125,6 +135,13 @@ function situacaoDoPasso(p: Passo, c: Conferencia, r: Rascunho, pode: PodeNaTela
   const falta = bloqueios(c, p), avisos = c.passos[p].length - falta;
   if (falta) return { texto: `${falta} a fazer` };
   return avisos ? { estado: "avisos", texto: `${avisos} pra melhorar` } : { estado: "feito", texto: "Pronto" };
+}
+
+/** O que a IA ainda faz neste passo antes de valer a pena seguir. O rodapé oferece isso primeiro. */
+function trabalhoDaIA(p: Passo, r: Rascunho): { tarefa: string; rotulo: string; texto: React.ReactNode; andando: React.ReactNode } | null {
+  if (p === "produto" && r.fotos.length > 0 && r.produto.nome && !r.produto.descricaoVisual) return { tarefa: "ler_fotos", rotulo: "Ler as fotos", texto: <><b>Agora a IA lê as fotos.</b> É ela que preenche a ficha do próximo passo.</>, andando: <><b>A IA está lendo as fotos.</b> Pode continuar preenchendo.</> };
+  if (p === "textos" && r.produto.nome && !r.titulo && !r.descricao) return { tarefa: "escrever", rotulo: "Escrever o anúncio", texto: <><b>Agora a IA escreve o anúncio.</b> Sai tudo de uma vez e você revisa.</>, andando: <><b>A IA está escrevendo o anúncio.</b> Dá pra ir vendo os outros passos.</> };
+  return null;
 }
 
 function oQueFalta(c: Conferencia, p: Passo): React.ReactNode {

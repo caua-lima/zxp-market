@@ -12,7 +12,7 @@ const img = (n: number) => `imagem${n}`.padEnd(12, "0");
 const versao = (n: number, extra = {}) => ({ [img(n)]: { em: n, origem: "gerada", largura: 1200, altura: 1536, ...extra } });
 
 const completo = lerRascunho("r", {
-  produto: { nome: "Garrafa Térmica 500ml", marca: "Marca" }, fotos: [{ id: img(9), largura: 1200, altura: 1200 }],
+  produto: { nome: "Garrafa Térmica 500ml", marca: "Marca", descricaoVisual: "Garrafa preta de inox com tampa de rosca" }, fotos: [{ id: img(9), largura: 1200, altura: 1200 }],
   categoria: { id: "MLB1", nome: "Garrafas", limiteTitulo: 60 },
   dados: [{ nome: "Material", atributo: "MATERIAL", valor: "Inox", situacao: "confirmado" }, { nome: "Altura", atributo: "HEIGHT", valor: "24 cm", situacao: "confirmado" }],
   acompanha: ["1x Garrafa"], pacote: { altura: 8, largura: 8, comprimento: 26, peso: 350 },
@@ -37,6 +37,11 @@ describe("conferirAnuncio", () => {
     expect(c.passos.ficha[0].codigo).toBe("ficha_categoria");
     expect(c.passos.imagens[0].codigo).toBe("imagem_capa");
     expect(c.passos.publicar[0].codigo).toBe("canal_vazio");
+  });
+  it("foto que a IA ainda não leu avisa, sem travar", () => {
+    const r = mudar({ campos: { descricaoVisual: "" } });
+    expect(codigos(r, "produto")).toEqual(["produto_sem_leitura"]);
+    expect(conferirAnuncio(r, ficha).podeMarcarPronto).toBe(true);
   });
   it("a equipe marca pronto sem preço nem canal; publicar exige os dois", () => {
     const c = conferirAnuncio({ ...completo, preco: null, precoDefinido: false, canais: [] }, ficha);
