@@ -11,7 +11,8 @@ import { semAcento } from "./palavras";
  * e não está em nenhum dado confirmado é apontado, venha da IA ou da digitação.
  */
 
-export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei";
+/** "nao_se_aplica" vai pro ML como N/A: ficha completa conta pontos de qualidade. */
+export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_aplica";
 export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao";
 
 export const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
@@ -34,7 +35,7 @@ export type DadoDoProduto = {
 
 export const MAX_DADOS = 80;
 const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei"];
+const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei", "nao_se_aplica"];
 const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao"];
 
 const chaveDoDado = (d: { nome?: unknown; atributo?: unknown }) => (d.atributo ? `atributo:${String(d.atributo).toUpperCase()}` : `nome:${semAcento(d.nome).replace(/[^a-z0-9]+/g, " ").trim()}`);
