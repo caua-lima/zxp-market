@@ -491,15 +491,18 @@ export const TOPICOS: Topico[] = [
     pergunta: "Como uso o ChatGPT pra fazer o anúncio?",
     aba: "criar-anuncio",
     relacionados: ["criar-anuncio"],
-    termos: ["chatgpt", "gpt", "openai", "ia", "inteligencia artificial", "chave", "automatico", "gerar imagem", "gerar imagens", "credito", "plus"],
+    termos: ["chatgpt", "gpt", "openai", "ia", "inteligencia artificial", "chave", "automatico", "gerar imagem", "gerar imagens", "credito", "plus", "plano do chatgpt", "programa do chatgpt"],
     resposta:
-      "Tem dois jeitos, e o resultado passa pelas mesmas conferências.\n\n"
+      "Tem três jeitos, e o resultado passa pelas mesmas conferências.\n\n"
       + "COPIANDO E COLANDO, sem pagar nada a mais: em cada passo, o botão “pelo ChatGPT” copia o pedido pronto. "
       + "Cole no seu ChatGPT com a foto do produto e traga a resposta, ou a imagem, de volta.\n\n"
-      + "AUTOMÁTICO: o Dash escreve e gera as imagens sozinho. Precisa de uma chave da OpenAI, que é cobrada à parte "
-      + "do ChatGPT Plus: perto de US$ 0,60 por anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam num "
-      + "anúncio que já está no ar. O dono liga em Criar anúncio › Ver como ligar, e escolhe quanto dá pra gastar por mês.\n\n"
-      + "Nos dois jeitos, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
+      + "PELO PLANO DO CHATGPT, também sem pagar a mais: um clique escreve os textos e pesquisa os dados que faltam, "
+      + "gastando do limite do Plus. Precisa do programa aberto no computador do dono. As imagens continuam copiando e colando.\n\n"
+      + "PELA CHAVE DA OPENAI: faz tudo isso e também gera as imagens. É cobrada à parte do Plus: perto de US$ 0,60 por "
+      + "anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam num anúncio que já está no ar. Dá pra escolher "
+      + "quanto gastar por mês.\n\n"
+      + "O dono liga os dois em Criar anúncio › Ligar o ChatGPT automático, no menu de três pontos.\n\n"
+      + "Em qualquer jeito, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
   },
   {
     id: "descricao-no-ar",
