@@ -122,6 +122,9 @@ describe("ehParecido", () => {
     expect(ehParecido("Bobina Embalagem A Vácuo Lisa 25cm X 5m", "Bobina Vácuo Lisa 25 cm x 5 metros")).toBe(true);
     expect(ehParecido("Bobina Embalagem A Vácuo Lisa 25cm X 5m", "Bobina Vácuo Lisa 30cm x 5m")).toBe(false);
   });
+  it("nome curto, como o de quem está cadastrando, tem que estar inteiro no outro", () => {
+    expect([ehParecido("Garrafa Térmica 500ml", "Garrafa Térmica Inox 500ml"), ehParecido("Garrafa Térmica 500ml", "Garrafa Squeeze Plástico 500ml"), ehParecido("Garrafa 500ml", "Garrafa Térmica 500ml")]).toEqual([true, false, false]);
+  });
   it("produto de outro tipo não é parecido", () => {
     expect(ehParecido("Varal De Janela Portátil Alumínio 5 Varetas", "Cortina De Janela Blackout 5 Peças")).toBe(false);
     expect(ehParecido("Varal De Janela Portátil Alumínio 5 Varetas", "Varal Portátil De Janela 5 Varetas Dobrável")).toBe(true);

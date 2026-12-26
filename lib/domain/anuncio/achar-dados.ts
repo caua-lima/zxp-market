@@ -60,7 +60,7 @@ function micrasDe(a: AtributoLido, m: Medida | null, aVacuo: boolean): Medida | 
 }
 
 /** O valor de um campo, limpo. Vazio quando a ficha só diz "não se aplica" ou zero. */
-function valorDe(a: AtributoLido, emMicras = false, aVacuo = false): string {
+export function valorDe(a: AtributoLido, emMicras = false, aVacuo = false): string {
   const v = a.valor.replace(/\s+/g, " ").trim();
   if (!v || v === "-1" || SEM_VALOR.test(simples(v))) return "";
   const lida = lerMedida(v), m = emMicras ? micrasDe(a, lida, aVacuo) : lida;
@@ -190,7 +190,8 @@ function seContradizem(a: string, b: string): boolean {
 /** É o mesmo tipo de produto, de qualquer tamanho? */
 export function mesmoTipo(titulo: string, nome: string): boolean {
   const comuns = emComum(titulo, nome);
-  return comuns >= 3 && comuns >= cheias(nome).size / 2 && !seContradizem(titulo, nome);
+  // "Garrafa Térmica 500ml" só tem duas palavras que dizem o produto: as duas têm que estar lá.
+  return comuns >= Math.max(2, Math.min(3, cheias(titulo).size)) && comuns >= cheias(nome).size / 2 && !seContradizem(titulo, nome);
 }
 /** É o mesmo produto, vendido por outra loja? O número no nome manda: coador 103 não é o 104. */
 export function ehParecido(titulo: string, nome: string): boolean {
@@ -198,7 +199,8 @@ export function ehParecido(titulo: string, nome: string): boolean {
   return mesmoTipo(titulo, nome) && medidas(titulo).every((x) => deles.some((y) => x.n === y.n && (x.u === y.u || !x.u || !y.u)));
 }
 
-const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : palavrasDe(v).map((p) => chaveDaPalavra(p) || semAcento(p)).sort().join(" "); };
+/** Dois valores com a mesma chave dizem a mesma coisa: "250 mm" e "25 cm". */
+export const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : palavrasDe(v).map((p) => chaveDaPalavra(p) || semAcento(p)).sort().join(" "); };
 
 /**
  * O valor que mais se repete. Um concorrente sozinho pode ter errado; dois dizendo
@@ -216,7 +218,7 @@ function maisComum(lista: readonly { valor: string; fonte: FonteDeDados }[]): Da
 const PEDE_PESO = /^peso\b/;
 const emGramas = (v: string): number => { const m = lerMedida(v); return m && (m.unidade === "g" || m.unidade === "kg") ? m.numero * (m.unidade === "kg" ? 1000 : 1) : 0; };
 /** Um kit pesa por todos os que vêm nele. */
-const ehKit = (f: FonteDeDados) => /^kit\b|\b(?:[2-9]|\d{2,}) (?:pares|pecas|pcs?|un|unds?|unid|unidades)\b/.test(simples(f.nome)) || f.atributos.some((a) => simples(a.nome) === "formato de venda" && /^(?:kit|pack|pacote)$/.test(simples(a.valor)));
+export const ehKit = (f: Pick<FonteDeDados, "nome" | "atributos">) => /^kit\b|\b(?:[2-9]|\d{2,}) (?:pares|pecas|pcs?|un|unds?|unid|unidades)\b/.test(simples(f.nome)) || f.atributos.some((a) => simples(a.nome) === "formato de venda" && /^(?:kit|pack|pacote)$/.test(simples(a.valor)));
 
 /** Do que é o próprio produto pro que só se parece com ele. */
 const DO_PRODUTO = ["ficha", "loja", "catalogo"] as const;
