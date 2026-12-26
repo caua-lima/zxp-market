@@ -62,6 +62,8 @@ export type PartesEscritas = NonNullable<AnuncioEscrito["descricao"]>;
 
 export type Rascunho = {
   id: string;
+  /** Sobe a cada gravação. A tela ignora resposta com número menor que o que já tem. */
+  rev: number;
   situacao: SituacaoDoRascunho;
   criadoEm: number; criadoPor: string; atualizadoEm: number; atualizadoPor: string;
   /** Miniatura da primeira foto (data URL pequena), pra lista não ler imagem nenhuma. */
@@ -194,7 +196,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
   const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(obj).filter((f) => idLimpo(f.id)).map((f) => ({ id: String(f.id), largura: inteiro(f.largura, 0, 10_000, 0), altura: inteiro(f.altura, 0, 10_000, 0) })).slice(0, MAX_FOTOS);
   const preco = lerPreco(b.preco);
   return {
-    id,
+    id, rev: Number(b.rev) || 0,
     situacao: b.situacao === "pronto" || b.situacao === "publicado" ? b.situacao : "montando",
     criadoEm: Number(b.criadoEm) || 0, criadoPor: linha(b.criadoPor, 120), atualizadoEm: Number(b.atualizadoEm) || 0, atualizadoPor: linha(b.atualizadoPor, 120),
     miniatura: lerMiniatura(b.miniatura), produto, fotos,
@@ -252,6 +254,9 @@ export function lerMudancas(bruto: unknown, pode: { preco: boolean }): Mudanca[]
   const b = obj(bruto);
   const saida: Mudanca[] = [];
   for (const [secao, ler] of Object.entries(SECOES)) if (secao in b) saida.push({ caminho: [secao], valor: ler(b[secao]) });
+  // Um campo do produto por vez: a IA grava a aparência enquanto a pessoa digita o nome, e um não apaga o outro.
+  const campos = obj(b.campos);
+  if (Object.keys(campos).length) { const limpo = lerProduto(campos) as unknown as Bruto; for (const k of Object.keys(limpo)) if (k in campos) saida.push({ caminho: ["produto", k], valor: limpo[k] }); }
   if (pode.preco && "preco" in b) saida.push({ caminho: ["preco"], valor: lerPreco(b.preco) });
   for (const [k, v] of Object.entries(obj(b.roteiros))) { const t = IMAGENS.find((i) => String(i.n) === k); if (t) saida.push({ caminho: ["imagens", chaveDoSlot(t.n), "roteiro"], valor: lerRoteiro(t.n, v) }); }
   for (const [k, v] of Object.entries(obj(b.escolhidas))) { const t = IMAGENS.find((i) => String(i.n) === k); if (t && idLimpo(v)) saida.push({ caminho: ["imagens", chaveDoSlot(t.n), "escolhida"], valor: idLimpo(v) }); }
@@ -262,7 +267,8 @@ export function lerMudancas(bruto: unknown, pode: { preco: boolean }): Mudanca[]
 export function aplicarMudancas(r: Rascunho, bruto: unknown, pode: { preco: boolean }): Rascunho {
   const novo = structuredClone(r) as Rascunho;
   for (const { caminho, valor } of lerMudancas(bruto, pode)) {
-    if (caminho[0] === "imagens") { const slot = novo.imagens[Number(caminho[1].slice(1)) as NumeroDaImagem]; if (caminho[2] === "roteiro") slot.roteiro = valor as RoteiroDaImagem; else slot.escolhida = String(valor); }
+    if (caminho[0] === "produto" && caminho[1]) (novo.produto as unknown as Bruto)[caminho[1]] = valor;
+    else if (caminho[0] === "imagens") { const slot = novo.imagens[Number(caminho[1].slice(1)) as NumeroDaImagem]; if (caminho[2] === "roteiro") slot.roteiro = valor as RoteiroDaImagem; else slot.escolhida = String(valor); }
     else (novo as unknown as Bruto)[caminho[0]] = valor;
   }
   novo.precoDefinido = pode.preco ? Boolean(novo.preco) : r.precoDefinido;

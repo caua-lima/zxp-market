@@ -170,3 +170,16 @@ describe("publicação", () => {
     expect(await buscarImagem(banco.db, usada)).not.toBeNull();
   });
 });
+
+it("toda gravação sobe o número da versão, e campo do produto não apaga o vizinho", async () => {
+  const { banco, r, reler } = await novo();
+  expect(r.rev).toBe(1);
+  await gravarMudancas(banco.db, r.id, lerMudancas({ campos: { descricaoVisual: "Cilindro" } }, { preco: false }), DONO, 2000);
+  await gravarMudancas(banco.db, r.id, lerMudancas({ campos: { marca: "Marca" } }, { preco: false }), EQUIPE, 2001);
+  expect(await reler()).toMatchObject({ rev: 3, produto: { nome: "Garrafa", marca: "Marca", descricaoVisual: "Cilindro" } });
+  const t = await comecarTrabalho(banco.db, r.id, 2, DONO, 2002);
+  if ("recusa" in t) throw new Error("recusou");
+  await falharTrabalho(banco.db, r.id, 2, { id: t.trabalho, desde: 2002, por: DONO }, "x");
+  await guardarVersao(banco.db, await reler(), 2, { bytes: new Uint8Array([1]), imagem, origem: "gerada", por: DONO, agora: 2003 });
+  expect((await reler()).rev).toBe(6);
+});

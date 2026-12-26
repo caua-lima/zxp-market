@@ -31,6 +31,12 @@ export function novoId(): string {
   return [...randomBytes(20)].map((b) => ABC[b % ABC.length]).join("");
 }
 
+/**
+ * Toda escrita soma 1. As sete imagens terminam quase juntas e cada resposta traz
+ * o anúncio inteiro: é por este número que a tela sabe qual é a mais nova.
+ */
+const maisUma = () => ({ rev: FieldValue.increment(1) });
+
 export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | "trabalhando" | "publicando" | "publicacao_em_duvida" };
 
 // ── rascunho ────────────────────────────────────────────────────────────
@@ -38,7 +44,7 @@ export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | 
 export async function criarRascunho(db: Firestore, inicial: Record<string, unknown>, por: string, agora: number): Promise<Rascunho> {
   const id = novoId();
   // JSON tira os `undefined`, que o Firestore recusa.
-  const doc = { ...(JSON.parse(JSON.stringify(inicial)) as Record<string, unknown>), situacao: "montando", criadoEm: agora, criadoPor: por, atualizadoEm: agora, atualizadoPor: por };
+  const doc = { ...(JSON.parse(JSON.stringify(inicial)) as Record<string, unknown>), situacao: "montando", criadoEm: agora, criadoPor: por, atualizadoEm: agora, atualizadoPor: por, rev: 1 };
   await db.collection(COLECAO).doc(id).create(doc);
   return lerRascunho(id, doc);
 }
@@ -62,7 +68,7 @@ export async function gravarMudancas(db: Firestore, id: string, mudancas: readon
   if (!antes) return { recusa: "nao_existe" };
   if (antes.situacao === "publicado") return { recusa: "ja_publicado" };
   if (mudancas.length) {
-    const campos: Record<string, unknown> = { atualizadoEm: agora, atualizadoPor: por };
+    const campos: Record<string, unknown> = { ...maisUma(), atualizadoEm: agora, atualizadoPor: por };
     for (const m of mudancas) campos[m.caminho.join(".")] = m.valor === undefined ? null : (JSON.parse(JSON.stringify(m.valor)) as unknown);
     await ref.update(campos);
   }
@@ -70,7 +76,7 @@ export async function gravarMudancas(db: Firestore, id: string, mudancas: readon
 }
 
 export async function mudarSituacao(db: Firestore, id: string, situacao: "montando" | "pronto", por: string, agora: number): Promise<void> {
-  await db.collection(COLECAO).doc(id).update({ situacao, atualizadoEm: agora, atualizadoPor: por });
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), situacao, atualizadoEm: agora, atualizadoPor: por });
 }
 
 export async function apagarRascunho(db: Firestore, id: string): Promise<void> {
@@ -126,7 +132,7 @@ export async function guardarFoto(db: Firestore, r: Rascunho, e: { bytes: Uint8A
   if (r.fotos.length >= MAX_FOTOS) return { recusa: "muitas_fotos" };
   const id = await guardarBytes(db, { rascunhoId: r.id, ...e });
   const foto: FotoDoProduto = { id, largura: e.imagem.largura, altura: e.imagem.altura };
-  await db.collection(COLECAO).doc(r.id).update({ fotos: FieldValue.arrayUnion(foto), atualizadoEm: e.agora, atualizadoPor: e.por });
+  await db.collection(COLECAO).doc(r.id).update({ ...maisUma(), fotos: FieldValue.arrayUnion(foto), atualizadoEm: e.agora, atualizadoPor: e.por });
   return foto;
 }
 
@@ -143,7 +149,7 @@ export async function guardarVersao(db: Firestore, r: Rascunho, n: NumeroDaImage
   const antes = r.imagens[n], sobra = antes.versoes.length >= MAX_VERSOES ? antes.versoes.filter((v) => v.id !== antes.escolhida).at(-1) : undefined;
   await db.collection(COLECAO).doc(r.id).update({
     [`${slot}.versoes.${id}`]: dados, [`${slot}.escolhida`]: id, [`${slot}.trabalho`]: null, ...(sobra ? { [`${slot}.versoes.${sobra.id}`]: FieldValue.delete() } : {}),
-    atualizadoEm: e.agora, atualizadoPor: e.por,
+    ...maisUma(), atualizadoEm: e.agora, atualizadoPor: e.por,
   });
   if (sobra) await apagarBytes(db, sobra.id);
   return { id, ...dados };
@@ -151,7 +157,7 @@ export async function guardarVersao(db: Firestore, r: Rascunho, n: NumeroDaImage
 
 /** Tira do rascunho antes de apagar os bytes: se cair no meio, sobra lixo no banco, nunca imagem quebrada na tela. */
 export async function removerImagem(db: Firestore, r: Rascunho, imagemId: string, por: string, agora: number): Promise<void> {
-  const mudou: Record<string, unknown> = { atualizadoEm: agora, atualizadoPor: por };
+  const mudou: Record<string, unknown> = {};
   const foto = r.fotos.find((f) => f.id === imagemId);
   if (foto) { mudou.fotos = FieldValue.arrayRemove(foto); if (r.fotoPrincipal === imagemId) mudou.fotoPrincipal = ""; }
   for (const [n, slot] of Object.entries(r.imagens)) if (slot.versoes.some((v) => v.id === imagemId)) {
@@ -159,8 +165,8 @@ export async function removerImagem(db: Firestore, r: Rascunho, imagemId: string
     mudou[`${base}.versoes.${imagemId}`] = FieldValue.delete();
     if (slot.escolhida === imagemId) mudou[`${base}.escolhida`] = slot.versoes.find((v) => v.id !== imagemId)?.id ?? "";
   }
-  if (Object.keys(mudou).length === 2) return; // não é deste rascunho
-  await db.collection(COLECAO).doc(r.id).update(mudou);
+  if (!Object.keys(mudou).length) return; // não é deste rascunho
+  await db.collection(COLECAO).doc(r.id).update({ ...mudou, ...maisUma(), atualizadoEm: agora, atualizadoPor: por });
   await apagarBytes(db, imagemId);
 }
 
@@ -179,19 +185,19 @@ export async function comecarTrabalho(db: Firestore, id: string, n: NumeroDaImag
     if (r.situacao === "publicado") return { recusa: "ja_publicado" };
     if (trabalhando(r.imagens[n].trabalho, agora)) return { recusa: "trabalhando" };
     const trabalho = novoId();
-    tx.update(ref, { [`imagens.${chaveDoSlot(n)}.trabalho`]: { id: trabalho, desde: agora, por } });
+    tx.update(ref, { ...maisUma(), [`imagens.${chaveDoSlot(n)}.trabalho`]: { id: trabalho, desde: agora, por } });
     return { trabalho, rascunho: r };
   });
 }
 
 /** A falha fica escrita na posição: quem voltar depois vê o motivo em vez de um vazio. */
 export async function falharTrabalho(db: Firestore, id: string, n: NumeroDaImagem, trabalho: { id: string; desde: number; por: string }, erro: string): Promise<void> {
-  await db.collection(COLECAO).doc(id).update({ [`imagens.${chaveDoSlot(n)}.trabalho`]: { ...trabalho, erro: erro.slice(0, 400) } });
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), [`imagens.${chaveDoSlot(n)}.trabalho`]: { ...trabalho, erro: erro.slice(0, 400) } });
 }
 
 export async function gravarConferencia(db: Firestore, id: string, n: NumeroDaImagem, versao: string, c: ConferenciaDaImagem): Promise<void> {
   if (!idLimpo(versao)) return;
-  await db.collection(COLECAO).doc(id).update({ [`imagens.${chaveDoSlot(n)}.versoes.${versao}.conferencia`]: c });
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), [`imagens.${chaveDoSlot(n)}.versoes.${versao}.conferencia`]: c });
 }
 
 // ── publicação ──────────────────────────────────────────────────────────
@@ -213,34 +219,34 @@ export async function comecarPublicacao(db: Firestore, id: string, por: string, 
     const t = r.publicando;
     if (t && !t.duvida && agora - t.desde < TRABALHO_VENCE_MS) return { recusa: "publicando" };
     if (t && !mesmoAssim) return { recusa: "publicacao_em_duvida" };
-    tx.update(ref, { publicando: { desde: agora, por } });
+    tx.update(ref, { ...maisUma(), publicando: { desde: agora, por } });
     return { ...r, publicando: { desde: agora, por } };
   });
 }
 
 /** Gravado assim que o ML cria cada anúncio: se o resto falhar, o próximo clique não cria outro. */
 export async function registrarPublicacao(db: Firestore, id: string, p: Publicacao): Promise<void> {
-  await db.collection(COLECAO).doc(id).update({ publicacoes: FieldValue.arrayUnion(p), atualizadoEm: p.em, atualizadoPor: p.por });
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), publicacoes: FieldValue.arrayUnion(p), atualizadoEm: p.em, atualizadoPor: p.por });
 }
 
 /** Troca a publicação por ela mesma com os avisos do que não deu certo depois. */
 export async function anotarAvisos(db: Firestore, id: string, mlb: string, avisos: readonly string[]): Promise<void> {
   if (!avisos.length) return;
   const r = await buscarRascunho(db, id);
-  if (r) await db.collection(COLECAO).doc(id).update({ publicacoes: r.publicacoes.map((p) => (p.mlb === mlb ? { ...p, avisos: [...avisos] } : p)) });
+  if (r) await db.collection(COLECAO).doc(id).update({ ...maisUma(), publicacoes: r.publicacoes.map((p) => (p.mlb === mlb ? { ...p, avisos: [...avisos] } : p)) });
 }
 
 export async function terminarPublicacao(db: Firestore, id: string, por: string, agora: number, duvida?: string): Promise<Rascunho | null> {
   const r = await buscarRascunho(db, id);
   if (!r) return null;
   const acabou = r.publicacoes.length > 0 && !canaisQueFaltam(r).length;
-  await db.collection(COLECAO).doc(id).update({ publicando: duvida ? { desde: agora, por, duvida } : null, ...(acabou ? { situacao: "publicado" } : {}), atualizadoEm: agora, atualizadoPor: por });
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), publicando: duvida ? { desde: agora, por, duvida } : null, ...(acabou ? { situacao: "publicado" } : {}), atualizadoEm: agora, atualizadoPor: por });
   return buscarRascunho(db, id);
 }
 
 /** Depois de publicado, ficam as fotos reais e as imagens que foram pro anúncio. */
 export async function apagarVersoesSobrando(db: Firestore, r: Rascunho): Promise<number> {
-  const campos: Record<string, unknown> = {}, ids: string[] = [];
+  const campos: Record<string, unknown> = maisUma(), ids: string[] = [];
   for (const [n, slot] of Object.entries(r.imagens)) for (const v of slot.versoes) if (v.id !== slot.escolhida) {
     ids.push(v.id);
     campos[`imagens.${chaveDoSlot(Number(n))}.versoes.${v.id}`] = FieldValue.delete();
