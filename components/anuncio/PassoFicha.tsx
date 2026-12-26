@@ -87,12 +87,14 @@ function Dados() {
   const { anuncio, categoria, mudar } = useMontagem();
   const ficha = categoria.lida?.ficha;
   const { linhas, avulsos } = ficha ? linhasDaFicha(anuncio.dados, ficha) : { linhas: [], avulsos: anuncio.dados };
-  // Quais linhas aparecem abertas é decidido ao entrar no passo.
-  const [desdeInicio, setDesdeInicio] = useState<{ categoria: string; ids: string[] }>({ categoria: "", ids: [] });
+  // Quais linhas aparecem abertas, e quais vêm primeiro, é decidido ao entrar no passo.
+  const [desdeInicio, setDesdeInicio] = useState<{ categoria: string; ids: string[]; esperavam: string[] }>({ categoria: "", ids: [], esperavam: [] });
   const idDaCategoria = categoria.lida?.id ?? "";
-  if (ficha && desdeInicio.categoria !== idDaCategoria) setDesdeInicio({ categoria: idDaCategoria, ids: linhas.filter(precisa).map((l) => l.campo.id) });
+  if (ficha && desdeInicio.categoria !== idDaCategoria) setDesdeInicio({ categoria: idDaCategoria, ids: linhas.filter(precisa).map((l) => l.campo.id), esperavam: linhas.filter(espera).map((l) => l.campo.id) });
   // O que a IA sugerir depois também sobe; o que a pessoa responde fica onde está, senão a linha some no meio da digitação.
-  const principais = linhas.filter((l) => desdeInicio.ids.includes(l.campo.id) || (l.dado && l.dado.origem !== "pessoa"));
+  const abertas = linhas.filter((l) => desdeInicio.ids.includes(l.campo.id) || (l.dado && l.dado.origem !== "pessoa"));
+  // Numa cópia só a cor está em aberto: ela aparece em cima, e não no meio das que já estão certas.
+  const principais = [...abertas.filter((l) => desdeInicio.esperavam.includes(l.campo.id)), ...abertas.filter((l) => !desdeInicio.esperavam.includes(l.campo.id))];
   const outros = linhas.filter((l) => !principais.includes(l));
 
   const mudarDado = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => mudar({ dados: responder(anuncio.dados, alvo, r) });
@@ -126,6 +128,7 @@ function Dados() {
 }
 
 const precisa = (l: LinhaDaFicha) => l.campo.obrigatorio || l.campo.condicional || Boolean(l.dado);
+const espera = ({ campo, dado }: LinhaDaFicha) => (dado?.valor ? dado.situacao === "a_confirmar" : campo.obrigatorio && dado?.situacao !== "nao_se_aplica");
 
 type AoMudar = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => void;
 
