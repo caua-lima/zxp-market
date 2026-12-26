@@ -22,7 +22,7 @@ export type AnuncioNoAr = {
 export type ConferenciaNoAr = { em: number; por: string; conferidos: number; /** O Mercado Livre não respondeu por eles. */ semLer: string[]; anuncios: AnuncioNoAr[] };
 
 /** "Falta a parte tal" vale pro anúncio novo. No que já vende seria um aviso em quase todos, sem erro nenhum. */
-export const achadosNoAr = (texto: string): Achado[] => conferirDescricao(texto).filter((a) => a.codigo !== "descricao_secao");
+export const achadosNoAr = (texto: string): Achado[] => conferirDescricao(texto).filter((a) => a.codigo !== "descricao_secao").map((a) => ({ ...a, texto: a.texto.replace("O comprador veria", "O comprador vê") }));
 
 export const precisaDeAlguem = (a: AnuncioNoAr): boolean => a.achados.length > 0 || Boolean(a.trocada);
 
@@ -58,6 +58,9 @@ export function gruposPraCorrigir(c: ConferenciaNoAr): GrupoNoAr[] {
   for (const g of grupos.values()) g.anuncios.sort((a, b) => Number(a.pausado) - Number(b.pausado) || Number(b.full) - Number(a.full));
   return [...grupos.values()].sort((a, b) => Number(b.grave) - Number(a.grave) || Number(parado(a)) - Number(parado(b)) || a.anuncios[0].titulo.localeCompare(b.anuncios[0].titulo, "pt-BR"));
 }
+
+/** "Full e Agências", ou só um deles. */
+export const ondeEstao = (anuncios: readonly AnuncioNoAr[]): string => [["Full", true], ["Agências", false]].filter(([, full]) => anuncios.some((a) => a.full === full)).map(([nome]) => nome).join(" e ");
 
 /** Uma conferência nova não esquece o que foi trocado por aqui, enquanto o texto no ar for aquele. */
 export function juntarComAnterior(nova: ConferenciaNoAr, antes: ConferenciaNoAr | null): ConferenciaNoAr {

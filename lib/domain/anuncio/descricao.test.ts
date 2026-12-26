@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { temBloqueio } from "./achado";
-import { conferirDescricao, corrigirDescricao, lacunasDaDescricao, montarDescricao, pontuarLista, type PartesDaDescricao, lerPerguntas, perguntasEmLinhas } from "./descricao";
+import { conferirDescricao, corrigirDescricao, lacunasDaDescricao, montarDescricao, pedacosDaDescricao, pontuarLista, type PartesDaDescricao, lerPerguntas, perguntasEmLinhas } from "./descricao";
 
 const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 
@@ -126,6 +126,12 @@ describe("corrigirDescricao", () => {
   });
   it("a lista continua terminando em ponto quando o último item sai", () => {
     expect(corrigirDescricao("- Leve;\n- Firme;\n- Pesa [CONFIRMAR].\n\nCompre já!").texto).toBe("- Leve;\n- Firme.\n\nCompre já!");
+  });
+  it("marca no texto de hoje só o que aparece errado", () => {
+    const p = pedacosDaDescricao("**Varal**\n## Medidas\n- Peso: [CONFIRMAR: peso] 🚚\nFim #1");
+    expect(p.filter((x) => x.ruim).map((x) => x.texto)).toEqual(["**", "**", "##", "[CONFIRMAR: peso]", "🚚"]);
+    expect(p.map((x) => x.texto).join("")).toBe("**Varal**\n## Medidas\n- Peso: [CONFIRMAR: peso] 🚚\nFim #1");
+    expect(pedacosDaDescricao("")).toEqual([]);
   });
   it("colchete que ninguém fechou não engole o resto do texto", () => {
     expect(corrigirDescricao("- Peso: [CONFIRMAR: peso\n- Cor: Azul", ["2 kg"]).texto).toBe("- Peso: 2 kg\n- Cor: Azul");

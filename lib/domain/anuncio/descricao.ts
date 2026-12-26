@@ -128,6 +128,15 @@ export function conferirDescricao(texto: unknown): Achado[] {
 
 // ── correção do que já está no ar ───────────────────────────────────────
 
+/** O texto cortado nos pedaços que aparecem errados pro comprador, pra tela marcar cada um. */
+export function pedacosDaDescricao(texto: string): { texto: string; ruim: boolean }[] {
+  const ruim = new RegExp(`${CONFIRMAR.source}|\\*\\*|__|\`|^#{1,6}(?=\\s)|<\\/?[a-z][^>]*>|${EMOJI.source}`, "gimu"), partes: { texto: string; ruim: boolean }[] = [];
+  let i = 0;
+  for (const m of texto.matchAll(ruim)) { if (m.index > i) partes.push({ texto: texto.slice(i, m.index), ruim: false }); partes.push({ texto: m[0], ruim: true }); i = m.index + m[0].length; }
+  if (i < texto.length) partes.push({ texto: texto.slice(i), ruim: false });
+  return partes;
+}
+
 /** Um dado que ficou sem preencher: o que falta e a linha onde o comprador veria o buraco. */
 export type Lacuna = { oQue: string; antes: string; depois: string };
 
