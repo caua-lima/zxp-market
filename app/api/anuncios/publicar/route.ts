@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   try { categoria = await lerCategoria(r.categoria.id); }
   catch (e) { return erro(502, "categoria_falhou", e instanceof FalhaDaCategoria ? e.message : "O Mercado Livre não respondeu. Tente de novo."); }
   if (!categoria.aceitaAnuncio) return erro(422, "categoria_fechada", "O Mercado Livre não aceita anúncio direto nesta categoria. Escolha outra na Ficha.");
-  if (!conferirAnuncio(r, categoria.ficha).podePublicar) return erro(422, "falta_algo", "Ainda falta algo. Veja os passos com ponto vermelho.");
+  if (!conferirAnuncio(r, categoria.ficha).podePublicar) return erro(422, "falta_algo", "Ainda falta algo. Veja os passos que têm algo a fazer.");
 
   if (corpo.modo === "conferir") return ok({ canais: await conferirNoML(db, r, categoria) });
   if (corpo.conferi !== true) return erro(422, "falta_conferir", "Confirme que olhou as imagens e que o produto é igual ao real.");

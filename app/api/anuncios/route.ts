@@ -67,7 +67,7 @@ export async function PATCH(req: Request) {
     if (atual.situacao === "publicado") return recusar({ recusa: "ja_publicado" });
     if (situacao === "pronto") {
       const ficha = atual.categoria ? await lerCategoria(atual.categoria.id).then((c) => c.ficha).catch(() => null) : null;
-      if (!conferirAnuncio(atual, ficha).podeMarcarPronto) return erro(422, "falta_algo", "Ainda falta algo antes de marcar como pronto. Veja os passos com ponto vermelho.");
+      if (!conferirAnuncio(atual, ficha).podeMarcarPronto) return erro(422, "falta_algo", "Ainda falta algo antes de marcar como pronto. Veja os passos que têm algo a fazer.");
     }
     await mudarSituacao(db, atual.id, situacao, gate.email, Date.now());
     const r: Rascunho = { ...atual, situacao };

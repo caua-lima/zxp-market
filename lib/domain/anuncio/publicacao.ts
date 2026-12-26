@@ -60,7 +60,7 @@ const PASSO_PELO_CODIGO: readonly [RegExp, Passo, string][] = [
   [/package/, "ficha", "O Mercado Livre não aceitou as medidas do pacote. Confira altura, largura, comprimento e peso."],
   [/picture|image|thumbnail/, "imagens", "O Mercado Livre não aceitou uma das imagens."],
   [/title|family_name/, "textos", "O Mercado Livre não aceitou o título."],
-  [/warranty|sale_term/, "preco", "O Mercado Livre não aceitou a garantia."],
+  [/warranty|sale_term/, "ficha", "O Mercado Livre não aceitou a garantia."],
   [/price|listing_type/, "preco", "O Mercado Livre não aceitou o preço ou o tipo de anúncio."],
   [/category/, "ficha", "O Mercado Livre não aceitou a categoria."],
   [/shipping|logistic/, "publicar", "O Mercado Livre não aceitou o envio."],
