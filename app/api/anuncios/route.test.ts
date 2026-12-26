@@ -19,7 +19,9 @@ vi.mock("@/lib/api-auth", () => ({
 }));
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => banco.db }));
 const testarChave = vi.fn(async () => ({ ok: true }) as unknown);
-vi.mock("@/lib/ia/openai", () => ({ testarChave: (...a: []) => testarChave(...a) }));
+const responderNoFormato = vi.fn(), criarImagem = vi.fn();
+vi.mock("@/lib/ia/openai", () => ({ testarChave: (...a: []) => testarChave(...a), responderNoFormato: () => responderNoFormato(), criarImagem: () => criarImagem() }));
+vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: vi.fn(async () => { throw new Error("sem rede no teste"); }), sugerirCategorias: vi.fn(async () => []) }));
 
 const entrar = (papel: Papel, email = `${papel}@x.com`) => { quem.papel = papel; quem.email = email; };
 const req = (caminho: string, method = "GET", corpo?: unknown) => new Request(`http://x/api/anuncios${caminho}`, { method, ...(corpo === undefined ? {} : { body: corpo instanceof Uint8Array ? new Uint8Array(corpo) : JSON.stringify(corpo) }) });
@@ -28,6 +30,8 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const rota = await import("./route");
 const imagem = await import("./imagem/route");
 const config = await import("./config-ia/route");
+const ia = await import("./ia/route");
+const gerar = await import("./gerar-imagem/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -38,8 +42,8 @@ afterEach(() => { process.env = { ...antes }; });
 describe("quem entra", () => {
   it("member não abre nenhuma das rotas", async () => {
     entrar("member");
-    const r = await Promise.all([rota.GET(req("")), rota.POST(req("", "POST", {})), rota.PATCH(req("?id=x", "PATCH", {})), rota.DELETE(req("?id=x", "DELETE")), imagem.GET(req("/imagem?id=x")), imagem.POST(req("/imagem", "POST", PNG)), config.GET(req("/config-ia"))]);
-    expect(r.map((x) => x.status)).toEqual([403, 403, 403, 403, 403, 403, 403]);
+    const r = await Promise.all([rota.GET(req("")), rota.POST(req("", "POST", {})), rota.PATCH(req("?id=x", "PATCH", {})), rota.DELETE(req("?id=x", "DELETE")), imagem.GET(req("/imagem?id=x")), imagem.POST(req("/imagem", "POST", PNG)), config.GET(req("/config-ia")), ia.POST(req("/ia", "POST", {})), gerar.POST(req("/gerar-imagem", "POST", {}))]);
+    expect(r.map((x) => x.status)).toEqual(Array(9).fill(403));
   });
   it("a configuração da IA é só do dono; a equipe só sabe se está ligada", async () => {
     expect((await config.PUT(req("/config-ia", "PUT", { limiteUsd: 99 }))).status).toBe(403);
@@ -126,5 +130,36 @@ describe("ligar o ChatGPT", () => {
     expect(await (await config.GET(req("/config-ia"))).json()).toMatchObject({ ia: { ligada: false } });
     expect((await config.PUT(req("/config-ia", "PUT", { chave: "minha-senha" }))).status).toBe(400);
     expect(testarChave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("automático", () => {
+  const comFoto = async () => { const a = await criar({ produto: { nome: "Garrafa" }, preco: { venda: 90 } }); await imagem.POST(req(`/imagem?anuncio=${a.id}&uso=foto`, "POST", PNG)); return a.id; };
+  beforeEach(() => { process.env.OPENAI_API_KEY = "sk-teste"; });
+
+  it("escreve e devolve o anúncio; pra equipe, sem o preço", async () => {
+    entrar("owner");
+    const id = await comFoto();
+    responderNoFormato.mockResolvedValue({ ok: true, json: { titulos: ["Garrafa Térmica Inox"] }, usage: null });
+    const pedir = async () => ((await (await ia.POST(req("/ia", "POST", { id, tarefa: "escrever" }))).json()) as { anuncio: Record<string, unknown> }).anuncio;
+    expect(await pedir()).toMatchObject({ titulo: "Garrafa Térmica Inox", preco: { venda: 90 } });
+    entrar("equipe");
+    expect(await pedir()).toMatchObject({ preco: null, precoDefinido: true });
+  });
+  it("falha da OpenAI vira frase, e a imagem que falhou volta com o motivo", async () => {
+    const id = await comFoto();
+    criarImagem.mockResolvedValue({ ok: false, erro: { codigo: "credito", texto: "Acabou o crédito." } });
+    const r = await gerar.POST(req("/gerar-imagem", "POST", { id, n: 2 }));
+    expect(r.status).toBe(422);
+    expect(await r.json()).toMatchObject({ error: "credito", details: "Acabou o crédito.", anuncio: { imagens: { 2: { trabalho: { erro: "Acabou o crédito." } } } } });
+  });
+  it("pedido torto nem chega na OpenAI", async () => {
+    responderNoFormato.mockClear(); criarImagem.mockClear();
+    expect((await ia.POST(req("/ia", "POST", { id: "x", tarefa: "apagar" }))).status).toBe(400);
+    expect((await ia.POST(req("/ia", "POST", { id: "naoexiste1234", tarefa: "escrever" }))).status).toBe(404);
+    expect((await gerar.POST(req("/gerar-imagem", "POST", { id: "naoexiste1234", n: 9 }))).status).toBe(400);
+    expect((await gerar.POST(req("/gerar-imagem", "POST", { id: "naoexiste1234", n: 2 }))).status).toBe(404);
+    expect(responderNoFormato).not.toHaveBeenCalled();
+    expect(criarImagem).not.toHaveBeenCalled();
   });
 });
