@@ -71,6 +71,9 @@ const VENDEDOR = "999";
 const APP = "1234567890";
 const itemRef = (id = ID) => db.collection(COLECAO_INBOX).doc(`orders_v2:${id}`);
 
+/** As leituras do pedido. O frete da venda nova é lido à parte, em `/shipments`. */
+const leiturasDoPedido = () => ml.chamadas.filter((url) => url.includes("/orders/"));
+
 /** Roda, em ordem, o que a rota agendou pra depois da resposta. */
 async function depoisDaResposta() {
   while (posResposta.fila.length) await posResposta.fila.shift()!();
@@ -126,7 +129,7 @@ describe("a rota confirma durável e só depois trabalha", () => {
 
     await depoisDaResposta();
 
-    expect(ml.chamadas).toEqual([`https://api.mercadolibre.com/orders/${ID}`]);
+    expect(leiturasDoPedido()).toEqual([`https://api.mercadolibre.com/orders/${ID}`]);
     expect((await itemRef().get()).data()).toMatchObject({ estado: "feito", tentativas: 0 });
     expect((await itemRef().get()).data()).not.toHaveProperty("elegivelEm");
     expect((await db.collection("ml_orders").doc(ID).get()).data()).toMatchObject({ status: "paid" });
@@ -155,11 +158,11 @@ describe("a rota confirma durável e só depois trabalha", () => {
 });
 
 describe("coalescer sem deduplicar pra sempre", () => {
-  it("5 notificações do mesmo pedido antes de processar: um item, UMA consulta ao ML", async () => {
+  it("5 notificações do mesmo pedido antes de processar: um item, UMA leitura do pedido", async () => {
     for (let i = 0; i < 5; i++) expect((await webhook(notificacao({ attempts: i + 1 }))).status).toBe(200);
     expect((await itemRef().get()).data()).toMatchObject({ geracao: 5, recebidas: 5, estado: "pendente" });
     await depoisDaResposta(); // cinco agendamentos: o primeiro processa, os outros não acham nada elegível
-    expect(ml.chamadas).toHaveLength(1);
+    expect(leiturasDoPedido()).toHaveLength(1);
   });
 
   it("notificação que chega DURANTE o processamento não se perde: o item volta e é processado de novo", async () => {
@@ -170,7 +173,7 @@ describe("coalescer sem deduplicar pra sempre", () => {
       expect((await webhook(notificacao())).status).toBe(200);
     };
     await depoisDaResposta();
-    expect(ml.chamadas).toHaveLength(2);
+    expect(leiturasDoPedido()).toHaveLength(2);
     expect((await itemRef().get()).data()).toMatchObject({ estado: "feito", geracao: 2 });
     expect((await db.collection("ml_orders").doc(ID).get()).data()!.status).toBe("cancelled");
   });
@@ -196,7 +199,7 @@ describe("retry e fila de falhas", () => {
     expect(d).toMatchObject({ estado: "pendente", tentativas: 1, ultimoErro: "ML orders 500" });
     expect(d.elegivelEm).toBeGreaterThanOrEqual(antes + ESPERAS_MIN[0] * 60_000);
     // Não é reprocessado antes da hora (a varredura da mesma rodada já passou por ele).
-    expect(ml.chamadas).toHaveLength(1);
+    expect(leiturasDoPedido()).toHaveLength(1);
     const log = await db.collection("webhook_log").where("ok", "==", false).get();
     expect(log.size).toBe(1);
   });
