@@ -3,20 +3,31 @@
 import { useEffect, useId, useState } from "react";
 import Modal from "@/components/Modal";
 import { temBloqueio } from "@/lib/domain/anuncio/achado";
+import type { DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
+import { perguntasDasLacunas, respostasDasLacunas, type Resposta } from "@/lib/domain/anuncio/dados-que-faltam";
 import { corrigirDescricao, lacunasDaDescricao, pedacosDaDescricao, type PromessaNoTexto } from "@/lib/domain/anuncio/descricao";
+import { irmaosDoAnuncio, type ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import { achadosNoAr, ondeEstao, type ConferenciaNoAr, type GrupoNoAr } from "@/lib/domain/anuncio/no-ar";
 import { api, type SaidaDaTroca } from "./api";
+import { DadosQueFaltam, useProcura } from "./DadosQueFaltam";
 import { Achados, Andando, Campo, Escolha } from "./pecas";
 import s from "./anuncio.module.css";
 import n from "./noar.module.css";
 
 /** O texto de hoje, o conserto pronto e o botão que troca no Mercado Livre. */
-export function CorrigirDescricao({ grupo, aoFechar, aoMudar }: { grupo: GrupoNoAr | null; aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void }) {
+export function CorrigirDescricao({ grupo, produtos, ligada, aoFechar, aoMudar }: {
+  grupo: GrupoNoAr | null;
+  /** Os do Estoque, quando a tela já tem: dizem quais são os outros anúncios do mesmo produto. */
+  produtos?: readonly ProdutoParaAnunciar[];
+  /** A chave da OpenAI está ligada: o que o Mercado Livre não tiver, a IA pesquisa. */
+  ligada: boolean;
+  aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void;
+}) {
   const [mexeu, setMexeu] = useState(false);
   const fechar = () => { setMexeu(false); aoFechar(); };
   return (
     <Modal open={Boolean(grupo)} onClose={fechar} wide titulo="Corrigir a descrição" confirmarDescarte={mexeu}>
-      {grupo && <Conteudo key={grupo.marca} grupo={grupo} aoFechar={fechar} aoMudar={aoMudar} aoMexer={setMexeu} />}
+      {grupo && <Abrir key={grupo.marca} grupo={grupo} produtos={produtos ?? []} ligada={ligada} aoFechar={fechar} aoMudar={aoMudar} aoMexer={setMexeu} />}
     </Modal>
   );
 }
@@ -26,11 +37,13 @@ const irAoErro = (caixa: HTMLDivElement | null) => { const erro = caixa?.querySe
 
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void; aoMexer: (sim: boolean) => void }) {
-  const { anuncios } = grupo, varios = anuncios.length > 1;
-  const [lido, setLido] = useState<{ texto: string; doCatalogo: string } | null>(null), [erro, setErro] = useState(""), [tentativa, setTentativa] = useState(0);
-  const [respostas, setRespostas] = useState<string[]>([]), [saem, setSaem] = useState<Record<string, boolean>>({}), [aMao, setAMao] = useState<string | null>(null);
-  const [vendo, setVendo] = useState<"fica" | "hoje">("fica"), [indo, setIndo] = useState(false), [saida, setSaida] = useState<SaidaDaTroca | null>(null), [copiou, setCopiou] = useState(false);
+type Lido = { texto: string; doCatalogo: string; dados: DadosDaDescricao | null };
+type DaJanela = { grupo: GrupoNoAr; produtos: readonly ProdutoParaAnunciar[]; ligada: boolean; aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void; aoMexer: (sim: boolean) => void };
+
+/** Lê o texto que está no ar agora e só então abre a correção. */
+function Abrir(e: DaJanela) {
+  const { grupo } = e, { anuncios } = grupo;
+  const [lido, setLido] = useState<Lido | null>(null), [erro, setErro] = useState(""), [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let vale = true;
@@ -38,23 +51,35 @@ function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoF
     return () => { vale = false; };
   }, [anuncios, tentativa]);
 
-  if (!lido) return (
+  if (lido) return <Correcao {...e} lido={lido} />;
+  return (
     <div className={s.coluna}>
       <Topo grupo={grupo} />
       {erro ? <p className={s.falha} role="alert">{erro} <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setErro(""); setTentativa((t) => t + 1); }}>Tentar de novo</button></p> : <Andando texto="Lendo o texto que está no ar…" costuma={2} />}
     </div>
   );
+}
+
+function Correcao({ grupo, produtos, ligada, lido, aoFechar, aoMudar, aoMexer }: DaJanela & { lido: Lido }) {
+  const { anuncios } = grupo, varios = anuncios.length > 1, ids = anuncios.map((a) => a.mlb), { titulo } = anuncios[0];
+  /** O que a pessoa escreveu por cima do que o Dash achou, por pergunta. */
+  const [digitadas, setDigitadas] = useState<Record<number, string | undefined>>({}), [saem, setSaem] = useState<Record<string, boolean>>({}), [aMao, setAMao] = useState<string | null>(null);
+  const [vendo, setVendo] = useState<"fica" | "hoje">("fica"), [indo, setIndo] = useState(false), [saida, setSaida] = useState<SaidaDaTroca | null>(null), [copiou, setCopiou] = useState(false), [erro, setErro] = useState("");
 
   // Sem descrição própria, o ponto de partida é a do catálogo, que é a que o comprador vê.
   const hoje = lido.texto, doCatalogo = !hoje && Boolean(lido.doCatalogo), base = hoje || lido.doCatalogo;
-  const lacunas = lacunasDaDescricao(base), corrigida = corrigirDescricao(base, respostas, (p) => saem[p.frase] ?? p.tipo === "doenca"), { promessas } = corrigida;
+  const lacunas = lacunasDaDescricao(base), perguntas = perguntasDasLacunas(lacunas);
+  const procura = useProcura({ ids, irmaos: irmaosDoAnuncio(produtos, ids), titulo, texto: base, perguntas, guardados: lido.dados, ligada });
+  const resposta = (i: number): Resposta | null => { const v = digitadas[i]; return v !== undefined ? { valor: v, aproximado: false } : procura.dados?.dados[i] ?? null; };
+  const corrigida = corrigirDescricao(base, respostasDasLacunas(lacunas, perguntas, perguntas.map((_, i) => resposta(i))), (p) => saem[p.frase] ?? p.tipo === "doenca"), { promessas } = corrigida;
   const mudancas = [...(doCatalogo ? ["trouxe a descrição que o catálogo do Mercado Livre usa neste produto"] : []), ...corrigida.mudancas];
   const texto = aMao ?? corrigida.texto, achados = achadosNoAr(texto);
   const feitas = saida?.trocas.filter((t) => t.ok).length ?? 0, recusadas = saida?.trocas.filter((t) => !t.ok) ?? [];
+  const procurando = aMao === null && Boolean(procura.onde), aproximados = aMao === null ? perguntas.filter((_, i) => resposta(i)?.aproximado).length : 0;
 
   async function aplicar() {
     setIndo(true); setErro("");
-    try { const r = await api.noAr.trocar(anuncios.map((a) => a.mlb), hoje, texto); setSaida(r); aoMexer(false); if (r.conferencia) aoMudar(r.conferencia); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui trocar."); }
+    try { const r = await api.noAr.trocar(ids, hoje, texto); setSaida(r); aoMexer(false); if (r.conferencia) aoMudar(r.conferencia); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui trocar."); }
     setIndo(false);
   }
   const copiar = () => void navigator.clipboard.writeText(texto).then(() => setCopiou(true), () => setErro("O navegador não deixou copiar. Selecione o texto e copie."));
@@ -72,12 +97,9 @@ function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoF
       <Topo grupo={grupo} />
       <div className={n.lados}>
         <div className={s.coluna}>
-          {aMao === null && lacunas.length > 0 && (
-            <div className={n.bloco}>
-              <h3 className={s.cartaoTitulo}>Preencha o que faltou</h3>
-              <p className={s.explica}>O comprador vê o [CONFIRMAR] escrito. O que você deixar em branco sai do texto, com a linha.</p>
-              {lacunas.map((c, i) => <Campo key={i} rotulo={maiuscula(c.oQue)} opcional valor={respostas[i] ?? ""} maximo={120} ajuda={<>{c.antes} <b>{respostas[i]?.trim() || "…"}</b> {c.depois}</>} aoMudar={(v) => { aoMexer(true); setRespostas(lacunas.map((_, j) => (j === i ? v : respostas[j] ?? ""))); }} />)}
-            </div>
+          {aMao === null && perguntas.length > 0 && (
+            <DadosQueFaltam lacunas={lacunas} perguntas={perguntas} procura={procura} resposta={resposta} digitou={(i) => digitadas[i] !== undefined} titulo={titulo} texto={base} ligada={ligada}
+              aoDigitar={(i, v) => { aoMexer(true); setDigitadas({ ...digitadas, [i]: v }); }} />
           )}
           {aMao === null && promessas.length > 0 && <Promessas lista={promessas} aoMudar={(frases, sai) => { aoMexer(true); setSaem({ ...saem, ...Object.fromEntries(frases.map((f) => [f, sai])) }); }} />}
           <div className={n.bloco}>
@@ -108,7 +130,9 @@ function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoF
         )}
         {erro && <p className={s.falha} role="alert">{erro}</p>}
         <div className={s.botoes}>
-          <button type="button" className="btn btn-primary" disabled={indo || temBloqueio(achados) || texto === hoje} onClick={() => void aplicar()}>{indo ? "Trocando no Mercado Livre…" : varios ? `Aplicar nos ${anuncios.length} anúncios` : "Aplicar no anúncio"}</button>
+          <button type="button" className="btn btn-primary" disabled={indo || procurando || temBloqueio(achados) || texto === hoje} onClick={() => void aplicar()}>
+            {indo ? "Trocando no Mercado Livre…" : procurando ? "Procurando os dados…" : `${varios ? `Aplicar nos ${anuncios.length} anúncios` : "Aplicar no anúncio"}${aproximados ? ` com ${aproximados} ${aproximados === 1 ? "dado aproximado" : "dados aproximados"}` : ""}`}
+          </button>
           <button type="button" className="btn btn-ghost" onClick={copiar}>{copiou ? "Copiado" : "Copiar"}</button>
           <span className={s.ajuda}>Só a descrição muda. Preço, fotos e estoque ficam como estão.</span>
         </div>

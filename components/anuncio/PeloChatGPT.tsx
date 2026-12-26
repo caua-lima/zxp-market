@@ -5,6 +5,9 @@ import { lerRespostaColada, pedidoParaColar, type Esquema } from "@/lib/domain/a
 import { baixarFoto, copiarFoto } from "./fotos";
 import s from "./anuncio.module.css";
 
+/** O aviso nasce embaixo do campo, que pode estar atrás do rodapé da janela. */
+const trazerPraVista = (e: HTMLElement | null) => e?.scrollIntoView({ block: "center" });
+
 /**
  * O caminho de quem não ligou o automático: copiar o pedido, levar pro ChatGPT
  * que a pessoa já paga e colar a resposta de volta.
@@ -58,7 +61,7 @@ export function PeloChatGPT({ pedido, esquema, fotos = [], aoColar, aoReceber, a
         <label htmlFor={id} style={{ fontSize: ".88rem", lineHeight: 1.5 }}>Copie a resposta inteira dele e cole aqui. O Dash separa cada coisa no lugar.</label>
         <textarea id={id} className={`inp ${s.area}`} rows={4} value={colado} disabled={lendo} placeholder="Cole a resposta do ChatGPT" onChange={(e) => void usar(e.target.value)} />
         {lendo && <p className={s.vazio} role="status">Conferindo a resposta…</p>}
-        {erro && <p className={s.falha} role="alert">{erro}</p>}
+        {erro && <p className={s.falha} role="alert" ref={trazerPraVista}>{erro}</p>}
         <span className={s.botoes}><button type="button" className="btn btn-quiet btn-sm" onClick={aoFechar}>Cancelar</button></span>
       </div></li>
     </ol>

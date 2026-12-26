@@ -80,7 +80,7 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
             </div>
           )}
           {lista && <ListaDeAnuncios anuncios={lista} abrindo={abrindo} dono={pode.publicar} aoCriar={criar} aoAbrir={aoMudarItem} aoDuplicar={duplicar} aoApagar={(a) => void apagar(a.id, a.nome || "este anúncio", a.situacao === "publicado")} />}
-          {lista && pode.publicar && <NoAr conferencia={noAr} aoMudar={setNoAr} />}
+          {lista && pode.publicar && <NoAr conferencia={noAr} produtos={produtos} ligada={ia.ligada} aoMudar={setNoAr} />}
         </>
       )}
       <LigarIA ia={ia} aberto={janela} aoFechar={() => setJanela(false)} aoMudar={setIa} />

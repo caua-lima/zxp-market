@@ -3,6 +3,7 @@
 import { useState } from "react";
 import StatusBadge from "@/components/StatusBadge";
 import { haQuantoTempo } from "@/lib/domain/ao-vivo";
+import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import { gruposPraCorrigir, ondeEstao, type AnuncioNoAr, type ConferenciaNoAr, type GrupoNoAr } from "@/lib/domain/anuncio/no-ar";
 import { api } from "./api";
 import { CorrigirDescricao } from "./CorrigirDescricao";
@@ -16,7 +17,7 @@ import l from "./lista.module.css";
  *
  * Abre com o resultado guardado. Ler tudo de novo no Mercado Livre é um clique.
  */
-export function NoAr({ conferencia: c, aoMudar }: { conferencia: ConferenciaNoAr | null; aoMudar: (c: ConferenciaNoAr | null) => void }) {
+export function NoAr({ conferencia: c, produtos, ligada, aoMudar }: { conferencia: ConferenciaNoAr | null; produtos?: readonly ProdutoParaAnunciar[]; ligada: boolean; aoMudar: (c: ConferenciaNoAr | null) => void }) {
   const agora = useAgora(60_000);
   const [lendo, setLendo] = useState(false), [erro, setErro] = useState(""), [aberto, setAberto] = useState<GrupoNoAr | null>(null);
   const grupos = c ? gruposPraCorrigir(c) : [], trocados = c?.anuncios.filter((a) => a.trocada) ?? [];
@@ -44,7 +45,7 @@ export function NoAr({ conferencia: c, aoMudar }: { conferencia: ConferenciaNoAr
 
       {grupos.length > 0 && <ul className={l.lista}>{grupos.map((g) => <Item key={g.marca} g={g} aoAbrir={() => setAberto(g)} />)}</ul>}
       {trocados.length > 0 && <Trocados lista={trocados} agora={agora} aoMudar={aoMudar} />}
-      <CorrigirDescricao grupo={aberto} aoFechar={() => setAberto(null)} aoMudar={aoMudar} />
+      <CorrigirDescricao grupo={aberto} produtos={produtos} ligada={ligada} aoFechar={() => setAberto(null)} aoMudar={aoMudar} />
     </section>
   );
 }

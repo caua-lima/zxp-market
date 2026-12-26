@@ -1,6 +1,7 @@
 "use client";
 
 import { authedFetch } from "@/lib/api/authed-fetch";
+import type { DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { FichaDaCategoria } from "@/lib/domain/anuncio/ficha";
 import type { ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
@@ -103,9 +104,13 @@ export const api = {
   /** As descrições dos anúncios que já vendem. Só `trocar` e `voltar` mexem no Mercado Livre. */
   noAr: {
     conferir: () => { esquecerLista(); return chamar<{ conferencia: ConferenciaNoAr }>("/no-ar", { method: "POST" }).then((r) => r.conferencia); },
-    /** O texto que está no ar. Sem nenhum, vem o que o catálogo do Mercado Livre usa no produto. */
-    ler: (mlb: string, catalogo: string | null) => chamar<{ texto: string; doCatalogo: string }>(`/no-ar${q({ id: mlb, ...(catalogo ? { catalogo } : {}) })}`),
+    /** O texto que está no ar, com o que já se achou pros dados que faltam. Sem nenhum, vem o que o catálogo do Mercado Livre usa no produto. */
+    ler: (mlb: string, catalogo: string | null) => chamar<{ texto: string; doCatalogo: string; dados: DadosDaDescricao | null }>(`/no-ar${q({ id: mlb, ...(catalogo ? { catalogo } : {}) })}`),
     trocar: (ids: readonly string[], antes: string, texto: string) => { esquecerLista(); return chamar<SaidaDaTroca>("/no-ar", json("PUT", { ids, antes, texto })); },
+    /** Os dados que faltam: no Mercado Livre (só leitura), pela IA na internet, ou da resposta que a pessoa trouxe do ChatGPT. */
+    procurarDados: (ids: readonly string[], irmaos: readonly string[], texto: string) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("POST", { onde: "ml", ids, irmaos, texto })).then((r) => r.dados),
+    pesquisarDados: (titulo: string, texto: string) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("POST", { onde: "internet", titulo, texto })).then((r) => r.dados),
+    colarDados: (texto: string, resposta: unknown) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("PUT", { texto, resposta })).then((r) => r.dados),
     voltar: (mlb: string) => { esquecerLista(); return chamar<SaidaDaTroca>(`/no-ar${q({ id: mlb })}`, { method: "DELETE" }); },
   },
 
