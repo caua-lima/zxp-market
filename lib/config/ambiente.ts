@@ -54,6 +54,8 @@ export const OPCIONAIS = [
   "GITHUB_TOKEN",
   // Chave do cofre de senhas (lib/senhas-cofre.ts). Sem ela, usa a FIREBASE_PRIVATE_KEY.
   "SENHAS_COFRE_CHAVE",
+  // Aba Criar anúncio (lib/ia/chave.ts). O normal é o dono colar a chave na tela.
+  "OPENAI_API_KEY",
   "GITHUB_REPO",
   "GITHUB_BRANCH",
   // Ponte com o ZXP Tasks (app/api/ponte/tarefas) — sem as duas, fica desligada.
