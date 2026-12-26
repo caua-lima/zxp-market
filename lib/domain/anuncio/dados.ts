@@ -90,6 +90,25 @@ export function juntarSugestoes(atuais: readonly DadoDoProduto[], sugeridos: rea
   return [...atuais.map((d) => trocas.get(d.id) ?? d), ...novos].slice(0, MAX_DADOS);
 }
 
+/**
+ * A pessoa mexeu num dado. O que ela escreve ou escolhe já vale como confirmado:
+ * perguntar "tem certeza?" de quem acabou de digitar só atrasa. Aceitar um
+ * palpite da IA guarda de onde ele veio.
+ */
+export function responder(dados: readonly DadoDoProduto[], alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }): DadoDoProduto[] {
+  const antes = dados.find((d) => (alvo.id ? d.id === alvo.id : Boolean(alvo.atributo) && d.atributo === alvo.atributo));
+  const valor = r.valor ?? antes?.valor ?? "", mexeu = r.valor !== undefined && r.valor !== antes?.valor;
+  const situacao = r.situacao ?? (valor.trim() ? "confirmado" : "a_confirmar");
+  // Apagou a resposta de um campo da ficha: volta a ser campo em branco, e não pergunta.
+  if (alvo.atributo && !valor.trim() && situacao === "a_confirmar") return dados.filter((d) => d !== antes);
+  const novo: DadoDoProduto = {
+    id: antes?.id ?? (alvo.atributo ? `atributo:${alvo.atributo}` : `nome:${semAcento(alvo.nome).replace(/[^a-z0-9]+/g, "-")}`), nome: antes?.nome ?? alvo.nome, valor, situacao,
+    origem: mexeu || !antes ? "pessoa" : antes.origem,
+    ...(antes?.atributo ?? alvo.atributo ? { atributo: antes?.atributo ?? alvo.atributo } : {}), ...(antes?.opcoes ? { opcoes: antes.opcoes } : {}), ...(antes?.porque && !mexeu ? { porque: antes.porque } : {}),
+  };
+  return antes ? dados.map((d) => (d === antes ? novo : d)) : [...dados, novo];
+}
+
 export const confirmados = (dados: readonly DadoDoProduto[]) => dados.filter((d) => d.situacao === "confirmado" && d.valor);
 export const aConfirmar = (dados: readonly DadoDoProduto[]) => dados.filter((d) => d.situacao === "a_confirmar");
 

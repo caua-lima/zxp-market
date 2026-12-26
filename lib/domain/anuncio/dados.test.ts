@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aConfirmar, confirmados, juntarSugestoes, lerDados, numerosSemOrigem, type DadoDoProduto } from "./dados";
+import { aConfirmar, confirmados, juntarSugestoes, lerDados, numerosSemOrigem, responder, type DadoDoProduto } from "./dados";
 
 const dado = (d: Partial<DadoDoProduto> & { nome: string }): DadoDoProduto => ({ id: d.nome, valor: "", situacao: "a_confirmar", origem: "pessoa", ...d });
 
@@ -56,4 +56,26 @@ describe("numerosSemOrigem", () => {
   });
   it("contagem de item não é medida", () => { expect(numerosSemOrigem("- 1x Garrafa\n- 2x Tampa", fontes)).toEqual([]); });
   it("percentual sem fonte é apontado", () => { expect(numerosSemOrigem("100% inox, 100% vedada", fontes)).toEqual(["100%"]); });
+});
+
+describe("responder", () => {
+  const dados = lerDados([
+    { id: "m", nome: "Material", valor: "Inox", atributo: "MATERIAL", situacao: "a_confirmar", origem: "foto", porque: "escrito no rótulo", opcoes: ["Inox", "Alumínio"] },
+    { id: "x", nome: "Dica de uso", valor: "Lavar à mão", situacao: "confirmado" },
+  ]);
+  it("aceitar o palpite guarda de onde veio; escrever outro valor passa a ser da pessoa", () => {
+    expect(responder(dados, { nome: "Material", atributo: "MATERIAL" }, { situacao: "confirmado" })[0]).toMatchObject({ valor: "Inox", situacao: "confirmado", origem: "foto", porque: "escrito no rótulo" });
+    const r = responder(dados, { nome: "Material", atributo: "MATERIAL" }, { valor: "Alumínio" })[0];
+    expect(r).toMatchObject({ id: "m", valor: "Alumínio", situacao: "confirmado", origem: "pessoa", opcoes: ["Inox", "Alumínio"] });
+    expect(r.porque).toBeUndefined();
+  });
+  it("campo sem resposta nasce confirmado; apagado, volta a ficar em branco", () => {
+    const com = responder(dados, { nome: "Altura", atributo: "HEIGHT" }, { valor: "24 cm" });
+    expect(com.at(-1)).toEqual({ id: "atributo:HEIGHT", nome: "Altura", atributo: "HEIGHT", valor: "24 cm", situacao: "confirmado", origem: "pessoa" });
+    expect(responder(com, { nome: "Altura", atributo: "HEIGHT" }, { valor: "" })).toEqual(dados);
+  });
+  it("não sei e não se aplica ficam anotados; dado avulso apagado não some no meio da digitação", () => {
+    expect(responder(dados, { nome: "Voltagem", atributo: "VOLTAGE" }, { situacao: "nao_se_aplica" }).at(-1)).toMatchObject({ atributo: "VOLTAGE", situacao: "nao_se_aplica" });
+    expect(responder(dados, { id: "x", nome: "Dica de uso" }, { valor: "" })).toHaveLength(2);
+  });
 });
