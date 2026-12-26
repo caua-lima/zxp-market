@@ -85,31 +85,46 @@ Vale pra ficha nova, pra correção do que já está no ar e pra pesquisa na int
 O nome do próprio produto pode responder: "Furadeira 220V" diz a voltagem. Marca e
 registro, nem ele.
 
-## Os dois caminhos da IA
+## Os três caminhos da IA
 
-O pedido e a leitura da resposta são os mesmos nos dois (`pedidos.ts`, `ia.ts`).
+O pedido, a leitura da resposta e a ordem dos passos são os mesmos nos três
+(`pedidos.ts`, `ia.ts`, `tarefas.ts`).
 
-- **Automático:** precisa de uma chave da OpenAI, que é cobrada à parte do ChatGPT
-  Plus. O dono cola a chave na tela; ela é testada, guardada cifrada em
-  `ia_config/openai` e nunca volta pra tela. O Dash soma o que gastou no mês e para
-  no limite escolhido. `OPENAI_API_KEY` na Vercel também serve.
-- **Copiando e colando:** o botão copia o pedido pronto, a pessoa cola no ChatGPT com
-  a foto e traz a resposta (ou a imagem) de volta. Não usa login nem token do ChatGPT.
-  A OpenAI só deixa um programa usar o plano da pessoa quando ele roda no computador
-  dela e pede permissão ([Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source));
-  um site hospedado, como o Dash, precisa da aprovação da OpenAI. E esse caminho não
-  gera imagem.
+| | Textos e pesquisa | Imagens | Custo |
+|---|---|---|---|
+| Plano do ChatGPT | um clique | não | o limite do Plus |
+| Chave da OpenAI | um clique | um clique | cobrada à parte |
+| Copiar e colar | copia e cola | copia e cola | o limite do Plus |
+
+- **Plano do ChatGPT:** um programa no computador da pessoa entra com a conta dela
+  ([Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source))
+  e pergunta pro ChatGPT. O navegador fala direto com ele, em `127.0.0.1:47823`: o
+  servidor do Dash nunca vê o login. Como o resultado chega na aba, fechar no meio perde
+  o que estava saindo, e o navegador avisa antes. A OpenAI não deixa gerar imagem por
+  aqui. O programa está em [`programa-chatgpt`](../programa-chatgpt/LEIA-ME.md).
+- **Chave da OpenAI:** é cobrada à parte do ChatGPT Plus. O dono cola a chave na tela;
+  ela é testada, guardada cifrada em `ia_config/openai` e nunca volta pra tela. O Dash
+  soma o que gastou no mês e para no limite escolhido. `OPENAI_API_KEY` na Vercel
+  também serve.
+- **Copiar e colar:** o botão copia o pedido pronto, a pessoa cola no ChatGPT com a foto
+  e traz a resposta (ou a imagem) de volta. Não usa login nem chave.
+
+Com os dois automáticos ligados, textos e pesquisa saem pelo plano e a chave fica só pras
+imagens. Se o plano falhar ou bater no limite, o Dash avisa e **não** passa pra chave
+sozinho. Com o programa fechado, sai pela chave, e a tela diz que é cobrado.
 
 | Tarefa | Modelo | Onde |
 |---|---|---|
 | Escolher a categoria, ler as fotos, escrever, conferir a imagem | `gpt-6.2-sol`, resposta em formato fixo | `POST /v1/responses` |
 | Gerar e ajustar imagem (1200 × 1536) | `gpt-image-2.6-sunburst` | `POST /v1/images/edits` |
 
-Todas as chamadas vão com `store: false`. Os modelos e os preços ficam em
+Os textos e a pesquisa usam o mesmo modelo pelo plano e pela chave. Todas as chamadas vão
+com `store: false`. Os modelos e os preços ficam em
 `lib/domain/anuncio/custo-ia.ts`: mudou na OpenAI, é lá que se troca.
 
 Cada imagem é uma chamada própria, porque leva até dois minutos e a função da Vercel
-morre em 300 s. O resultado é gravado pelo servidor: fechar a página não perde nada.
+morre em 300 s. Pela chave, o resultado é gravado pelo servidor: fechar a página não perde
+nada.
 No máximo quatro saem ao mesmo tempo (`fila.ts`).
 
 ## Publicar
@@ -155,8 +170,8 @@ campo diz de onde veio, com o link. A ordem é da fonte mais certa pra menos cer
 2. O produto do catálogo do ML, pela ligação do anúncio ou pelo código de barras.
 3. Produtos parecidos de outras lojas: o que a maioria diz. Tem que ser do mesmo
    tamanho, menos pra material e espessura, que não mudam com ele.
-4. A internet. Com a chave ligada, a IA pesquisa sozinha. Sem ela, a pessoa copia o
-   pedido pro ChatGPT e cola a resposta. Valor sem página não entra.
+4. A internet. Com o plano ou a chave ligados, a IA pesquisa sozinha. Sem eles, a pessoa
+   copia o pedido pro ChatGPT e cola a resposta. Valor sem página não entra.
 5. Só pro peso: o do pacote cadastrado, escrito como "com a embalagem".
 
 Marca, cor, voltagem, glúten e o resto da lista de cima só vêm dos itens 1 e 2.
@@ -191,6 +206,9 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 | O que nunca é copiado de outro produto | `lib/domain/anuncio/nao-se-copia.ts` |
 | O pedido da pesquisa na internet e o que ela pode trazer | `lib/domain/anuncio/pesquisa-web.ts` |
 | Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
+| A ordem dos passos da IA, igual nos dois automáticos | `lib/domain/anuncio/tarefas.ts` |
+| A conversa do Dash com o programa do ChatGPT | `components/anuncio/programa.ts` e `plano.ts` |
+| O programa do ChatGPT | `programa-chatgpt/` |
 | O que é promessa de saúde | `lib/domain/anuncio/saude.ts` |
 | O que impede de publicar e o que só avisa | `lib/domain/anuncio/conferencia.ts` |
 | O que vai pro ML e a tradução dos erros dele | `lib/domain/anuncio/publicacao.ts` |

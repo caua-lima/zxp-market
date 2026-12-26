@@ -18,7 +18,7 @@ Não é um projeto genérico/template: as regras de negócio (como o lucro é ca
 | Aba | O que faz |
 |---|---|
 | **Dashboard** | Faturamento, lucro, margem, ritmo do dia/mês vs. meta, comparação com período anterior, Central de Atenção (alertas de margem/estoque/meta), gráfico de receita, produtos em risco de ruptura |
-| **Criar anúncio** | Da foto do produto ao anúncio pausado no Mercado Livre: ficha, textos, sete imagens e preço, com o ChatGPT (automático ou copiando e colando). Também confere e conserta as descrições que já estão no ar ([como funciona](docs/criar-anuncio.md)) |
+| **Criar anúncio** | Da foto do produto ao anúncio pausado no Mercado Livre: ficha, textos, sete imagens e preço, com o ChatGPT (pelo seu plano, por chave ou copiando e colando). Também confere e conserta as descrições que já estão no ar ([como funciona](docs/criar-anuncio.md)) |
 | **Pedidos** | Lista de pedidos com lucro por venda, filtros avançados (valor, margem, status, logística, ADS), drawer de detalhe, cancelamento/devolução destacados |
 | **Ads** | Investimento e retorno por anúncio, ROAS, ACOS/TACOS, break-even, diagnóstico e recomendação de ação por anúncio, exportação CSV |
 | **Metas** | Metas de faturamento (até 3 níveis) e de lucro, progresso em tempo real, cenários conservador/esperado/agressivo, meta diária adaptativa, histórico visual meta vs. realizado |
@@ -53,6 +53,8 @@ lib/
   firebase/            client SDK (auth, Firestore, push) e Admin SDK
   ml/                  integração com a API do Mercado Livre (pedidos, ads, sync, token)
   *.ts (raiz)          orquestração server-only (envio de push, eventos de notificação, agrupamento anti-spam)
+programa-chatgpt/      programa que roda no computador do dono e usa o plano do ChatGPT dele nos textos e na pesquisa
+extensao-vigia-full/   extensão do Chrome pras telas do Mercado Livre
 firestore.rules        regras de segurança do Firestore (autoridade real — componentes de UI são só guarda de UX)
 ```
 

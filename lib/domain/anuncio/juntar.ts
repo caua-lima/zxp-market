@@ -7,7 +7,7 @@ import type { Rascunho } from "./rascunho";
 /**
  * O que a IA respondeu → o que muda no rascunho.
  *
- * Serve aos dois caminhos: no automático roda no servidor, no de copiar e colar
+ * Serve a todos os caminhos: com a chave roda no servidor, no plano e no de copiar e colar
  * roda na tela. O retorno é o mesmo pedido que a tela manda ao salvar
  * (`lerMudancas`), então passa pelas mesmas travas.
  *

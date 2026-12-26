@@ -8,7 +8,7 @@ import { LIMITE_TITULO, ordenarOpcoes } from "./titulo";
 /**
  * O que se pede à IA, e como se lê a resposta.
  *
- * O mesmo pedido e a mesma leitura servem aos dois caminhos (ver `esquema.ts`).
+ * O mesmo pedido e a mesma leitura servem a todos os caminhos (ver `esquema.ts`).
  * Tudo que volta passa pelas funções `ler…`, que não confiam em nada: cortam,
  * limpam e descartam.
  *

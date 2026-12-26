@@ -1,5 +1,5 @@
 /**
- * O formato da resposta da IA, nos dois caminhos.
+ * O formato da resposta da IA, em todos os caminhos.
  *
  * No automático ele vai junto do pedido e a API garante. No de copiar no ChatGPT
  * e colar de volta, vai escrito no fim do pedido, com um exemplo.
