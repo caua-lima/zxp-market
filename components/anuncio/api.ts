@@ -1,7 +1,7 @@
 "use client";
 
 import { authedFetch } from "@/lib/api/authed-fetch";
-import type { DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
+import type { DadosDaDescricao, FonteDeDados } from "@/lib/domain/anuncio/achar-dados";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { FichaDaCategoria } from "@/lib/domain/anuncio/ficha";
 import type { ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
@@ -16,7 +16,7 @@ import type { CanalDoAnuncio, FotoDoProduto, PrecoDoAnuncio, Publicacao, Rascunh
 
 export type EstadoDaIA = { ligada: boolean; ilegivel?: boolean; origem?: "dash" | "vercel" | null; final?: string; limiteUsd?: number; gastoUsd?: number; imagens?: number };
 export type PodeNaTela = { preco: boolean; publicar: boolean };
-export type CategoriaDaTela = { id: string; nome: string; caminho: string; limiteTitulo: number; maxFotos: number; aceitaAnuncio: boolean; ficha: FichaDaCategoria };
+export type CategoriaDaTela = { id: string; nome: string; caminho: string; limiteTitulo: number; maxFotos: number; aceitaAnuncio: boolean; /** O navegador guarda a resposta por um dia: a de ontem pode não ter. */ dominio?: string; ficha: FichaDaCategoria };
 export type Refazer = { parte: ParteDoAnuncio; pedido?: string; imagem?: number };
 export type SaidaDaPublicacao = { resultados: { canal: CanalDoAnuncio; erros: ErroDoML[]; publicado: Publicacao | null }[]; geral: ErroDoML | null; anuncio: Rascunho | null };
 
@@ -95,6 +95,8 @@ export const api = {
 
   buscarCategorias: (busca: string) => chamar<{ sugestoes: { id: string; nome: string; dominio: string }[] }>(`/categoria${q({ q: busca })}`).then((r) => r.sugestoes),
   categoria: lerCategoria,
+  /** As fichas do mesmo produto e dos parecidos no Mercado Livre, pra sugerir a deste. Só leitura. */
+  parecidos: (p: { nome: string; dominio: string; gtin: string }) => chamar<{ fontes: FonteDeDados[] }>(`/parecidos${q(p)}`).then((r) => r.fontes),
   produtos: () => chamar<{ produtos: ProdutoParaAnunciar[] }>("/produtos").then((r) => r.produtos),
 
   preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo })),

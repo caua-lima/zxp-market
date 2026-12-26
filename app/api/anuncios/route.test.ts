@@ -37,8 +37,8 @@ vi.mock("@/lib/ml/no-ar", () => ({
   trocarDescricao: (...a: unknown[]) => trocarDescricao(...a), voltarDescricao: (...a: unknown[]) => voltarDescricao(...a),
 }));
 
-const procurarDados = vi.fn(), pesquisarDados = vi.fn(), colarDados = vi.fn();
-vi.mock("@/lib/ml/dados-que-faltam", () => ({ dadosGuardados: async () => null, procurarDados: (...a: unknown[]) => procurarDados(...a) }));
+const procurarDados = vi.fn(), fichasParaAnuncioNovo = vi.fn(), pesquisarDados = vi.fn(), colarDados = vi.fn();
+vi.mock("@/lib/ml/dados-que-faltam", () => ({ dadosGuardados: async () => null, procurarDados: (...a: unknown[]) => procurarDados(...a), fichasParaAnuncioNovo: (...a: unknown[]) => fichasParaAnuncioNovo(...a) }));
 vi.mock("@/lib/anuncio-novo/pesquisar-dados", () => ({ pesquisarDados: (...a: unknown[]) => pesquisarDados(...a), colarDados: (...a: unknown[]) => colarDados(...a) }));
 
 const abrirCustos = vi.fn();
@@ -58,6 +58,7 @@ const publicar = await import("./publicar/route");
 const produtos = await import("./produtos/route");
 const noAr = await import("./no-ar/route");
 const dadosNoAr = await import("./no-ar/dados/route");
+const parecidos = await import("./parecidos/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -131,6 +132,27 @@ describe("os dados que faltam numa descrição no ar", () => {
     entrar("owner"); pesquisarDados.mockResolvedValue({ codigo: "sem_credito", falha: "Acabou o crédito." }); colarDados.mockResolvedValue(null);
     const [a, b] = await Promise.all([pedir({ onde: "internet", titulo: "Varal", texto: TEXTO }), colar({ texto: TEXTO, resposta: {} })]);
     expect([a.status, (await a.json()).details, b.status, (await b.json()).error]).toEqual([422, "Acabou o crédito.", 422, "nada_achado"]);
+  });
+});
+
+describe("a ficha de produtos parecidos", () => {
+  const pedir = (p: Record<string, string>) => parecidos.GET(req(`/parecidos?${new URLSearchParams(p)}`));
+  beforeEach(() => { fichasParaAnuncioNovo.mockReset(); fichasParaAnuncioNovo.mockResolvedValue([]); });
+
+  it("a equipe usa, member não, e sem o nome não procura", async () => {
+    expect([(await pedir({ nome: "Varal de janela" })).status, (await pedir({ nome: " a " })).status]).toEqual([200, 400]);
+    entrar("member");
+    expect((await pedir({ nome: "Varal de janela" })).status).toBe(403);
+    expect(fichasParaAnuncioNovo).toHaveBeenCalledTimes(1);
+  });
+  it("tipo de produto e código de barras tortos não chegam no Mercado Livre", async () => {
+    await pedir({ nome: "Varal  de janela", dominio: "MLB-DRYING_RACKS", gtin: "7891234567895" }); await pedir({ nome: "Varal", dominio: "../users/me", gtin: "123" });
+    expect(fichasParaAnuncioNovo.mock.calls).toEqual([[{ nome: "Varal de janela", dominio: "MLB-DRYING_RACKS", gtin: "7891234567895" }], [{ nome: "Varal", dominio: "", gtin: "" }]]);
+  });
+  it("falha do Mercado Livre chega como frase", async () => {
+    fichasParaAnuncioNovo.mockRejectedValueOnce(new FalhaNoAr("A conta do Mercado Livre está desconectada."));
+    const r = await pedir({ nome: "Varal" });
+    expect([r.status, (await r.json()).details]).toEqual([502, "A conta do Mercado Livre está desconectada."]);
   });
 });
 
