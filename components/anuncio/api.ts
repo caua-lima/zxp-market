@@ -6,6 +6,7 @@ import type { FichaDaCategoria } from "@/lib/domain/anuncio/ficha";
 import type { ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
+import type { ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
 import type { CustosDoCanal } from "@/lib/domain/anuncio/preco";
 import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
 import type { CanalDoAnuncio, FotoDoProduto, PrecoDoAnuncio, Publicacao, Rascunho, ResumoDoRascunho, SituacaoDoRascunho, VersaoDaImagem } from "@/lib/domain/anuncio/rascunho";
@@ -50,7 +51,9 @@ function lerCategoria(id: string): Promise<CategoriaDaTela> {
   return nova;
 }
 
-type Lista = { anuncios: ResumoDoRascunho[]; pode: PodeNaTela; ia: EstadoDaIA };
+export type SaidaDaTroca = { trocas: { mlb: string; ok: boolean; texto?: string }[]; conferencia: ConferenciaNoAr | null };
+
+type Lista = { anuncios: ResumoDoRascunho[]; pode: PodeNaTela; ia: EstadoDaIA; noAr?: ConferenciaNoAr | null };
 /** Ir e voltar entre as abas do Dash não relê a lista toda: o que mudou nesta tela já está nela. */
 let lista: { em: number; resposta: Promise<Lista> } | null = null;
 const esquecerLista = () => { lista = null; };
@@ -96,6 +99,14 @@ export const api = {
   preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo })),
   conferirNoML: (id: string) => chamar<{ canais: { canal: CanalDoAnuncio; erros: ErroDoML[] }[] }>("/publicar", json("POST", { id, modo: "conferir" })).then((r) => r.canais),
   publicar: (id: string, mesmoAssim = false) => chamar<SaidaDaPublicacao>("/publicar", json("POST", { id, modo: "publicar", conferi: true, mesmoAssim })),
+
+  /** As descrições dos anúncios que já vendem. Só `trocar` e `voltar` mexem no Mercado Livre. */
+  noAr: {
+    conferir: () => { esquecerLista(); return chamar<{ conferencia: ConferenciaNoAr }>("/no-ar", { method: "POST" }).then((r) => r.conferencia); },
+    ler: (mlb: string) => chamar<{ texto: string }>(`/no-ar${q({ id: mlb })}`).then((r) => r.texto),
+    trocar: (ids: readonly string[], antes: string, texto: string) => { esquecerLista(); return chamar<SaidaDaTroca>("/no-ar", json("PUT", { ids, antes, texto })); },
+    voltar: (mlb: string) => { esquecerLista(); return chamar<SaidaDaTroca>(`/no-ar${q({ id: mlb })}`, { method: "DELETE" }); },
+  },
 
   configIA: {
     salvar: (e: { chave?: string; limiteUsd?: number }) => chamar<{ ia: EstadoDaIA }>("/config-ia", json("PUT", e)).then((r) => { esquecerLista(); return r.ia; }),
