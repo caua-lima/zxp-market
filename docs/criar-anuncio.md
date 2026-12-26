@@ -37,8 +37,14 @@ duas mostram o mesmo componente (`components/tabs/CriarAnuncioTab.tsx`).
    comparada com ela. A comparação avisa; quem decide é a pessoa, que marca "Olhei as
    imagens uma por uma" antes de publicar.
 5. **Margem mínima de 10%**, sem cupom na conta (`preco.ts`).
-6. **Nada de promessa de saúde.** Dizer que previne ou trata doença trava como erro
-   grave; efeito no corpo é aviso, e a pessoa decide frase por frase (`saude.ts`).
+6. **Promessa de saúde nunca passa calada.** O Dash procura no título, no campo
+   Modelo, na descrição e no que vai escrito na imagem (`saude.ts`). Num anúncio novo
+   ele avisa e a pessoa decide. Num que já está no ar, dizer que previne ou trata
+   doença conta como erro e já sai do texto corrigido; efeito no corpo vira pergunta,
+   frase por frase.
+7. **A categoria é conferida por alguém.** A primeira que o ML sugere não serve
+   sozinha (pra "varal de janela" ele responde cortina). A IA olha a foto e escolhe
+   entre as sugeridas, e a Ficha pergunta se é essa até alguém confirmar ou trocar.
 
 A mesma conferência (`conferencia.ts`) roda na tela e de novo no servidor, antes de
 marcar como pronto e antes de publicar.
@@ -57,7 +63,7 @@ O pedido e a leitura da resposta são os mesmos nos dois (`pedidos.ts`, `ia.ts`)
 
 | Tarefa | Modelo | Onde |
 |---|---|---|
-| Ler as fotos, escrever, conferir a imagem | `gpt-6.2-sol`, resposta em formato fixo | `POST /v1/responses` |
+| Escolher a categoria, ler as fotos, escrever, conferir a imagem | `gpt-6.2-sol`, resposta em formato fixo | `POST /v1/responses` |
 | Gerar e ajustar imagem (1200 × 1536) | `gpt-image-2.6-sunburst` | `POST /v1/images/edits` |
 
 Todas as chamadas vão com `store: false`. Os modelos e os preços ficam em
