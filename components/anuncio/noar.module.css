@@ -4,6 +4,14 @@
 .mudancas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:.88rem;line-height:1.5}
 .mudancas li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
 .mudancas li::before{content:"✓";color:var(--success);font-weight:800}
+/* As promessas de saúde: marcada sai do texto, e a frase já aparece riscada. */
+.promessas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.promessas label{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);font-size:.88rem;line-height:1.5;cursor:pointer}
+.promessas label:hover{background:var(--surface-hover)}
+.promessas label > span{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.promessas input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--brand)}
+.promessas input:checked + span .frase{text-decoration:line-through;color:var(--muted)}
+.promessas input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* O botão que troca fica sempre à vista, por mais comprido que seja o texto. */
 .rodape{position:sticky;bottom:-28px;z-index:2;display:flex;flex-direction:column;gap:10px;margin:0 -28px -28px;padding:12px 28px 16px;border-top:1px solid var(--border);background:var(--surface)}
 .hoje{position:relative;max-height:60vh;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);font-size:.9rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
