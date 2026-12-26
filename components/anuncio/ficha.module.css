@@ -11,7 +11,7 @@
 .categorias span{font-size:.78rem;color:var(--muted)}
 
 .linhas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.linha{display:grid;grid-template-columns:24px minmax(130px,1fr) minmax(0,1.7fr) 160px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.linha{display:grid;grid-template-columns:24px minmax(130px,1fr) minmax(0,1.7fr) 248px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
 .linha:first-child{border-top:0}
 .estado{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;border:1.5px solid var(--border-strong);color:var(--muted)}
 .linha[data-situacao="confirmado"] .estado{border-color:var(--success);background:var(--success-soft);color:var(--success)}
@@ -27,10 +27,17 @@
 .comUnidade{flex:1 1 180px;display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto);gap:6px}
 .fora{font-size:.88rem;color:var(--muted)}
 .saida{display:flex;gap:2px;justify-content:flex-end;flex-wrap:wrap}
+/* "Está certo" encosta na resposta; as saídas ficam sempre na ponta, uma embaixo da outra. */
+.saida :global(.btn-success){margin-right:auto}
 .novo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;padding-top:10px;border-top:1px solid var(--border)}
 @media(max-width:820px){
   .linha{grid-template-columns:24px minmax(0,1fr) auto;row-gap:8px}
   .resposta{grid-column:2 / -1;grid-row:2}
   .saida{grid-column:3;grid-row:1}
   .novo{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:560px){
+  /* Dizer de onde veio o dado precisa da largura toda: os botões da sugestão descem. */
+  .linha[data-sugerida] .nome{grid-column:2 / -1}
+  .linha[data-sugerida] .saida{grid-column:2 / -1;grid-row:3}
 }

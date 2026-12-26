@@ -180,22 +180,22 @@ type AoMudar = (alvo: { id?: string; nome: string; atributo?: string }, r: { val
 function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMudar: AoMudar }) {
   const id = useId(), alvo = { nome: campo.nome, atributo: campo.id };
   const situacao = dado?.situacao ?? "vazio", fora = situacao === "nao_sei" || situacao === "nao_se_aplica";
-  const problema = dado?.valor && !fora ? resolverAtributo(campo, dado.valor) : null;
+  const problema = dado?.valor && !fora ? resolverAtributo(campo, dado.valor) : null, sugerida = situacao === "a_confirmar" && Boolean(dado?.valor);
   return (
-    <li className={f.linha} data-situacao={situacao}>
+    <li className={f.linha} data-situacao={situacao} data-sugerida={sugerida || undefined}>
       <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
       <span className={f.nome}>
         {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
-        {situacao === "a_confirmar" && dado?.valor && <small>{deOndeVeio(dado)}</small>}
+        {sugerida && dado && <small>{deOndeVeio(dado)}</small>}
         {situacao === "confirmado" && dado && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
         {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
       </span>
       <span className={f.resposta}>
         {fora ? <span className={f.fora}>{ESTADO[situacao].nome}</span> : <Resposta id={id} campo={campo} valor={dado?.valor ?? ""} aoMudar={(valor) => aoMudar(alvo, { valor })} />}
-        {situacao === "a_confirmar" && dado?.valor && (!problema || problema.ok) && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(alvo, { situacao: "confirmado" })}>Está certo</button>}
         {!fora && !dado?.valor && dado?.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(alvo, { valor: o })}>{o}</button>)}</span> : null}
       </span>
       <span className={f.saida}>
+        {sugerida && (!problema || problema.ok) && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(alvo, { situacao: "confirmado" })}>Está certo</button>}
         {fora
           ? <button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "a_confirmar" })}>Responder</button>
           : situacao !== "confirmado" && !campo.obrigatorio && <><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_sei" })}>Não sei</button><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_se_aplica" })}>Não tem</button></>}
@@ -238,21 +238,23 @@ function Resposta({ id, campo, valor, aoMudar }: { id: string; campo: CampoDaFic
 }
 
 function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar: AoMudar; aoTirar: () => void }) {
-  const id = useId(), [digitando, setDigitando] = useState<string | null>(null);
+  const id = useId(), [digitando, setDigitando] = useState<string | null>(null), sugerida = dado.situacao === "a_confirmar" && Boolean(dado.valor);
   return (
-    <li className={f.linha} data-situacao={dado.situacao}>
+    <li className={f.linha} data-situacao={dado.situacao} data-sugerida={sugerida || undefined}>
       <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
       <span className={f.nome}>
         <label htmlFor={id}>{dado.nome}</label>
-        {dado.situacao === "a_confirmar" && dado.valor && <small>{deOndeVeio(dado)}</small>}
+        {sugerida && <small>{deOndeVeio(dado)}</small>}
         {dado.situacao === "confirmado" && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
       </span>
       <span className={f.resposta}>
         <input id={id} className="inp" autoComplete="off" value={digitando ?? dado.valor} onFocus={() => setDigitando(dado.valor)} onBlur={() => setDigitando(null)} onChange={(e) => { setDigitando(e.target.value); aoMudar(dado, { valor: e.target.value }); }} />
-        {dado.situacao === "a_confirmar" && dado.valor && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
         {!dado.valor && dado.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(dado, { valor: o })}>{o}</button>)}</span> : null}
       </span>
-      <span className={f.saida}><button type="button" className="btn btn-quiet btn-xs" aria-label={`Tirar ${dado.nome}`} onClick={aoTirar}>Tirar</button></span>
+      <span className={f.saida}>
+        {sugerida && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
+        <button type="button" className="btn btn-quiet btn-xs" aria-label={`Tirar ${dado.nome}`} onClick={aoTirar}>Tirar</button>
+      </span>
     </li>
   );
 }
