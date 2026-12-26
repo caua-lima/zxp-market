@@ -10,3 +10,5 @@
 .estrategia dt{font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:3px}
 .estrategia dd{margin:0;font-size:.88rem;line-height:1.55}
 .estrategia ul{list-style:disc;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.resolver{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+@media(max-width:640px){.resolver{justify-content:flex-start}}

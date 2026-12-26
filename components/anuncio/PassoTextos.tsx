@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import type { Achado } from "@/lib/domain/anuncio/achado";
 import { especificacoes } from "@/lib/domain/anuncio/conferencia";
+import { aceitarSobra, sobrasDaCopia, trocarSobra } from "@/lib/domain/anuncio/copia";
 import { aConfirmar } from "@/lib/domain/anuncio/dados";
 import { lerPerguntas, montarDescricao, perguntasEmLinhas } from "@/lib/domain/anuncio/descricao";
 import { ESQUEMA_DO_ANUNCIO, esquemaDaParte, lerAnuncio, pedidoDoAnuncio, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
@@ -24,8 +25,17 @@ export function PassoTextos() {
   const escrito = Boolean(anuncio.titulo || anuncio.descricao), abertos = aConfirmar(anuncio.dados).filter((d) => d.valor).length;
   const de = (...prefixos: string[]) => conferencia.passos.textos.filter((a) => prefixos.some((p) => a.codigo.startsWith(p)));
 
-  /** Número que ninguém confirmou: a pessoa diz que está certo, e ele deixa de ser cobrado. */
-  const estaCerto = (a: Achado) => (a.codigo === "texto_numero" && a.trecho ? <button type="button" className="btn btn-ghost btn-xs" onClick={() => mudar({ numerosOk: [...anuncio.numerosOk, a.trecho!] })}>Está certo</button> : null);
+  /** Número que ninguém confirmou, ou a cor que ficou do anúncio copiado: resolve ali mesmo ou diz que está certo. */
+  function resolver(a: Achado) {
+    const sobra = a.codigo === "texto_copia" ? sobrasDaCopia(anuncio).find((o) => o.de === a.trecho) : undefined;
+    const aceitar = sobra && anuncio.copia ? { copia: aceitarSobra(anuncio.copia, sobra) } : { numerosOk: [...anuncio.numerosOk, a.trecho ?? ""] };
+    return (
+      <span className={x.resolver}>
+        {sobra?.para && <button type="button" className="btn btn-primary btn-xs" onClick={() => mudar(trocarSobra(anuncio, sobra))}>Trocar por {sobra.para} em tudo</button>}
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => mudar(aceitar)}>Está certo</button>
+      </span>
+    );
+  }
 
   return (
     <>
@@ -42,7 +52,7 @@ export function PassoTextos() {
 
       {escrito && (
         <Travado enquanto={refazendo("escrever")}>
-          <Achados lista={de("texto_numero")} acao={estaCerto} />
+          <Achados lista={de("texto_")} acao={resolver} />
           <div className={s.duas}>
             <Travado enquanto={refazendo("descricao")}><Descricao achados={de("descricao_")} /></Travado>
             <div className={s.coluna}>
