@@ -1,0 +1,54 @@
+/* Passo Imagens: a tira com as sete e a mesa com a que está aberta. */
+.tira{list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.daTira{width:100%;display:flex;flex-direction:column;gap:5px;padding:7px;border:1px solid transparent;border-radius:14px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background-color .16s,border-color .16s}
+.daTira:hover{background:var(--surface-hover)}
+.daTira[aria-current]{border-color:var(--brand);background:var(--brand-soft)}
+.daTira:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mini{aspect-ratio:1200/1540;border-radius:9px;border:1px solid var(--border);background:var(--surface2);overflow:hidden;display:grid;place-items:center;font-family:var(--font-display);font-size:1.5rem;font-weight:700;color:var(--muted)}
+.mini img{width:100%;height:100%;object-fit:cover;display:block}
+.miniNome{font-size:.8rem;font-weight:650;line-height:1.3}
+.miniEstado{font-size:.76rem;color:var(--muted)}
+.daTira[data-estado="pronta"] .miniEstado{color:var(--success)}
+.daTira[data-estado="confira"] .miniEstado{color:var(--warning)}
+.daTira[data-estado="falhou"] .miniEstado{color:var(--red-text)}
+.daTira[data-estado="gerando"] .mini{border-color:var(--brand);animation:respira 1.8s ease-in-out infinite}
+@keyframes respira{50%{background:var(--brand-soft)}}
+
+.mesa{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:22px;align-items:start;padding:18px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--surface)}
+.visor{display:flex;flex-direction:column;gap:10px;min-width:0}
+.quadro{position:relative;aspect-ratio:1200/1540;border:1px solid var(--border);border-radius:14px;background:#fff;color:#3b4a60;overflow:hidden;display:grid;place-items:center;font-size:.88rem}
+.quadro[data-vazio]{border:1.5px dashed var(--border-strong);background:var(--bg);color:var(--text)}
+.quadro[data-sobre]{border-color:var(--brand);background:var(--brand-soft)}
+.quadro img{width:100%;height:100%;object-fit:contain;display:block}
+.pilula{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--border-strong);color:var(--text);font-size:.82rem;font-weight:650;white-space:nowrap}
+.esboco{width:100%;padding:26px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.esboco b{font-family:var(--font-display);font-size:1.5rem;font-weight:700;line-height:1.15}
+.esboco span{font-size:.98rem;line-height:1.4}
+.esboco ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.92rem;line-height:1.4}
+.esboco small{font-size:.82rem;line-height:1.5;color:var(--muted)}
+.versoes{list-style:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap}
+.versao{width:56px;aspect-ratio:1200/1540;padding:0;border:1px solid var(--border-field);border-radius:8px;background:var(--surface2);color:var(--muted);font:inherit;font-size:.8rem;overflow:hidden;cursor:pointer}
+.versao img{width:100%;height:100%;object-fit:cover;display:block}
+.versao[aria-pressed="true"]{outline:2px solid var(--brand);outline-offset:2px}
+.versao:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.painel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.nome{margin:0;font-family:var(--font-display);font-size:1.15rem;font-weight:700;line-height:1.25}
+.ajuste{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.seguir{display:flex;justify-content:flex-end}
+
+@media(max-width:900px){
+  .mesa{grid-template-columns:minmax(0,1fr)}
+  .visor{width:100%;max-width:420px;margin:0 auto}
+}
+@media(max-width:820px){
+  .tira{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+  .tira::-webkit-scrollbar{display:none}
+  .tira > li{flex:0 0 116px;scroll-snap-align:center}
+}
+@media(max-width:640px){
+  .mesa{padding:14px}
+  .ajuste{grid-template-columns:minmax(0,1fr)}
+  .seguir > :global(.btn){flex:1}
+}
+@media(prefers-reduced-motion:reduce){.daTira[data-estado="gerando"] .mini{animation:none}}

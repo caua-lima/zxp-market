@@ -26,6 +26,8 @@ export type Montagem = {
   mudar: (m: PedidoDeMudanca) => void;
   mudarProduto: (campos: Partial<ProdutoDoRascunho>) => void;
   irPara: (p: Passo) => void;
+  /** Abre a janela de ligar o automático. Só o dono tem. */
+  ligarIA?: () => void;
 };
 
 export const MontagemCtx = createContext<Montagem | null>(null);
