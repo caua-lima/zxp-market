@@ -11,7 +11,7 @@ import type { Rascunho } from "./rascunho";
 export function entradaDaLeitura(r: Rascunho, ficha: FichaDaCategoria | null): EntradaDaLeitura {
   return {
     nome: r.produto.nome, marca: r.produto.marca, sobre: r.produto.sobre,
-    atributos: ficha?.campos.map((c) => ({ id: c.id, nome: c.nome, obrigatorio: c.obrigatorio, valores: c.valores.map((v) => v.nome), unidades: c.unidades })),
+    atributos: ficha?.campos.map((c) => ({ id: c.id, nome: c.nome, obrigatorio: c.obrigatorio, valores: c.valores.map((v) => v.nome), livre: c.tipo === "texto", unidades: c.unidades })),
   };
 }
 

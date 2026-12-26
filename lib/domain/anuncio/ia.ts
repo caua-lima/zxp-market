@@ -26,7 +26,8 @@ const REGRAS_DE_VERDADE = [
 
 // ── 1. ler as fotos ─────────────────────────────────────────────────────
 
-export type AtributoParaIA = { id: string; nome: string; obrigatorio?: boolean; valores?: string[]; unidades?: string[] };
+/** `livre`: o ML mostra opções, mas aceita outro valor escrito (cor, marca, material). */
+export type AtributoParaIA = { id: string; nome: string; obrigatorio?: boolean; valores?: string[]; livre?: boolean; unidades?: string[] };
 
 export type EntradaDaLeitura = {
   nome: string;
@@ -57,8 +58,17 @@ export const ESQUEMA_DA_LEITURA: Esquema = objeto({
   acompanha: lista("O que vem na caixa, só se dá pra ver ou está escrito. Ex.: 1x Garrafa."),
 });
 
+/** As 51 cores do ML cabem. Com 15, "Branco" ficava de fora e a IA punha a cor mais parecida da lista. */
+const MAX_OPCOES = 60;
+
+function opcoesDoAtributo({ valores = [], livre }: AtributoParaIA): string {
+  if (!valores.length) return "";
+  const sobra = valores.length - MAX_OPCOES;
+  return ` | opções: ${valores.slice(0, MAX_OPCOES).join(", ")}${sobra > 0 ? ` e mais ${sobra} que não couberam aqui` : ""}${livre ? " (aceita outro valor)" : ""}`;
+}
+
 export function pedidoDaLeitura(e: EntradaDaLeitura): string {
-  const atributos = (e.atributos ?? []).slice(0, 60).map((a) => `- ${a.id} | ${a.nome}${a.obrigatorio ? " | obrigatório" : ""}${a.valores?.length ? ` | opções: ${a.valores.slice(0, 15).join(", ")}` : ""}${a.unidades?.length ? ` | unidades: ${a.unidades.join(", ")}` : ""}`);
+  const atributos = (e.atributos ?? []).slice(0, 60).map((a) => `- ${a.id} | ${a.nome}${a.obrigatorio ? " | obrigatório" : ""}${opcoesDoAtributo(a)}${a.unidades?.length ? ` | unidades: ${a.unidades.join(", ")}` : ""}`);
   return [
     "Você prepara anúncios do Mercado Livre pra uma loja brasileira. Olhe as fotos anexadas e o que a pessoa informou, e diga o que dá pra saber do produto.",
     `PRODUTO INFORMADO\nNome: ${e.nome || "(não informado)"}\nMarca: ${e.marca || "(não informada)"}`,
@@ -67,7 +77,8 @@ export function pedidoDaLeitura(e: EntradaDaLeitura): string {
     ["REGRAS",
       "- Não invente. Medida e peso não dão pra tirar de foto: deixe o valor vazio, a não ser que estejam escritos.",
       "- Liste de 6 a 14 dados: primeiro os atributos obrigatórios, depois as medidas que o comprador vai perguntar, depois o resto.",
-      "- Em atributo com lista de opções, use uma das opções exatamente como está escrita.",
+      "- Em atributo com opções, use a opção certa exatamente como está escrita. Se nenhuma serve, nunca troque pela mais parecida: escreva o valor certo quando o atributo aceita outro valor ou a lista está cortada, e deixe vazio quando não.",
+      "- A cor é a da maior parte do produto, e não a de um detalhe.",
       "- Nada aqui é fato ainda: uma pessoa vai confirmar cada dado."].join("\n"),
   ].join("\n\n");
 }

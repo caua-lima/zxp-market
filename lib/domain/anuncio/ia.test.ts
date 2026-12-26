@@ -30,6 +30,17 @@ describe("leitura das fotos", () => {
     expect(p).toContain("Texto do fornecedor");
     expect(p).toContain("Medida e peso não dão pra tirar de foto");
   });
+  it("a lista de cores vai inteira, e a cor certa não vira a mais parecida", () => {
+    const cores = Array.from({ length: 50 }, (_, i) => `Cor ${i + 1}`).concat("Branco");
+    const p = pedidoDaLeitura({ nome: "Varal", atributos: [{ id: "COLOR", nome: "Cor", valores: cores, livre: true }] });
+    expect(p).toContain("Cor 50, Branco (aceita outro valor)");
+    expect(p).toContain("nunca troque pela mais parecida");
+  });
+  it("lista grande demais avisa que foi cortada; lista fechada não promete valor livre", () => {
+    const p = pedidoDaLeitura({ nome: "Varal", atributos: [{ id: "BRAND", nome: "Marca", valores: Array.from({ length: 75 }, (_, i) => `M${i + 1}`) }] });
+    expect(p).toContain("M59, M60 e mais 15 que não couberam aqui");
+    expect(p).not.toContain("(aceita outro valor)");
+  });
   it("nada volta confirmado, nem quando a resposta diz que está", () => {
     const l = lerLeitura({ nome: "Garrafa", dados: [{ nome: "Material", valor: "Inox", situacao: "confirmado", origem: "pessoa" }, { nome: "Peso", valor: "", origem: "foto" }], estilo: "neon", cores: ["preto", "preto"], acompanha: ["1x Garrafa"] });
     expect(l?.dados.map((d) => [d.nome, d.situacao, d.origem])).toEqual([["Material", "a_confirmar", "suposicao"], ["Peso", "a_confirmar", "foto"]]);
