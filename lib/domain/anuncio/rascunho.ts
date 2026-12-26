@@ -27,8 +27,11 @@ export const ROTULO_TIPO: Record<TipoDeAnuncio, string> = { gold_special: "Clás
 
 export type Garantia = { tipo: "vendedor" | "fabrica" | "sem"; prazo: number; unidade: "dias" | "meses" | "anos" };
 export type CategoriaEscolhida = { id: string; nome: string; caminho: string; limiteTitulo: number };
-/** `venda` é o que o comprador paga já com o desconto; o preço cheio sai daqui. */
-export type PrecoDoAnuncio = { venda: number; desconto: number; tipo: TipoDeAnuncio };
+/**
+ * `venda` é o que o comprador paga já com o desconto; o preço cheio sai daqui.
+ * `custo` só existe quando alguém digitou: sem ele, vale o do Estoque.
+ */
+export type PrecoDoAnuncio = { venda: number; desconto: number; tipo: TipoDeAnuncio; custo?: number };
 
 export type FotoDoProduto = { id: string; largura: number; altura: number };
 export type VersaoDaImagem = {
@@ -37,6 +40,12 @@ export type VersaoDaImagem = {
 };
 export type TrabalhoDaImagem = { id: string; desde: number; por: string; erro?: string };
 export type SlotDeImagem = { roteiro: RoteiroDaImagem; escolhida: string; versoes: VersaoDaImagem[]; trabalho: TrabalhoDaImagem | null };
+
+/**
+ * Publicação em andamento. `duvida` fica escrito quando o ML não respondeu: o
+ * anúncio pode ter sido criado, e publicar de novo criaria outro.
+ */
+export type TravaDaPublicacao = { desde: number; por: string; duvida?: string };
 
 export type Publicacao = { canal: CanalDoAnuncio; mlb: string; titulo: string; link: string; userProductId: string; em: number; por: string; avisos: string[] };
 
@@ -89,6 +98,7 @@ export type Rascunho = {
   preco: PrecoDoAnuncio | null;
   precoDefinido: boolean;
   publicacoes: Publicacao[];
+  publicando: TravaDaPublicacao | null;
 };
 
 export const MAX_FOTOS = 6;
@@ -128,7 +138,8 @@ export function lerPreco(v: unknown): PrecoDoAnuncio | null {
   const b = obj(v);
   const venda = dinheiro(b.venda);
   if (!venda) return null;
-  return { venda, desconto: inteiro(b.desconto, 0, 80, 0), tipo: b.tipo === "gold_pro" ? "gold_pro" : "gold_special" };
+  const custo = dinheiro(b.custo);
+  return { venda, desconto: inteiro(b.desconto, 0, 80, 0), tipo: b.tipo === "gold_pro" ? "gold_pro" : "gold_special", ...(custo ? { custo } : {}) };
 }
 
 /** O preço que vai no anúncio. A promoção traz de volta pro preço de venda. */
@@ -178,7 +189,7 @@ function lerSlot(n: NumeroDaImagem, v: unknown): SlotDeImagem {
 }
 
 export function lerRascunho(id: string, bruto: unknown): Rascunho {
-  const b = obj(bruto), codigo = obj(b.codigo), imagens = obj(b.imagens);
+  const b = obj(bruto), codigo = obj(b.codigo), imagens = obj(b.imagens), trava = obj(b.publicando);
   const produto = lerProduto(b.produto);
   const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(obj).filter((f) => idLimpo(f.id)).map((f) => ({ id: String(f.id), largura: inteiro(f.largura, 0, 10_000, 0), altura: inteiro(f.altura, 0, 10_000, 0) })).slice(0, MAX_FOTOS);
   const preco = lerPreco(b.preco);
@@ -201,6 +212,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
     publicacoes: (Array.isArray(b.publicacoes) ? b.publicacoes : []).map(obj).filter((p) => /^MLB\d+$/.test(String(p.mlb))).map((p) => ({
       canal: p.canal === "full" ? "full" as const : "agencias" as const, mlb: String(p.mlb), titulo: linha(p.titulo, 200), link: link(p.link), userProductId: linha(p.userProductId, 40), em: Number(p.em) || 0, por: linha(p.por, 120), avisos: lista(p.avisos, 10, 300),
     })),
+    publicando: Number(trava.desde) ? { desde: Number(trava.desde), por: linha(trava.por, 120), ...(trava.duvida ? { duvida: linha(trava.duvida, 300) } : {}) } : null,
   };
 }
 
@@ -273,7 +285,9 @@ export function duplicarRascunho(r: Rascunho): Bruto {
     dados: r.dados.map((d) => (d.situacao === "confirmado" && (MUDA_NA_VARIACAO.test(d.nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) || /^(?:COLOR|MAIN_COLOR|FLAVOR|SIZE|VOLTAGE)$/.test(d.atributo ?? "")) ? { ...d, situacao: "a_confirmar" as const } : d)),
     acompanha: r.acompanha, codigo: { gtin: "", motivoSemGtin: r.codigo.motivoSemGtin }, pacote: r.pacote, garantia: r.garantia, estrategia: r.estrategia,
     titulos: r.titulos, titulo: r.titulo, titulo2: r.titulo2, palavras: r.palavras, modeloLivre: r.modeloLivre, descricao: r.descricao, descricaoLivre: r.descricaoLivre, numerosOk: r.numerosOk,
-    estilo: r.estilo, imagens: semImagem, canais: r.canais, skus: { full: "", agencias: "" }, preco: r.preco,
+    estilo: r.estilo, imagens: semImagem, canais: r.canais, skus: { full: "", agencias: "" },
+    // Custo digitado era do outro produto: aqui vale o do Estoque, ou digita de novo.
+    preco: r.preco ? { venda: r.preco.venda, desconto: r.preco.desconto, tipo: r.preco.tipo } : null,
   };
 }
 
@@ -281,3 +295,6 @@ export const partesCompletas = (r: Rascunho, especificacoes: PartesDaDescricao["
 
 /** O trabalho ainda pode terminar? Passado o limite da função, morreu. */
 export const trabalhando = (t: TrabalhoDaImagem | null, agora: number): boolean => Boolean(t && !t.erro && agora - t.desde < TRABALHO_VENCE_MS);
+
+/** Os canais marcados que ainda não têm anúncio no ML. */
+export const canaisQueFaltam = (r: Rascunho): CanalDoAnuncio[] => r.canais.filter((c) => !r.publicacoes.some((p) => p.canal === c));

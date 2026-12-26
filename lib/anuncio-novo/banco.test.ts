@@ -3,7 +3,7 @@ import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 import { PEDACO_BYTES } from "@/lib/domain/anuncio/arquivo-imagem";
 import { lerMudancas, TRABALHO_VENCE_MS, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import {
-  apagarRascunho, buscarImagem, buscarRascunho, comecarTrabalho, criarRascunho, falharTrabalho, gravarConferencia, gravarMudancas, guardarFoto, guardarVersao, listarRascunhos, novoId, removerImagem,
+  anotarAvisos, apagarRascunho, apagarVersoesSobrando, comecarPublicacao, registrarPublicacao, terminarPublicacao, buscarImagem, buscarRascunho, comecarTrabalho, criarRascunho, falharTrabalho, gravarConferencia, gravarMudancas, guardarFoto, guardarVersao, listarRascunhos, novoId, removerImagem,
 } from "./banco";
 
 const imagem = { mime: "image/jpeg" as const, largura: 1200, altura: 1536 };
@@ -127,5 +127,46 @@ describe("uma geração por vez em cada imagem", () => {
     await falharTrabalho(banco.db, r.id, 2, { id: a.trabalho, desde: 1000, por: DONO }, "Acabou o crédito");
     expect((await reler()).imagens[2].trabalho?.erro).toBe("Acabou o crédito");
     expect("trabalho" in (await comecarTrabalho(banco.db, r.id, 2, DONO, 1001))).toBe(true);
+  });
+});
+
+describe("publicação", () => {
+  const pub = (canal: "full" | "agencias", mlb: string) => ({ canal, mlb, titulo: "T", link: "https://ml.com/x", userProductId: "U", em: 5, por: DONO, avisos: [] });
+  const comCanais = async () => { const x = await novo(); await gravarMudancas(x.banco.db, x.r.id, lerMudancas({ canais: ["full", "agencias"] }, { preco: true }), DONO, 2); return x; };
+
+  it("uma por vez; se a anterior morreu no meio, só com a confirmação de que conferiu", async () => {
+    const { banco, r } = await comCanais();
+    expect(await comecarPublicacao(banco.db, r.id, DONO, 1000)).toMatchObject({ publicando: { desde: 1000 } });
+    expect(await comecarPublicacao(banco.db, r.id, DONO, 2000)).toEqual({ recusa: "publicando" });
+    const depois = 1000 + TRABALHO_VENCE_MS;
+    expect(await comecarPublicacao(banco.db, r.id, DONO, depois)).toEqual({ recusa: "publicacao_em_duvida" });
+    expect(await comecarPublicacao(banco.db, r.id, DONO, depois, true)).toMatchObject({ id: r.id });
+  });
+  it("publicou um canal só: o anúncio continua aberto e o outro ainda pode ir", async () => {
+    const { banco, r } = await comCanais();
+    await comecarPublicacao(banco.db, r.id, DONO, 1000);
+    await registrarPublicacao(banco.db, r.id, pub("full", "MLB1"));
+    expect(await terminarPublicacao(banco.db, r.id, DONO, 1100)).toMatchObject({ situacao: "montando", publicando: null });
+    await comecarPublicacao(banco.db, r.id, DONO, 1200);
+    await registrarPublicacao(banco.db, r.id, pub("agencias", "MLB2"));
+    await anotarAvisos(banco.db, r.id, "MLB2", ["A descrição não entrou."]);
+    const fim = await terminarPublicacao(banco.db, r.id, DONO, 1300);
+    expect(fim).toMatchObject({ situacao: "publicado", publicacoes: [{ mlb: "MLB1", avisos: [] }, { mlb: "MLB2", avisos: ["A descrição não entrou."] }] });
+    expect(await comecarPublicacao(banco.db, r.id, DONO, 1400, true)).toEqual({ recusa: "ja_publicado" });
+  });
+  it("sem resposta do ML fica em dúvida, na hora", async () => {
+    const { banco, r } = await comCanais();
+    await comecarPublicacao(banco.db, r.id, DONO, 1000);
+    await terminarPublicacao(banco.db, r.id, DONO, 1100, "O ML não respondeu");
+    expect(await comecarPublicacao(banco.db, r.id, DONO, 1200)).toEqual({ recusa: "publicacao_em_duvida" });
+  });
+  it("guarda só as imagens que foram pro anúncio", async () => {
+    const { banco, r, reler } = await novo();
+    const v = async (em: number) => ((await guardarVersao(banco.db, r, 1, { bytes: new Uint8Array([em]), imagem, origem: "gerada", por: DONO, agora: em })) as { id: string }).id;
+    const velha = await v(10), usada = await v(20);
+    expect(await apagarVersoesSobrando(banco.db, await reler())).toBe(1);
+    expect((await reler()).imagens[1].versoes.map((x) => x.id)).toEqual([usada]);
+    expect(await buscarImagem(banco.db, velha)).toBeNull();
+    expect(await buscarImagem(banco.db, usada)).not.toBeNull();
   });
 });

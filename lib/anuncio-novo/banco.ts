@@ -5,8 +5,8 @@ import { emPedacos, type ImagemLida } from "@/lib/domain/anuncio/arquivo-imagem"
 import type { ConferenciaDaImagem } from "@/lib/domain/anuncio/ia";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import {
-  chaveDoSlot, idLimpo, lerRascunho, MAX_FOTOS, MAX_VERSOES, resumir, trabalhando,
-  type FotoDoProduto, type Mudanca, type Rascunho, type ResumoDoRascunho, type VersaoDaImagem,
+  canaisQueFaltam, chaveDoSlot, idLimpo, lerRascunho, MAX_FOTOS, MAX_VERSOES, resumir, trabalhando, TRABALHO_VENCE_MS,
+  type FotoDoProduto, type Mudanca, type Publicacao, type Rascunho, type ResumoDoRascunho, type VersaoDaImagem,
 } from "@/lib/domain/anuncio/rascunho";
 
 /**
@@ -31,7 +31,7 @@ export function novoId(): string {
   return [...randomBytes(20)].map((b) => ABC[b % ABC.length]).join("");
 }
 
-export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | "trabalhando" };
+export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | "trabalhando" | "publicando" | "publicacao_em_duvida" };
 
 // ── rascunho ────────────────────────────────────────────────────────────
 
@@ -192,4 +192,61 @@ export async function falharTrabalho(db: Firestore, id: string, n: NumeroDaImage
 export async function gravarConferencia(db: Firestore, id: string, n: NumeroDaImagem, versao: string, c: ConferenciaDaImagem): Promise<void> {
   if (!idLimpo(versao)) return;
   await db.collection(COLECAO).doc(id).update({ [`imagens.${chaveDoSlot(n)}.versoes.${versao}.conferencia`]: c });
+}
+
+// ── publicação ──────────────────────────────────────────────────────────
+
+/**
+ * Só uma publicação por vez, e nunca duas do mesmo anúncio sem alguém olhar.
+ *
+ * Se a tentativa anterior morreu no meio (ou o ML não respondeu), o anúncio
+ * pode já existir lá: aí só publica de novo com `mesmoAssim`, depois que a
+ * pessoa conferiu.
+ */
+export async function comecarPublicacao(db: Firestore, id: string, por: string, agora: number, mesmoAssim = false): Promise<Rascunho | Recusa> {
+  const ref = db.collection(COLECAO).doc(id);
+  return db.runTransaction(async (tx): Promise<Rascunho | Recusa> => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { recusa: "nao_existe" };
+    const r = lerRascunho(id, snap.data());
+    if (r.situacao === "publicado" || (r.canais.length > 0 && !canaisQueFaltam(r).length)) return { recusa: "ja_publicado" };
+    const t = r.publicando;
+    if (t && !t.duvida && agora - t.desde < TRABALHO_VENCE_MS) return { recusa: "publicando" };
+    if (t && !mesmoAssim) return { recusa: "publicacao_em_duvida" };
+    tx.update(ref, { publicando: { desde: agora, por } });
+    return { ...r, publicando: { desde: agora, por } };
+  });
+}
+
+/** Gravado assim que o ML cria cada anúncio: se o resto falhar, o próximo clique não cria outro. */
+export async function registrarPublicacao(db: Firestore, id: string, p: Publicacao): Promise<void> {
+  await db.collection(COLECAO).doc(id).update({ publicacoes: FieldValue.arrayUnion(p), atualizadoEm: p.em, atualizadoPor: p.por });
+}
+
+/** Troca a publicação por ela mesma com os avisos do que não deu certo depois. */
+export async function anotarAvisos(db: Firestore, id: string, mlb: string, avisos: readonly string[]): Promise<void> {
+  if (!avisos.length) return;
+  const r = await buscarRascunho(db, id);
+  if (r) await db.collection(COLECAO).doc(id).update({ publicacoes: r.publicacoes.map((p) => (p.mlb === mlb ? { ...p, avisos: [...avisos] } : p)) });
+}
+
+export async function terminarPublicacao(db: Firestore, id: string, por: string, agora: number, duvida?: string): Promise<Rascunho | null> {
+  const r = await buscarRascunho(db, id);
+  if (!r) return null;
+  const acabou = r.publicacoes.length > 0 && !canaisQueFaltam(r).length;
+  await db.collection(COLECAO).doc(id).update({ publicando: duvida ? { desde: agora, por, duvida } : null, ...(acabou ? { situacao: "publicado" } : {}), atualizadoEm: agora, atualizadoPor: por });
+  return buscarRascunho(db, id);
+}
+
+/** Depois de publicado, ficam as fotos reais e as imagens que foram pro anúncio. */
+export async function apagarVersoesSobrando(db: Firestore, r: Rascunho): Promise<number> {
+  const campos: Record<string, unknown> = {}, ids: string[] = [];
+  for (const [n, slot] of Object.entries(r.imagens)) for (const v of slot.versoes) if (v.id !== slot.escolhida) {
+    ids.push(v.id);
+    campos[`imagens.${chaveDoSlot(Number(n))}.versoes.${v.id}`] = FieldValue.delete();
+  }
+  if (!ids.length) return 0;
+  await db.collection(COLECAO).doc(r.id).update(campos);
+  for (const id of ids) await apagarBytes(db, id);
+  return ids.length;
 }

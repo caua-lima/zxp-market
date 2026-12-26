@@ -8,6 +8,8 @@ const MOTIVO: Record<Recusa["recusa"], { status: number; texto: string }> = {
   ja_publicado: { status: 409, texto: "Este anúncio já foi publicado. Pra fazer outro parecido, use Duplicar." },
   muitas_fotos: { status: 400, texto: "São no máximo 6 fotos. Tire uma antes de pôr outra." },
   trabalhando: { status: 409, texto: "Esta imagem já está sendo gerada. Espere terminar." },
+  publicando: { status: 409, texto: "Este anúncio está sendo publicado agora. Espere terminar." },
+  publicacao_em_duvida: { status: 409, texto: "A última tentativa parou no meio, e o anúncio pode ter sido criado. Confira em Anúncios, no Mercado Livre, antes de publicar de novo." },
 };
 
 export const erro = (status: number, codigo: string, texto: string, extra: object = {}) =>
