@@ -105,17 +105,30 @@ function dimensoes(p: Pergunta, atributos: readonly AtributoLido[]): string {
   return `${tem.map((x) => br(x.cm!)).join(" x ")} cm${pedidas ? "" : ` (${tem.map((x) => x.l[0].toUpperCase()).join(" x ")})`}`;
 }
 
-/** "34 ao 40": o Mercado Livre guarda o menor e o maior número em campos separados. */
+const PEDE_NUMERACAO = /^numeracao\b/;
+const DIZ_NUMERACAO = /^(?:tamanho|numeracao|indicacao|calcado|calca|veste|serve|atende|pes?)\b/;
+const pedeNumeracao = (p: Pergunta) => p.nomes.some((n) => PEDE_NUMERACAO.test(simples(n)));
+
+/** "34 ao 40": escrito numa linha só, ou com o menor e o maior em campos separados, como o Mercado Livre guarda. */
 function numeracao(p: Pergunta, atributos: readonly AtributoLido[]): string {
-  if (!p.nomes.some((n) => /^(?:tamanho|numeracao)\b/.test(simples(n)))) return "";
-  const numero = (re: RegExp) => { const v = atributos.find((a) => re.test(simples(a.nome)))?.valor ?? "", n = Number(v.match(/\d+/)?.[0]); return n >= 15 && n <= 50 ? n : 0; };
-  const de = numero(/^tamanho minimo d[eo] calcado$/), ate = numero(/^tamanho maximo d[eo] calcado$/);
-  return de && ate ? (de === ate ? String(de) : `${de} ao ${ate}`) : "";
+  if (!pedeNumeracao(p) && !p.nomes.some((n) => /^tamanho\b/.test(simples(n)))) return "";
+  const dePe = (v: unknown) => { const n = Number(v); return n >= 15 && n <= 50 ? n : 0; };
+  const faixa = (de: number, ate: number) => (de && ate && de <= ate ? (de === ate ? String(de) : `${de} ao ${ate}`) : "");
+  const campo = (re: RegExp) => dePe(atributos.find((a) => re.test(simples(a.nome)))?.valor.match(/\d+/)?.[0]);
+  const separados = faixa(campo(/^tamanho minimo d[eo] calcado$/), campo(/^tamanho maximo d[eo] calcado$/));
+  if (separados) return separados;
+  for (const a of atributos) {
+    const m = DIZ_NUMERACAO.test(simples(a.nome)) ? a.valor.match(/\b(\d{2})\s*(?:a|ao|até|-|–|\/)\s*(\d{2})\b(?!\s*(?:cm|mm))/i) : null;
+    const lida = m ? faixa(dePe(m[1]), dePe(m[2])) : "";
+    if (lida) return lida;
+  }
+  return "";
 }
 
 function responder(p: Pergunta, atributos: readonly AtributoLido[]): string {
   const varias = dimensoes(p, atributos) || numeracao(p, atributos);
-  if (varias) return varias;
+  // "Tamanho: Único" não diz que numeração atende.
+  if (varias || pedeNumeracao(p)) return varias;
   const emMicras = p.nomes.some((n) => /\bmicras?\b|\bmicragem\b/.test(simples(n)));
   for (const a of atributos) { const v = diz(p.nomes, a.nome) ? valorDe(a, emMicras) : ""; if (v) return v; }
   return "";

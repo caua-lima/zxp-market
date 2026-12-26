@@ -37,11 +37,19 @@ describe("medidas e numeração em mais de um campo", () => {
   it("sem dizer quais, diz os lados", () => {
     expect(valores(pede("- Dimensões: [CONFIRMAR: medidas aprox.]"), fonte("ficha", { Comprimento: "220 mm", Largura: "90 mm" }))).toEqual(["22 x 9 cm (C x L)"]);
   });
+  it("numeração é número: \"Único\" não diz que pé serve", () => {
+    const p = pede("- Tamanho: [CONFIRMAR: numeração atendida]");
+    expect(valores(p, fonte("ficha", { Tamanho: "Único" }))).toEqual([null]);
+    expect(valores(p, fonte("ficha", { Tamanho: "Único", "Indicação aproximada": "33 ao 39" }))).toEqual(["33 ao 39"]);
+    expect(valores(p, fonte("ficha", { Tamanho: "35-42" }))).toEqual(["35 ao 42"]);
+    expect(valores(p, fonte("ficha", { Tamanho: "20 a 25 cm" }))).toEqual([null]);
+  });
   it("menor e maior número do calçado viram uma resposta", () => {
     const p = pede("- Tamanho: [CONFIRMAR: numeração atendida]");
     expect(valores(p, fonte("ficha", { "Tamanho mínimo de calçado": "34", "Tamanho máximo de calçado": "40" }))).toEqual(["34 ao 40"]);
-    expect(valores(p, fonte("ficha", { "Tamanho da calcanheira": "Único" }))).toEqual(["Único"]);
-    expect(valores(p, fonte("ficha", { "Tamanho das bolhas": "10 mm" }))).toEqual([null]);
+    const tamanho = pede("- Tamanho: [CONFIRMAR: tamanho]");
+    expect(valores(tamanho, fonte("ficha", { "Tamanho da calcanheira": "Único" }))).toEqual(["Único"]);
+    expect(valores(tamanho, fonte("ficha", { "Tamanho das bolhas": "10 mm" }))).toEqual([null]);
   });
 });
 
