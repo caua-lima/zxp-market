@@ -1,0 +1,128 @@
+# Criar anúncio: da foto ao anúncio pausado no Mercado Livre
+
+A aba **Criar anúncio** monta um anúncio em seis passos (Produto, Ficha, Textos,
+Imagens, Preço, Publicar) e o coloca **pausado** no Mercado Livre. No fim da mesma
+tela, o dono confere e conserta as descrições que já estão no ar.
+
+> **O app escreve no Mercado Livre em três momentos, e só com o clique do dono:**
+> **Publicar pausado** (cria o anúncio, com estoque 0), **Aplicar** (troca a
+> descrição de um anúncio que já existe) e **Voltar ao texto de antes**. O resto só
+> lê. Nenhum teste publica nem troca nada de verdade.
+
+## Quem faz o quê
+
+| | Dono | Sócio | Colaborador |
+|---|---|---|---|
+| Montar (produto, ficha, textos, imagens) | sim | sim | sim |
+| Ver e definir preço | sim | sim | não |
+| Ligar o ChatGPT automático e o limite do mês | sim | não | não |
+| Publicar, e corrigir o que está no ar | sim | não | não |
+
+O papel "Partner" (só as vendas ao vivo) não entra na aba. As capacidades são
+`criar_anuncio` e `publicar_anuncio` (`lib/domain/capacidades.ts`). O servidor tira o
+preço da resposta de quem não vê o financeiro (`semPreco`). Quando a equipe marca como
+pronto, o dono recebe um aviso (`lib/anuncio-novo/avisar-pronto.ts`).
+
+A equipe usa a página `/anuncios`; o painel usa `/?tab=criar-anuncio&item={id}`. As
+duas mostram o mesmo componente (`components/tabs/CriarAnuncioTab.tsx`).
+
+## As regras que não podem cair
+
+1. **Dado só vira fato quando uma pessoa confirma.** A IA olha a foto e sugere. O que
+   ninguém confirmou não entra na descrição, na ficha nem na imagem (`dados.ts`).
+2. **Conta e regra são código, não IA.** O campo Modelo, a ordem da descrição, o preço
+   e os limites de letras são calculados aqui. A IA só escreve frases e sugere palavras.
+3. **Preço, custo e margem nunca vão pra OpenAI.** Um teste cobra isso dos pedidos.
+4. **O produto da imagem é o da foto.** Toda imagem sai da foto principal, e depois é
+   comparada com ela. A comparação avisa; quem decide é a pessoa, que marca "Olhei as
+   imagens uma por uma" antes de publicar.
+5. **Margem mínima de 10%**, sem cupom na conta (`preco.ts`).
+6. **Nada de promessa de saúde.** Dizer que previne ou trata doença trava como erro
+   grave; efeito no corpo é aviso, e a pessoa decide frase por frase (`saude.ts`).
+
+A mesma conferência (`conferencia.ts`) roda na tela e de novo no servidor, antes de
+marcar como pronto e antes de publicar.
+
+## Os dois caminhos da IA
+
+O pedido e a leitura da resposta são os mesmos nos dois (`pedidos.ts`, `ia.ts`).
+
+- **Automático:** precisa de uma chave da OpenAI, que é cobrada à parte do ChatGPT
+  Plus. O dono cola a chave na tela; ela é testada, guardada cifrada em
+  `ia_config/openai` e nunca volta pra tela. O Dash soma o que gastou no mês e para
+  no limite escolhido. `OPENAI_API_KEY` na Vercel também serve.
+- **Copiando e colando:** o botão copia o pedido pronto, a pessoa cola no ChatGPT com
+  a foto e traz a resposta (ou a imagem) de volta. Não usa login nem token do ChatGPT:
+  os termos da OpenAI não permitem.
+
+| Tarefa | Modelo | Onde |
+|---|---|---|
+| Ler as fotos, escrever, conferir a imagem | `gpt-6.2-sol`, resposta em formato fixo | `POST /v1/responses` |
+| Gerar e ajustar imagem (1200 × 1536) | `gpt-image-2.6-sunburst` | `POST /v1/images/edits` |
+
+Todas as chamadas vão com `store: false`. Os modelos e os preços ficam em
+`lib/domain/anuncio/custo-ia.ts`: mudou na OpenAI, é lá que se troca.
+
+Cada imagem é uma chamada própria, porque leva até dois minutos e a função da Vercel
+morre em 300 s. O resultado é gravado pelo servidor: fechar a página não perde nada.
+No máximo quatro saem ao mesmo tempo (`fila.ts`).
+
+## Publicar
+
+A rota confere tudo de novo, e `lib/ml/publicar-anuncio.ts` segue nesta ordem:
+
+1. Tranca o rascunho, pra dois cliques não criarem dois anúncios.
+2. Sobe as imagens.
+3. Pergunta ao ML se ele aceita (`POST /items/validate`, que não publica nada).
+4. Cria o anúncio com `available_quantity: 0`, que nasce pausado.
+5. Manda a descrição, confere se o campo Modelo não foi cortado e liga o anúncio ao
+   produto do Estoque, pra venda já entrar com custo. O que falhar aqui vira aviso na
+   tela: o anúncio já existe.
+
+O botão "Perguntar ao Mercado Livre se está tudo certo" faz só o passo 3, e pede pro ML
+olhar a capa.
+
+Se a resposta da criação não chegar, o Dash **não tenta de novo sozinho**: marca a
+dúvida e pede pra pessoa olhar no ML antes. Repetir poderia criar um segundo anúncio.
+
+**Full e Agências são dois anúncios**, com SKU e título diferentes. A loja usa User
+Products: o ML recebe `family_name`, monta o título final e junta no mesmo produto (e
+no mesmo estoque) quem tiver nome e atributos iguais. Já outra cor ou sabor é o
+contrário: o título fica igual, pra aparecer na mesma página.
+
+## Descrições que já estão no ar
+
+**Conferir agora** lê os anúncios em lote (20 por chamada) e uma descrição por
+anúncio. Fica guardado só o resultado (`anuncios_no_ar`), sem o texto: abrir a tela
+não lê o Mercado Livre.
+
+Abrir um anúncio lê a descrição na hora e já mostra a corrigida (`corrigirDescricao`):
+tira `**`, `##`, emoji e contato, arruma as listas, tira promessa contra doença e
+pergunta o que ficou como `[CONFIRMAR]`. Anúncio de catálogo sem texto próprio começa
+pelo texto do catálogo do ML.
+
+**Aplicar** relê a descrição antes de trocar. Se alguém mudou o texto no meio, não
+troca. O texto de antes fica guardado pra voltar, e uma troca recusada não mexe nele.
+
+## Onde fica guardado
+
+Tudo fechado nas regras do Firestore: só o servidor lê e grava.
+
+| Coleção | O que tem |
+|---|---|
+| `anuncios_novos` | O rascunho, só texto. Cada gravação troca só o pedaço que mudou |
+| `anuncios_novos_imagens` | Fotos e imagens, em pedaços de até 900 KB |
+| `anuncios_no_ar` | O resultado da última conferência e os textos trocados |
+| `ia_config` | A chave cifrada, o limite e o gasto de cada mês |
+
+## Onde mexer
+
+| Pra mudar | Arquivo |
+|---|---|
+| O que cada imagem mostra, o estilo e as travas do pedido | `lib/domain/anuncio/imagens.ts` |
+| As seções da descrição e a correção automática | `lib/domain/anuncio/descricao.ts` |
+| Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
+| O que é promessa de saúde | `lib/domain/anuncio/saude.ts` |
+| O que impede de publicar e o que só avisa | `lib/domain/anuncio/conferencia.ts` |
+| O que vai pro ML e a tradução dos erros dele | `lib/domain/anuncio/publicacao.ts` |
+| As respostas do botão de ajuda | `lib/domain/ajuda.ts` |
