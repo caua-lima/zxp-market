@@ -1,0 +1,134 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import MenuDeAcoes from "@/components/MenuDeAcoes";
+import { conferirAnuncio, PASSOS, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
+import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
+import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
+import { api, type CategoriaDaTela, type EstadoDaIA, type PodeNaTela } from "./api";
+import { MontagemCtx, type Montagem as DadosDaMontagem } from "./contexto";
+import { abrirOficina, useOficina } from "./oficina";
+import { PassoFicha } from "./PassoFicha";
+import { PassoImagens } from "./PassoImagens";
+import { PassoPreco } from "./PassoPreco";
+import { PassoProduto } from "./PassoProduto";
+import { PassoPublicar } from "./PassoPublicar";
+import { PassoTextos } from "./PassoTextos";
+import s from "./anuncio.module.css";
+
+const TELA: Record<Passo, () => React.ReactNode> = { produto: PassoProduto, ficha: PassoFicha, textos: PassoTextos, imagens: PassoImagens, preco: PassoPreco, publicar: PassoPublicar };
+const SALVO = { salvo: "Salvo", salvando: "Salvando…" } as const;
+
+type DaMontagem = {
+  inicial: Rascunho; pode: PodeNaTela; ia: EstadoDaIA; produtos?: ProdutoParaAnunciar[];
+  /** Recebe o anúncio como está na tela, pra lista não precisar ler de novo. */
+  aoVoltar: (anuncio: Rascunho) => void; aoDuplicar: (anuncio: Rascunho) => void; aoApagar: (anuncio: Rascunho) => void; ligarIA?: () => void;
+};
+
+/** O anúncio aberto: seis passos em qualquer ordem, tudo salvo sozinho. */
+export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, aoApagar, ligarIA }: DaMontagem) {
+  const [oficina] = useState(() => abrirOficina(inicial, pode));
+  const { anuncio, salvo, textos, imagens, andamento } = useOficina(oficina);
+  const categoria = useCategoria(anuncio.categoria?.id ?? "");
+  const conferencia = useMemo(() => conferirAnuncio(anuncio, categoria.lida?.ficha ?? null), [anuncio, categoria.lida]);
+  const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
+  const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(conferencia, pode)));
+  const topo = useRef<HTMLDivElement>(null);
+
+  const irPara = (p: Passo) => { setPasso(p); topo.current?.scrollIntoView({ block: "start" }); };
+  const i = PASSOS.findIndex((p) => p.id === passo), antes = PASSOS[i - 1], depois = PASSOS[i + 1], Tela = TELA[publicado ? "publicar" : passo];
+
+  const dados: DadosDaMontagem = {
+    oficina, anuncio, pode, ia, produtos, categoria, conferencia: naVisao, textos, imagens, andamento, ligarIA, irPara,
+    mudar: oficina.salvador.mudar, mudarProduto: (campos) => oficina.salvador.mudar({ campos }), duplicar: () => aoDuplicar(anuncio),
+  };
+  return (
+    <MontagemCtx.Provider value={dados}>
+      <div className={s.montagem} ref={topo}>
+        <div className={s.topo}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => aoVoltar(anuncio)}>‹ Anúncios</button>
+          {anuncio.miniatura && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className={s.topoFoto} src={anuncio.miniatura} alt="" />
+          )}
+          <div className={s.topoNome}>
+            <h2>{anuncio.produto.nome || "Anúncio novo"}</h2>
+            {publicado
+              ? <span className={s.salvo}>Publicado</span>
+              : <span className={s.salvo} data-situacao={salvo.situacao} role="status">{salvo.situacao === "falhou" ? `Ainda não salvou: ${salvo.erro} Tentando de novo…` : salvo.situacao === "parado" ? salvo.erro : SALVO[salvo.situacao]}</span>}
+          </div>
+          <div className={s.topoAcoes}>
+            <MenuDeAcoes className="btn btn-ghost btn-sm" rotuloAcessivel="Mais ações deste anúncio" itens={[
+              { rotulo: "Duplicar pra outra cor ou sabor", onClick: () => aoDuplicar(anuncio) },
+              { rotulo: "Apagar este anúncio", perigo: true, onClick: () => aoApagar(anuncio) },
+            ]} />
+          </div>
+        </div>
+
+        {!publicado && (
+          <nav aria-label="Passos do anúncio">
+            <ol className={s.trilha}>
+              {PASSOS.map((p, k) => {
+                const { estado, texto } = situacaoDoPasso(p.id, naVisao, anuncio, pode);
+                return (
+                  <li key={p.id}>
+                    <button type="button" className={s.passo} aria-current={p.id === passo ? "step" : undefined} data-estado={estado} onClick={() => irPara(p.id)}>
+                      <span className={s.passoNumero} aria-hidden="true">{estado === "feito" ? "✓" : k + 1}</span>
+                      <span className={s.passoTexto}><span className={s.passoNome}>{p.id === "publicar" && !pode.publicar ? "Revisar" : p.nome}</span><span className={s.passoFalta}>{texto}</span></span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
+
+        <Tela />
+
+        {!publicado && (
+          <div className={s.rodape}>
+            {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
+            <span className={s.rodapeTexto}>{oQueFalta(naVisao, passo)}</span>
+            {depois && <button type="button" className="btn btn-primary" onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
+          </div>
+        )}
+      </div>
+    </MontagemCtx.Provider>
+  );
+}
+
+/** A ficha da categoria escolhida, lida do Mercado Livre. */
+function useCategoria(id: string) {
+  const [lida, setLida] = useState<{ id: string; dados: CategoriaDaTela | null; erro: string }>({ id: "", dados: null, erro: "" });
+  const [vez, setVez] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let vale = true;
+    api.categoria(id).then((dados) => { if (vale) setLida({ id, dados, erro: "" }); }, (e: Error) => { if (vale) setLida({ id, dados: null, erro: e.message }); });
+    return () => { vale = false; };
+  }, [id, vez]);
+  const desta = lida.id === id;
+  return useMemo(() => ({ lida: desta ? lida.dados : null, erro: desta ? lida.erro : "", lendo: Boolean(id) && !desta, tentar: () => { setLida({ id: "", dados: null, erro: "" }); setVez((v) => v + 1); } }), [desta, id, lida]);
+}
+
+/** Enquanto a ficha chega, "não consegui ler" ainda não é verdade. */
+const comoAPessoaVe = (c: Conferencia, lendo: boolean): Conferencia => (lendo ? { ...c, passos: { ...c.passos, ficha: c.passos.ficha.filter((a) => a.codigo !== "ficha_carregando") } } : c);
+
+const bloqueios = (c: Conferencia, p: Passo) => c.passos[p].filter((a) => a.nivel === "bloqueia").length;
+
+/** Abre onde a pessoa tem algo a fazer. Preço, só pra quem define. */
+const primeiroComAlgo = (c: Conferencia, pode: PodeNaTela): Passo => PASSOS.find((p) => bloqueios(c, p.id) && (p.id !== "preco" || pode.preco))?.id ?? "publicar";
+
+function situacaoDoPasso(p: Passo, c: Conferencia, r: Rascunho, pode: PodeNaTela): { estado?: "feito" | "avisos"; texto: string } {
+  if (p === "preco" && !pode.preco) return r.precoDefinido ? { estado: "feito", texto: "Definido" } : { texto: "Com o dono" };
+  if (p === "publicar" && !pode.publicar && r.situacao === "pronto") return { estado: "feito", texto: "Entregue" };
+  const falta = bloqueios(c, p), avisos = c.passos[p].length - falta;
+  if (falta) return { texto: `${falta} a fazer` };
+  return avisos ? { estado: "avisos", texto: `${avisos} pra melhorar` } : { estado: "feito", texto: "Pronto" };
+}
+
+function oQueFalta(c: Conferencia, p: Passo): React.ReactNode {
+  const falta = c.passos[p].filter((a) => a.nivel === "bloqueia");
+  if (!falta.length) return <><b>Este passo está pronto.</b>{c.passos[p].length > 0 && " Dá pra melhorar, mas não impede."}</>;
+  return <><b>{falta.length === 1 ? "Falta 1 coisa:" : `Faltam ${falta.length} coisas:`}</b> {falta[0].texto}</>;
+}
