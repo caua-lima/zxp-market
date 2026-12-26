@@ -61,12 +61,23 @@ describe("pedido do anúncio", () => {
     const p = pedidoDoAnuncio({ ...entrada, refazer: { parte: "imagens", imagem: 3, pedido: "mostre numa grade" } });
     expect(p).toContain("Refaça só o roteiro das imagens, e só a imagem 3. O que a pessoa pediu: mostre numa grade");
   });
+  it("refazer um pedaço leva a estratégia pronta; escrever tudo pede uma nova", () => {
+    const estrategia = lerAnuncio({ estrategia: { conceito: "Sempre gelada", tom: "Direto e animado", vocabulario: ["treino", "correria"], argumentos: ["Não vaza", "Cabe na bolsa"], objecoes: [{ objecao: "Vaza?", resposta: "Garrafa deitada" }] } })!.estrategia;
+    const p = pedidoDoAnuncio({ ...entrada, estrategia, refazer: { parte: "titulos" } });
+    expect(p).toContain("ESTRATÉGIA JÁ DEFINIDA (siga ela; se contrariar os dados confirmados, valem os dados)\n- Ideia central: Sempre gelada\n- Tom: Direto e animado\n- Palavras que conectam: treino, correria\n- Argumentos, em ordem: Não vaza; Cabe na bolsa\n- Objeções: Vaza? → Garrafa deitada\n");
+    expect(p).not.toContain("COMO USAR A ESTRATÉGIA");
+    const tudo = pedidoDoAnuncio({ ...entrada, estrategia });
+    expect(tudo).toContain("COMO USAR A ESTRATÉGIA");
+    expect(tudo).not.toContain("Sempre gelada");
+    // Rascunho escrito fora do Dash não tem estratégia: o pedido sai sem o bloco.
+    expect(pedidoDoAnuncio({ ...entrada, estrategia: null, refazer: { parte: "titulos" } })).not.toContain("ESTRATÉGIA");
+  });
 });
 
 describe("lerAnuncio", () => {
   it("lê a resposta completa e limpa o que vier torto", () => {
     const a = lerAnuncio({
-      estrategia: { conceito: "Bebida sempre certa", objecoes: [{ objecao: "Vaza?", solucaoVisual: "Garrafa deitada" }, {}] },
+      estrategia: { conceito: "Bebida sempre certa", objecoes: [{ objecao: "Vaza?", solucaoVisual: "Garrafa deitada" }, {}], jornada: { descoberta: "Vê na busca", outra: "x" } },
       titulos: ["Garrafa Térmica Inox Preta 500ml Com Tampa De Rosca Modelo Academia Trabalho", "Garrafa Térmica Inox Preta 500ml Tampa De Rosca Academia", 7],
       palavras: ["squeeze", "cantil, copo", "squeeze"],
       descricao: { abertura: "Garrafa!", beneficios: ["Leve", "Leve", ""], perguntas: [{ pergunta: "Vaza?", resposta: "Não!" }, { p: "Sem resposta" }] },
@@ -79,6 +90,8 @@ describe("lerAnuncio", () => {
     expect(a?.imagens[1]?.titulo).toBe("");
     expect(a?.imagens[4]?.itens).toEqual(["a", "b", "c"]);
     expect(a?.estrategia?.objecoes).toEqual([{ objecao: "Vaza?", resposta: "Garrafa deitada" }]);
+    // Etapa que não veio fica vazia, e rascunho de antes de a jornada existir também abre.
+    expect(a?.estrategia).toMatchObject({ tom: "", vocabulario: [], jornada: { descoberta: "Vê na busca", comparacao: "", validacao: "", decisao: "" } });
   });
   it("aceita só um pedaço e recusa o que não é anúncio", () => {
     expect(lerAnuncio({ titulos: ["Garrafa Térmica Inox"] })?.titulos).toHaveLength(1);

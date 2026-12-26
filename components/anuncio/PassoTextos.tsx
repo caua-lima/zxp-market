@@ -6,7 +6,7 @@ import { especificacoes } from "@/lib/domain/anuncio/conferencia";
 import { aceitarSobra, sobrasDaCopia, trocarSobra } from "@/lib/domain/anuncio/copia";
 import { aConfirmar } from "@/lib/domain/anuncio/dados";
 import { lerPerguntas, montarDescricao, perguntasEmLinhas } from "@/lib/domain/anuncio/descricao";
-import { ESQUEMA_DO_ANUNCIO, esquemaDaParte, lerAnuncio, pedidoDoAnuncio, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
+import { ESQUEMA_DO_ANUNCIO, esquemaDaParte, ETAPAS_DA_COMPRA, lerAnuncio, pedidoDoAnuncio, type EtapaDaCompra, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
 import { juntarAnuncio } from "@/lib/domain/anuncio/juntar";
 import { montarModelo, ROTULO_FORA } from "@/lib/domain/anuncio/modelo";
 import { entradaDoAnuncio } from "@/lib/domain/anuncio/pedidos";
@@ -83,9 +83,17 @@ export function Refazer({ parte, imagem, titulo, exemplo }: { parte: ParteDoAnun
   );
 }
 
+const NOME_DA_ETAPA: Record<EtapaDaCompra, string> = { descoberta: "Descobre", comparacao: "Compara", validacao: "Confere", decisao: "Decide" };
+
 function Estrategia() {
   const e = useMontagem().anuncio.estrategia!;
-  const itens: [string, string | string[]][] = [["Ideia central", e.conceito], ["Quem compra", e.persona || e.publico], ["A dor que resolve", e.dor], ["Por que este produto", e.propostaDeValor], ["Argumentos, em ordem", e.argumentos], ["O que trava a compra", e.objecoes.map((o) => `${o.objecao} → ${o.resposta}`)], ["Dúvidas antes de comprar", e.duvidas], ["Onde dá pra ser melhor que a referência", e.referencia.oportunidades]];
+  const itens: [string, string | string[]][] = [
+    ["Ideia central", e.conceito], ["Por que este produto", e.propostaDeValor], ["Quem compra", e.persona || e.publico], ["A dor que resolve", e.dor],
+    ["Como falar com essa pessoa", [e.tom, e.vocabulario.join(", ")].filter(Boolean)], ["O que ela quer", e.desejos],
+    ["O caminho até a compra", ETAPAS_DA_COMPRA.filter((etapa) => e.jornada[etapa]).map((etapa) => `${NOME_DA_ETAPA[etapa]}: ${e.jornada[etapa]}`)],
+    ["O que trava a compra", e.objecoes.map((o) => `${o.objecao} → ${o.resposta}`)], ["Dúvidas antes de comprar", e.duvidas],
+    ["Argumentos, em ordem", e.argumentos], ["Gatilhos que combinam", e.gatilhos], ["Onde dá pra ser melhor que a referência", e.referencia.oportunidades],
+  ];
   return (
     <details className={s.dobra}>
       <summary>Ver como a IA pensou o anúncio</summary>

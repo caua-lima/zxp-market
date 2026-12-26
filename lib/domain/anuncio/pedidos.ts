@@ -19,6 +19,6 @@ export function entradaDoAnuncio(r: Rascunho, refazer?: { parte: ParteDoAnuncio;
   return {
     nome: r.produto.nome, marca: r.produto.marca, descricaoVisual: r.produto.descricaoVisual, dados: r.dados, acompanha: r.acompanha,
     referencia: r.produto.referencia, limiteTitulo: r.categoria?.limiteTitulo,
-    ...(refazer ? { refazer: { ...refazer, atual: montarTudo(r, refazer.parte, refazer.imagem) } } : {}),
+    ...(refazer ? { estrategia: r.estrategia, refazer: { ...refazer, atual: montarTudo(r, refazer.parte, refazer.imagem) } } : {}),
   };
 }
