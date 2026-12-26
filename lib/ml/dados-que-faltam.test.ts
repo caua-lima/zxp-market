@@ -70,7 +70,9 @@ describe("procurar os dados que faltam", () => {
   it("guarda pelo texto: abrir de novo não procura outra vez, e texto mudado procura", async () => {
     await procurar();
     pedidos.length = 0;
-    expect(valores((await dadosGuardados(banco.db, `${TEXTO}\r\n`))!)[0]).toBe("ficha: Aço inoxidável");
+    expect(valores((await dadosGuardados(banco.db, `${TEXTO}\r\n`, 200))!)[0]).toBe("ficha: Aço inoxidável");
+    // Falta a altura: semanas depois vale olhar de novo.
+    expect(await dadosGuardados(banco.db, TEXTO)).toBeNull();
     expect(await dadosGuardados(banco.db, `${TEXTO}\n- Cor: [CONFIRMAR: cor]`)).toBeNull();
     expect(await dadosGuardados(banco.db, "Texto sem nada faltando")).toBeNull();
     expect(pedidos).toEqual([]);

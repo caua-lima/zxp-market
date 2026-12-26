@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { acharDados, ehParecido, emComum, lerDadosDaDescricao, linhasComoFicha, linkSeguro, mesmoTipo, semDados, type AtributoLido, type DadosDaDescricao, type FonteDeDados } from "@/lib/domain/anuncio/achar-dados";
+import { acharDados, aindaVale, ehParecido, emComum, lerDadosDaDescricao, linhasComoFicha, linkSeguro, mesmoTipo, semDados, type AtributoLido, type DadosDaDescricao, type FonteDeDados } from "@/lib/domain/anuncio/achar-dados";
 import { perguntasDasLacunas, type Pergunta } from "@/lib/domain/anuncio/dados-que-faltam";
 import { lacunasDaDescricao } from "@/lib/domain/anuncio/descricao";
 import { palavrasDe, PALAVRAS_SOLTAS, semAcento } from "@/lib/domain/anuncio/palavras";
@@ -22,9 +22,9 @@ const MAX_IRMAOS = 3, MAX_PARECIDOS = 8, MAX_ATRIBUTOS = 40;
 export const perguntasDoTexto = (texto: string): Pergunta[] => perguntasDasLacunas(lacunasDaDescricao(texto));
 const documento = (db: Firestore, texto: string) => db.collection(COLECAO).doc(`dados_${marcaDe(texto)}`);
 
-export async function dadosGuardados(db: Firestore, texto: string): Promise<DadosDaDescricao | null> {
-  const perguntas = perguntasDoTexto(texto);
-  return perguntas.length ? lerDadosDaDescricao((await documento(db, texto).get()).data(), perguntas.length) : null;
+export async function dadosGuardados(db: Firestore, texto: string, agora = Date.now()): Promise<DadosDaDescricao | null> {
+  const perguntas = perguntasDoTexto(texto), d = perguntas.length ? lerDadosDaDescricao((await documento(db, texto).get()).data(), perguntas.length) : null;
+  return d && aindaVale(d, agora) ? d : null;
 }
 export async function guardarDados(db: Firestore, texto: string, d: DadosDaDescricao): Promise<DadosDaDescricao> {
   await documento(db, texto).set(JSON.parse(JSON.stringify(d)) as Bruto);

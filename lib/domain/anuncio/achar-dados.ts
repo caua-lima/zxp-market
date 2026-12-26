@@ -221,6 +221,10 @@ export function origemEmPalavras(d: DadoAchado): string {
 
 // ── o que fica guardado ─────────────────────────────────────────────────
 
+/** Sobe quando o jeito de procurar muda: o que foi achado com o de antes é procurado de novo. */
+export const REGRA_DA_BUSCA = 2;
+const TRES_DIAS = 3 * 24 * 3600_000;
+
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */
 export type DadosDaDescricao = {
   em: number; por: string; dados: (DadoAchado | null)[]; fontes: FonteDeDados[];
@@ -228,8 +232,16 @@ export type DadosDaDescricao = {
   vistos: string[];
   /** Quando a internet já foi pesquisada, pela IA ou pelo ChatGPT. */
   pesquisado: number;
+  regra: number;
 };
-export const semDados = (perguntas: number, por: string, em: number): DadosDaDescricao => ({ em, por, dados: Array.from({ length: perguntas }, () => null), fontes: [], vistos: [], pesquisado: 0 });
+export const semDados = (perguntas: number, por: string, em: number): DadosDaDescricao => ({ em, por, dados: Array.from({ length: perguntas }, () => null), fontes: [], vistos: [], pesquisado: 0, regra: REGRA_DA_BUSCA });
+
+/**
+ * O que está guardado ainda serve? O que veio da internet, sempre: custou crédito
+ * ou o trabalho de alguém. O resto, se faltou dado, é procurado de novo depois de
+ * três dias, porque a ficha pode ter sido preenchida no Mercado Livre.
+ */
+export const aindaVale = (d: DadosDaDescricao, agora: number): boolean => d.pesquisado > 0 || (d.regra === REGRA_DA_BUSCA && (d.dados.every(Boolean) || agora - d.em < TRES_DIAS));
 
 const ORIGENS: ReadonlySet<string> = new Set<OrigemDoAchado>(["ficha", "loja", "catalogo", "internet", "parecidos", "pacote"]);
 const texto = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -250,7 +262,7 @@ export function lerDadosDaDescricao(bruto: unknown, perguntas: number): DadosDaD
     const x = registro(f), origem = String(x.origem), link = linkSeguro(x.link);
     return ORIGENS.has(origem) && origem !== "internet" ? [{ origem: origem as FonteDeDados["origem"], nome: texto(x.nome, 160), ...(link ? { link } : {}), ...(x.outroTamanho === true ? { outroTamanho: true } : {}), atributos: lista(x.atributos).map((a) => ({ nome: texto(registro(a).nome, 80), valor: texto(registro(a).valor, 160) })) }] : [];
   });
-  return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, vistos: lista(b.vistos).map((x) => texto(x, 160)).filter(Boolean), pesquisado: Number(b.pesquisado) || 0 };
+  return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, vistos: lista(b.vistos).map((x) => texto(x, 160)).filter(Boolean), pesquisado: Number(b.pesquisado) || 0, regra: Number(b.regra) || 1 };
 }
 
 /** O que a pesquisa trouxe entra onde faltava. O que é do próprio produto não é trocado por palpite de fora. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharDados, ehParecido, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, origemEmPalavras, type DadoAchado, type FonteDeDados } from "./achar-dados";
+import { acharDados, aindaVale, ehParecido, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
 import { perguntasDasLacunas } from "./dados-que-faltam";
 import { lacunasDaDescricao } from "./descricao";
 
@@ -115,11 +115,18 @@ describe("linhasComoFicha", () => {
 describe("o que fica guardado", () => {
   const dado = (origem: DadoAchado["origem"], aproximado = false, valor = "1 kg"): DadoAchado => ({ valor, origem, aproximado, fonte: "2 produtos parecidos" });
   it("volta igual, e o que não serve é jogado fora", () => {
-    const d = { em: 5, por: "dono@x.com", dados: [dado("ficha"), null], fontes: [fonte("ficha", { Peso: "1 kg" }, "Anúncio", "https://ml/1")], vistos: ["Um", "Dois"], pesquisado: 0 };
+    const d = { em: 5, por: "dono@x.com", dados: [dado("ficha"), null], fontes: [fonte("ficha", { Peso: "1 kg" }, "Anúncio", "https://ml/1")], vistos: ["Um", "Dois"], pesquisado: 0, regra: REGRA_DA_BUSCA };
     expect(lerDadosDaDescricao(JSON.parse(JSON.stringify(d)), 2)).toEqual(d);
     // O texto mudou de tamanho: as respostas não seriam mais das mesmas perguntas.
     expect(lerDadosDaDescricao(d, 3)).toBeNull();
     expect(lerDadosDaDescricao({ em: 5, dados: [{ valor: "x", origem: "chute" }, { ...dado("internet"), link: "javascript:alert(1)" }] }, 2)?.dados).toEqual([null, dado("internet")]);
+  });
+  it("regra antiga ou dado faltando há dias procura de novo; o que veio da internet fica", () => {
+    const d = { ...semDados(2, "dono@x.com", 1_000), dados: [dado("ficha"), null] }, dias = (n: number) => 1_000 + n * 24 * 3600_000;
+    expect([aindaVale(d, dias(1)), aindaVale(d, dias(4)), aindaVale({ ...d, dados: [dado("ficha"), dado("loja")] }, dias(400))]).toEqual([true, false, true]);
+    expect([aindaVale({ ...d, regra: 1 }, dias(0)), aindaVale({ ...d, regra: 1, pesquisado: 5 }, dias(90))]).toEqual([false, true]);
+    // Guardado antes de existir regra.
+    expect(lerDadosDaDescricao({ em: 5, dados: [null] }, 1)?.regra).toBe(1);
   });
   it("a pesquisa completa o vazio e melhora o aproximado, sem trocar o que é do produto", () => {
     const novo = dado("internet", true, "80 g"), exato = dado("internet", false, "82 g");
