@@ -15,6 +15,7 @@ import { PassoPreco } from "./PassoPreco";
 import { PassoProduto } from "./PassoProduto";
 import { PassoPublicar } from "./PassoPublicar";
 import { PassoTextos } from "./PassoTextos";
+import { useAtualAVista } from "./pecas";
 import s from "./anuncio.module.css";
 
 const TELA: Record<Passo, () => React.ReactNode> = { produto: PassoProduto, ficha: PassoFicha, textos: PassoTextos, imagens: PassoImagens, preco: PassoPreco, publicar: PassoPublicar };
@@ -35,7 +36,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
   const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(naVisao, pode)));
   const [manual, abrirManual] = useState("");
-  const topo = useRef<HTMLDivElement>(null);
+  const topo = useRef<HTMLDivElement>(null), trilha = useAtualAVista<HTMLOListElement>(passo);
 
   const irPara = (p: Passo) => { setPasso(p); topo.current?.scrollIntoView({ block: "start" }); };
   const vezDaIA = trabalhoDaIA(passo, anuncio), trabalhando = vezDaIA && (textos.rodando.includes(vezDaIA.tarefa) || textos.esperando.includes(vezDaIA.tarefa));
@@ -77,7 +78,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
 
         {!publicado && (
           <nav aria-label="Passos do anúncio">
-            <ol className={s.trilha}>
+            <ol className={s.trilha} ref={trilha}>
               {PASSOS.map((p, k) => {
                 const { estado, texto } = situacaoDoPasso(p.id, naVisao, anuncio, pode);
                 return (
@@ -147,6 +148,6 @@ function trabalhoDaIA(p: Passo, r: Rascunho): { tarefa: string; rotulo: string; 
 
 function oQueFalta(c: Conferencia, p: Passo): React.ReactNode {
   const falta = c.passos[p].filter((a) => a.nivel === "bloqueia");
-  if (!falta.length) return <><b>Este passo está pronto.</b>{c.passos[p].length > 0 && " Dá pra melhorar, mas não impede."}</>;
+  if (!falta.length) return c.passos[p].length ? <><b>Dá pra seguir.</b> Pra melhorar: {c.passos[p][0].texto}</> : <b>Este passo está pronto.</b>;
   return <><b>{falta.length === 1 ? "Falta 1 coisa:" : `Faltam ${falta.length} coisas:`}</b> {falta[0].texto}</>;
 }

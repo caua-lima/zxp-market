@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Achado } from "@/lib/domain/anuncio/achado";
 import s from "./anuncio.module.css";
 
@@ -11,6 +11,18 @@ import s from "./anuncio.module.css";
  * salvo passa por uma limpeza (espaço no fim, linha vazia), e sem isso o espaço
  * entre duas palavras sumiria no meio da digitação.
  */
+
+/** Numa fileira que rola de lado no celular, deixa o item atual no meio. */
+export function useAtualAVista<T extends HTMLElement>(atual: unknown) {
+  const fileira = useRef<T>(null);
+  useEffect(() => {
+    const f = fileira.current, item = f?.querySelector("[aria-current]");
+    if (!f || !item) return;
+    const a = f.getBoundingClientRect(), b = item.getBoundingClientRect();
+    f.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+  }, [atual]);
+  return fileira;
+}
 
 /** Enquanto a IA reescreve um pedaço ninguém digita nele: o texto novo entraria por cima. */
 export function Travado({ enquanto, children }: { enquanto: boolean; children: ReactNode }) {

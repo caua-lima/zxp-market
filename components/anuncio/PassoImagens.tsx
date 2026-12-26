@@ -9,7 +9,7 @@ import { trabalhando, type SlotDeImagem, type VersaoDaImagem } from "@/lib/domai
 import { api } from "./api";
 import { useMontagem } from "./contexto";
 import { baixarFoto, copiarFoto, imagensDe, lembrarFoto, lerImagemCopiada, prepararFoto, useColarImagem, useFoto } from "./fotos";
-import { Achados, Andando, Campo, CampoLista, Cartao, Escolha, Travado, useAgora } from "./pecas";
+import { Achados, Andando, Campo, CampoLista, Cartao, Escolha, Travado, useAgora, useAtualAVista } from "./pecas";
 import { Refazer } from "./PassoTextos";
 import s from "./anuncio.module.css";
 import m from "./imagens.module.css";
@@ -28,7 +28,7 @@ export function PassoImagens() {
   const { oficina, anuncio, ia, imagens, andamento, conferencia, mudar, irPara } = useMontagem();
   const agora = useAgora();
   const [n, setN] = useState<NumeroDaImagem>(() => IMAGENS.find((t) => !anuncio.imagens[t.n].escolhida)?.n ?? 1);
-  const [manual, setManual] = useState(!ia.ligada);
+  const [manual, setManual] = useState(!ia.ligada), tira = useAtualAVista<HTMLOListElement>(n);
   const [enviando, setEnviando] = useState<NumeroDaImagem | null>(null);
   const [erro, setErro] = useState<{ n: NumeroDaImagem; texto: string } | null>(null);
 
@@ -91,7 +91,7 @@ export function PassoImagens() {
         ) : <p className={s.vazio}>Faça uma por vez pelo ChatGPT: escolha a imagem, copie o pedido e traga o resultado. O estilo muda o pedido, então escolha antes.</p>}
       </Cartao>
 
-      <ol className={m.tira} aria-label="As sete imagens">
+      <ol className={m.tira} ref={tira} aria-label="As sete imagens">
         {IMAGENS.map((t) => <NaTira key={t.n} tipo={t} estado={estadoDe(t.n)} escolhida={anuncio.imagens[t.n].escolhida} atual={t.n === n} aoAbrir={() => setN(t.n)} />)}
       </ol>
 
