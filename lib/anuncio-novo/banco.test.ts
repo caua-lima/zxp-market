@@ -78,6 +78,21 @@ describe("imagens no banco", () => {
     expect((await reler()).imagens[1].versoes.map((v) => v.id)).toEqual([a.id]);
   });
 
+  it("guarda as 8 últimas versões; a que estava em uso não sai sozinha", async () => {
+    const { banco, r, reler } = await novo();
+    const ids: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      // A primeira é a preferida: volta a ser a escolhida antes de cada nova.
+      if (ids[0]) await gravarMudancas(banco.db, r.id, lerMudancas({ escolhidas: { 1: ids[0] } }, { preco: false }), DONO, i);
+      ids.push(((await guardarVersao(banco.db, await reler(), 1, { bytes: new Uint8Array([i]), imagem, origem: "gerada", por: DONO, agora: 100 + i })) as { id: string }).id);
+    }
+    const versoes = (await reler()).imagens[1].versoes.map((v) => v.id);
+    expect(versoes).toHaveLength(8);
+    expect(versoes).toContain(ids[0]);
+    expect(versoes).not.toContain(ids[1]);
+    expect(await buscarImagem(banco.db, ids[1])).toBeNull();
+  });
+
   it("não apaga imagem de outro rascunho", async () => {
     const { banco, r } = await novo();
     const foto = (await guardarFoto(banco.db, r, { bytes: new Uint8Array([1]), imagem, por: EQUIPE, agora: 1 })) as { id: string };

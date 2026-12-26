@@ -5,7 +5,7 @@ import { emPedacos, type ImagemLida } from "@/lib/domain/anuncio/arquivo-imagem"
 import type { ConferenciaDaImagem } from "@/lib/domain/anuncio/ia";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import {
-  chaveDoSlot, idLimpo, lerRascunho, MAX_FOTOS, resumir, trabalhando,
+  chaveDoSlot, idLimpo, lerRascunho, MAX_FOTOS, MAX_VERSOES, resumir, trabalhando,
   type FotoDoProduto, type Mudanca, type Rascunho, type ResumoDoRascunho, type VersaoDaImagem,
 } from "@/lib/domain/anuncio/rascunho";
 
@@ -130,13 +130,22 @@ export async function guardarFoto(db: Firestore, r: Rascunho, e: { bytes: Uint8A
   return foto;
 }
 
-/** Imagem pronta de uma das 7 posições: gerada aqui ou colada do ChatGPT. Entra já escolhida. */
+/**
+ * Imagem pronta de uma das 7 posições: gerada aqui ou colada do ChatGPT. Entra
+ * já escolhida. Passou de 8 versões, sai a mais antiga; a que estava escolhida
+ * até agora nunca sai sozinha, que a pessoa pode querer voltar pra ela.
+ */
 export async function guardarVersao(db: Firestore, r: Rascunho, n: NumeroDaImagem, e: { bytes: Uint8Array; imagem: ImagemLida; origem: VersaoDaImagem["origem"]; por: string; agora: number }): Promise<VersaoDaImagem | Recusa> {
   if (r.situacao === "publicado") return { recusa: "ja_publicado" };
   const id = await guardarBytes(db, { rascunhoId: r.id, bytes: e.bytes, imagem: e.imagem, por: e.por, agora: e.agora });
   const slot = `imagens.${chaveDoSlot(n)}`;
   const dados = { origem: e.origem, em: e.agora, por: e.por, largura: e.imagem.largura, altura: e.imagem.altura };
-  await db.collection(COLECAO).doc(r.id).update({ [`${slot}.versoes.${id}`]: dados, [`${slot}.escolhida`]: id, [`${slot}.trabalho`]: null, atualizadoEm: e.agora, atualizadoPor: e.por });
+  const antes = r.imagens[n], sobra = antes.versoes.length >= MAX_VERSOES ? antes.versoes.filter((v) => v.id !== antes.escolhida).at(-1) : undefined;
+  await db.collection(COLECAO).doc(r.id).update({
+    [`${slot}.versoes.${id}`]: dados, [`${slot}.escolhida`]: id, [`${slot}.trabalho`]: null, ...(sobra ? { [`${slot}.versoes.${sobra.id}`]: FieldValue.delete() } : {}),
+    atualizadoEm: e.agora, atualizadoPor: e.por,
+  });
+  if (sobra) await apagarBytes(db, sobra.id);
   return { id, ...dados };
 }
 
