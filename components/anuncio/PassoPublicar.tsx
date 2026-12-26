@@ -48,7 +48,7 @@ function OndeVender() {
         ))}
       </div>
       {canais.length > 0 && (
-        <div className={s.linha}>
+        <div className={u.skus}>
           {canais.map((c) => <Campo key={c} rotulo={canais.length > 1 ? `SKU de ${ROTULO_CANAL[c]}` : "SKU"} valor={skus[c]} maximo={60} desligado={feitos.has(c)} aoMudar={(v) => mudar({ skus: { ...skus, [c]: v } })} />)}
         </div>
       )}
