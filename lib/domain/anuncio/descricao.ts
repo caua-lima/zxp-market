@@ -50,6 +50,16 @@ export function pontuarLista(itens: readonly unknown[]): string[] {
   return limpos.map((i, n) => `- ${i}${/[!?]$/.test(i) ? "" : n === limpos.length - 1 ? "." : ";"}`);
 }
 
+/** Uma pergunta por linha, "É térmica? Sim! Mantém gelado.": o jeito mais rápido de editar ou colar várias. */
+export const perguntasEmLinhas = (perguntas: readonly { p: string; r: string }[]): string => perguntas.map((q) => `${/\?$/.test(q.p.trim()) ? q.p.trim() : `${q.p.trim()}?`} ${q.r.trim()}`).join("\n");
+
+export function lerPerguntas(texto: string): { p: string; r: string }[] {
+  return texto.split("\n").map((l) => l.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s+/, "").trim()).flatMap((l) => {
+    const i = l.indexOf("?"), r = i > 0 ? l.slice(i + 1).trim() : "";
+    return r ? [{ p: l.slice(0, i + 1), r }] : [];
+  });
+}
+
 export function montarDescricao(p: PartesDaDescricao, opcoes: { selo?: boolean } = {}): string {
   const blocos: string[] = [];
   const secao = (titulo: string, linhas: string[]) => { if (linhas.length) blocos.push(titulo, linhas.join("\n")); };

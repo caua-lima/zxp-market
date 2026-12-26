@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { temBloqueio } from "./achado";
-import { conferirDescricao, corrigirDescricao, montarDescricao, pontuarLista, type PartesDaDescricao } from "./descricao";
+import { conferirDescricao, corrigirDescricao, montarDescricao, pontuarLista, type PartesDaDescricao, lerPerguntas, perguntasEmLinhas } from "./descricao";
 
 const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 
@@ -120,4 +120,10 @@ describe("corrigirDescricao", () => {
     const { texto } = corrigirDescricao("**Fale** no www.exemplo.com.br");
     expect(codigos(conferirDescricao(texto))).toContain("descricao_link");
   });
+});
+
+it("perguntas vão e voltam em linhas", () => {
+  const q = [{ p: "É térmica?", r: "Sim! Mantém gelado." }, { p: "Vem com alça", r: "Não! Só a garrafa." }];
+  expect(perguntasEmLinhas(q)).toBe("É térmica? Sim! Mantém gelado.\nVem com alça? Não! Só a garrafa.");
+  expect(lerPerguntas("1. É térmica? Sim! Mantém gelado.\n\nsem resposta ainda?\n- Vem com alça? Não! Só a garrafa.")).toEqual([q[0], { ...q[1], p: "Vem com alça?" }]);
 });
