@@ -97,6 +97,7 @@
 
 /* ── copiar e colar pelo ChatGPT ──────────────────────────────────── */
 .colar{list-style:none;counter-reset:passo;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.colar a:not(:global(.btn)){color:var(--info);text-decoration:underline;text-underline-offset:2px}
 .colar > li{counter-increment:passo;display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px}
 .colar > li::before{content:counter(passo);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--surface-hover);font-size:.8rem;font-weight:800}
 .colar > li > div{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -105,6 +106,9 @@
 
 /* ── rodapé que acompanha ─────────────────────────────────────────── */
 .rodape{position:sticky;bottom:0;z-index:12;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 -4px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--surface2) 94%,transparent);backdrop-filter:blur(8px);box-shadow:0 -6px 24px rgba(var(--sombra-rgb),.35)}
+/* O botão "?" do Dash mora no canto: no computador o rodapé deixa o lugar dele, no celular ele sai enquanto o anúncio está aberto. */
+@media(min-width:1024px) and (pointer:fine){.rodape{padding-right:30px}}
+@media(max-width:1023px),(pointer:coarse){:global(body):has(.montagem) :global(.chat-fab){display:none}}
 .rodapeTexto{flex:1 1 200px;min-width:0;font-size:.87rem;line-height:1.45;color:var(--muted)}
 .rodapeTexto b{color:var(--text)}
 
