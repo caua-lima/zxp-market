@@ -4,7 +4,7 @@ import { getMlAccessToken } from "@/app/api/ml/token";
 import { textosFinais } from "@/lib/domain/anuncio/conferencia";
 import { IMAGENS } from "@/lib/domain/anuncio/imagens";
 import { consertarCorte } from "@/lib/domain/anuncio/modelo";
-import { montarPublicacao, semErroDeImagem, traduzirErrosDoML, type ErroDoML } from "@/lib/domain/anuncio/publicacao";
+import { FOTO_SO_PRA_CONFERIR, montarPublicacao, semErroDeImagem, traduzirErrosDoML, type ErroDoML } from "@/lib/domain/anuncio/publicacao";
 import { canaisQueFaltam, ROTULO_CANAL, type CanalDoAnuncio, type Publicacao, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { anotarAvisos, apagarVersoesSobrando, buscarImagem, comecarPublicacao, registrarPublicacao, terminarPublicacao, type Recusa } from "@/lib/anuncio-novo/banco";
 import type { CategoriaLida } from "./categorias";
@@ -68,7 +68,7 @@ export async function conferirNoML(db: Firestore, r: Rascunho, categoria: Catego
     const [capa, ...porCanal] = await Promise.all([
       olharCapa(db, conta, r),
       ...canais.map(async (canal) => {
-        const v = await chamar(conta.token, "/items/validate", "POST", montarPublicacao({ r, ficha: categoria.ficha, canal, fotos: [], contaNova: conta.nova }), 2);
+        const v = await chamar(conta.token, "/items/validate", "POST", montarPublicacao({ r, ficha: categoria.ficha, canal, fotos: [FOTO_SO_PRA_CONFERIR], contaNova: conta.nova }), 2);
         return deuCerto(v) ? [] : semErroDeImagem(traduzirErrosDoML(v.json, v.status, categoria.ficha));
       }),
     ]);

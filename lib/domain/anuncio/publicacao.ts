@@ -32,13 +32,19 @@ function termosDeVenda(g: Garantia) {
 
 export type EntradaDaPublicacao = { r: Rascunho; ficha: FichaDaCategoria; canal: CanalDoAnuncio; /** Ids das imagens já no ML, na ordem. */ fotos: readonly string[]; contaNova: boolean };
 
+/**
+ * Pra perguntar antes de subir as imagens. Sem foto nenhuma o validador recusa
+ * sempre, e não dá pra saber se o resto passaria. É do próprio ML, e nada sobe.
+ */
+export const FOTO_SO_PRA_CONFERIR = "https://http2.mlstatic.com/storage/categories-api/images/72e2ea5e-8557-4c2d-95d3-d51bfdcbc63e.png";
+
 export function montarPublicacao({ r, ficha, canal, fotos, contaNova }: EntradaDaPublicacao): Record<string, unknown> {
   if (!r.categoria || !r.preco) throw new Error("anúncio sem categoria ou sem preço");
   const { titulo } = textosFinais(r, ficha, canal), preco = precoCheio(r.preco);
   return {
     ...(contaNova ? { family_name: titulo } : { title: titulo }),
     category_id: r.categoria.id, price: preco, currency_id: "BRL", available_quantity: 0, buying_mode: "buy_it_now", condition: "new", listing_type_id: r.preco.tipo,
-    pictures: fotos.map((id) => ({ id })), attributes: fichaDoCanal(r, ficha, canal).atributos, sale_terms: termosDeVenda(r.garantia),
+    pictures: fotos.map((f) => (f.startsWith("https://") ? { source: f } : { id: f })), attributes: fichaDoCanal(r, ficha, canal).atributos, sale_terms: termosDeVenda(r.garantia),
     shipping: { mode: "me2", local_pick_up: false, free_shipping: preco >= FRETE_GRATIS_DESDE },
   };
 }
@@ -67,9 +73,19 @@ const PASSO_PELO_CODIGO: readonly [RegExp, Passo, string][] = [
   [/unable_to_list|seller|user/, "publicar", "A conta do Mercado Livre não pode publicar agora. Veja se há algum aviso na conta."],
 ];
 
+/** Vem em todo anúncio de conta que não usa o envio antigo (ME1). Não pede nada de ninguém. */
+const SEM_IMPORTANCIA: ReadonlySet<string> = new Set(["shipping.lost_me1_by_user"]);
+
+/** Avisos que já vi o ML dar, em palavras de gente. */
+const AVISOS: Record<string, [Passo, string]> = {
+  "shipping.free_shipping.cost_exceeded": ["preco", "O frete custa mais que o preço de venda. Confira o preço."],
+  "item.shipping.mandatory_free_shipping": ["preco", "Neste preço o frete grátis é obrigatório. A conta do passo Preço já considera."],
+};
+
 /**
  * Cada motivo da recusa vira uma frase e o passo onde resolver. O que não
- * conheço aparece com as palavras do ML, em vez de "erro desconhecido".
+ * conheço aparece com as palavras do ML, em vez de "erro desconhecido". Aviso não
+ * impede de publicar, e a frase diz isso.
  */
 export function traduzirErrosDoML(corpo: unknown, status: number, ficha: FichaDaCategoria | null): ErroDoML[] {
   const b = obj(corpo);
@@ -83,6 +99,7 @@ export function traduzirErrosDoML(corpo: unknown, status: number, ficha: FichaDa
     const codigo = String(c.code ?? ""), mensagem = String(c.message ?? "").replace(/\s+/g, " ").trim(), aviso = String(c.type ?? "error") === "warning";
     const ids = [...new Set([...mensagem.matchAll(/\[([A-Z][A-Z0-9_, ]+)\]/g)].flatMap((m) => m[1].split(/[, ]+/)).filter((id) => id && !/^MLB?\d*$/.test(id)))];
     const disse = mensagem ? ` Ele disse: "${mensagem.slice(0, 220)}"` : "";
+    if (aviso && AVISOS[codigo]) return { codigo, passo: AVISOS[codigo][0], aviso, texto: AVISOS[codigo][1] };
     if (/missing/.test(codigo) && ids.length) {
       const semCodigo = ids.some((id) => id === "GTIN" || id === "EMPTY_GTIN_REASON");
       return { codigo, passo: ids.every((id) => id === "MODEL") ? "textos" : "ficha", aviso, texto: semCodigo && ids.length === 1 ? "Falta o código de barras, ou dizer por que o produto não tem." : `Falta preencher: ${ids.map(nome).join(", ")}.` };
@@ -90,10 +107,11 @@ export function traduzirErrosDoML(corpo: unknown, status: number, ficha: FichaDa
     // Olha o código primeiro; a frase só decide quando o código é genérico.
     const regra = PASSO_PELO_CODIGO.find(([re]) => re.test(semAcento(codigo))) ?? (ids.length ? undefined : PASSO_PELO_CODIGO.find(([re]) => re.test(semAcento(mensagem))));
     if (ids.length && !regra) return { codigo, passo: "ficha", aviso, texto: `O Mercado Livre não aceitou "${ids.map(nome).join('", "')}".${disse}` };
+    if (aviso) return { codigo, passo: regra?.[1] ?? "publicar", aviso, texto: `O Mercado Livre deixou um aviso, que não impede de publicar.${disse}` };
     if (regra) return { codigo, passo: regra[1], aviso, texto: `${regra[2]}${disse}` };
     return { codigo: codigo || "recusado", passo: "publicar", aviso, texto: `O Mercado Livre recusou.${disse}` };
   });
-  return saida.filter((e, i) => saida.findIndex((x) => x.texto === e.texto) === i);
+  return saida.filter((e, i) => !SEM_IMPORTANCIA.has(e.codigo) && saida.findIndex((x) => x.texto === e.texto) === i);
 }
 
 /** Conferindo antes de subir as imagens, o ML reclama que faltam. Isso não é problema do anúncio. */

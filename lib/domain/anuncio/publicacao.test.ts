@@ -45,10 +45,18 @@ describe("traduzirErrosDoML", () => {
     expect(um({ code: "item.attribute.missing.seller.package.dimensions", message: "The attributes seller_package_height are all required" }).texto).toContain("medidas do pacote");
   });
   it("diferencia aviso de erro e leva pro passo de cada assunto", () => {
-    expect(um({ type: "warning", code: "item.shipping.mandatory_free_shipping", message: "Mandatory free shipping added" })).toMatchObject({ aviso: true, passo: "publicar" });
+    expect(um({ type: "warning", code: "item.shipping.mandatory_free_shipping", message: "Mandatory free shipping added" })).toMatchObject({ aviso: true, passo: "preco", texto: expect.stringContaining("obrigatório") });
     expect(um({ code: "item.title.length.invalid", message: "Title too long" }).passo).toBe("textos");
     expect(um({ code: "item.pictures.invalid", message: "x" }).passo).toBe("imagens");
     expect(um({ code: "item.attributes.invalid", message: "Attribute [MATERIAL] is not valid" })).toMatchObject({ passo: "ficha", texto: expect.stringContaining("Material principal") });
+  });
+  it("aviso diz que não impede de publicar, e o que não pede nada some", () => {
+    // Resposta real do validador em 26/12/2026.
+    const real = traduzirErrosDoML({ cause: [{ type: "warning", code: "shipping.lost_me1_by_user", message: "User has not mode me1" }, { type: "warning", code: "shipping.free_shipping.cost_exceeded", message: "Free shipping costs exceeds sale" }] }, 400, ficha);
+    expect(real).toEqual([{ codigo: "shipping.free_shipping.cost_exceeded", passo: "preco", aviso: true, texto: "O frete custa mais que o preço de venda. Confira o preço." }]);
+    // Só o que não importa: não sobra recusa nenhuma, nem a genérica.
+    expect(traduzirErrosDoML({ error: "validation_error", message: "Validation error", cause: [{ type: "warning", code: "shipping.lost_me1_by_user", message: "User has not mode me1" }] }, 400, ficha)).toEqual([]);
+    expect(um({ type: "warning", code: "shipping.outra_coisa", message: "Something new" })).toEqual({ codigo: "shipping.outra_coisa", passo: "publicar", aviso: true, texto: 'O Mercado Livre deixou um aviso, que não impede de publicar. Ele disse: "Something new"' });
   });
   it("o que não conheço aparece com as palavras do ML", () => {
     expect(traduzirErrosDoML({ message: "algo novo", error: "esquisito", cause: [] }, 400, null)).toEqual([{ codigo: "esquisito", passo: "publicar", aviso: false, texto: 'O Mercado Livre recusou. Ele disse: "algo novo"' }]);

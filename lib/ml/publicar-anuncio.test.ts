@@ -138,6 +138,8 @@ describe("conferir sem publicar", () => {
       { canal: "agencias", erros: [expect.objectContaining({ passo: "preco" })] },
     ]);
     expect([...feitos("POST /items"), ...feitos("POST /pictures/items/upload")]).toHaveLength(0);
+    // Vai com uma foto de exemplo: sem nenhuma, o validador recusaria tudo e não diria se o resto passa.
+    for (const p of feitos("POST /items/validate")) expect((p.corpo as { pictures: unknown[] }).pictures).toEqual([{ source: expect.stringMatching(/^https:\/\/http2\.mlstatic\.com\//) }]);
   });
   it("conta desconectada vira frase", async () => {
     token.mockResolvedValue(null);

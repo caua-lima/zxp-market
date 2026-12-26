@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { fmtBRL } from "@/lib/domain/calc";
 import { PASSOS, type Passo } from "@/lib/domain/anuncio/conferencia";
 import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
@@ -170,9 +170,12 @@ function DoDono() {
       {conferencia.podePublicar && !andando && (
         <span><button type="button" className="btn btn-ghost btn-sm" onClick={() => void conferir()}>Perguntar ao Mercado Livre se está tudo certo</button></span>
       )}
-      {conferido?.map((c) => c.erros.length
-        ? <Recusa key={c.canal} titulo={ROTULO_CANAL[c.canal]} erros={c.erros} aoAbrir={irPara} />
-        : <p key={c.canal} className={s.ok} role="status">{ROTULO_CANAL[c.canal]}: o Mercado Livre aceita este anúncio.</p>)}
+      {conferido?.map((c) => (
+        <Fragment key={c.canal}>
+          {c.erros.length > 0 && <Recusa titulo={ROTULO_CANAL[c.canal]} erros={c.erros} aoAbrir={irPara} />}
+          {c.erros.every((e) => e.aviso) && <p className={s.ok} role="status">{ROTULO_CANAL[c.canal]}: o Mercado Livre aceita este anúncio{c.erros.length ? ", mesmo com o que está acima" : ""}.</p>}
+        </Fragment>
+      ))}
 
       <label className={u.conferi}>
         <input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
