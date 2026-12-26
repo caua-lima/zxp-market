@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ABAS_LEGADAS, destinoDoAtendimento, destinoDoAviso } from "./destino-notificacao";
+import { ABAS_LEGADAS, destinoDoAtendimento, destinoDoAviso, paginaDoAnuncio } from "./destino-notificacao";
 import { lerContexto } from "./contexto-url";
 import { NOTIFICATION_TYPE_META, type NotificationEventType } from "./notifications";
 
 // As abas que o app aceita (app/page.tsx, VALID_TABS). Destino fora delas é descartado em silêncio.
-const ABAS = ["dashboard", "pedidos", "atendimento", "pdv", "ads", "metas", "custos", "estoque", "full", "dre", "devolucoes", "financeiro", "etiquetas", "tarefas", "acesso"] as const;
+const ABAS = ["dashboard", "pedidos", "atendimento", "pdv", "criar-anuncio", "ads", "metas", "custos", "estoque", "full", "dre", "devolucoes", "financeiro", "etiquetas", "tarefas", "acesso"] as const;
 
 describe("destino de cada aviso (N10)", () => {
   it("todo tipo leva a uma aba que existe — nenhum link morto", () => {
@@ -24,6 +24,12 @@ describe("destino de cada aviso (N10)", () => {
     expect(destinoDoAviso("sale_paid", { orderId: "" })).toBe("/?tab=pedidos");
     expect(destinoDoAviso("sale_paid", { orderId: "  " })).toBe("/?tab=pedidos");
     expect(destinoDoAviso("sale_paid", { orderId: "2000123" })).toBe("/?tab=pedidos&order=2000123");
+  });
+
+  it("a equipe cai no mesmo anúncio; id estranho cai na lista", () => {
+    expect(paginaDoAnuncio("abc123")).toBe("/anuncios?item=abc123&tipo=anuncio");
+    expect(paginaDoAnuncio("../x")).toBe("/anuncios");
+    expect(paginaDoAnuncio(null)).toBe("/anuncios");
   });
 
   it("link antigo já entregue (`?tab=desempenho`) ainda abre, no Dashboard", () => {

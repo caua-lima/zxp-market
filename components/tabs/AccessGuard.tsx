@@ -372,6 +372,8 @@ export function AccessGuard({ children }: { children: React.ReactNode }) {
     aba === "etiquetas" ? podeCapacidade(papel, permissoes, "usar_etiquetas")
       // Atendimento: todo o time (atender_clientes) — a mesma capacidade que a API exige.
       : aba === "atendimento" ? podeCapacidade(papel, permissoes, "atender_clientes")
+      // Criar anúncio: a equipe monta (em /anuncios), o Sócio também; publicar é só do dono.
+      : aba === "criar-anuncio" ? podeCapacidade(papel, permissoes, "criar_anuncio")
       : podeVerAba(papel, aba);
   const displayName = visao ? visao.displayName : access.entry?.displayName || user.displayName || currentEmail;
   return (

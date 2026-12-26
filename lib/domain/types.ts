@@ -529,6 +529,7 @@ export function abaEhEditavel(
   ctx: { isOwner: boolean; canEditTab: (tab: PermissionTab) => boolean },
 ): boolean {
   if (aba === "tarefas") return true; // leitura+escrita pra todo autorizado, por design.
+  if (aba === "criar-anuncio") return true; // quem vê a aba monta anúncio; publicar é do dono, e a tela diz isso.
   if (ctx.isOwner) return true;
   if (aba === "dre") return ctx.canEditTab("custos");
   // PDV: vender baixa o estoque — quem edita estoque vende (as regras exigem o mesmo).

@@ -89,6 +89,12 @@ export function paginaDoAtendimento(c: { item?: string | null; tipoDoItem?: stri
   return f ? `/atendimento?f=${f}` : "/atendimento";
 }
 
+/** A página da equipe pra montar anúncio, com o mesmo anúncio aberto. */
+export function paginaDoAnuncio(item?: string | null): string {
+  const id = String(item ?? "").trim();
+  return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/anuncios?item=${encodeURIComponent(id)}&tipo=anuncio` : "/anuncios";
+}
+
 /** A pergunta ou conversa que um endereço pede — `null` quando não é nenhuma das duas. */
 export function itemDoAtendimento(c: { item?: string | null; tipoDoItem?: string | null }): { tipo: "pergunta" | "conversa"; id: string } | null {
   const id = String(c.item ?? "").trim();
