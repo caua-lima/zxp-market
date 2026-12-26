@@ -1,0 +1,21 @@
+/* Passo Produto: fotos reais e escolha do Estoque. */
+.solta{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;min-height:112px;padding:18px;border:1.5px dashed var(--border-strong);border-radius:14px;background:var(--bg);text-align:center;transition:border-color .16s,background-color .16s}
+.solta[data-sobre]{border-color:var(--brand);background:var(--brand-soft)}
+.solta[data-cheio]{min-height:64px}
+.fotos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.foto{display:flex;flex-direction:column;gap:4px;min-width:0}
+.moldura{aspect-ratio:1;border-radius:12px;border:1px solid var(--border);background:#fff;overflow:hidden;display:grid;place-items:center;font-size:.8rem;color:#3b4a60}
+.moldura img{width:100%;height:100%;object-fit:contain;display:block}
+.foto[data-principal] .moldura{outline:2px solid var(--brand);outline-offset:2px}
+.foto[data-subindo] .moldura{background:var(--surface2);color:var(--muted)}
+.fotoAcoes{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:.8rem;min-height:32px}
+.fotoAcoes b{padding-left:4px;color:var(--brand-strong)}
+
+.estoque{position:relative}
+.busca{position:absolute;z-index:20;right:0;top:calc(100% + 6px);width:min(380px,82vw);padding:10px;border:1px solid var(--border-strong);border-radius:14px;background:var(--surface-raised);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.busca ul{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.busca li{padding:0}
+.busca li button{width:100%;display:flex;flex-direction:column;gap:2px;padding:9px 10px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-size:.9rem;text-align:left;cursor:pointer}
+.busca li button:hover,.busca li button:focus-visible{background:var(--surface-hover);outline:none}
+.busca li span{font-size:.78rem;color:var(--muted)}
+@media(max-width:640px){.busca{right:auto;left:0}}
