@@ -72,6 +72,10 @@ describe("imagens", () => {
     const cod = conferirAnuncio(r, null).passos.imagens.map((a) => a.codigo);
     expect(cod).toEqual(["imagem_faltam", "imagem_pequena_1", "imagem_produto_2", "imagem_texto_2"]);
   });
+  it("imagem na horizontal é avisada: no celular ela encolhe", () => {
+    const r = lerRascunho("r", { imagens: { i1: { versoes: versao(1, { largura: 1536, altura: 1024 }) }, i2: { versoes: versao(2, { largura: 1200, altura: 1200 }) } } });
+    expect(conferirAnuncio(r, null).passos.imagens.map((a) => a.codigo)).toEqual(["imagem_faltam", "imagem_deitada_1"]);
+  });
 });
 
 describe("Full e Agências", () => {

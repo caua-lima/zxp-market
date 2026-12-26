@@ -67,6 +67,7 @@ function conferirImagens(r: Rascunho, fontes: readonly string[]): Achado[] {
     if (!versao) continue;
     const menor = Math.min(versao.largura, versao.altura), maior = Math.max(versao.largura, versao.altura);
     if (menor < MINIMO_ML) achados.push(bloqueia(`imagem_pequena_${n}`, `A imagem ${n} (${nome}) tem ${versao.largura}×${versao.altura}. O Mercado Livre recusa menor que ${MINIMO_ML} px.`));
+    else if (versao.largura > versao.altura * 1.05) achados.push(avisa(`imagem_deitada_${n}`, `A imagem ${n} (${nome}) está na horizontal e fica pequena no celular. Peça de novo na vertical.`));
     else if (maior < BOM_ML) achados.push(avisa(`imagem_pequena_${n}`, `A imagem ${n} (${nome}) tem ${versao.largura}×${versao.altura}. Com ${BOM_ML} px ou mais o comprador consegue dar zoom.`));
 
     const textos = textosDaImagem(n, slot.roteiro);
