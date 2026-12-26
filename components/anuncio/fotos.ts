@@ -97,26 +97,34 @@ export async function baixarFoto(id: string, nome: string): Promise<void> {
 
 // ── exibição ────────────────────────────────────────────────────────────
 
-const abertas = new Map<string, Promise<string>>();
+type FotoAberta = { url: string; arquivo: Blob };
+const abertas = new Map<string, Promise<FotoAberta>>();
 const MAX_ABERTAS = 60;
 
-function guardar(id: string, url: Promise<string>): Promise<string> {
-  abertas.set(id, url);
-  url.catch(() => abertas.delete(id));
-  if (abertas.size > MAX_ABERTAS) { const [velha, p] = [...abertas][0]; abertas.delete(velha); void p.then((u) => URL.revokeObjectURL(u), () => {}); }
-  return url;
+function guardar(id: string, foto: Promise<Blob>): Promise<FotoAberta> {
+  const aberta = foto.then((arquivo) => ({ arquivo, url: URL.createObjectURL(arquivo) }));
+  abertas.set(id, aberta);
+  aberta.catch(() => abertas.delete(id));
+  if (abertas.size > MAX_ABERTAS) { const [velha, p] = [...abertas][0]; abertas.delete(velha); void p.then((f) => URL.revokeObjectURL(f.url), () => {}); }
+  return aberta;
 }
-const urlDe = (id: string) => abertas.get(id) ?? guardar(id, api.baixarImagem(id).then((b) => URL.createObjectURL(b)));
+const abrirFoto = (id: string) => abertas.get(id) ?? guardar(id, api.baixarImagem(id));
 
 /** O arquivo que acabou de subir já está aqui: não precisa baixar de volta. */
-export const lembrarFoto = (id: string, arquivo: Blob) => void guardar(id, Promise.resolve(URL.createObjectURL(arquivo)));
+export const lembrarFoto = (id: string, arquivo: Blob) => void guardar(id, Promise.resolve(arquivo));
+
+/** A foto escrita como texto, do jeito que a OpenAI lê. A que está na tela não é baixada de novo. */
+export async function fotoEmTexto(id: string): Promise<string> {
+  const { arquivo } = await abrirFoto(id);
+  return new Promise((ok, erro) => { const l = new FileReader(); l.onload = () => ok(String(l.result)); l.onerror = () => erro(new Error("Não consegui abrir uma foto do produto. Tente de novo.")); l.readAsDataURL(arquivo); });
+}
 
 export function useFoto(id: string): { url: string; falhou: boolean } {
   const [lida, setLida] = useState({ id: "", url: "", falhou: false });
   useEffect(() => {
     if (!id) return;
     let vale = true;
-    urlDe(id).then((url) => { if (vale) setLida({ id, url, falhou: false }); }, () => { if (vale) setLida({ id, url: "", falhou: true }); });
+    abrirFoto(id).then(({ url }) => { if (vale) setLida({ id, url, falhou: false }); }, () => { if (vale) setLida({ id, url: "", falhou: true }); });
     return () => { vale = false; };
   }, [id]);
   return lida.id === id ? lida : { url: "", falhou: false };
