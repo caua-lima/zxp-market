@@ -1,0 +1,122 @@
+import { semAcento } from "./palavras";
+
+/**
+ * O que se sabe do produto, e se alguém confirmou.
+ *
+ * A regra do dono: nunca inventar medida, material, capacidade nem
+ * compatibilidade. A IA olha a foto e SUGERE; o dado só vira fato quando uma
+ * pessoa confirma. Dado sem confirmação não entra no texto nem na imagem.
+ *
+ * `numerosSemOrigem` fecha a porta dos fundos: um número que apareceu no texto
+ * e não está em nenhum dado confirmado é apontado, venha da IA ou da digitação.
+ */
+
+export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei";
+export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao";
+
+export const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
+  pessoa: "informado por você", foto: "visto na foto", fornecedor: "do texto que você colou", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
+};
+
+export type DadoDoProduto = {
+  id: string;
+  nome: string;
+  valor: string;
+  situacao: SituacaoDoDado;
+  origem: OrigemDoDado;
+  /** Atributo da ficha do ML que este dado preenche (ex.: "MATERIAL"). */
+  atributo?: string;
+  /** Respostas prontas pra escolher com um toque. */
+  opcoes?: string[];
+  /** De onde a IA tirou: "escrito no rótulo", "parece alumínio escovado". */
+  porque?: string;
+};
+
+export const MAX_DADOS = 80;
+const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei"];
+const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao"];
+
+const chaveDoDado = (d: { nome?: unknown; atributo?: unknown }) => (d.atributo ? `atributo:${String(d.atributo).toUpperCase()}` : `nome:${semAcento(d.nome).replace(/[^a-z0-9]+/g, " ").trim()}`);
+
+/** O que veio de fora (tela, IA, resposta colada), já no formato certo e sem repetido. */
+export function lerDados(bruto: unknown): DadoDoProduto[] {
+  if (!Array.isArray(bruto)) return [];
+  const saida: DadoDoProduto[] = [];
+  const vistos = new Set<string>();
+  for (const b of bruto as Record<string, unknown>[]) {
+    const nome = corta(b?.nome, 60);
+    if (!nome) continue;
+    const valor = corta(b.valor, 300);
+    const atributo = /^[A-Z][A-Z0-9_]{1,60}$/.test(String(b.atributo ?? "").toUpperCase()) ? String(b.atributo).toUpperCase() : undefined;
+    const chave = chaveDoDado({ nome, atributo });
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const pedida = SITUACOES.includes(b.situacao as SituacaoDoDado) ? (b.situacao as SituacaoDoDado) : "a_confirmar";
+    const opcoes = Array.isArray(b.opcoes) ? [...new Set((b.opcoes as unknown[]).map((o) => corta(o, 80)).filter(Boolean))].slice(0, 6) : [];
+    const porque = corta(b.porque, 160);
+    saida.push({
+      id: corta(b.id, 80) || chave.replace(/[^\w:]+/g, "-"),
+      nome, valor,
+      // Confirmar "vazio" não quer dizer nada: volta a ser pergunta.
+      situacao: pedida === "confirmado" && !valor ? "a_confirmar" : pedida,
+      origem: ORIGENS.includes(b.origem as OrigemDoDado) ? (b.origem as OrigemDoDado) : "pessoa",
+      ...(atributo ? { atributo } : {}), ...(opcoes.length ? { opcoes } : {}), ...(porque ? { porque } : {}),
+    });
+    if (saida.length >= MAX_DADOS) break;
+  }
+  return saida;
+}
+
+/**
+ * Junta o que a IA sugeriu ao que já existe. O que a pessoa confirmou (ou disse
+ * que não sabe) manda: a sugestão nova não passa por cima.
+ */
+export function juntarSugestoes(atuais: readonly DadoDoProduto[], sugeridos: readonly DadoDoProduto[]): DadoDoProduto[] {
+  const porChave = new Map(atuais.map((d) => [chaveDoDado(d), d]));
+  const porNome = new Map(atuais.map((d) => [chaveDoDado({ nome: d.nome }), d]));
+  const novos: DadoDoProduto[] = [];
+  const trocas = new Map<string, DadoDoProduto>();
+  for (const s of sugeridos) {
+    const existente = porChave.get(chaveDoDado(s)) ?? porNome.get(chaveDoDado({ nome: s.nome }));
+    // Sugestão nunca chega confirmada, mesmo que a resposta diga que sim.
+    const sugestao: DadoDoProduto = { ...s, situacao: "a_confirmar", origem: s.origem === "pessoa" ? "suposicao" : s.origem };
+    if (!existente) { novos.push(sugestao); continue; }
+    if (existente.situacao !== "a_confirmar" || (existente.valor && existente.origem === "pessoa")) continue;
+    trocas.set(existente.id, { ...sugestao, id: existente.id, nome: existente.nome, ...(existente.atributo ? { atributo: existente.atributo } : {}), valor: sugestao.valor || existente.valor });
+  }
+  return [...atuais.map((d) => trocas.get(d.id) ?? d), ...novos].slice(0, MAX_DADOS);
+}
+
+export const confirmados = (dados: readonly DadoDoProduto[]) => dados.filter((d) => d.situacao === "confirmado" && d.valor);
+export const aConfirmar = (dados: readonly DadoDoProduto[]) => dados.filter((d) => d.situacao === "a_confirmar");
+
+// ── número sem origem ───────────────────────────────────────────────────
+
+/** "1.200" = 1200, "1,5" = 1.5, "0.6" = 0.6. */
+function valorDoNumero(t: string): number {
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
+  return Number(t.replace(",", "."));
+}
+
+function numerosDe(texto: string): { valor: number; mostra: string }[] {
+  const saida: { valor: number; mostra: string }[] = [];
+  for (const m of texto.matchAll(/(\d+(?:[.,]\d+)*)(\s?(?:%|°?[\p{L}]{1,10}))?/gu)) {
+    const valor = valorDoNumero(m[1]);
+    if (Number.isFinite(valor)) saida.push({ valor, mostra: `${m[1]}${m[2] ?? ""}`.trim() });
+  }
+  return saida;
+}
+
+/**
+ * Números do texto que não aparecem em nenhuma fonte conhecida (dado
+ * confirmado, nome do produto, garantia). "1x Garrafa" é contagem de item, não
+ * medida, e fica de fora.
+ */
+export function numerosSemOrigem(texto: string, fontes: readonly string[]): string[] {
+  const conhecidos = new Set(fontes.flatMap((f) => numerosDe(f).map((n) => n.valor)));
+  const semContagem = texto.replace(/(^|\n)\s*-?\s*\d{1,3}\s?x\s/gi, "$1");
+  const achados = new Map<string, string>();
+  for (const n of numerosDe(semContagem)) if (!conhecidos.has(n.valor)) achados.set(semAcento(n.mostra), n.mostra);
+  return [...achados.values()];
+}

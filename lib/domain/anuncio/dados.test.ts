@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { aConfirmar, confirmados, juntarSugestoes, lerDados, numerosSemOrigem, type DadoDoProduto } from "./dados";
+
+const dado = (d: Partial<DadoDoProduto> & { nome: string }): DadoDoProduto => ({ id: d.nome, valor: "", situacao: "a_confirmar", origem: "pessoa", ...d });
+
+describe("lerDados", () => {
+  it("normaliza, corta repetido e não aceita confirmação de valor vazio", () => {
+    const d = lerDados([
+      { nome: " Material ", valor: "Aço  inox", situacao: "confirmado", origem: "pessoa", atributo: "material" },
+      { nome: "Material da peça", valor: "Outro", atributo: "MATERIAL" },
+      { nome: "Peso", valor: "", situacao: "confirmado" },
+      { nome: "", valor: "x" }, null,
+      { nome: "Cor", valor: "Azul", situacao: "inventada", origem: "sonho", opcoes: ["Azul", "Azul", "Preto"] },
+    ]);
+    expect(d).toEqual([
+      { id: "atributo:MATERIAL", nome: "Material", valor: "Aço inox", situacao: "confirmado", origem: "pessoa", atributo: "MATERIAL" },
+      { id: "nome:peso", nome: "Peso", valor: "", situacao: "a_confirmar", origem: "pessoa" },
+      { id: "nome:cor", nome: "Cor", valor: "Azul", situacao: "a_confirmar", origem: "pessoa", opcoes: ["Azul", "Preto"] },
+    ]);
+    expect(lerDados("nada")).toEqual([]);
+  });
+});
+
+describe("juntarSugestoes", () => {
+  const atuais = [
+    dado({ nome: "Material", valor: "Inox", situacao: "confirmado", atributo: "MATERIAL" }),
+    dado({ nome: "Peso", situacao: "nao_sei" }),
+    dado({ nome: "Capacidade" }),
+    dado({ nome: "Altura", valor: "20 cm" }),
+  ];
+  it("não passa por cima do que a pessoa confirmou, digitou ou disse que não sabe", () => {
+    const r = juntarSugestoes(atuais, lerDados([
+      { nome: "Material", valor: "Alumínio", atributo: "MATERIAL", origem: "foto" }, { nome: "peso", valor: "300 g", origem: "suposicao" },
+      { nome: "Altura", valor: "25 cm", origem: "foto" }, { nome: "Capacidade", valor: "500 ml", origem: "foto", porque: "escrito no rótulo", opcoes: ["500 ml", "750 ml"] },
+      { nome: "Cor", valor: "Preta", situacao: "confirmado", origem: "foto" },
+    ]));
+    expect(r.map((d) => [d.nome, d.valor, d.situacao])).toEqual([
+      ["Material", "Inox", "confirmado"], ["Peso", "", "nao_sei"], ["Capacidade", "500 ml", "a_confirmar"], ["Altura", "20 cm", "a_confirmar"], ["Cor", "Preta", "a_confirmar"],
+    ]);
+    expect(confirmados(r)).toHaveLength(1);
+    expect(aConfirmar(r).map((d) => d.nome)).toEqual(["Capacidade", "Altura", "Cor"]);
+  });
+  it("acha o mesmo dado pelo nome quando só um dos dois tem o atributo do ML", () => {
+    expect(juntarSugestoes([dado({ nome: "Capacidade" })], lerDados([{ nome: "Capacidade", valor: "1 L", atributo: "CAPACITY", origem: "foto" }]))).toHaveLength(1);
+  });
+});
+
+describe("numerosSemOrigem", () => {
+  const fontes = ["Garrafa Térmica 500ml", "Potência 1200 W", "1,5 L", "Garantia de 90 dias"];
+  it("aponta só o número que ninguém confirmou", () => {
+    expect(numerosSemOrigem("Garrafa 500 ml, 1.200W, 1,5L e garantia de 90 dias. Gela por 12 horas e suporta 5kg.", fontes)).toEqual(["12 horas", "5kg"]);
+  });
+  it("contagem de item não é medida", () => { expect(numerosSemOrigem("- 1x Garrafa\n- 2x Tampa", fontes)).toEqual([]); });
+  it("percentual sem fonte é apontado", () => { expect(numerosSemOrigem("100% inox, 100% vedada", fontes)).toEqual(["100%"]); });
+});
