@@ -23,6 +23,9 @@ const responderNoFormato = vi.fn(), criarImagem = vi.fn();
 vi.mock("@/lib/ia/openai", () => ({ testarChave: (...a: []) => testarChave(...a), responderNoFormato: () => responderNoFormato(), criarImagem: () => criarImagem() }));
 vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: vi.fn(async () => { throw new Error("sem rede no teste"); }), sugerirCategorias: vi.fn(async () => []) }));
 
+const abrirCustos = vi.fn();
+vi.mock("@/lib/ml/custos-anuncio", () => ({ abrirCustos: (...a: unknown[]) => abrirCustos(...a), FalhaDoPreco: class extends Error {} }));
+
 const entrar = (papel: Papel, email = `${papel}@x.com`) => { quem.papel = papel; quem.email = email; };
 const req = (caminho: string, method = "GET", corpo?: unknown) => new Request(`http://x/api/anuncios${caminho}`, { method, ...(corpo === undefined ? {} : { body: corpo instanceof Uint8Array ? new Uint8Array(corpo) : JSON.stringify(corpo) }) });
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 176, 0, 0, 6, 0, 8, 2, 0]);
@@ -32,6 +35,7 @@ const imagem = await import("./imagem/route");
 const config = await import("./config-ia/route");
 const ia = await import("./ia/route");
 const gerar = await import("./gerar-imagem/route");
+const preco = await import("./preco/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -161,5 +165,27 @@ describe("automático", () => {
     expect((await gerar.POST(req("/gerar-imagem", "POST", { id: "naoexiste1234", n: 2 }))).status).toBe(404);
     expect(responderNoFormato).not.toHaveBeenCalled();
     expect(criarImagem).not.toHaveBeenCalled();
+  });
+});
+
+describe("quanto sobra", () => {
+  const custos = { comissao: 14, comissaoPct: 14, comissaoFixa: 0, frete: 6, custo: 40, impostoPct: 6, produto: "Garrafa" };
+  const pedir = async (corpo: object) => preco.POST(req("/preco", "POST", corpo));
+
+  it("só pra quem vê o financeiro", async () => {
+    abrirCustos.mockClear();
+    expect((await pedir({ id: "x", preco: { venda: 90 } })).status).toBe(403);
+    expect(abrirCustos).not.toHaveBeenCalled();
+  });
+  it("sem canal marcado compara os dois, e acha o menor preço quando pedem", async () => {
+    entrar("owner");
+    abrirCustos.mockResolvedValue(async (canal: string) => ({ canal, ...custos }));
+    const a = await criar();
+    const r = (await (await pedir({ id: a.id, preco: { venda: 90, custo: 33 }, minimo: true })).json()) as { custos: { canal: string }[]; minimos: object };
+    expect(r.custos.map((c) => c.canal)).toEqual(["full", "agencias"]);
+    expect(r.minimos).toEqual({ full: 65.9, agencias: 65.9 });
+    expect(abrirCustos.mock.calls[0][2]).toEqual({ canais: ["full", "agencias"], tipo: "gold_special", custo: 33 });
+    expect((await pedir({ id: a.id, preco: {} })).status).toBe(400);
+    expect((await pedir({ id: "naoexiste1234", preco: { venda: 90 } })).status).toBe(404);
   });
 });
