@@ -8,11 +8,13 @@ import { conferirAnuncio } from "@/lib/domain/anuncio/conferencia";
 import { duplicarRascunho, lerMudancas, semPreco, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { estadoDaIA } from "@/lib/ia/chave";
 import { lerCategoria } from "@/lib/ml/categorias";
+import { buscarConferencia } from "@/lib/ml/no-ar";
 
 /**
  * Anúncios em montagem (aba Criar anúncio).
  *
- *   GET            → a lista e se o automático está ligado
+ *   GET            → a lista, se o automático está ligado e, pro dono, a
+ *                    última conferência das descrições no ar
  *   GET  ?id=      → um anúncio inteiro
  *   POST           → começa um (com o que a tela mandar) ou `{ duplicar: id }`
  *   PATCH ?id=     → troca só os pedaços que vieram, ou `{ situacao }`:
@@ -33,9 +35,9 @@ export async function GET(req: Request) {
     const r = await buscarRascunho(db, id);
     return r ? ok({ anuncio: vePreco ? r : semPreco(r) }) : recusar({ recusa: "nao_existe" });
   }
-  const [anuncios, ia] = await Promise.all([listarRascunhos(db), estadoDaIA(db, Date.now())]);
   const dono = gate.pode("publicar_anuncio");
-  return ok({ anuncios, pode: { preco: vePreco, publicar: dono }, ia: dono ? ia : { ligada: ia.ligada } });
+  const [anuncios, ia, noAr] = await Promise.all([listarRascunhos(db), estadoDaIA(db, Date.now()), dono ? buscarConferencia(db) : null]);
+  return ok({ anuncios, pode: { preco: vePreco, publicar: dono }, ia: dono ? ia : { ligada: ia.ligada }, ...(dono ? { noAr } : {}) });
 }
 
 export async function POST(req: Request) {

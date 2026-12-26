@@ -30,6 +30,13 @@ vi.mock("@/lib/ml/publicar-anuncio", () => ({ publicarNoML: (...a: unknown[]) =>
 const avisar = vi.fn(async (..._a: unknown[]) => true);
 vi.mock("@/lib/anuncio-novo/avisar-pronto", () => ({ avisarAnuncioPronto: (...a: unknown[]) => avisar(...a) }));
 
+const conferirNoAr = vi.fn(), descricaoDeAgora = vi.fn(), trocarDescricao = vi.fn(), voltarDescricao = vi.fn();
+class FalhaNoAr extends Error {}
+vi.mock("@/lib/ml/no-ar", () => ({
+  FalhaNoAr, buscarConferencia: async () => ({ em: 5, conferidos: 40 }), conferirNoAr: (...a: unknown[]) => conferirNoAr(...a), descricaoDeAgora: (...a: unknown[]) => descricaoDeAgora(...a),
+  trocarDescricao: (...a: unknown[]) => trocarDescricao(...a), voltarDescricao: (...a: unknown[]) => voltarDescricao(...a),
+}));
+
 const abrirCustos = vi.fn();
 vi.mock("@/lib/ml/custos-anuncio", () => ({ abrirCustos: (...a: unknown[]) => abrirCustos(...a), FalhaDoPreco: class extends Error {} }));
 
@@ -45,6 +52,7 @@ const gerar = await import("./gerar-imagem/route");
 const preco = await import("./preco/route");
 const publicar = await import("./publicar/route");
 const produtos = await import("./produtos/route");
+const noAr = await import("./no-ar/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -61,6 +69,34 @@ describe("quem entra", () => {
   it("a configuração da IA é só do dono; a equipe só sabe se está ligada", async () => {
     expect((await config.PUT(req("/config-ia", "PUT", { limiteUsd: 99 }))).status).toBe(403);
     expect(await (await rota.GET(req(""))).json()).toEqual({ anuncios: [], pode: { preco: false, publicar: false }, ia: { ligada: false } });
+  });
+});
+
+describe("descrições no ar", () => {
+  const trocar = (corpo: object) => noAr.PUT(req("/no-ar", "PUT", corpo));
+  const boa = { ids: ["MLB1", "MLB2", "MLB1"], antes: "**Varal**", texto: "Varal dobrável" };
+
+  it("é só do dono: a equipe não lê, não troca e nem recebe o resultado", async () => {
+    const r = await Promise.all([noAr.POST(req("/no-ar", "POST")), noAr.GET(req("/no-ar?id=MLB1")), trocar(boa), noAr.DELETE(req("/no-ar?id=MLB1", "DELETE"))]);
+    expect(r.map((x) => x.status)).toEqual([403, 403, 403, 403]);
+    expect(await (await rota.GET(req(""))).json()).not.toHaveProperty("noAr");
+    entrar("owner");
+    expect(await (await rota.GET(req(""))).json()).toMatchObject({ noAr: { em: 5, conferidos: 40 } });
+  });
+
+  it("troca só texto que o Mercado Livre aceita e o comprador pode ver", async () => {
+    entrar("owner"); trocarDescricao.mockReset(); trocarDescricao.mockResolvedValue({ trocas: [], conferencia: null });
+    expect(await (await trocar({ ...boa, texto: "Peso: [CONFIRMAR: peso]" })).json()).toMatchObject({ error: "falta_algo", details: expect.stringContaining("CONFIRMAR") });
+    expect([(await trocar({ ...boa, ids: ["../x"] })).status, (await trocar({ ...boa, ids: [] })).status, (await trocar({ ...boa, antes: undefined })).status, (await noAr.GET(req("/no-ar?id=abc"))).status]).toEqual([400, 400, 400, 400]);
+    expect(trocarDescricao).not.toHaveBeenCalled();
+    expect((await trocar(boa)).status).toBe(200);
+    expect(trocarDescricao.mock.calls[0][1]).toMatchObject({ mlbs: ["MLB1", "MLB2"], antes: "**Varal**", texto: "Varal dobrável", por: "owner@x.com" });
+  });
+
+  it("falha do Mercado Livre chega como frase pra pessoa", async () => {
+    entrar("owner"); conferirNoAr.mockRejectedValueOnce(new FalhaNoAr("O Mercado Livre não respondeu."));
+    const r = await noAr.POST(req("/no-ar", "POST"));
+    expect([r.status, await r.json()]).toEqual([502, { error: "ml_falhou", details: "O Mercado Livre não respondeu." }]);
   });
 });
 
