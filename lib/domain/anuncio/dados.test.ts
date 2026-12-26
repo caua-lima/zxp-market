@@ -62,6 +62,11 @@ describe("juntarSugestoes", () => {
     expect([com("suposicao"), com("foto"), com("fornecedor")]).toEqual(["73 cm", "60 cm", "60 cm"]);
     expect(juntarSugestoes([dado({ nome: "Sabor", valor: "Menta", origem: "nome" })], [dado({ nome: "Sabor", valor: "Limão", origem: "suposicao" })])[0].valor).toBe("Menta");
   });
+  it("reler as fotos sem achar a medida não tira o \"aprox.\" da que veio de um parecido", () => {
+    const [d] = juntarSugestoes([dado({ nome: "Largura", valor: "73 cm", origem: "parecidos" })], [dado({ nome: "Largura", valor: "", origem: "foto" })]);
+    expect(d.origem).toBe("parecidos");
+    expect(valorNoTexto(d)).toBe("aprox. 73 cm");
+  });
   it("acha o mesmo dado pelo nome quando só um dos dois tem o atributo do ML", () => {
     expect(juntarSugestoes([dado({ nome: "Capacidade" })], lerDados([{ nome: "Capacidade", valor: "1 L", atributo: "CAPACITY", origem: "foto" }]))).toHaveLength(1);
   });

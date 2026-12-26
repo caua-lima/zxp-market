@@ -102,6 +102,8 @@ export function juntarSugestoes(atuais: readonly DadoDoProduto[], sugeridos: rea
     const sugestao: DadoDoProduto = { ...s, situacao: "a_confirmar", origem: s.origem === "pessoa" ? "suposicao" : s.origem };
     if (!existente) { novos.push(sugestao); continue; }
     if (existente.situacao !== "a_confirmar" || (existente.valor && existente.origem === "pessoa")) continue;
+    // Sem resposta nova, a que já está fica com a fonte dela: trocar só a fonte tiraria o "aprox.".
+    if (existente.valor && !s.valor) continue;
     // Palpite não passa por cima do que está no nome, nem do que vários produtos iguais dizem.
     if (existente.valor && s.origem === "suposicao" && VEIO_PRONTO.has(existente.origem)) continue;
     trocas.set(existente.id, { ...sugestao, id: existente.id, nome: existente.nome, ...(existente.atributo ? { atributo: existente.atributo } : {}), valor: sugestao.valor || existente.valor });
