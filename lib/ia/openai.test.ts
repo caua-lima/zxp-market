@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODELO_IMAGEM, MODELO_TEXTO } from "@/lib/domain/anuncio/custo-ia";
 import { ESQUEMA_DA_CONFERENCIA } from "@/lib/domain/anuncio/ia";
-import { criarImagem, lerRespostaDaAPI, responderNoFormato, testarChave } from "./openai";
+import { lerRespostaDaAPI } from "@/lib/domain/anuncio/resposta-ia";
+import { criarImagem, responderNoFormato, testarChave } from "./openai";
 
 const foto = { mime: "image/jpeg", bytes: Buffer.from([1, 2, 3]) };
 const chave = "sk-teste";

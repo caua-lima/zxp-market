@@ -1,7 +1,8 @@
 import "server-only";
-import { MODELO_IMAGEM, MODELO_TEXTO, traduzirErroDaIA, type ErroDaIA } from "@/lib/domain/anuncio/custo-ia";
-import { lerRespostaColada, type Esquema } from "@/lib/domain/anuncio/esquema";
+import { MODELO_IMAGEM, MODELO_TEXTO, traduzirErroDaIA } from "@/lib/domain/anuncio/custo-ia";
+import type { Esquema } from "@/lib/domain/anuncio/esquema";
 import { TAMANHO_DA_IMAGEM } from "@/lib/domain/anuncio/imagens";
+import { falhaDaIA as falha, lerBuscas, lerRespostaDaAPI, type FalhaDaIA as Falha } from "@/lib/domain/anuncio/resposta-ia";
 
 /**
  * As chamadas à OpenAI. Só o que o Criar anúncio usa: responder num formato fixo
@@ -15,7 +16,6 @@ import { TAMANHO_DA_IMAGEM } from "@/lib/domain/anuncio/imagens";
 
 const API = "https://api.openai.com/v1";
 export type FotoParaIA = { mime: string; bytes: Buffer };
-type Falha = { ok: false; erro: ErroDaIA };
 
 const emUrl = (f: FotoParaIA) => `data:${f.mime};base64,${f.bytes.toString("base64")}`;
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,31 +43,6 @@ async function chamar(caminho: string, chave: string, corpo: unknown, prazoMs: n
     if (!erro.repetir || tentativa >= 2 || pedida > 20_000 || Date.now() - inicio + espera > 45_000) return { ok: false, erro };
     await esperar(espera);
   }
-}
-
-const falha = (codigo: ErroDaIA["codigo"], texto: string, repetir: boolean): Falha => ({ ok: false, erro: { codigo, texto, repetir } });
-
-/** A Responses API devolve uma lista de itens (raciocínio, mensagem). O texto está na mensagem. */
-export function lerRespostaDaAPI(corpo: Record<string, unknown>): { ok: true; json: unknown } | Falha {
-  const itens = Array.isArray(corpo.output) ? (corpo.output as { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[]) : [];
-  const partes = itens.filter((i) => i?.type === "message").flatMap((i) => i.content ?? []);
-  if (partes.some((p) => p.type === "refusal")) return falha("bloqueada", "A IA não quis responder a este pedido. Mude o texto ou a foto e tente de novo.", false);
-  if (corpo.status === "incomplete") return falha("indisponivel", "A resposta da IA veio cortada. Tente de novo.", true);
-  const json = lerRespostaColada(partes.filter((p) => p.type === "output_text").map((p) => p.text ?? "").join(""));
-  return json === null ? falha("indisponivel", "A IA respondeu fora do formato. Tente de novo.", true) : { ok: true, json };
-}
-
-const lista = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
-
-/**
- * O que a IA fez na internet: quantas buscas (cada uma é cobrada) e que páginas
- * abriu. É com elas que se confere se o link da resposta existe.
- */
-export function lerBuscas(corpo: Record<string, unknown>): { buscas: number; paginas: string[] } {
-  const itens = lista(corpo.output), acoes = itens.filter((i) => i?.type === "web_search_call").map((i) => (i.action ?? {}) as Record<string, unknown>);
-  const citadas = itens.filter((i) => i?.type === "message").flatMap((i) => lista(i.content)).flatMap((c) => lista(c?.annotations));
-  const paginas = [...acoes.flatMap((a) => [a, ...lista(a.sources)]), ...citadas].map((x) => x?.url).filter((u): u is string => typeof u === "string");
-  return { buscas: acoes.filter((a) => a.type === "search").length, paginas: [...new Set(paginas)] };
 }
 
 /** Lojas do Brasil primeiro. O teto de buscas segura o gasto de uma pesquisa que não acha nada. */
