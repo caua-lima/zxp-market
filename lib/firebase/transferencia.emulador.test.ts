@@ -64,7 +64,7 @@ function plano(quantidade: number, idBase = "t1") {
 const textos = [{ entidadeLabel: "ag · Transferência" }, { entidadeLabel: "full · Transferência" }] as const;
 
 describe("transferência entre produtos do mesmo grupo", () => {
-  it("move o estoque, refaz o custo médio do destino e deixa o rastro das duas pernas", async () => {
+  it("move o estoque, não mexe no custo que os dois lados dividem e deixa o rastro das duas pernas", async () => {
     const db = ctx();
     await semear(db);
     const p = plano(50);
@@ -75,9 +75,9 @@ describe("transferência entre produtos do mesmo grupo", () => {
     const ag = (await getDoc(doc(db, "estoque", "ag"))).data()!;
     const full = (await getDoc(doc(db, "estoque", "full"))).data()!;
     expect(ag.qtdLocal).toBe(130);              // 180 − 50
-    expect(ag.custoMedio).toBe(12);             // saída pela média não move a média
     expect(full.qtdLocal).toBe(150);            // 100 + 50
-    expect(full.custoMedio).toBeCloseTo(10.6667, 3); // (100×10 + 50×12) / 150
+    // A mesma mercadoria em dois cadastros: um custo só, (100×10 + 180×12) / 280, e mudar de lado não é compra.
+    for (const lado of [ag, full]) expect(lado.custoMedio).toBeCloseTo(11.2857, 3);
 
     // As duas pernas, com o mesmo id de transferência e o par apontado.
     const s = (await getDoc(doc(db, "estoque_movimentos", "tr-t1-s"))).data()!;
