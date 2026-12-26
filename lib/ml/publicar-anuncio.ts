@@ -8,8 +8,8 @@ import { montarPublicacao, semErroDeImagem, traduzirErrosDoML, type ErroDoML } f
 import { canaisQueFaltam, ROTULO_CANAL, type CanalDoAnuncio, type Publicacao, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { anotarAvisos, apagarVersoesSobrando, buscarImagem, comecarPublicacao, registrarPublicacao, terminarPublicacao, type Recusa } from "@/lib/anuncio-novo/banco";
 import type { CategoriaLida } from "./categorias";
+import { chamar, deuCerto, esperar, type Bruto } from "./chamar";
 import { produtoDoCanal } from "./custos-anuncio";
-import { fetchML } from "./fetch-ml";
 import { normMlb } from "./produtos-full";
 import { sellerIdAtual } from "./vendedor";
 
@@ -28,22 +28,6 @@ import { sellerIdAtual } from "./vendedor";
  * Criar não tem repetição automática. Se o ML não responder, o anúncio pode ter
  * nascido: o rascunho fica "em dúvida" até alguém conferir lá.
  */
-
-const API = "https://api.mercadolibre.com";
-type Bruto = Record<string, unknown>;
-type Resposta = { status: number; json: Bruto };
-
-async function chamar(token: string, caminho: string, method: "GET" | "POST" | "PUT", corpo?: unknown, tentativas = 1): Promise<Resposta> {
-  const arquivo = corpo instanceof FormData;
-  const r = await fetchML(`${API}${caminho}`, {
-    method, cache: "no-store", headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(corpo && !arquivo ? { "Content-Type": "application/json" } : {}) },
-    ...(corpo ? { body: arquivo ? corpo : JSON.stringify(corpo) } : {}),
-  }, { maxTentativas: tentativas, timeoutMs: 30_000 }).catch(() => null);
-  return r ? { status: r.status, json: ((await r.json().catch(() => null)) as Bruto | null) ?? {} } : { status: 0, json: {} };
-}
-
-const deuCerto = (r: Resposta) => r.status >= 200 && r.status < 300;
-const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 class Parar extends Error { constructor(readonly erro: ErroDoML) { super(erro.texto); } }
 const parar = (texto: string, passo: ErroDoML["passo"] = "publicar", codigo = "parou"): never => { throw new Parar({ codigo, texto, passo, aviso: false }); };
