@@ -42,13 +42,16 @@ export type EntradaDaLeitura = {
   atributos?: readonly AtributoParaIA[];
 };
 
+/** O ML acha a categoria pelo tipo do produto. Nome de anúncio confunde ele: "varal de janela" volta cortina, "varal de roupa" volta varal. */
+const COMO_PROCURAR_CATEGORIA = "O tipo do produto em 2 a 5 palavras, no singular, como numa prateleira de loja: sem marca, medida nem lugar de uso. Ex.: 'varal de roupa' (nunca 'varal de janela'), 'filtro de café reutilizável', 'saco a vácuo'.";
+
 export const ESQUEMA_DA_LEITURA: Esquema = objeto({
   nome: texto("Nome do produto como o comprador chama: tipo + marca ou modelo + característica principal. Sem adjetivo de venda."),
   marca: texto("Marca escrita no produto ou na embalagem. Vazio se não aparece."),
   descricaoVisual: texto("Descrição objetiva pra reproduzir o produto numa imagem: formato, partes, quantidade de cada elemento, cores, materiais aparentes e o que está escrito no rótulo. De 2 a 4 frases."),
   cores: lista("De 2 a 5 cores do produto, em português."),
   estilo: { type: "string", enum: ["limpo", "rico"], description: "limpo: utilidade, casa, ferramenta. rico: alimento, bebida, suplemento, beleza." },
-  buscaDeCategoria: texto("De 2 a 5 palavras pra achar a categoria no Mercado Livre, ex.: 'varal de janela'."),
+  buscaDeCategoria: texto(COMO_PROCURAR_CATEGORIA),
   dados: lista("Dados do produto que ajudam a vender e a preencher a ficha.", objeto({
     nome: texto("Nome do dado, ex.: Material, Capacidade, Altura."),
     valor: texto("O valor, só se dá pra ver na foto ou ler no texto recebido. Vazio se não dá pra saber."),
@@ -93,6 +96,42 @@ export function lerLeitura(bruto: unknown): LeituraDasFotos | null {
     dados: lerDados(Array.isArray(b.dados) ? (b.dados as Record<string, unknown>[]).map((d) => ({ ...registro(d), situacao: "a_confirmar", origem: registro(d).origem === "pessoa" ? "suposicao" : registro(d).origem })) : []),
     acompanha: cortaLista(b.acompanha, 12, 90),
   };
+}
+
+// ── escolher a categoria ────────────────────────────────────────────────
+
+export type SugestaoDeCategoria = { id: string; nome: string; dominio: string };
+
+/** Duas buscas numa lista só, sem repetir: as melhores de cada uma vêm primeiro. */
+export function juntarCategorias(listas: readonly (readonly SugestaoDeCategoria[])[], maximo = 10): SugestaoDeCategoria[] {
+  const vistas = new Map<string, SugestaoDeCategoria>();
+  for (let i = 0; i < Math.max(0, ...listas.map((l) => l.length)); i++) for (const l of listas) if (l[i] && !vistas.has(l[i].id)) vistas.set(l[i].id, l[i]);
+  return [...vistas.values()].slice(0, maximo);
+}
+
+export const ESQUEMA_DA_CATEGORIA: Esquema = objeto({
+  id: texto("O id da categoria da lista que é a deste produto. Vazio se nenhuma é."),
+  busca: texto(COMO_PROCURAR_CATEGORIA),
+});
+
+export function pedidoDaCategoria(e: Pick<EntradaDaLeitura, "nome" | "marca" | "sobre">, categorias: readonly SugestaoDeCategoria[]): string {
+  return [
+    "Qual destas categorias do Mercado Livre é a deste produto? Olhe a foto: o nome sozinho engana.",
+    `PRODUTO\nNome: ${e.nome || "(não informado)"}\nMarca: ${e.marca || "(não informada)"}${e.sobre?.trim() ? `\n${e.sobre.trim().slice(0, 800)}` : ""}`,
+    `CATEGORIAS (id | nome | o que ela reúne)\n${categorias.map((c) => `- ${c.id} | ${c.nome} | ${c.dominio}`).join("\n")}`,
+    ["REGRAS",
+      "- Escolha pelo que o produto É, e não pelo lugar onde ele é usado.",
+      "- Prefira a categoria específica a uma chamada Outros.",
+      "- Peça, refil e acessório têm categoria própria, diferente da do produto inteiro.",
+      "- Nenhuma é a dele? Deixe o id vazio: a busca que você escrever vai achar outras."].join("\n"),
+  ].join("\n\n");
+}
+
+/** Só vale um id que estava na lista: categoria inventada não passa daqui. */
+export function lerEscolhaDaCategoria(bruto: unknown, categorias: readonly SugestaoDeCategoria[]): { id: string; busca: string } | null {
+  const b = registro(bruto), id = String(b.id ?? "").trim().toUpperCase(), busca = corta(b.busca, 80);
+  const escolhida = categorias.some((c) => c.id === id) ? id : "";
+  return escolhida || busca ? { id: escolhida, busca } : null;
 }
 
 // ── 2. escrever o anúncio ───────────────────────────────────────────────

@@ -10,7 +10,7 @@ const responderNoFormato = vi.fn();
 const criarImagem = vi.fn();
 vi.mock("@/lib/ia/openai", () => ({ responderNoFormato: (...a: unknown[]) => responderNoFormato(...a), criarImagem: (...a: unknown[]) => criarImagem(...a) }));
 const ficha = lerFicha([{ id: "MATERIAL", name: "Material", tags: { required: true }, value_type: "string" }]);
-const lerCategoria = vi.fn(async (id: string) => ({ id, nome: "Garrafas", caminho: "Casa › Garrafas", limiteTitulo: 60, maxFotos: 12, aceitaAnuncio: id !== "MLB1", ficha }));
+const lerCategoria = vi.fn(async (id: string) => ({ id, nome: id === "MLB3" ? "Varais" : "Garrafas", caminho: "Casa › Garrafas", limiteTitulo: 60, maxFotos: 12, aceitaAnuncio: id !== "MLB1", ficha }));
 const sugerirCategorias = vi.fn(async (_q: string) => [{ id: "MLB1", nome: "Casa", dominio: "" }, { id: "MLB2", nome: "Garrafas", dominio: "" }]);
 vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: (id: string) => lerCategoria(id), sugerirCategorias: (q: string) => sugerirCategorias(q) }));
 
@@ -30,21 +30,67 @@ async function comFoto(inicial: Record<string, unknown> = { produto: { nome: "Ga
 }
 const gasto = async () => { const s = await banco.db.collection("ia_config").get(); return s.docs.filter((d) => d.id.startsWith("uso_")).reduce((t, d) => t + Number(d.data().usd ?? 0), 0); };
 
-beforeEach(() => { banco = bancoDeMemoria({}); process.env.OPENAI_API_KEY = "sk-teste"; process.env.SENHAS_COFRE_CHAVE = "teste"; responderNoFormato.mockReset(); criarImagem.mockReset(); lerCategoria.mockClear(); });
+beforeEach(() => { banco = bancoDeMemoria({}); sugerirCategorias.mockClear(); process.env.OPENAI_API_KEY = "sk-teste"; process.env.SENHAS_COFRE_CHAVE = "teste"; responderNoFormato.mockReset(); criarImagem.mockReset(); lerCategoria.mockClear(); });
 afterEach(() => { process.env = { ...antes }; });
 
 describe("ler as fotos", () => {
   const leitura = { nome: "Garrafa Inox", marca: "Marca", descricaoVisual: "Garrafa cinza.", cores: ["cinza"], estilo: "limpo", buscaDeCategoria: "garrafa térmica", dados: [{ nome: "Material", valor: "Inox", origem: "foto" }], acompanha: ["1x Garrafa"] };
 
+  /** O que a IA responde em cada pedido: qual é a categoria, e o que ela viu nas fotos. */
+  const responder = (escolha: unknown, lido: unknown = leitura) => responderNoFormato.mockImplementation(async (e: { nome: string }) => (e.nome === "categoria" ? escolha : { ok: true, json: lido, usage: uso }));
+  const pedidos = (nome: string) => responderNoFormato.mock.calls.map((c) => c[0] as { nome: string; pedido: string; fotos: unknown[] }).filter((c) => c.nome === nome);
+
   it("preenche o que estava vazio, escolhe a categoria e soma o gasto", async () => {
     const r = await comFoto();
-    responderNoFormato.mockResolvedValue({ ok: true, json: leitura, usage: uso });
+    responder({ ok: true, json: { id: "MLB2", busca: "garrafa térmica" }, usage: uso });
     const saida = (await lerFotos(banco.db, r.id, POR)) as Rascunho;
     expect(saida.produto).toMatchObject({ nome: "Garrafa Térmica 500ml", marca: "Marca", descricaoVisual: "Garrafa cinza." });
-    expect(saida.categoria?.id).toBe("MLB2"); // a primeira sugestão não aceita anúncio
+    expect(saida.categoria).toMatchObject({ id: "MLB2", sugerida: true });
     expect(saida.dados[0]).toMatchObject({ atributo: "MATERIAL", situacao: "a_confirmar" });
     expect([saida.acompanha, saida.acompanhaSugerido]).toEqual([[], ["1x Garrafa"]]);
+    expect(await gasto()).toBe(4); // escolher a categoria e ler as fotos
+  });
+  it("a IA olha a foto e escolhe entre as que o ML sugeriu, antes de ler a ficha", async () => {
+    sugerirCategorias.mockResolvedValueOnce([{ id: "MLB4", nome: "Manuais", dominio: "Cortinas" }, { id: "MLB3", nome: "Varais", dominio: "Varais" }]);
+    const r = await comFoto({ produto: { nome: "Varal de Janela" } });
+    responder({ ok: true, json: { id: "MLB3", busca: "varal de roupa" }, usage: uso });
+    expect(((await lerFotos(banco.db, r.id, POR)) as Rascunho).categoria).toMatchObject({ id: "MLB3", nome: "Varais" });
+    expect(pedidos("categoria")).toHaveLength(1);
+    expect(pedidos("categoria")[0]).toMatchObject({ pedido: expect.stringContaining("MLB4 | Manuais | Cortinas"), fotos: [expect.anything()] });
+    expect(pedidos("leitura")[0].pedido).toContain("MATERIAL"); // já leu nos campos da categoria certa
+  });
+  it("nenhuma serve: procura de novo do jeito que a IA disse", async () => {
+    sugerirCategorias.mockResolvedValueOnce([{ id: "MLB4", nome: "Manuais", dominio: "Cortinas" }, { id: "MLB5", nome: "Outros", dominio: "Decoração" }]).mockResolvedValueOnce([{ id: "MLB3", nome: "Varais", dominio: "Varais" }]);
+    const r = await comFoto({ produto: { nome: "Varal de Janela" } });
+    responder({ ok: true, json: { id: "", busca: "varal de roupa" }, usage: uso });
+    expect(((await lerFotos(banco.db, r.id, POR)) as Rascunho).categoria?.id).toBe("MLB3");
+    expect(sugerirCategorias).toHaveBeenLastCalledWith("varal de roupa");
+  });
+  it("uma sugestão só não gasta pergunta", async () => {
+    sugerirCategorias.mockResolvedValueOnce([{ id: "MLB3", nome: "Varais", dominio: "Varais" }]);
+    const r = await comFoto({ produto: { nome: "Varal" } });
+    responder(null);
+    expect(((await lerFotos(banco.db, r.id, POR)) as Rascunho).categoria).toMatchObject({ id: "MLB3", sugerida: true });
+    expect(pedidos("categoria")).toHaveLength(0);
+  });
+  it("se a escolha falhar, fica a primeira que aceita anúncio, e a leitura segue", async () => {
+    const r = await comFoto();
+    responder({ ok: false, erro: { codigo: "ocupada", texto: "Ocupada." } });
+    expect(await lerFotos(banco.db, r.id, POR)).toMatchObject({ categoria: { id: "MLB2" }, produto: { marca: "Marca" } }); // MLB1 é só um degrau
     expect(await gasto()).toBe(2);
+  });
+  it("sem nome, lê a foto primeiro e depois escolhe a categoria com o que viu", async () => {
+    const r = await comFoto({});
+    responder({ ok: true, json: { id: "MLB2", busca: "" }, usage: uso });
+    expect(((await lerFotos(banco.db, r.id, POR)) as Rascunho).categoria?.id).toBe("MLB2");
+    expect(responderNoFormato.mock.calls.map((c) => c[0].nome)).toEqual(["leitura", "categoria"]);
+    expect(pedidos("categoria")[0].pedido).toContain("Nome: Garrafa Inox");
+  });
+  it("categoria já escolhida não se discute: nem pergunta, nem troca", async () => {
+    const r = await comFoto({ produto: { nome: "Garrafa" }, categoria: { id: "MLB9", nome: "Minha", caminho: "", limiteTitulo: 60 } });
+    responder({ ok: true, json: { id: "MLB2", busca: "" }, usage: uso });
+    expect(((await lerFotos(banco.db, r.id, POR)) as Rascunho).categoria).toEqual({ id: "MLB9", nome: "Minha", caminho: "", limiteTitulo: 60 });
+    expect(pedidos("categoria")).toHaveLength(0);
   });
   it("o que a pessoa escreveu enquanto a IA pensava continua", async () => {
     const r = await comFoto();

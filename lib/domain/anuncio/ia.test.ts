@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  esquemaDaParte, ESQUEMA_DA_CONFERENCIA, ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, lerAnuncio, lerConferencia, lerLeitura, lerRespostaColada,
-  PARTES_DO_ANUNCIO, pedidoDaLeitura, pedidoDoAnuncio, pedidoParaColar, type Esquema,
+  esquemaDaParte, ESQUEMA_DA_CATEGORIA, ESQUEMA_DA_CONFERENCIA, ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, juntarCategorias, lerAnuncio, lerConferencia, lerEscolhaDaCategoria, lerLeitura, lerRespostaColada,
+  PARTES_DO_ANUNCIO, pedidoDaCategoria, pedidoDaLeitura, pedidoDoAnuncio, pedidoParaColar, type Esquema,
 } from "./ia";
 import type { DadoDoProduto } from "./dados";
 
@@ -18,7 +18,7 @@ function objetosNaoEstritos(e: Esquema, onde = "raiz"): string[] {
 
 describe("esquemas", () => {
   it("todos são estritos em todos os níveis", () => {
-    for (const e of [ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, ESQUEMA_DA_CONFERENCIA, ...PARTES_DO_ANUNCIO.map(esquemaDaParte)]) expect(objetosNaoEstritos(e)).toEqual([]);
+    for (const e of [ESQUEMA_DA_LEITURA, ESQUEMA_DA_CATEGORIA, ESQUEMA_DO_ANUNCIO, ESQUEMA_DA_CONFERENCIA, ...PARTES_DO_ANUNCIO.map(esquemaDaParte)]) expect(objetosNaoEstritos(e)).toEqual([]);
   });
 });
 
@@ -36,6 +36,25 @@ describe("leitura das fotos", () => {
     expect(l?.cores).toEqual(["preto"]);
     expect(lerLeitura({ outra: "coisa" })).toBeNull();
     expect(lerLeitura(null)).toBeNull();
+  });
+});
+
+describe("escolher a categoria", () => {
+  const c = (id: string, nome = id, dominio = nome) => ({ id, nome, dominio });
+  const cortina = c("MLB4771", "Manuais", "Cortinas e persianas"), varal = c("MLB73072", "Varais");
+  it("junta duas buscas sem repetir, as melhores de cada uma primeiro", () => {
+    expect(juntarCategorias([[cortina, c("X"), varal], [varal, c("Y")]]).map((x) => x.id)).toEqual(["MLB4771", "MLB73072", "X", "Y"]);
+    expect(juntarCategorias([Array.from({ length: 9 }, (_, i) => c(`A${i}`)), Array.from({ length: 9 }, (_, i) => c(`B${i}`))])).toHaveLength(10);
+    expect([juntarCategorias([]), juntarCategorias([[], []])]).toEqual([[], []]);
+  });
+  it("o pedido leva o produto e as opções com o que cada uma reúne", () => {
+    const p = pedidoDaCategoria({ nome: "Varal de Janela", sobre: "Ganchos pra grade" }, [cortina, varal]);
+    for (const t of ["Nome: Varal de Janela", "Ganchos pra grade", "- MLB4771 | Manuais | Cortinas e persianas", "- MLB73072 | Varais | Varais"]) expect(p).toContain(t);
+  });
+  it("só aceita categoria que estava na lista", () => {
+    expect(lerEscolhaDaCategoria({ id: "mlb73072", busca: "varal de roupa" }, [cortina, varal])).toEqual({ id: "MLB73072", busca: "varal de roupa" });
+    expect(lerEscolhaDaCategoria({ id: "MLB1", busca: "varal de roupa" }, [cortina, varal])).toEqual({ id: "", busca: "varal de roupa" });
+    for (const ruim of [{ id: "MLB1", busca: "" }, {}, null, "MLB73072"]) expect(lerEscolhaDaCategoria(ruim, [cortina, varal])).toBeNull();
   });
 });
 

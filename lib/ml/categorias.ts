@@ -1,6 +1,7 @@
 import "server-only";
 import { getMlAccessToken } from "@/app/api/ml/token";
 import { lerFicha, type FichaDaCategoria } from "@/lib/domain/anuncio/ficha";
+import type { SugestaoDeCategoria } from "@/lib/domain/anuncio/ia";
 import { LIMITE_TITULO } from "@/lib/domain/anuncio/titulo";
 import { fetchML } from "./fetch-ml";
 
@@ -35,8 +36,6 @@ async function ler(caminho: string): Promise<unknown> {
 }
 
 type Bruto = Record<string, unknown>;
-export type SugestaoDeCategoria = { id: string; nome: string; dominio: string };
-
 /** As categorias que o próprio ML sugere pro nome do produto, da mais provável pra menos. */
 export async function sugerirCategorias(busca: string): Promise<SugestaoDeCategoria[]> {
   const q = busca.replace(/\s+/g, " ").trim().slice(0, 120);
