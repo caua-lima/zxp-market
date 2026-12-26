@@ -1,4 +1,5 @@
 import type { Pergunta } from "./dados-que-faltam";
+import { soOlhandoOProduto } from "./nao-se-copia";
 import { chaveDaPalavra, mesmasPalavras, PALAVRAS_SOLTAS, palavrasDe, semAcento } from "./palavras";
 import { siglaDaUnidade } from "./unidades";
 
@@ -238,7 +239,7 @@ export function acharDados(perguntas: readonly Pergunta[], fontes: readonly Font
       const valor = responder(p, f);
       if (valor) return { valor, origem, aproximado: false, fonte: f.nome, ...(f.link ? { link: f.link } : {}) };
     }
-    const deParecidos = fontes.filter((f) => f.origem === "parecidos" && (!f.outroTamanho || naoMudaComOTamanho(p))).flatMap((fonte) => { const valor = responder(p, fonte); return valor && (!pedePeso || pesoCabe(valor, fonte)) ? [{ valor, fonte }] : []; });
+    const deParecidos = (soOlhandoOProduto(p) ? [] : fontes).filter((f) => f.origem === "parecidos" && (!f.outroTamanho || naoMudaComOTamanho(p))).flatMap((fonte) => { const valor = responder(p, fonte); return valor && (!pedePeso || pesoCabe(valor, fonte)) ? [{ valor, fonte }] : []; });
     const parecido = maisComum(deParecidos.filter((x) => !x.fonte.outroTamanho)) ?? maisComum(deParecidos);
     if (parecido) return parecido;
     const peso = pacote ? responder(p, pacote) : "";
@@ -263,7 +264,7 @@ export function origemEmPalavras(d: DadoAchado): string {
 // ── o que fica guardado ─────────────────────────────────────────────────
 
 /** Sobe quando o jeito de procurar muda: o que foi achado com o de antes é procurado de novo. */
-export const REGRA_DA_BUSCA = 5;
+export const REGRA_DA_BUSCA = 6;
 const TRES_DIAS = 3 * 24 * 3600_000;
 
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */

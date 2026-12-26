@@ -69,6 +69,10 @@ describe("de onde veio", () => {
     const pesos = (...l: string[]) => acharDados(p, l.map((Peso) => fonte("parecidos", { Peso })))[0]?.fonte;
     expect([pesos("300 g", "300 g", "150 g", "200 g", "450 g"), pesos("300 g", "300 g", "150 g", "200 g"), pesos("300 g", "300 g", "150 g")]).toEqual([undefined, undefined, "2 de 3 produtos parecidos"]);
   });
+  it("marca, cor, garantia e glúten de outro produto não servem: só do próprio", () => {
+    const tudo = { Marca: "Lar & Cia", Cor: "Azul", Garantia: "12 meses", "Contém glúten": "Não contém glúten" }, q = pede(Object.keys(tudo).map((c) => `- ${c}: [CONFIRMAR: ${c.toLowerCase()}]`).join("\n"));
+    expect([valores(q, ...Array.from({ length: 3 }, () => fonte("parecidos", tudo))), valores(q, fonte("ficha", tudo))]).toEqual([[null, null, null, null], Object.values(tudo)]);
+  });
   it("o que está no parêntese só explica, e o mesmo material dito de outro jeito é o mesmo", () => {
     const b = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]"), saco = (a: Record<string, string>, nome: string) => fonte("parecidos", a, nome);
     expect(acharDados(b, [saco({ Material: "Nylon Poli (plástico resistente)", Espessura: "12 micras (0,12 mm)" }, "Saco A Vácuo"), saco({ Material: "nylon e polietileno", Espessura: "120 micras" }, "Saco A Vácuo Liso")]).map((d) => [d?.valor, d?.fonte])).toEqual([["Nylon e polietileno", "2 produtos parecidos"], ["120 micras", "2 produtos parecidos"]]);
