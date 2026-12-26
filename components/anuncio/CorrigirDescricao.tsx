@@ -26,7 +26,7 @@ export function CorrigirDescricao({ grupo, produtos, ligada, aoFechar, aoMudar }
   const [mexeu, setMexeu] = useState(false);
   const fechar = () => { setMexeu(false); aoFechar(); };
   return (
-    <Modal open={Boolean(grupo)} onClose={fechar} wide titulo="Corrigir a descrição" confirmarDescarte={mexeu}>
+    <Modal open={Boolean(grupo)} onClose={fechar} wide="colunas" titulo="Corrigir a descrição" confirmarDescarte={mexeu}>
       {grupo && <Abrir key={grupo.marca} grupo={grupo} produtos={produtos ?? []} ligada={ligada} aoFechar={fechar} aoMudar={aoMudar} aoMexer={setMexeu} />}
     </Modal>
   );

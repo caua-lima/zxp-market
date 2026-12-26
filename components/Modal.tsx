@@ -36,7 +36,8 @@ export default function Modal({
   open: boolean;
   onClose: () => void;
   children: React.ReactNode;
-  wide?: boolean;
+  /** `"colunas"`: duas colunas lado a lado no computador. No celular dá no mesmo. */
+  wide?: boolean | "colunas";
   confirmarDescarte?: boolean;
   titulo?: string;
 }) {
@@ -117,7 +118,7 @@ export default function Modal({
     >
       <div
         ref={caixaRef}
-        className={`modal-box ${wide ? "modal-box-wide" : ""}`}
+        className={`modal-box ${wide === "colunas" ? "modal-box-colunas" : wide ? "modal-box-wide" : ""}`}
         role="dialog"
         aria-modal="true"
         {...(titulo ? { "aria-label": titulo } : {})}

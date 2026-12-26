@@ -187,6 +187,7 @@ header p{color:var(--muted);font-size:.9rem;margin-top:4px}
 */
 .modal-box{background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--radius-modal);padding:28px;max-width:500px;width:94%;box-shadow:var(--shadow);animation:popIn .2s ease;overflow-y:auto;max-height:90vh;max-height:90dvh}
 .modal-box-wide{max-width:660px}
+.modal-box-colunas{max-width:1040px}
 @keyframes popIn{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
 .modal-icon{font-size:2rem;margin-bottom:10px;text-align:center}
 .modal-title{font-size:1.05rem;font-weight:700;margin-bottom:4px;text-align:center}
