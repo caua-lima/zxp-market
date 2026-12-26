@@ -115,3 +115,54 @@ export function conferirDescricao(texto: unknown): Achado[] {
   if (faltando.length) achados.push(avisa("descricao_secao", `Falta a parte: ${faltando.map((s) => s.toLowerCase()).join(", ")}.`));
   return achados;
 }
+
+// ── correção do que já está no ar ───────────────────────────────────────
+
+const ehTitulo = (l: string) => { const s = l.trim(); return s.length > 2 && s.length < 60 && !/^[-PR]\s?[:\s]/.test(s) && /\p{L}/u.test(s) && s === s.toUpperCase(); };
+
+/**
+ * Conserta sem reescrever: tira a formatação que aparece escrita, o emoji, o
+ * HTML e as linhas com `[CONFIRMAR]`. Uma pergunta cuja resposta depende do
+ * dado que falta sai inteira, e seção que ficou vazia perde o título.
+ *
+ * Link, telefone e nome de outra loja NÃO são tirados aqui: cortar no meio da
+ * frase deixaria o texto quebrado. Eles continuam em `conferirDescricao`, pra
+ * uma pessoa decidir.
+ */
+export function corrigirDescricao(texto: unknown): { texto: string; mudancas: string[] } {
+  let t = String(texto ?? "").replace(/\r\n?/g, "\n");
+  const mudancas: string[] = [];
+  const aplica = (rotulo: string, f: (x: string) => string) => { const novo = f(t); if (novo !== t) { mudancas.push(rotulo); t = novo; } };
+
+  aplica("tirei o HTML", (x) => x.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&amp;/gi, "&"));
+  aplica("tirei os sinais ** e ## que apareciam escritos", (x) => x.split("\n").map((l) => {
+    const titulo = l.match(/^\s*#{1,6}\s+(.*)$/);
+    const semSinais = (titulo ? titulo[1].toUpperCase() : l)
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|__|`/g, "").replace(/^(\s*)\*\s+/, "$1- ");
+    return /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l) ? "" : semSinais;
+  }).join("\n"));
+  aplica("tirei os emojis", (x) => x.replace(EMOJI, "").replace(/^[ \t]+(?=\S)/gm, "").replace(/(\S) {2,}/g, "$1 "));
+
+  const vazios = (t.match(CONFIRMAR) ?? []).length;
+  if (vazios) {
+    const linhas = t.split("\n");
+    const sai = new Set<number>();
+    linhas.forEach((l, i) => {
+      if (!/\[\s*CONFIRMAR/i.test(l)) return;
+      sai.add(i);
+      if (/^\s*R:/i.test(l)) { for (let j = i - 1; j >= 0; j--) { if (!linhas[j].trim()) continue; if (/^\s*P:/i.test(linhas[j])) sai.add(j); break; } }
+      if (/^\s*P:/i.test(l)) { for (let j = i + 1; j < linhas.length; j++) { if (!linhas[j].trim()) continue; if (/^\s*R:/i.test(linhas[j])) sai.add(j); break; } }
+    });
+    t = linhas.filter((_, i) => !sai.has(i)).join("\n");
+    mudancas.push(`tirei ${vazios} ${vazios === 1 ? "trecho" : "trechos"} [CONFIRMAR] e as linhas que dependiam ${vazios === 1 ? "dele" : "deles"}`);
+  }
+
+  // Seção que ficou sem conteúdo: título seguido direto de outro título (ou do fim).
+  const linhas = t.split("\n");
+  const vazia = (i: number) => { const resto = linhas.slice(i + 1).find((l) => l.trim()); return resto === undefined || ehTitulo(resto); };
+  const conhecidas = new Set(Object.values(SECAO).map(semAcento));
+  t = linhas.filter((l, i) => !(vazios && ehTitulo(l) && conhecidas.has(semAcento(l.trim())) && vazia(i))).join("\n");
+  t = t.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return { texto: t, mudancas };
+}

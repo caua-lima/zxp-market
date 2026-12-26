@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { temBloqueio } from "./achado";
-import { conferirDescricao, montarDescricao, pontuarLista, type PartesDaDescricao } from "./descricao";
+import { conferirDescricao, corrigirDescricao, montarDescricao, pontuarLista, type PartesDaDescricao } from "./descricao";
 
 const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 
@@ -93,5 +93,31 @@ describe("conferirDescricao", () => {
     const curta = conferirDescricao("Garrafa boa!\n\nBENEFÍCIOS E DIFERENCIAIS\n\n- Leve.");
     expect(codigos(curta)).toEqual(["descricao_secao"]);
     expect(temBloqueio(curta)).toBe(false);
+  });
+});
+
+describe("corrigirDescricao", () => {
+  it("tira ** e ##, e a lista com * vira -", () => {
+    const { texto, mudancas } = corrigirDescricao("**Garrafa Térmica – Leve**\n\n## Benefícios e diferenciais\n\n* Corpo em **inox**;\n* Leve;\n\n---\n\nVeja o `manual`.");
+    expect(texto).toBe("Garrafa Térmica – Leve\n\nBENEFÍCIOS E DIFERENCIAIS\n\n- Corpo em inox;\n- Leve;\n\nVeja o manual.");
+    expect(mudancas).toEqual(["tirei os sinais ** e ## que apareciam escritos"]);
+  });
+  it("tira a linha do dado que falta e a pergunta que dependia dele", () => {
+    const antes = `ESPECIFICAÇÕES TÉCNICAS\n\n- Material: Alumínio\n- Peso: [CONFIRMAR: peso]\n- Abertura: até [CONFIRMAR: espessura]\n\nPERGUNTAS FREQUENTES\n\nP: Enferruja?\nR: Não!\n\nP: Serve na minha grade?\nR: Serve até [CONFIRMAR: espessura] de espessura.\n\nCompre já!`;
+    const { texto, mudancas } = corrigirDescricao(antes);
+    expect(texto).toBe("ESPECIFICAÇÕES TÉCNICAS\n\n- Material: Alumínio\n\nPERGUNTAS FREQUENTES\n\nP: Enferruja?\nR: Não!\n\nCompre já!");
+    expect(mudancas).toEqual(["tirei 3 trechos [CONFIRMAR] e as linhas que dependiam deles"]);
+    expect(temBloqueio(conferirDescricao(texto))).toBe(false);
+  });
+  it("seção que ficou vazia perde o título; a que tinha conteúdo fica", () => {
+    expect(corrigirDescricao("O QUE ACOMPANHA\n\n- [CONFIRMAR: itens]\n\nESPECIFICAÇÕES TÉCNICAS\n\n- Cor: Azul").texto).toBe("ESPECIFICAÇÕES TÉCNICAS\n\n- Cor: Azul");
+  });
+  it("tira emoji e HTML", () => {
+    expect(corrigirDescricao("✅ Leve<br>🚚 Resistente &amp; firme").texto).toBe("Leve\nResistente & firme");
+  });
+  it("texto bom não muda", () => { expect(corrigirDescricao(PRONTA)).toEqual({ texto: PRONTA, mudancas: [] }); });
+  it("deixa link e telefone pra pessoa decidir", () => {
+    const { texto } = corrigirDescricao("**Fale** no www.exemplo.com.br");
+    expect(codigos(conferirDescricao(texto))).toContain("descricao_link");
   });
 });
