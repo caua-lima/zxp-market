@@ -50,9 +50,11 @@ export function gruposPraCorrigir(c: ConferenciaNoAr): GrupoNoAr[] {
   const grupos = new Map<string, GrupoNoAr>();
   for (const a of c.anuncios) {
     if (!a.achados.length) continue;
-    const g = grupos.get(a.marca) ?? { marca: a.marca, anuncios: [], achados: a.achados, grave: temBloqueio(a.achados) };
+    // Sem texto nenhum não é "o mesmo texto": são produtos diferentes, e cada um precisa da sua descrição.
+    const tem = (codigo: string) => a.achados.some((x) => x.codigo === codigo), marca = tem("descricao_vazia") ? a.mlb : a.marca;
+    const g = grupos.get(marca) ?? { marca, anuncios: [], achados: a.achados, grave: temBloqueio(a.achados) || tem("descricao_doenca") };
     g.anuncios.push(a);
-    grupos.set(a.marca, g);
+    grupos.set(marca, g);
   }
   const parado = (g: GrupoNoAr) => g.anuncios.every((a) => a.pausado);
   for (const g of grupos.values()) g.anuncios.sort((a, b) => Number(a.pausado) - Number(b.pausado) || Number(b.full) - Number(a.full));

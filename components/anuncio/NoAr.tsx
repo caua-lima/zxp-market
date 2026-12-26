@@ -50,8 +50,9 @@ export function NoAr({ conferencia: c, aoMudar }: { conferencia: ConferenciaNoAr
 }
 
 function Resumo({ c, grupos, agora }: { c: ConferenciaNoAr; grupos: GrupoNoAr[]; agora: number }) {
-  const contar = (grave: boolean) => grupos.filter((g) => g.grave === grave).reduce((n, g) => n + g.anuncios.length, 0), erradas = contar(true), olhar = contar(false);
-  return <>{c.conferidos} {c.conferidos === 1 ? "conferida" : "conferidas"} {haQuantoTempo(c.em, agora)}. <b>{erradas === 0 ? "Nenhuma com erro à vista." : erradas === 1 ? "Uma tem erro à vista do comprador." : `${erradas} têm erro à vista do comprador.`}</b>{olhar > 0 && ` ${olhar === 1 ? "Outra vale" : `Outras ${olhar} valem`} uma olhada.`}</>;
+  const noAr = (grave: boolean) => grupos.filter((g) => g.grave === grave).flatMap((g) => g.anuncios).filter((a) => !a.pausado).length, erradas = noAr(true), olhar = noAr(false);
+  const pausadas = grupos.flatMap((g) => g.anuncios).filter((a) => a.pausado).length;
+  return <>{c.conferidos} {c.conferidos === 1 ? "conferida" : "conferidas"} {haQuantoTempo(c.em, agora)}. <b>{erradas === 0 ? "Nenhuma no ar com erro." : erradas === 1 ? "Uma no ar precisa de correção." : `${erradas} no ar precisam de correção.`}</b>{olhar > 0 && ` ${olhar === 1 ? "Outra vale" : `Outras ${olhar} valem`} uma olhada.`}{pausadas > 0 && ` ${pausadas === 1 ? "Mais uma, pausada, também tem" : `Mais ${pausadas}, pausadas, também têm`} o que arrumar.`}</>;
 }
 
 function Item({ g, aoAbrir }: { g: GrupoNoAr; aoAbrir: () => void }) {

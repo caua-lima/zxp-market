@@ -12,9 +12,16 @@ describe("descrições no ar", () => {
   });
 
   it("junta quem tem o mesmo texto e põe na frente o que está errado e vendendo", () => {
-    const leve = achadosNoAr("Chá que ajuda no tratamento da insônia.");
+    const leve = achadosNoAr("Chá que ajuda a emagrecer.");
     const g = gruposPraCorrigir(conferencia(anuncio(1, { achados: leve }), anuncio(2, { pausado: true }), anuncio(3, { marca: "x", pausado: true }), anuncio(4, { marca: "x", full: true }), anuncio(5, { achados: [], trocada: { em: 1, por: "d" } })));
     expect(g.map((x) => [x.anuncios.map((a) => a.mlb), x.grave])).toEqual([[["MLB4", "MLB3"], true], [["MLB2"], true], [["MLB1"], false]]);
+  });
+
+  it("sem descrição não junta: são produtos diferentes, e cada um precisa da sua", () => {
+    const vazio = { marca: "igual", achados: achadosNoAr("") };
+    expect(gruposPraCorrigir(conferencia(anuncio(1, vazio), anuncio(2, vazio))).map((g) => g.anuncios.map((a) => a.mlb))).toEqual([["MLB1"], ["MLB2"]]);
+    // Promessa contra doença não trava o texto, mas é pra corrigir, não só olhar.
+    expect(gruposPraCorrigir(conferencia(anuncio(3, { achados: achadosNoAr("Erva que previne gripe.") })))[0].grave).toBe(true);
   });
 
   it("trocar tira o erro da lista e deixa a volta", () => {
