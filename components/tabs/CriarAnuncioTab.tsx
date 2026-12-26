@@ -6,9 +6,11 @@ import { api, type EstadoDaIA, type PodeNaTela } from "@/components/anuncio/api"
 import { LigarIA } from "@/components/anuncio/LigarIA";
 import { ListaDeAnuncios } from "@/components/anuncio/ListaDeAnuncios";
 import { Montagem } from "@/components/anuncio/Montagem";
+import { NoAr } from "@/components/anuncio/NoAr";
 import { descartarVazios, fecharOficina } from "@/components/anuncio/oficina";
 import s from "@/components/anuncio/anuncio.module.css";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
+import type { ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
 import type { Rascunho, ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
 
 /**
@@ -22,9 +24,9 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
   const [lista, setLista] = useState<ResumoDoRascunho[] | null>(null);
   const [pode, setPode] = useState<PodeNaTela>({ preco: false, publicar: false }), [ia, setIa] = useState<EstadoDaIA>({ ligada: false });
   const [aberto, setAberto] = useState<Rascunho | null>(null), [fazendo, setFazendo] = useState(""), [erro, setErro] = useState("");
-  const [janela, setJanela] = useState(false);
+  const [janela, setJanela] = useState(false), [noAr, setNoAr] = useState<ConferenciaNoAr | null>(null);
 
-  const carregar = useCallback(() => api.listar().then((r) => { setLista(r.anuncios); setPode(r.pode); setIa(r.ia); setErro(""); }, (e: Error) => setErro(e.message)), []);
+  const carregar = useCallback(() => api.listar().then((r) => { setLista(r.anuncios); setPode(r.pode); setIa(r.ia); setNoAr(r.noAr ?? null); setErro(""); }, (e: Error) => setErro(e.message)), []);
   useEffect(() => { void carregar(); }, [carregar]);
   useEffect(() => { descartarVazios(item); }, [item]);
 
@@ -78,6 +80,7 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
             </div>
           )}
           {lista && <ListaDeAnuncios anuncios={lista} abrindo={abrindo} dono={pode.publicar} aoCriar={criar} aoAbrir={aoMudarItem} aoDuplicar={duplicar} aoApagar={(a) => void apagar(a.id, a.nome || "este anúncio", a.situacao === "publicado")} />}
+          {lista && pode.publicar && <NoAr conferencia={noAr} aoMudar={setNoAr} />}
         </>
       )}
       <LigarIA ia={ia} aberto={janela} aoFechar={() => setJanela(false)} aoMudar={setIa} />

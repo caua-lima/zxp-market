@@ -22,3 +22,9 @@
 .primeira b{font-size:1rem;line-height:1.3}
 .primeira li span{font-size:.88rem;line-height:1.55;color:var(--muted)}
 @media(max-width:640px){.primeira{padding:18px}.primeira > :global(.btn){width:100%}}
+
+/* descrições no ar: a sobra no fim deixa o último botão sair de baixo do "?" do canto */
+.noAr{margin-top:8px;padding-bottom:64px}
+.trocados{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.trocados li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.trocados li > span{display:flex;flex-direction:column;gap:2px;flex:1 1 220px;min-width:0;font-size:.9rem;line-height:1.4}
