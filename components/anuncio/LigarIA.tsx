@@ -40,7 +40,7 @@ function Conteudo({ ia, aoFechar, aoMudar }: { ia: EstadoDaIA; aoFechar: () => v
     <div className={s.coluna}>
       <div>
         <h2 className={s.cartaoTitulo} data-modal-title>ChatGPT automático</h2>
-        <p className={s.explica}>Com ele ligado, o Dash lê as fotos, escreve o anúncio e gera as sete imagens com um clique. Um anúncio completo gasta perto de US$ 0,60.</p>
+        <p className={s.explica}>Com ele ligado, o Dash lê as fotos, escreve o anúncio e gera as sete imagens com um clique. Um anúncio completo gasta perto de US$ 0,60. Ele também pesquisa na internet os dados que faltam nos anúncios que já estão no ar, por perto de US$ 0,15 cada.</p>
       </div>
 
       {ia.ligada && (

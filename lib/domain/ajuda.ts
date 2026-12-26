@@ -495,8 +495,8 @@ export const TOPICOS: Topico[] = [
       + "COPIANDO E COLANDO, sem pagar nada a mais: em cada passo, o botão “pelo ChatGPT” copia o pedido pronto. "
       + "Cole no seu ChatGPT com a foto do produto e traga a resposta, ou a imagem, de volta.\n\n"
       + "AUTOMÁTICO: o Dash escreve e gera as imagens sozinho. Precisa de uma chave da OpenAI, que é cobrada à parte "
-      + "do ChatGPT Plus: perto de US$ 0,60 por anúncio completo. O dono liga em Criar anúncio › Ver como ligar, e "
-      + "escolhe quanto dá pra gastar por mês.\n\n"
+      + "do ChatGPT Plus: perto de US$ 0,60 por anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam num "
+      + "anúncio que já está no ar. O dono liga em Criar anúncio › Ver como ligar, e escolhe quanto dá pra gastar por mês.\n\n"
       + "Nos dois jeitos, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
   },
   {
@@ -504,13 +504,17 @@ export const TOPICOS: Topico[] = [
     pergunta: "Como conserto a descrição de um anúncio que já está no ar?",
     aba: "criar-anuncio",
     relacionados: ["criar-anuncio"],
-    termos: ["descricao", "consertar", "conserto", "corrigir descricao", "no ar", "confirmar", "asterisco", "promessa de saude", "anvisa", "texto errado"],
+    termos: ["descricao", "consertar", "conserto", "corrigir descricao", "no ar", "confirmar", "asterisco", "promessa de saude", "anvisa", "texto errado", "aproximado", "espessura", "dado que falta", "dados que faltam", "nao sei a medida"],
     resposta:
       "Aba Criar anúncio, no fim da tela: Descrições que já estão no ar › Conferir agora. O Dash lê todos os anúncios "
       + "e mostra o que o comprador vê errado: dado que ficou sem preencher ([CONFIRMAR]), sinais como ** e ##, emoji, "
       + "contato de fora e promessa de saúde.\n\n"
-      + "Abra um deles e o texto já vem corrigido. Preencha o que faltou, escolha o que sai e toque em Aplicar. Só a "
-      + "descrição muda, e o texto de antes fica em “trocadas por aqui”, pra voltar se precisar.\n\n"
+      + "Abra um deles e o texto já vem corrigido. Os dados que faltavam vêm preenchidos: o Dash procura na ficha do "
+      + "anúncio, no catálogo e em produtos parecidos, e diz de onde tirou cada um. “Aproximado” é o que veio de outro "
+      + "produto ou do peso do pacote: entra no texto com “aprox.”. Se tiver o produto à mão, meça e digite por cima.\n\n"
+      + "O que ninguém achou sai do texto. Dá pra pedir pro ChatGPT pesquisar esse pedaço, ali mesmo.\n\n"
+      + "Escolha o que sai e toque em Aplicar. Só a descrição muda, e o texto de antes fica em “trocadas por aqui”, pra "
+      + "voltar se precisar.\n\n"
       + "Nada muda no Mercado Livre sem alguém aplicar, e só o dono vê esta parte.",
   },
   {
