@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import TelaHeader from "@/components/TelaHeader";
 import { api, type EstadoDaIA, type PodeNaTela } from "@/components/anuncio/api";
 import { LigarIA } from "@/components/anuncio/LigarIA";
@@ -9,6 +9,8 @@ import { Montagem } from "@/components/anuncio/Montagem";
 import { NoAr } from "@/components/anuncio/NoAr";
 import { descartarVazios, fecharOficina } from "@/components/anuncio/oficina";
 import s from "@/components/anuncio/anuncio.module.css";
+import { useAccess } from "@/components/tabs/AccessGuard";
+import { podeCapacidade } from "@/lib/domain/capacidades";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
 import type { Rascunho, ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
@@ -22,9 +24,13 @@ import type { Rascunho, ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
  */
 export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item: string | null; aoMudarItem: (id: string | null) => void; produtos?: ProdutoParaAnunciar[] }) {
   const [lista, setLista] = useState<ResumoDoRascunho[] | null>(null);
-  const [pode, setPode] = useState<PodeNaTela>({ preco: false, publicar: false }), [ia, setIa] = useState<EstadoDaIA>({ ligada: false });
+  const [daConta, setPode] = useState<PodeNaTela>({ preco: false, publicar: false }), [ia, setIa] = useState<EstadoDaIA>({ ligada: false });
   const [aberto, setAberto] = useState<Rascunho | null>(null), [fazendo, setFazendo] = useState(""), [erro, setErro] = useState("");
   const [janela, setJanela] = useState(false), [noAr, setNoAr] = useState<ConferenciaNoAr | null>(null);
+
+  // "Ver como": o servidor responde por quem entrou, que é o Master. A tela corta pro que a pessoa vista teria.
+  const { visao } = useAccess(), visto = visao?.papel;
+  const pode = useMemo((): PodeNaTela => (visto ? { preco: daConta.preco && podeCapacidade(visto, [], "ver_financeiro"), publicar: daConta.publicar && podeCapacidade(visto, [], "publicar_anuncio") } : daConta), [visto, daConta]);
 
   const carregar = useCallback(() => api.listar().then((r) => { setLista(r.anuncios); setPode(r.pode); setIa(r.ia); setNoAr(r.noAr ?? null); setErro(""); }, (e: Error) => setErro(e.message)), []);
   useEffect(() => { void carregar(); }, [carregar]);
