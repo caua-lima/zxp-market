@@ -53,12 +53,15 @@ function consumidores(): string[] {
   return achados;
 }
 
-/** Os módulos de domínio, sem os testes e sem os arquivos só de tipo. */
+/**
+ * Os módulos de domínio, sem os testes. Entram as subpastas (`anuncio/titulo`):
+ * a varredura só da raiz deixava uma pasta inteira fora da conferência.
+ */
 function modulosDeDominio(): string[] {
   const dir = path.join(RAIZ, "lib", "domain");
-  return fs.readdirSync(dir)
+  return (fs.readdirSync(dir, { recursive: true }) as string[])
     .filter((n) => n.endsWith(".ts") && !n.endsWith(".test.ts"))
-    .map((n) => n.replace(/\.ts$/, ""));
+    .map((n) => n.replace(/\.ts$/, "").split(path.sep).join("/"));
 }
 
 describe("módulos de domínio", () => {
@@ -69,6 +72,7 @@ describe("módulos de domínio", () => {
     const orfaos: string[] = [];
 
     for (const mod of modulosDeDominio()) {
+      const nome = mod.split("/").pop();
       const usado = [...textos].some(([arq, texto]) => {
         // O próprio módulo não conta como consumidor de si mesmo.
         if (arq.endsWith(path.join("lib", "domain", `${mod}.ts`))) return false;
@@ -79,8 +83,8 @@ describe("módulos de domínio", () => {
         return (
           texto.includes(`domain/${mod}"`)
           || texto.includes(`domain/${mod}.ts"`)
-          || texto.includes(`./${mod}"`)
-          || texto.includes(`./${mod}.ts"`)
+          || texto.includes(`./${nome}"`)
+          || texto.includes(`./${nome}.ts"`)
         );
       });
       if (!usado) orfaos.push(mod);
@@ -94,5 +98,6 @@ describe("módulos de domínio", () => {
     // vazia por não achar arquivo nenhum. Esta asserção fecha essa porta.
     expect(consumidores().length).toBeGreaterThan(50);
     expect(modulosDeDominio().length).toBeGreaterThan(20);
+    expect(modulosDeDominio()).toContain("anuncio/titulo");
   });
 });
