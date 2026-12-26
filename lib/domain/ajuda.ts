@@ -477,7 +477,8 @@ export const TOPICOS: Topico[] = [
     resposta:
       "Aba Criar anúncio › Novo anúncio. São seis passos, e dá pra parar em qualquer um: tudo fica salvo.\n\n"
       + "1. Produto: as fotos reais e o nome. Se ele já está no Estoque, use Escolher do Estoque.\n"
-      + "2. Ficha: confira o que a IA sugeriu. Só o que você confirma entra no anúncio.\n"
+      + "2. Ficha: já vem com o que a IA viu na foto e com o que produtos parecidos dizem no Mercado Livre. Confira: só o que "
+      + "você confirma entra no anúncio, e medida que você não digitou sai com “aprox.”.\n"
       + "3. Textos: título, palavras de busca e descrição.\n"
       + "4. Imagens: as sete, feitas em cima da sua foto principal.\n"
       + "5. Preço: o que sobra depois da comissão, do frete, do imposto e do custo.\n"
