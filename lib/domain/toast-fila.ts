@@ -253,7 +253,7 @@ export function prioridadeDoTipo(type: string): number {
       return 3;
     case "sale_low_margin": case "sync_warning": case "stock_low": case "task_due":
       return 2;
-    case "task_assigned": case "sale_high_value": case "milestone":
+    case "task_assigned": case "listing_ready": case "sale_high_value": case "milestone":
       return 1;
     default:
       return 0;

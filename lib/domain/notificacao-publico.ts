@@ -111,6 +111,8 @@ const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set([
   "question_new", "message_new",
   // Produto, quantidade, número do pedido e horário: nenhum valor da loja.
   "order_same_day",
+  // Nome do produto e quantas imagens. O preço não entra no texto.
+  "listing_ready",
 ]);
 
 function textoSemFinanceiro(
@@ -160,6 +162,8 @@ function textoSemFinanceiro(
       return { title: "Nova mensagem pós-venda", body: "Abra o atendimento para responder" };
     case "order_same_day":
       return { title: "Pedido caiu pra hoje", body: "Chegou depois das etiquetas: imprimir e despachar hoje" };
+    case "listing_ready":
+      return { title: "Anúncio pronto pra publicar", body: "Abra a aba Criar anúncio" };
     default:
       return { title: "Novo aviso", body: "Confira a central de avisos" };
   }

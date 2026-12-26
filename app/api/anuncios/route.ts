@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { avisarAnuncioPronto } from "@/lib/anuncio-novo/avisar-pronto";
 import { apagarRascunho, buscarRascunho, criarRascunho, gravarMudancas, listarRascunhos, mudarSituacao } from "@/lib/anuncio-novo/banco";
 import { erro, foiRecusado, ok, recusar } from "@/lib/anuncio-novo/resposta";
 import { conferirAnuncio } from "@/lib/domain/anuncio/conferencia";
@@ -71,6 +72,7 @@ export async function PATCH(req: Request) {
     }
     await mudarSituacao(db, atual.id, situacao, gate.email, Date.now());
     const r: Rascunho = { ...atual, situacao };
+    if (situacao === "pronto" && atual.situacao !== "pronto") await avisarAnuncioPronto(r, gate.email);
     return ok({ anuncio: pode.preco ? r : semPreco(r) });
   }
   const mudancas = lerMudancas(corpo?.mudancas, pode);

@@ -9,7 +9,7 @@ import type { NotificationEventType } from "./notifications";
  */
 export function destinoDoAviso(
   type: NotificationEventType,
-  ref: { orderId?: string | null; taskId?: string | null; questionId?: string | null; packId?: string | null } = {},
+  ref: { orderId?: string | null; taskId?: string | null; questionId?: string | null; packId?: string | null; anuncioId?: string | null } = {},
 ): string {
   const orderId = ref.orderId?.trim();
   const taskId = ref.taskId?.trim();
@@ -27,6 +27,10 @@ export function destinoDoAviso(
       // Etiquetas: é lá que a faixa "Caiu pra hoje" mostra o pedido. A
       // Colaboradora, que não usa o painel, é levada pro /tarefas, que tem a mesma faixa.
       return "/?tab=etiquetas";
+    case "listing_ready": {
+      const id = ref.anuncioId?.trim() ?? "";
+      return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/?tab=criar-anuncio&item=${encodeURIComponent(id)}&tipo=anuncio` : "/?tab=criar-anuncio";
+    }
     case "full_agenda":
     case "full_agenda_status":
     case "full_entrada":

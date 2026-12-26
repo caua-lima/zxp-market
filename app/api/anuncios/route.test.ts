@@ -27,6 +27,9 @@ vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: (id: string) => lerCategor
 const publicarNoML = vi.fn(), conferirNoML = vi.fn();
 vi.mock("@/lib/ml/publicar-anuncio", () => ({ publicarNoML: (...a: unknown[]) => publicarNoML(...a), conferirNoML: (...a: unknown[]) => conferirNoML(...a) }));
 
+const avisar = vi.fn(async (..._a: unknown[]) => true);
+vi.mock("@/lib/anuncio-novo/avisar-pronto", () => ({ avisarAnuncioPronto: (...a: unknown[]) => avisar(...a) }));
+
 const abrirCustos = vi.fn();
 vi.mock("@/lib/ml/custos-anuncio", () => ({ abrirCustos: (...a: unknown[]) => abrirCustos(...a), FalhaDoPreco: class extends Error {} }));
 
@@ -213,8 +216,11 @@ describe("pronto e publicar", () => {
   it("a equipe marca pronto quando a parte dela está completa, sem ver o preço", async () => {
     entrar("owner"); const id = await completo();
     entrar("equipe");
+    avisar.mockClear();
     const r = await marcar(id, "pronto");
     expect(await r.json()).toMatchObject({ anuncio: { situacao: "pronto", preco: null, precoDefinido: true } });
+    await marcar(id, "pronto"); // clicou de novo: não avisa outra vez
+    expect(avisar.mock.calls.map(([a, por]) => [(a as { id: string }).id, por])).toEqual([[id, "equipe@x.com"]]);
     expect((await marcar((await criar()).id, "pronto")).status).toBe(422);
     expect(await (await marcar(id, "montando")).json()).toMatchObject({ anuncio: { situacao: "montando" } });
   });

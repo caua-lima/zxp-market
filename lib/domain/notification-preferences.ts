@@ -135,6 +135,8 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   question_new: "question_new",
   message_new: "message_new",
   order_same_day: "order_same_day",
+  // Trabalho que a equipe entregou e espera por você: segue o toggle de tarefas.
+  listing_ready: "task_assigned",
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda

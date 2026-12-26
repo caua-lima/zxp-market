@@ -28,7 +28,7 @@ const TOGGLE_LABEL: Record<NotificationTogglesKey, string> = {
   return_completed: "Devolução concluída",
   sales_summary: "Resumo de vendas agrupadas",
   sync_warning: "Alertas de sincronização",
-  task_assigned: "Tarefas: atribuídas a mim e prazos",
+  task_assigned: "Tarefas: atribuídas a mim, prazos e anúncio pronto pra publicar",
   stock_low: "Full no mínimo (agendar coleta)",
   milestone: "Marcos e conquistas 🏆",
   question_new: "Pergunta nova de comprador",

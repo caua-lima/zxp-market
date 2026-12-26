@@ -74,6 +74,7 @@ function IconePorTipo({ type }: { type: NotificationEvent["type"] }) {
     case "task_assigned": case "task_due": return <svg {...common}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>;
     case "question_new": return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" /></svg>;
     case "order_same_day": return <svg {...common}><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 7v10l9 4 9-4V7" /><path d="M16 15l2 2 3-4" /></svg>;
+    case "listing_ready": return <svg {...common}><path d="M20 12.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1.5-1.5H12" /><path d="M8 12.5l3 3 9-10" /></svg>;
     case "message_new": return <svg {...common}><path d="M4 5h16v11H9l-5 4V5z" /><path d="M8 9h8M8 12.5h5" /></svg>;
     case "test": return <svg {...common}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /></svg>;
     case "sale_paid": default:
