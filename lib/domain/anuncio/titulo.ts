@@ -1,5 +1,6 @@
 import { avisa, bloqueia, type Achado } from "./achado";
 import { chaveDaPalavra, palavrasDe, PALAVRAS_DE_PROMOCAO, PALAVRAS_SOLTAS, semAcento } from "./palavras";
+import { avisoDeSaude } from "./saude";
 
 /**
  * O título do anúncio.
@@ -42,6 +43,9 @@ export function conferirTitulo(titulo: unknown, opcoes: { limite?: number } = {}
   const promo = palavras.filter((p) => PALAVRAS_DE_PROMOCAO.has(chaveDaPalavra(p)));
   if (promo.length) achados.push(bloqueia("titulo_promocional", `Tire "${promo.join('", "')}": o Mercado Livre não aceita promoção, frete ou estoque no título.`, promo[0]));
   if (/\bsem juros\b|\b\d{1,2}x\s+(?:sem|de)\b/.test(semAcento(t)) && !promo.length) achados.push(bloqueia("titulo_parcela", "Tire o parcelamento do título: o Mercado Livre mostra sozinho."));
+
+  const saude = avisoDeSaude(t);
+  if (saude) achados.push(avisa("titulo_saude", saude.recado, saude.trecho));
 
   const condicao = palavras.filter((p) => CONDICAO.has(chaveDaPalavra(p)));
   if (condicao.length) achados.push(avisa("titulo_condicao", `"${condicao[0]}" não precisa estar no título: a condição do produto já aparece no anúncio.`, condicao[0]));

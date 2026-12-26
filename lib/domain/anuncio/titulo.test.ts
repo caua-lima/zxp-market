@@ -25,6 +25,10 @@ describe("título", () => {
     expect(codigos(conferirTitulo("VARAL DE JANELA PORTÁTIL SACADA VARANDA ALUMÍNIO"))).toEqual(["titulo_maiusculas"]);
     expect(codigos(conferirTitulo("Varal De Janela"))).toEqual(["titulo_curto"]);
   });
+  it("promessa de saúde é avisada, com as palavras que prometem", () => {
+    expect(conferirTitulo("Erva Mate Terere Combate Colesterol Menta 500g Natural")).toMatchObject([{ nivel: "avisa", codigo: "titulo_saude", trecho: "Combate Colesterol", texto: expect.stringContaining("contra doença") }]);
+    expect(conferirTitulo("Cha Hibisco Emagrecedor Sache Caixa 30 Unidades Natural")).toMatchObject([{ codigo: "titulo_saude", trecho: "Emagrecedor", texto: expect.stringContaining("no corpo") }]);
+  });
   it("limpa a pontuação sem estragar medida nem palavra com hífen", () => {
     expect(limparTitulo("Garrafa Térmica 1,5L – Inox (anti-queda)!")).toBe("Garrafa Térmica 1,5L Inox anti-queda");
   });

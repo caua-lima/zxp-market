@@ -1,5 +1,6 @@
 import { avisa, bloqueia, type Achado } from "./achado";
 import { chaveDaPalavra, chavesDe, palavrasDe, PALAVRAS_DE_PROMOCAO, PALAVRAS_SOLTAS, semAcento } from "./palavras";
+import { avisoDeSaude } from "./saude";
 
 /**
  * O campo "Modelo" da ficha: palavras de busca que não couberam no título.
@@ -99,6 +100,8 @@ export function conferirModelo(texto: unknown, titulo: unknown, limite = LIMITE_
     vistas.add(chave);
   }
   if (promo.length) achados.push(bloqueia("modelo_promocional", `Tire "${promo.join('", "')}" do campo Modelo.`, promo[0]));
+  const saude = avisoDeSaude(t);
+  if (saude) achados.push(avisa("modelo_saude", saude.recado, saude.trecho));
   if (doTitulo.length) achados.push(avisa("modelo_repete_titulo", `Já estão no título: ${doTitulo.join(", ")}. Troque por outras palavras.`, doTitulo[0]));
   if (repetidas.length) achados.push(avisa("modelo_repetida", `Repetidas no campo Modelo: ${[...new Set(repetidas)].join(", ")}.`, repetidas[0]));
   return achados;

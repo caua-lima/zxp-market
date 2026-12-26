@@ -33,6 +33,9 @@ describe("campo Modelo", () => {
     expect(codigos(conferirModelo(m, titulo))).toEqual(["modelo_curto", "modelo_virgula", "modelo_promocional", "modelo_repete_titulo", "modelo_repetida"]);
     expect(codigos(conferirModelo("x".repeat(121), titulo, 120))).toContain("modelo_longo");
   });
+  it("palavra de busca que promete emagrecer é avisada", () => {
+    expect(conferirModelo("hibisco sache infusao emagrecer cha gelado", "Outro", 40).map((a) => [a.codigo, a.trecho])).toContainEqual(["modelo_saude", "emagrecer"]);
+  });
   it("acha a palavra que o ML cortou no fim (caso real: 'leve' virou 'lev')", () => {
     expect(consertarCorte("grade pequeno compacto leve branco", "grade pequeno compacto lev")).toBe("grade pequeno compacto");
     expect(consertarCorte("grade pequeno compacto leve", "grade pequeno compacto")).toBeNull();

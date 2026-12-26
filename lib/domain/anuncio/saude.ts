@@ -69,6 +69,14 @@ function trecho(texto: string, p: Promessa): string {
   return `${de > antes ? "…" : ""}${texto.slice(de, corte).trim()}${corte < ate ? "…" : ""}`;
 }
 
+/** Pra texto curto (título, campo Modelo, imagem): a promessa mais grave e o recado, ou `null`. */
+export function avisoDeSaude(texto: string): { trecho: string; recado: string } | null {
+  const achadas = promessasDeSaude(texto), p = achadas.find((a) => a.tipo === "doenca") ?? achadas[0];
+  if (!p) return null;
+  const trecho = texto.slice(p.inicio, p.fim);
+  return { trecho, recado: p.tipo === "doenca" ? `"${trecho}" promete efeito contra doença. A Anvisa proíbe em alimento, e o anúncio pode sair do ar.` : `"${trecho}" promete efeito no corpo. Só deixe se estiver no rótulo.` };
+}
+
 /** As frases de um tipo, sem repetir: a mesma linha pode prometer duas vezes. */
 export function trechosDeSaude(texto: string, tipo: Promessa["tipo"]): string[] {
   const vistos: string[] = [];
