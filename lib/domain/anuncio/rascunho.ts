@@ -165,7 +165,8 @@ function lerSlot(n: NumeroDaImagem, v: unknown): SlotDeImagem {
   const b = obj(v), t = obj(b.trabalho);
   const versoes = Object.entries(obj(b.versoes)).flatMap(([id, x]) => {
     const d = obj(x);
-    if (!idLimpo(id)) return [];
+    // Sem data é resto: a conferência chegou depois de alguém apagar a imagem.
+    if (!idLimpo(id) || !Number(d.em)) return [];
     const conferencia = lerConferencia(d.conferencia);
     return [{ id, origem: d.origem === "colada" ? "colada" as const : "gerada" as const, em: Number(d.em) || 0, por: linha(d.por, 120), largura: inteiro(d.largura, 0, 10_000, 0), altura: inteiro(d.altura, 0, 10_000, 0), ...(conferencia ? { conferencia } : {}) }];
   }).sort((a, z) => z.em - a.em);
