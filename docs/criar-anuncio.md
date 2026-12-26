@@ -76,8 +76,11 @@ O pedido e a leitura da resposta são os mesmos nos dois (`pedidos.ts`, `ia.ts`)
   `ia_config/openai` e nunca volta pra tela. O Dash soma o que gastou no mês e para
   no limite escolhido. `OPENAI_API_KEY` na Vercel também serve.
 - **Copiando e colando:** o botão copia o pedido pronto, a pessoa cola no ChatGPT com
-  a foto e traz a resposta (ou a imagem) de volta. Não usa login nem token do ChatGPT:
-  os termos da OpenAI não permitem.
+  a foto e traz a resposta (ou a imagem) de volta. Não usa login nem token do ChatGPT.
+  A OpenAI só deixa um programa usar o plano da pessoa quando ele roda no computador
+  dela e pede permissão ([Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source));
+  um site hospedado, como o Dash, precisa da aprovação da OpenAI. E esse caminho não
+  gera imagem.
 
 | Tarefa | Modelo | Onde |
 |---|---|---|
