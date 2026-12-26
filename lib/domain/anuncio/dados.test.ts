@@ -8,6 +8,7 @@ describe("deOndeVeio", () => {
     expect(deOndeVeio({ origem: "foto", porque: "escrito no rótulo" })).toBe("visto na foto: escrito no rótulo");
     expect(deOndeVeio({ origem: "foto", porque: "Visto na foto." })).toBe("visto na foto");
     expect(deOndeVeio({ origem: "suposicao" })).toBe("palpite da IA");
+    expect(deOndeVeio({ origem: "parecidos", porque: "igual em 3 no Mercado Livre" })).toBe("de produtos parecidos: igual em 3 no Mercado Livre");
   });
 });
 
@@ -47,6 +48,10 @@ describe("juntarSugestoes", () => {
     ]);
     expect(confirmados(r)).toHaveLength(1);
     expect(aConfirmar(r).map((d) => d.nome)).toEqual(["Capacidade", "Altura", "Cor"]);
+  });
+  it("palpite da IA não troca o que produtos iguais dizem; o que ela leu na foto troca", () => {
+    const deIguais = [dado({ nome: "Largura", valor: "73 cm", origem: "parecidos" })], com = (origem: DadoDoProduto["origem"]) => juntarSugestoes(deIguais, [dado({ nome: "Largura", valor: "60 cm", origem })])[0].valor;
+    expect([com("suposicao"), com("foto"), com("fornecedor")]).toEqual(["73 cm", "60 cm", "60 cm"]);
   });
   it("acha o mesmo dado pelo nome quando só um dos dois tem o atributo do ML", () => {
     expect(juntarSugestoes([dado({ nome: "Capacidade" })], lerDados([{ nome: "Capacidade", valor: "1 L", atributo: "CAPACITY", origem: "foto" }]))).toHaveLength(1);

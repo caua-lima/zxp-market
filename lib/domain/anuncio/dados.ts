@@ -14,10 +14,11 @@ import { siglaDaUnidade } from "./unidades";
 
 /** "nao_se_aplica" vai pro ML como N/A: ficha completa conta pontos de qualidade. */
 export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_aplica";
-export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao";
+export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao" | "parecidos" | "catalogo";
 
 const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
   pessoa: "informado por você", foto: "visto na foto", fornecedor: "do texto que você colou", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
+  parecidos: "de produtos parecidos", catalogo: "do catálogo do Mercado Livre",
 };
 
 export type DadoDoProduto = {
@@ -43,7 +44,7 @@ export function deOndeVeio(d: Pick<DadoDoProduto, "origem" | "porque">): string 
 export const MAX_DADOS = 80;
 const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei", "nao_se_aplica"];
-const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao"];
+const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao", "parecidos", "catalogo"];
 
 const chaveDoDado = (d: { nome?: unknown; atributo?: unknown }) => (d.atributo ? `atributo:${String(d.atributo).toUpperCase()}` : `nome:${semAcento(d.nome).replace(/[^a-z0-9]+/g, " ").trim()}`);
 
@@ -91,6 +92,8 @@ export function juntarSugestoes(atuais: readonly DadoDoProduto[], sugeridos: rea
     const sugestao: DadoDoProduto = { ...s, situacao: "a_confirmar", origem: s.origem === "pessoa" ? "suposicao" : s.origem };
     if (!existente) { novos.push(sugestao); continue; }
     if (existente.situacao !== "a_confirmar" || (existente.valor && existente.origem === "pessoa")) continue;
+    // Palpite não passa por cima do que vários produtos iguais dizem.
+    if (existente.valor && s.origem === "suposicao" && (existente.origem === "parecidos" || existente.origem === "catalogo")) continue;
     trocas.set(existente.id, { ...sugestao, id: existente.id, nome: existente.nome, ...(existente.atributo ? { atributo: existente.atributo } : {}), valor: sugestao.valor || existente.valor });
   }
   return [...atuais.map((d) => trocas.get(d.id) ?? d), ...novos].slice(0, MAX_DADOS);
