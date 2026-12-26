@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { temBloqueio } from "./achado";
-import { conferirDescricao, corrigirDescricao, montarDescricao, pontuarLista, type PartesDaDescricao, lerPerguntas, perguntasEmLinhas } from "./descricao";
+import { conferirDescricao, corrigirDescricao, lacunasDaDescricao, montarDescricao, pontuarLista, type PartesDaDescricao, lerPerguntas, perguntasEmLinhas } from "./descricao";
 
 const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 
@@ -111,6 +111,25 @@ describe("corrigirDescricao", () => {
   });
   it("seção que ficou vazia perde o título; a que tinha conteúdo fica", () => {
     expect(corrigirDescricao("O QUE ACOMPANHA\n\n- [CONFIRMAR: itens]\n\nESPECIFICAÇÕES TÉCNICAS\n\n- Cor: Azul").texto).toBe("ESPECIFICAÇÕES TÉCNICAS\n\n- Cor: Azul");
+  });
+  it("o dado preenchido entra no texto, e só o que ficou em branco leva a linha", () => {
+    const antes = "Suporta 5 kg. Pesa [CONFIRMAR: peso do produto] vazio. Cabe em qualquer canto!\n\nESPECIFICAÇÕES TÉCNICAS\n\n- Aberto: aprox. [CONFIRMAR: largura x profundidade]\n- Gancho: até [CONFIRMAR: espessura]\n\nP: Serve na grade?\nR: Serve até [CONFIRMAR: espessura] de espessura.";
+    expect(lacunasDaDescricao(antes)).toEqual([
+      { oQue: "peso do produto", antes: "Suporta 5 kg. Pesa", depois: "vazio. Cabe em qualquer canto!" }, { oQue: "largura x profundidade", antes: "Aberto: aprox.", depois: "" },
+      { oQue: "espessura", antes: "Gancho: até", depois: "" }, { oQue: "espessura", antes: "R: Serve até", depois: "de espessura." },
+    ]);
+    const { texto, mudancas } = corrigirDescricao(antes, ["", " 73 x 49 cm ", "", "3 cm"]);
+    // Num parágrafo sai só a frase que dependia do dado.
+    expect(texto).toBe("Suporta 5 kg. Cabe em qualquer canto!\n\nESPECIFICAÇÕES TÉCNICAS\n\n- Aberto: aprox. 73 x 49 cm\n\nP: Serve na grade?\nR: Serve até 3 cm de espessura.");
+    expect(mudancas).toEqual(["preenchi 2 dados que faltavam", "tirei 2 trechos [CONFIRMAR] e as linhas que dependiam deles"]);
+    expect(corrigirDescricao(antes, ["900 g", "73 x 49 cm", "3 cm", "3 cm"]).mudancas).toEqual(["preenchi 4 dados que faltavam"]);
+  });
+  it("a lista continua terminando em ponto quando o último item sai", () => {
+    expect(corrigirDescricao("- Leve;\n- Firme;\n- Pesa [CONFIRMAR].\n\nCompre já!").texto).toBe("- Leve;\n- Firme.\n\nCompre já!");
+  });
+  it("colchete que ninguém fechou não engole o resto do texto", () => {
+    expect(corrigirDescricao("- Peso: [CONFIRMAR: peso\n- Cor: Azul", ["2 kg"]).texto).toBe("- Peso: 2 kg\n- Cor: Azul");
+    expect(lacunasDaDescricao("- [confirmar]")).toEqual([{ oQue: "dado que falta", antes: "", depois: "" }]);
   });
   it("tira emoji e HTML", () => {
     expect(corrigirDescricao("✅ Leve<br>🚚 Resistente &amp; firme").texto).toBe("Leve\nResistente & firme");

@@ -82,7 +82,7 @@ export function montarDescricao(p: PartesDaDescricao, opcoes: { selo?: boolean }
 
 /** Figurinha que o ML recusa. ©, ® e ™ contam como emoji no Unicode, mas são texto comum. */
 const EMOJI = /(?![©®™])\p{Extended_Pictographic}[\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]*/gu;
-const CONFIRMAR = /\[\s*CONFIRMAR[^\]]*\]?/gi;
+const CONFIRMAR = /\[\s*CONFIRMAR[^\]\n]*\]?/gi;
 const MARCACAO = /\*\*|__|^#{1,6}\s|`|^\s*\*\s|\[[^\]]+\]\([^)]+\)/m;
 const HTML = /<\/?[a-z][^>]*>|&(?:nbsp|amp|lt|gt|quot|#\d+);/i;
 const LINK = /https?:\/\/\S+|www\.\S+|[\w-]+\.(?:com|net|org|shop|store|link)(?:\.br)?(?:\/\S*)?(?![\w.])/i;
@@ -128,6 +128,25 @@ export function conferirDescricao(texto: unknown): Achado[] {
 
 // ── correção do que já está no ar ───────────────────────────────────────
 
+/** Um dado que ficou sem preencher: o que falta e a linha onde o comprador veria o buraco. */
+export type Lacuna = { oQue: string; antes: string; depois: string };
+
+/** Os `[CONFIRMAR: peso]` do texto, na ordem em que aparecem. */
+export function lacunasDaDescricao(texto: unknown): Lacuna[] {
+  return String(texto ?? "").split("\n").flatMap((linha) => [...linha.matchAll(CONFIRMAR)].map((m) => ({
+    oQue: umaLinha(m[0].replace(/^\[\s*CONFIRMAR\s*:?/i, "").replace(/\]$/, "")) || "dado que falta",
+    antes: semMarcador(linha.slice(0, m.index).replace(CONFIRMAR, "…")).replace(/^[-•*–—]$/, ""), depois: umaLinha(linha.slice(m.index + m[0].length).replace(CONFIRMAR, "…")),
+  })));
+}
+
+/** Frases de um parágrafo. Só quebra antes de maiúscula: "aprox. 30 cm" continua inteiro. */
+function frases(linha: string): string[] {
+  const partes: string[] = [];
+  let inicio = 0;
+  for (const m of linha.matchAll(/[.!?]+\s+(?=\p{Lu})/gu)) { const fim = m.index + m[0].length; partes.push(linha.slice(inicio, fim)); inicio = fim; }
+  return [...partes, linha.slice(inicio)];
+}
+
 const ehTitulo = (l: string) => { const s = l.trim(); return s.length > 2 && s.length < 60 && !/^[-PR]\s?[:\s]/.test(s) && /\p{L}/u.test(s) && s === s.toUpperCase(); };
 
 /**
@@ -135,13 +154,18 @@ const ehTitulo = (l: string) => { const s = l.trim(); return s.length > 2 && s.l
  * HTML e as linhas com `[CONFIRMAR]`. Uma pergunta cuja resposta depende do
  * dado que falta sai inteira, e seção que ficou vazia perde o título.
  *
+ * `respostas` preenche os `[CONFIRMAR]`, na ordem de `lacunasDaDescricao`: o que
+ * tem resposta entra no texto, e só o que ficou em branco leva a linha embora.
+ *
  * Link, telefone e nome de outra loja NÃO são tirados aqui: cortar no meio da
  * frase deixaria o texto quebrado. Eles continuam em `conferirDescricao`, pra
  * uma pessoa decidir.
  */
-export function corrigirDescricao(texto: unknown): { texto: string; mudancas: string[] } {
-  let t = String(texto ?? "").replace(/\r\n?/g, "\n");
+export function corrigirDescricao(texto: unknown, respostas: readonly string[] = []): { texto: string; mudancas: string[] } {
   const mudancas: string[] = [];
+  let n = 0, preenchidos = 0;
+  let t = String(texto ?? "").replace(/\r\n?/g, "\n").replace(CONFIRMAR, (trecho) => { const r = umaLinha(respostas[n++]); if (r) preenchidos++; return r || trecho; });
+  if (preenchidos) mudancas.push(`preenchi ${preenchidos} ${preenchidos === 1 ? "dado que faltava" : "dados que faltavam"}`);
   const aplica = (rotulo: string, f: (x: string) => string) => { const novo = f(t); if (novo !== t) { mudancas.push(rotulo); t = novo; } };
 
   aplica("tirei o HTML", (x) => x.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?[a-z][^>]*>/gi, "")
@@ -156,15 +180,19 @@ export function corrigirDescricao(texto: unknown): { texto: string; mudancas: st
 
   const vazios = (t.match(CONFIRMAR) ?? []).length;
   if (vazios) {
-    const linhas = t.split("\n");
-    const sai = new Set<number>();
+    const linhas = t.split("\n"), sai = new Set<number>(), temBuraco = (l: string) => /\[\s*CONFIRMAR/i.test(l);
+    const levaJunto = (i: number, passo: 1 | -1, letra: RegExp) => { let j = i + passo; while (linhas[j] !== undefined && !linhas[j].trim()) j += passo; if (letra.test(linhas[j] ?? "")) sai.add(j); };
     linhas.forEach((l, i) => {
-      if (!/\[\s*CONFIRMAR/i.test(l)) return;
+      if (!temBuraco(l)) return;
+      // Num parágrafo sai só a frase. Item de lista, pergunta e resposta saem inteiros.
+      if (!/^\s*(?:[-•*]|[PR]:)/i.test(l)) { linhas[i] = frases(l).filter((f) => !temBuraco(f)).join("").trim(); if (linhas[i]) return; }
       sai.add(i);
-      if (/^\s*R:/i.test(l)) { for (let j = i - 1; j >= 0; j--) { if (!linhas[j].trim()) continue; if (/^\s*P:/i.test(linhas[j])) sai.add(j); break; } }
-      if (/^\s*P:/i.test(l)) { for (let j = i + 1; j < linhas.length; j++) { if (!linhas[j].trim()) continue; if (/^\s*R:/i.test(linhas[j])) sai.add(j); break; } }
+      if (/^\s*R:/i.test(l)) levaJunto(i, -1, /^\s*P:/i);
+      if (/^\s*P:/i.test(l)) levaJunto(i, 1, /^\s*R:/i);
     });
-    t = linhas.filter((_, i) => !sai.has(i)).join("\n");
+    const ficou = linhas.filter((_, i) => !sai.has(i));
+    // O item que fechava a lista com ponto pode ter saído.
+    t = ficou.map((l, i) => (/^\s*-\s.*;$/.test(l) && !/^\s*-\s/.test(ficou.slice(i + 1).find((x) => x.trim()) ?? "") ? l.replace(/;$/, ".") : l)).join("\n");
     mudancas.push(`tirei ${vazios} ${vazios === 1 ? "trecho" : "trechos"} [CONFIRMAR] e as linhas que dependiam ${vazios === 1 ? "dele" : "deles"}`);
   }
 
