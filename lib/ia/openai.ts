@@ -5,7 +5,8 @@ import { TAMANHO_DA_IMAGEM } from "@/lib/domain/anuncio/imagens";
 
 /**
  * As chamadas à OpenAI. Só o que o Criar anúncio usa: responder num formato fixo
- * olhando fotos, criar imagem a partir de foto e testar a chave.
+ * olhando fotos ou pesquisando na internet, criar imagem a partir de foto e
+ * testar a chave.
  *
  * O que vai pra fora: foto do produto, texto do anúncio e dado confirmado.
  * Nunca custo, margem, venda nem quem está usando. `store: false` pede pra
@@ -56,17 +57,35 @@ export function lerRespostaDaAPI(corpo: Record<string, unknown>): { ok: true; js
   return json === null ? falha("indisponivel", "A IA respondeu fora do formato. Tente de novo.", true) : { ok: true, json };
 }
 
+const lista = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+
+/**
+ * O que a IA fez na internet: quantas buscas (cada uma é cobrada) e que páginas
+ * abriu. É com elas que se confere se o link da resposta existe.
+ */
+export function lerBuscas(corpo: Record<string, unknown>): { buscas: number; paginas: string[] } {
+  const itens = lista(corpo.output), acoes = itens.filter((i) => i?.type === "web_search_call").map((i) => (i.action ?? {}) as Record<string, unknown>);
+  const citadas = itens.filter((i) => i?.type === "message").flatMap((i) => lista(i.content)).flatMap((c) => lista(c?.annotations));
+  const paginas = [...acoes.flatMap((a) => [a, ...lista(a.sources)]), ...citadas].map((x) => x?.url).filter((u): u is string => typeof u === "string");
+  return { buscas: acoes.filter((a) => a.type === "search").length, paginas: [...new Set(paginas)] };
+}
+
+/** Lojas do Brasil primeiro. O teto de buscas segura o gasto de uma pesquisa que não acha nada. */
+const PESQUISA = { tools: [{ type: "web_search", search_context_size: "medium", user_location: { type: "approximate", country: "BR" } }], include: ["web_search_call.action.sources"], max_tool_calls: 12 };
+
 export async function responderNoFormato(e: {
   chave: string; pedido: string; fotos?: readonly FotoParaIA[]; esquema: Esquema; nome: string; esforco?: "low" | "medium" | "high"; maxTokens?: number; prazoMs?: number;
-}): Promise<{ ok: true; json: unknown; usage: unknown } | (Falha & { usage?: unknown })> {
+  /** Deixa a IA pesquisar na internet antes de responder. */
+  pesquisar?: boolean;
+}): Promise<{ ok: true; json: unknown; usage: unknown; buscas: number; paginas: string[] } | (Falha & { usage?: unknown; buscas?: number })> {
   const r = await chamar("/responses", e.chave, {
     model: MODELO_TEXTO, store: false, reasoning: { effort: e.esforco ?? "medium" }, max_output_tokens: e.maxTokens ?? 16_000,
     input: [{ role: "user", content: [{ type: "input_text", text: e.pedido }, ...(e.fotos ?? []).map((f) => ({ type: "input_image", image_url: emUrl(f), detail: "high" }))] }],
-    text: { format: { type: "json_schema", name: e.nome, strict: true, schema: e.esquema } },
+    text: { format: { type: "json_schema", name: e.nome, strict: true, schema: e.esquema } }, ...(e.pesquisar ? PESQUISA : {}),
   }, e.prazoMs ?? 200_000);
   if (!r.ok) return r;
   // Resposta cortada ou recusada também foi cobrada: o uso volta pra ser somado.
-  return { ...lerRespostaDaAPI(r.json), usage: r.json.usage };
+  return { ...lerRespostaDaAPI(r.json), usage: r.json.usage, ...lerBuscas(r.json) };
 }
 
 export async function criarImagem(e: { chave: string; prompt: string; fotos: readonly FotoParaIA[] }): Promise<{ ok: true; bytes: Buffer; usage: unknown } | Falha> {

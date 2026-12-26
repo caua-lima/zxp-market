@@ -15,12 +15,14 @@ export const MODELO_IMAGEM = "gpt-image-2.6-sunburst";
 
 const PRECO_TEXTO = { entrada: 2, saida: 10 } as const;
 const PRECO_IMAGEM = { texto: 5, imagem: 8, saida: 30 } as const;
+/** Cada busca na internet, fora os tokens do que ela trouxe. */
+const PRECO_BUSCA = 0.01;
 const MILHAO = 1_000_000;
 
-export type Tarefa = "ler_fotos" | "escrever" | "imagem" | "conferir_imagem";
+export type Tarefa = "ler_fotos" | "escrever" | "imagem" | "conferir_imagem" | "pesquisar";
 
 /** Usada antes de chamar (cabe no limite?) e quando a resposta não diz o uso. */
-export const ESTIMATIVA_USD: Record<Tarefa, number> = { ler_fotos: 0.05, escrever: 0.07, imagem: 0.06, conferir_imagem: 0.012 };
+export const ESTIMATIVA_USD: Record<Tarefa, number> = { ler_fotos: 0.05, escrever: 0.07, imagem: 0.06, conferir_imagem: 0.012, pesquisar: 0.15 };
 
 export const LIMITE_PADRAO_USD = 10;
 export const LIMITE_MAXIMO_USD = 500;
@@ -32,6 +34,9 @@ export function custoDoTexto(usage: unknown, tarefa: Tarefa): number {
   const u = obj(usage), entrada = n(u.input_tokens), saida = n(u.output_tokens);
   return entrada || saida ? (entrada * PRECO_TEXTO.entrada + saida * PRECO_TEXTO.saida) / MILHAO : ESTIMATIVA_USD[tarefa];
 }
+
+/** A pesquisa na internet cobra os tokens e mais um tanto por busca feita. */
+export const custoDaPesquisa = (usage: unknown, buscas: number): number => custoDoTexto(usage, "pesquisar") + n(buscas) * PRECO_BUSCA;
 
 export function custoDaImagem(usage: unknown): number {
   const u = obj(usage), d = obj(u.input_tokens_details), saida = n(u.output_tokens);

@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cabeNoLimite, custoDaImagem, custoDoTexto, emDolar, ESTIMATIVA_USD, lerLimite, LIMITE_PADRAO_USD, mesDoUso, traduzirErroDaIA } from "./custo-ia";
+import { cabeNoLimite, custoDaImagem, custoDaPesquisa, custoDoTexto, emDolar, ESTIMATIVA_USD, lerLimite, LIMITE_PADRAO_USD, mesDoUso, traduzirErroDaIA } from "./custo-ia";
 
 describe("custo", () => {
   it("texto: entrada e saída pelo preço da tabela", () => {
     expect(custoDoTexto({ input_tokens: 10_000, output_tokens: 3_000 }, "escrever")).toBeCloseTo(0.05, 6);
     expect(custoDoTexto(undefined, "escrever")).toBe(ESTIMATIVA_USD.escrever);
+  });
+  it("pesquisa: os tokens e mais cada busca feita", () => {
+    expect(custoDaPesquisa({ input_tokens: 40_000, output_tokens: 2_000 }, 5)).toBeCloseTo(0.15, 6);
+    expect(custoDaPesquisa(undefined, 0)).toBe(ESTIMATIVA_USD.pesquisar);
   });
   it("imagem: texto, imagem de entrada e imagem gerada têm preços diferentes", () => {
     expect(custoDaImagem({ output_tokens: 1372, input_tokens: 2000, input_tokens_details: { text_tokens: 500, image_tokens: 1500 } })).toBeCloseTo(0.05566, 5);

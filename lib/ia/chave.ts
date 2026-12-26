@@ -13,7 +13,7 @@ import { cabeNoLimite, emDolar, lerLimite, LIMITE_PADRAO_USD, mesDoUso, type Tar
  * `OPENAI_API_KEY` na Vercel também serve, e vale quando não há chave guardada.
  *
  *   ia_config/openai        → { cifrada, final, limiteUsd, por, em }
- *   ia_config/uso_2026-12   → { usd, ler_fotos, escrever, imagem, conferir_imagem }
+ *   ia_config/uso_2026-12   → { usd, ler_fotos, escrever, imagem, conferir_imagem, pesquisar }
  */
 
 const COLECAO = "ia_config";

@@ -39,6 +39,27 @@ describe("responderNoFormato", () => {
   });
 });
 
+describe("pesquisar na internet", () => {
+  const busca = (action: Record<string, unknown>) => ({ type: "web_search_call", status: "completed", action });
+  it("só liga a pesquisa quando pedem, e devolve as buscas e as páginas abertas", async () => {
+    responder([200, { ...mensagem('{"dados": []}'), output: [
+      busca({ type: "search", query: "varal 5 varetas", sources: [{ type: "url", url: "https://loja.com.br/varal" }, { type: "url", url: "https://outra.com.br/v" }] }),
+      busca({ type: "open_page", url: "https://loja.com.br/varal" }), busca({ type: "search", query: "peso" }),
+      { type: "message", content: [{ type: "output_text", text: '{"dados": []}', annotations: [{ type: "url_citation", url: "https://marca.com.br/ficha" }] }] },
+    ] }]);
+    const r = await responderNoFormato({ chave, pedido: "Pesquise", esquema: ESQUEMA_DA_CONFERENCIA, nome: "pesquisa", pesquisar: true });
+    expect(r).toMatchObject({ ok: true, json: { dados: [] }, buscas: 2, paginas: ["https://loja.com.br/varal", "https://outra.com.br/v", "https://marca.com.br/ficha"] });
+    const corpo = JSON.parse(String(pedidos[0].init.body));
+    expect(corpo).toMatchObject({ store: false, tools: [{ type: "web_search", user_location: { country: "BR" } }], include: ["web_search_call.action.sources"] });
+    expect(corpo.max_tool_calls).toBeGreaterThan(0);
+
+    responder([200, mensagem("{}")]);
+    pedidos.length = 0;
+    expect(await responderNoFormato({ chave, pedido: "x", esquema: ESQUEMA_DA_CONFERENCIA, nome: "c" })).toMatchObject({ buscas: 0, paginas: [] });
+    expect(JSON.parse(String(pedidos[0].init.body))).not.toHaveProperty("tools");
+  });
+});
+
 describe("repetição", () => {
   it("repete uma vez quando está ocupada", async () => {
     responder([429, { error: { code: "rate_limit_exceeded" } }, { "retry-after": "1" }], [200, mensagem("{}")]);
