@@ -57,13 +57,13 @@ export function lerRespostaDaAPI(corpo: Record<string, unknown>): { ok: true; js
 }
 
 export async function responderNoFormato(e: {
-  chave: string; pedido: string; fotos?: readonly FotoParaIA[]; esquema: Esquema; nome: string; esforco?: "low" | "medium" | "high"; maxTokens?: number;
+  chave: string; pedido: string; fotos?: readonly FotoParaIA[]; esquema: Esquema; nome: string; esforco?: "low" | "medium" | "high"; maxTokens?: number; prazoMs?: number;
 }): Promise<{ ok: true; json: unknown; usage: unknown } | (Falha & { usage?: unknown })> {
   const r = await chamar("/responses", e.chave, {
     model: MODELO_TEXTO, store: false, reasoning: { effort: e.esforco ?? "medium" }, max_output_tokens: e.maxTokens ?? 16_000,
     input: [{ role: "user", content: [{ type: "input_text", text: e.pedido }, ...(e.fotos ?? []).map((f) => ({ type: "input_image", image_url: emUrl(f), detail: "high" }))] }],
     text: { format: { type: "json_schema", name: e.nome, strict: true, schema: e.esquema } },
-  }, 200_000);
+  }, e.prazoMs ?? 200_000);
   if (!r.ok) return r;
   // Resposta cortada ou recusada também foi cobrada: o uso volta pra ser somado.
   return { ...lerRespostaDaAPI(r.json), usage: r.json.usage };
