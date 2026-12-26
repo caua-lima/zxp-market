@@ -1,4 +1,5 @@
 import { semAcento } from "./palavras";
+import { siglaDaUnidade } from "./unidades";
 
 /**
  * O que se sabe do produto, e se alguém confirmou.
@@ -100,24 +101,28 @@ function valorDoNumero(t: string): number {
   return Number(t.replace(",", "."));
 }
 
-function numerosDe(texto: string): { valor: number; mostra: string }[] {
-  const saida: { valor: number; mostra: string }[] = [];
-  for (const m of texto.matchAll(/(\d+(?:[.,]\d+)*)(\s?(?:%|°?[\p{L}]{1,10}))?/gu)) {
+type Numero = { valor: number; unidade: string; mostra: string };
+
+function numerosDe(texto: string): Numero[] {
+  const saida: Numero[] = [];
+  for (const m of texto.matchAll(/(\d+(?:[.,]\d+)*)(\s?(?:%|"|[°º]?[\p{L}]{1,12}))?/gu)) {
     const valor = valorDoNumero(m[1]);
-    if (Number.isFinite(valor)) saida.push({ valor, mostra: `${m[1]}${m[2] ?? ""}`.trim() });
+    if (Number.isFinite(valor)) saida.push({ valor, unidade: siglaDaUnidade(m[2] ?? ""), mostra: `${m[1]}${m[2] ?? ""}`.trim() });
   }
   return saida;
 }
 
 /**
  * Números do texto que não aparecem em nenhuma fonte conhecida (dado
- * confirmado, nome do produto, garantia). "1x Garrafa" é contagem de item, não
- * medida, e fica de fora.
+ * confirmado, nome do produto, garantia). A unidade conta: "24 cm" na ficha não
+ * autoriza "24 horas" no texto. "1x Garrafa" é contagem de item, não medida, e
+ * fica de fora.
  */
 export function numerosSemOrigem(texto: string, fontes: readonly string[]): string[] {
-  const conhecidos = new Set(fontes.flatMap((f) => numerosDe(f).map((n) => n.valor)));
+  const conhecidos = fontes.flatMap(numerosDe);
+  const temOrigem = (n: Numero) => conhecidos.some((c) => c.valor === n.valor && (!c.unidade || !n.unidade || c.unidade === n.unidade));
   const semContagem = texto.replace(/(^|\n)\s*-?\s*\d{1,3}\s?x\s/gi, "$1");
   const achados = new Map<string, string>();
-  for (const n of numerosDe(semContagem)) if (!conhecidos.has(n.valor)) achados.set(semAcento(n.mostra), n.mostra);
+  for (const n of numerosDe(semContagem)) if (!temOrigem(n)) achados.set(semAcento(n.mostra), n.mostra);
   return [...achados.values()];
 }

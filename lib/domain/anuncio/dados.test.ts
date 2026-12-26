@@ -50,6 +50,10 @@ describe("numerosSemOrigem", () => {
   it("aponta só o número que ninguém confirmou", () => {
     expect(numerosSemOrigem("Garrafa 500 ml, 1.200W, 1,5L e garantia de 90 dias. Gela por 12 horas e suporta 5kg.", fontes)).toEqual(["12 horas", "5kg"]);
   });
+  it("a unidade conta: 24 cm na ficha não autoriza 24 horas no texto", () => {
+    expect(numerosSemOrigem("24 horas gelada, 24 centímetros de altura, 24 varetas", ["24 cm"])).toEqual(["24 horas"]);
+    expect(numerosSemOrigem("5 varetas", ["5"])).toEqual([]);
+  });
   it("contagem de item não é medida", () => { expect(numerosSemOrigem("- 1x Garrafa\n- 2x Tampa", fontes)).toEqual([]); });
   it("percentual sem fonte é apontado", () => { expect(numerosSemOrigem("100% inox, 100% vedada", fontes)).toEqual(["100%"]); });
 });

@@ -1,6 +1,7 @@
 import { bloqueia, avisa, type Achado } from "./achado";
 import type { DadoDoProduto } from "./dados";
 import { semAcento } from "./palavras";
+import { siglaDaUnidade } from "./unidades";
 
 /**
  * A ficha técnica do Mercado Livre: o que a categoria pede e como cada resposta
@@ -93,20 +94,9 @@ type Resolvido = { ok: true; atributo: AtributoML } | { ok: false; motivo: strin
 
 const igual = (t: string) => semAcento(t).replace(/[^a-z0-9]+/g, " ").trim();
 
-/** Como as pessoas escrevem a unidade → como o ML espera. */
-const UNIDADES: Record<string, string[]> = {
-  cm: ["centimetro", "centimetros", "cms"], mm: ["milimetro", "milimetros"], m: ["metro", "metros", "mt", "mts"], km: ["quilometro", "quilometros"],
-  g: ["grama", "gramas", "gr", "grs"], kg: ["quilo", "quilos", "kilo", "kilos", "quilograma", "quilogramas", "kgs"], mg: ["miligrama", "miligramas"],
-  l: ["litro", "litros", "lt", "lts"], ml: ["mililitro", "mililitros", "mls"], w: ["watt", "watts"], v: ["volt", "volts"], a: ["ampere", "amperes"],
-  h: ["hora", "horas", "hs", "hr", "hrs"], min: ["minuto", "minutos", "mins"], s: ["segundo", "segundos"], dias: ["dia"], meses: ["mes"], anos: ["ano"],
-  '"': ["polegada", "polegadas", "pol", "in"], "%": ["porcento", "por cento"],
-};
-
 function acharUnidade(escrita: string, campo: CampoDaFicha): string | null {
-  const e = semAcento(escrita).trim();
-  const direta = campo.unidades.find((u) => semAcento(u) === e);
-  if (direta) return direta;
-  return campo.unidades.find((u) => (UNIDADES[semAcento(u)] ?? []).includes(e)) ?? null;
+  const e = semAcento(escrita).trim(), sigla = siglaDaUnidade(e);
+  return campo.unidades.find((u) => semAcento(u) === e) ?? (sigla ? campo.unidades.find((u) => siglaDaUnidade(u) === sigla) : undefined) ?? null;
 }
 
 const numeroLimpo = (t: string) => { const n = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(",", "."); return Number.isFinite(Number(n)) && n !== "" ? String(Number(n)) : null; };
