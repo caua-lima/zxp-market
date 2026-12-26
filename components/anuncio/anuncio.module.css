@@ -1,0 +1,127 @@
+/* Criar anúncio: a lista e a montagem em 6 passos. Cores e medidas vêm dos tokens do app. */
+
+.tela{display:flex;flex-direction:column;gap:18px;min-width:0}
+.montagem{display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:84px}
+.soLeitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ── topo da montagem ─────────────────────────────────────────────── */
+.topo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.topoFoto{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--surface2);border:1px solid var(--border);flex:none}
+.topoNome{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.topoNome h2{margin:0;font-family:var(--font-display);font-size:1.25rem;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.salvo{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)}
+.salvo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--success);flex:none}
+.salvo[data-situacao="salvando"]::before{background:var(--brand)}
+.salvo[data-situacao="falhou"],.salvo[data-situacao="parado"]{color:var(--red-text)}
+.salvo[data-situacao="falhou"]::before,.salvo[data-situacao="parado"]::before{background:var(--red)}
+.topoAcoes{display:flex;gap:8px;align-items:center;margin-left:auto}
+
+/* ── trilha dos passos ────────────────────────────────────────────── */
+.trilha{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.passo{width:100%;min-height:56px;display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background-color .16s,border-color .16s}
+.passo:hover{background:var(--surface-hover)}
+.passo:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.passo[aria-current="step"]{border-color:var(--brand);background:var(--brand-soft)}
+.passoNumero{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--border-strong);font-size:.82rem;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums}
+.passo[aria-current="step"] .passoNumero{border-color:var(--brand);color:var(--text)}
+.passo[data-estado="feito"] .passoNumero{border-color:var(--success);background:var(--success-soft);color:var(--success)}
+.passoTexto{min-width:0;display:flex;flex-direction:column;gap:1px}
+.passoNome{font-size:.9rem;font-weight:700;white-space:nowrap}
+.passoFalta{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.passo[data-estado="avisos"] .passoFalta{color:var(--warning)}
+
+/* ── cartões e campos ─────────────────────────────────────────────── */
+.abertura{margin:0;color:var(--muted);font-size:.92rem;line-height:1.55;max-width:74ch}
+.duas{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.coluna{display:flex;flex-direction:column;gap:16px;min-width:0}
+.cartao{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.cartaoCabeca{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cartaoCabeca > div:first-child{min-width:0;flex:1 1 220px}
+.cartaoTitulo{margin:0;font-size:1.02rem;font-weight:700;line-height:1.3}
+.explica{margin:3px 0 0;color:var(--muted);font-size:.85rem;line-height:1.5}
+.campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rotulo{font-size:.85rem;font-weight:650;color:var(--text);line-height:1.35}
+.rotulo em{font-style:normal;font-weight:500;color:var(--muted)}
+.ajuda{font-size:.8rem;color:var(--muted);line-height:1.45}
+.area{resize:vertical;min-height:96px;line-height:1.55;font-family:inherit}
+.linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.linhaCurta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.botoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.contador{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.contador[data-tom="atencao"]{color:var(--warning)}
+.contador[data-tom="erro"]{color:var(--red-text);font-weight:700}
+.sufixo{position:relative}
+.sufixo > span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:.82rem;color:var(--muted);pointer-events:none}
+.sufixo > input{padding-right:42px}
+.vazio{margin:0;color:var(--muted);font-size:.88rem;line-height:1.5}
+.dobra > summary{cursor:pointer;font-size:.88rem;font-weight:650;color:var(--brand-strong);min-height:32px;display:list-item;align-content:center}
+.dobra[open] > summary{margin-bottom:12px}
+.dobra > summary:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:6px}
+
+/* escolha em botões (estilo, sim/não, tipo de anúncio) */
+.escolha{display:inline-flex;flex-wrap:wrap;gap:6px}
+.escolha button{min-height:40px;padding:7px 14px;border-radius:999px;border:1px solid var(--border-field);background:transparent;color:var(--text);font:inherit;font-size:.86rem;font-weight:600;cursor:pointer}
+.escolha button:hover{background:var(--surface-hover)}
+.escolha button[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);font-weight:750}
+.escolha button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.sugestoes{display:flex;flex-wrap:wrap;gap:6px}
+.sugestao{min-height:36px;padding:6px 12px;border-radius:999px;border:1px dashed var(--border-strong);background:transparent;color:var(--brand-strong);font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;text-align:left}
+.sugestao:hover{background:var(--surface-hover)}
+.sugestao:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* ── achados ──────────────────────────────────────────────────────── */
+.achados{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.achado{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border-radius:10px;font-size:.87rem;line-height:1.5;background:var(--warning-soft);border:1px solid rgba(var(--warning-rgb),.3)}
+.achado[data-nivel="bloqueia"]{background:var(--danger-soft);border-color:rgba(var(--danger-rgb),.35)}
+.achado > strong{color:var(--warning);font-size:.76rem;line-height:1.7;white-space:nowrap}
+.achado[data-nivel="bloqueia"] > strong{color:var(--red-text)}
+.achadosOk{display:flex;align-items:center;gap:8px;margin:0;font-size:.87rem;color:var(--success);font-weight:600}
+
+/* ── ação da IA ───────────────────────────────────────────────────── */
+.ia{position:relative;border:1px solid rgba(var(--brand-rgb),.45);border-radius:var(--radius-card);background:linear-gradient(135deg,rgba(var(--brand-rgb),.16),rgba(var(--ciano-rgb),.05) 60%,transparent);padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.iaCompacta{padding:12px 14px;border-radius:12px;background:var(--brand-soft)}
+.iaLinha{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.iaTexto{flex:1 1 260px;min-width:0}
+.iaTitulo{margin:0;font-size:1rem;font-weight:700;line-height:1.35}
+.andando{display:flex;flex-direction:column;gap:8px}
+.andandoTexto{display:flex;justify-content:space-between;gap:10px;font-size:.87rem;flex-wrap:wrap}
+.andandoTexto span:last-child{color:var(--muted);font-variant-numeric:tabular-nums}
+.barra{height:6px;border-radius:999px;background:var(--surface-hover);overflow:hidden}
+.barra i{display:block;height:100%;border-radius:999px;background:var(--grad-progresso);transition:width .9s linear}
+.falha{margin:0;padding:10px 12px;border-radius:10px;font-size:.87rem;line-height:1.5;background:var(--danger-soft);border:1px solid rgba(var(--danger-rgb),.35)}
+
+/* ── copiar e colar pelo ChatGPT ──────────────────────────────────── */
+.colar{list-style:none;counter-reset:passo;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.colar > li{counter-increment:passo;display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px}
+.colar > li::before{content:counter(passo);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--surface-hover);font-size:.8rem;font-weight:800}
+.colar > li > div{display:flex;flex-direction:column;gap:8px;min-width:0}
+.colar p{margin:0;font-size:.88rem;line-height:1.5}
+.ok{margin:0;padding:10px 12px;border-radius:10px;font-size:.87rem;line-height:1.5;background:var(--success-soft);border:1px solid rgba(var(--success-rgb),.35)}
+
+/* ── rodapé que acompanha ─────────────────────────────────────────── */
+.rodape{position:sticky;bottom:0;z-index:12;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 -4px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--surface2) 94%,transparent);backdrop-filter:blur(8px);box-shadow:0 -6px 24px rgba(var(--sombra-rgb),.35)}
+.rodapeTexto{flex:1 1 200px;min-width:0;font-size:.87rem;line-height:1.45;color:var(--muted)}
+.rodapeTexto b{color:var(--text)}
+
+@media(max-width:1000px){.duas{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){
+  .trilha{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:6px;margin:0 -4px;padding:2px 4px 6px;scrollbar-width:none}
+  .trilha::-webkit-scrollbar{display:none}
+  .trilha > li{flex:none;scroll-snap-align:center}
+  .passo{min-height:48px;padding:6px 14px 6px 8px}
+}
+@media(max-width:640px){
+  .cartao{padding:14px}
+  .linhaCurta{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .achado{grid-template-columns:minmax(0,1fr)}
+  .achado > button{justify-self:start}
+  .topoAcoes{margin-left:0}
+  .rodape{bottom:6px;padding:10px 12px}
+  .rodape > :global(.btn){flex:1 1 auto}
+}
+@media(pointer:coarse){
+  .escolha button,.sugestao{min-height:44px}
+  .dobra > summary{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.barra i{transition:none}}
