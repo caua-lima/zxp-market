@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { acharDados, ehParecido, linhasComoFicha, type FonteDeDados } from "./achar-dados";
+import { perguntasDasLacunas } from "./dados-que-faltam";
+import { lacunasDaDescricao } from "./descricao";
+
+const pede = (...linhas: string[]) => perguntasDasLacunas(lacunasDaDescricao(linhas.join("\n")));
+const fonte = (origem: FonteDeDados["origem"], atributos: Record<string, string>, nome: string = origem, link?: string): FonteDeDados => ({ origem, nome, ...(link ? { link } : {}), atributos: Object.entries(atributos).map(([n, valor]) => ({ nome: n, valor })) });
+const valores = (p: ReturnType<typeof pede>, ...f: FonteDeDados[]) => acharDados(p, f).map((d) => d?.valor ?? null);
+
+describe("o campo certo da ficha", () => {
+  it("acha o mesmo dado com outro nome, e escreve do jeito brasileiro", () => {
+    const p = pede("- Diâmetro da boca: [CONFIRMAR: medida]", "- Diâmetro da base: [CONFIRMAR: medida]", "- Altura: [CONFIRMAR: medida]", "- Capacidade: [CONFIRMAR: ml/xícaras]", "- Peso: [CONFIRMAR: peso]");
+    expect(valores(p, fonte("ficha", { Diâmetro: "12.5 cm", Altura: "9 cm", "Capacidade em volume": "1 L", "Peso do produto": "1250 g" }))).toEqual(["12,5 cm", null, "9 cm", "1 L", "1,25 kg"]);
+  });
+  it("espessura pedida em micras vem em micras", () => {
+    const p = pede("- Espessura: [CONFIRMAR: espessura em micras]", "- Material: [CONFIRMAR: material]");
+    expect(valores(p, fonte("ficha", { Espessura: "0.12 mm", Material: "Nylon e polietileno" }))).toEqual(["120 micras", "Nylon e polietileno"]);
+    expect(valores(p, fonte("ficha", { Micragem: "120 µm" }))).toEqual(["120 micras", null]);
+  });
+  it("não troca um dado por outro parecido, nem aceita \"não se aplica\"", () => {
+    const p = pede("- Abertura do gancho: até [CONFIRMAR: espessura máxima do encaixe]", "- Peso: [CONFIRMAR: peso do produto]");
+    expect(valores(p, fonte("ficha", { Espessura: "2 mm", "Capacidade de peso": "5 kg", "Peso da embalagem": "900 g" }))).toEqual([null, null]);
+    expect(valores(p, fonte("ficha", { "Abertura máxima do gancho": "4 cm", Peso: "0 g" }))).toEqual(["4 cm", null]);
+    expect(valores(pede("- Material: [CONFIRMAR: material]"), fonte("ficha", { Material: "Não se aplica" }))).toEqual([null]);
+  });
+});
+
+describe("medidas e numeração em mais de um campo", () => {
+  it("junta os lados que a linha pede, na mesma unidade", () => {
+    const p = pede("- Dimensões abertas: aprox. [CONFIRMAR: largura x profundidade]");
+    expect(valores(p, fonte("ficha", { "Largura aberto": "730 mm", "Comprimento aberto": "49 cm", "Altura aberto": "12 cm" }))).toEqual(["73 x 49 cm"]);
+    expect(valores(p, fonte("ficha", { Largura: "73 cm" }))).toEqual([null]);
+    expect(valores(p, fonte("loja", { "Dimensões abertas": "73 x 49 cm" }))).toEqual(["73 x 49 cm"]);
+    // Três medidas onde a linha pede duas: não dá pra saber quais são.
+    expect(valores(p, fonte("loja", { Dimensões: "73 x 49 x 12 cm" }))).toEqual([null]);
+  });
+  it("sem dizer quais, diz os lados", () => {
+    expect(valores(pede("- Dimensões: [CONFIRMAR: medidas aprox.]"), fonte("ficha", { Comprimento: "220 mm", Largura: "90 mm" }))).toEqual(["22 x 9 cm (C x L)"]);
+  });
+  it("menor e maior número do calçado viram uma resposta", () => {
+    const p = pede("- Tamanho: [CONFIRMAR: numeração atendida]");
+    expect(valores(p, fonte("ficha", { "Tamanho mínimo de calçado": "34", "Tamanho máximo de calçado": "40" }))).toEqual(["34 ao 40"]);
+    expect(valores(p, fonte("ficha", { "Tamanho da calcanheira": "Único" }))).toEqual(["Único"]);
+    expect(valores(p, fonte("ficha", { "Tamanho das bolhas": "10 mm" }))).toEqual([null]);
+  });
+});
+
+describe("de onde veio", () => {
+  const p = pede("- Peso: [CONFIRMAR: peso]");
+  it("o próprio produto vem antes; o de outra loja entra como aproximado, pelo que mais se repete", () => {
+    const parecidos = [fonte("parecidos", { Peso: "300 g" }, "Um"), fonte("parecidos", { Peso: "0.25 kg" }, "Dois", "https://ml/2"), fonte("parecidos", { Peso: "250 g" }, "Três"), fonte("parecidos", { Peso: "250 g" }, "Quatro", "https://ml/4")];
+    expect(acharDados(p, [...parecidos, fonte("loja", { Peso: "260 g" }, "Anúncio irmão", "https://ml/9")])).toEqual([{ valor: "260 g", origem: "loja", aproximado: false, fonte: "Anúncio irmão", link: "https://ml/9" }]);
+    expect(acharDados(p, parecidos)[0]).toMatchObject({ valor: "250 g", origem: "parecidos", aproximado: true, fonte: "2 produtos parecidos" });
+    expect(acharDados(p, parecidos.slice(0, 1))[0]).toMatchObject({ valor: "300 g", fonte: "Um" });
+  });
+  it("sem nada melhor, usa o peso do pacote e diz que é com a embalagem", () => {
+    expect(acharDados(p, [fonte("pacote", { Peso: "350 g" }, "Pacote")])[0]).toEqual({ valor: "350 g com a embalagem", origem: "pacote", aproximado: true, fonte: "Pacote" });
+    expect(acharDados(pede("- Altura: [CONFIRMAR: medida]"), [fonte("pacote", { Peso: "350 g" })])).toEqual([null]);
+  });
+});
+
+describe("ehParecido", () => {
+  const COADOR = "Coador De Café Inox 104 Extra Grande Reutilizável Sem Papel";
+  it("o número do nome manda", () => {
+    expect(ehParecido(COADOR, "Filtro Coador de Café Inox 104 Reutilizável")).toBe(true);
+    expect(ehParecido(COADOR, "Filtro Coador de Café Inox 103 Reutilizável")).toBe(false);
+    expect(ehParecido("Bobina Embalagem A Vácuo Lisa 25cm X 5m", "Bobina Vácuo Lisa 25 cm x 5 metros")).toBe(true);
+    expect(ehParecido("Bobina Embalagem A Vácuo Lisa 25cm X 5m", "Bobina Vácuo Lisa 30cm x 5m")).toBe(false);
+  });
+  it("produto de outro tipo não é parecido", () => {
+    expect(ehParecido("Varal De Janela Portátil Alumínio 5 Varetas", "Cortina De Janela Blackout 5 Peças")).toBe(false);
+    expect(ehParecido("Varal De Janela Portátil Alumínio 5 Varetas", "Varal Portátil De Janela 5 Varetas Dobrável")).toBe(true);
+  });
+});
+
+describe("linhasComoFicha", () => {
+  it("lê as linhas \"Rótulo: valor\" e ignora pergunta, buraco e link", () => {
+    expect(linhasComoFicha("Um varal ótimo.\n- Peso: 900 g;\n• Material: Alumínio.\nP: Pesa quanto?\nR: 900 g\n- Altura: [CONFIRMAR: medida]\n- Site: https://x.com")).toEqual([{ nome: "Peso", valor: "900 g" }, { nome: "Material", valor: "Alumínio" }]);
+  });
+});
