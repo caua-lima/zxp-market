@@ -52,14 +52,20 @@ marcar como pronto e antes de publicar.
 ## A ficha que se preenche sozinha
 
 Quem cadastra não sabe de cabeça a espessura nem se o saco tem válvula. Ao escolher a
-categoria, o Dash vê o que produtos parecidos dizem no Mercado Livre e deixa as
-respostas prontas (`ficha-de-parecidos.ts`). Elas esperam confirmação como qualquer
-outra, dizem de onde vieram, e um botão confirma todas de uma vez.
+categoria, o Dash lê o nome do produto, vê o que produtos parecidos dizem no Mercado
+Livre e deixa as respostas prontas (`ficha-de-parecidos.ts`). Elas esperam confirmação
+como qualquer outra, dizem de onde vieram, e um botão confirma todas de uma vez.
 
+- O nome vem antes: "Erva Mate Tereré Menta 500g" já diz o tipo, o sabor e o peso. A
+  lista de opções da categoria é curta, então as respostas dos parecidos ensinam que
+  palavra procurar nele.
 - Vale o que pelo menos dois produtos parecidos dizem igual, desde que sejam a maioria
   e o dobro de qualquer outra resposta. Com o mesmo código de barras, um basta.
 - Marca, cor, tamanho, modelo, quantidade por pacote e registro nunca vêm de outro
   produto. De outro tamanho, ou de um kit, só vem o que não muda com a medida.
+- **O que só a embalagem diz também não vem:** glúten, lactose, orgânico, vegano,
+  ingredientes, idade recomendada, benefícios, voltagem. Quinze ervas "sem glúten" não
+  dizem nada da décima sexta, e quem é celíaco acredita no que está escrito.
 - Medida que veio de um parecido leva "aprox." na descrição e na imagem. Na ficha do ML
   vai só o número. Quem mediu digita por cima, e aí sai sem (`valorNoTexto`).
 - São no máximo quatro leituras no ML por produto, e a resposta fica um dia no
