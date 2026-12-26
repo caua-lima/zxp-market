@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { corpoDoPedido, lerRespostaDoPlano, lerSituacao, PROGRAMA, type PedidoAoPlano, type RespostaDoPlano, type SituacaoDoPrograma } from "@/lib/domain/anuncio/programa";
 import { falhar, falhou, type FalhaDaTarefa } from "@/lib/domain/anuncio/tarefas";
+import { marcarEdicao } from "@/lib/edicao-em-andamento";
 
 /**
  * O programa do ChatGPT deste computador, visto do Dash.
@@ -41,6 +42,19 @@ async function perguntar(clicou: boolean): Promise<void> {
   } catch { mudar((await permissao()) === "denied" ? "bloqueado" : "fechado"); }
 }
 
+/**
+ * O texto feito pelo plano chega nesta aba, e não no servidor: fechar no meio perde.
+ * Enquanto tem pedido andando, o navegador avisa antes de fechar e o Dash não se atualiza.
+ */
+let andando = 0;
+const avisarAoFechar = (e: Event) => e.preventDefault();
+function contar(n: 1 | -1) {
+  andando += n;
+  marcarEdicao("programa-chatgpt", andando > 0);
+  if (typeof window === "undefined") return;
+  if (andando) window.addEventListener("beforeunload", avisarAoFechar); else window.removeEventListener("beforeunload", avisarAoFechar);
+}
+
 export const programa = {
   ler: () => situacao,
   ligado: () => situacao === "ligado",
@@ -55,13 +69,14 @@ export const programa = {
 
   async responder(p: PedidoAoPlano): Promise<RespostaDoPlano | FalhaDaTarefa> {
     let bruto: unknown;
+    contar(1);
     try {
       const r = await fetch(`${PROGRAMA.endereco}/responder`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpoDoPedido(p)) });
       bruto = await r.json();
     } catch {
       void this.procurar();
       return falhar("programa_fechado", "O programa do ChatGPT fechou no meio. Abra de novo no seu computador e repita.");
-    }
+    } finally { contar(-1); }
     const saida = lerRespostaDoPlano(bruto);
     if (falhou(saida) && (saida.codigo === "sem_login" || saida.codigo === "sem_plano")) mudar(saida.codigo);
     return saida;

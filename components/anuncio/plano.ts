@@ -1,0 +1,46 @@
+"use client";
+
+import type { DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
+import type { Pergunta as PerguntaDaDescricao } from "@/lib/domain/anuncio/dados-que-faltam";
+import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
+import { ESQUEMA_DA_PESQUISA, pedidoDaPesquisa } from "@/lib/domain/anuncio/pesquisa-web";
+import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
+import { escreverOAnuncio, falhou, fotosNaOrdem, lerAsFotos, type Maos } from "@/lib/domain/anuncio/tarefas";
+import { api, FalhaDaApi, type Refazer } from "./api";
+import { fotoEmTexto } from "./fotos";
+import { programa } from "./programa";
+
+/**
+ * Os trabalhos da IA feitos daqui, pelo programa do ChatGPT deste computador.
+ *
+ * São os mesmos passos do servidor (`tarefas.ts`). Muda quem pergunta: aqui é o
+ * plano da pessoa. Nenhum valor em dólar entra na soma do mês, porque nada é cobrado.
+ */
+
+function comOPlano(ler: () => Rascunho): Maos {
+  return {
+    ler,
+    categoria: (id) => api.categoria(id).catch(() => null),
+    sugerir: (busca) => api.buscarCategorias(busca).catch(() => []),
+    perguntar: async ({ nome, pedido, esquema, esforco, fotos }) => programa.responder({ nome, pedido, esquema, esforco, fotos: await Promise.all(fotosNaOrdem(ler(), fotos).map(fotoEmTexto)) }),
+  };
+}
+
+/** Falha vira erro, como nas rotas do Dash: a tela trata as duas do mesmo jeito. */
+function ouErro<T extends object>(v: T): Exclude<T, { falha: string }> {
+  if (falhou(v)) throw new FalhaDaApi(v.falha, 0, v.codigo);
+  return v as Exclude<T, { falha: string }>;
+}
+
+export const peloPlano = {
+  lerFotos: async (ler: () => Rascunho): Promise<PedidoDeMudanca> => ouErro(await lerAsFotos(comOPlano(ler), ler())),
+  escrever: async (ler: () => Rascunho, refazer?: Refazer): Promise<PedidoDeMudanca> => ouErro(await escreverOAnuncio(comOPlano(ler), ler(), refazer)),
+
+  /** Pesquisa na internet o que falta na descrição. Quem confere e guarda é o servidor. */
+  async pesquisar(e: { titulo: string; texto: string; perguntas: readonly PerguntaDaDescricao[]; dados: DadosDaDescricao }): Promise<DadosDaDescricao> {
+    const r = ouErro(await programa.responder({ nome: "pesquisa", pedido: pedidoDaPesquisa(e), esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", fotos: [], pesquisar: true }));
+    // Respondeu de memória, sem buscar nada: não vale.
+    if (!r.buscas && !r.paginas.length) throw new FalhaDaApi("O ChatGPT respondeu sem pesquisar. Tente de novo.", 0, "sem_pesquisa");
+    return api.noAr.colarDados(e.texto, r.json, r.paginas);
+  },
+};

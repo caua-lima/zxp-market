@@ -7,7 +7,10 @@ import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { estaVazio, resumir, trabalhando, type Rascunho, type ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
 import { criarSalvador, NaoAdianta, type Salvador } from "@/lib/domain/anuncio/salvador";
 import { IMAGENS } from "@/lib/domain/anuncio/imagens";
+import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import { api, FalhaDaApi, type PodeNaTela, type Refazer } from "./api";
+import { peloPlano } from "./plano";
+import { programa } from "./programa";
 
 /**
  * A oficina de um anúncio aberto: o que está na tela, o que falta salvar e o que
@@ -65,15 +68,25 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
   };
   const guardar = async (): Promise<void> => { if (!(await salvador.salvar())) throw new Error(salvador.ler().erro || "Não consegui salvar antes de chamar a IA. Confira a internet."); };
 
-  const texto = (chave: TarefaDeTexto, chamar: () => Promise<Rascunho>) => textos.pedir(chave, async () => {
+  /**
+   * Quem escreve: o plano do ChatGPT, se o programa está ligado neste computador, ou a
+   * chave. Decide na hora de começar. Se o plano falhar, não passa pra chave sozinho:
+   * a pessoa escolheu não pagar.
+   */
+  const texto = (chave: TarefaDeTexto, plano: (ler: () => Rascunho) => Promise<PedidoDeMudanca>, daChave: () => Promise<Rascunho>) => textos.pedir(chave, async () => {
     comecou(chave);
-    try { await guardar(); salvador.receber(await chamar()); } catch (e) { naoDeu(chave, e); }
+    try {
+      await guardar();
+      if (!programa.ligado()) return salvador.receber(await daChave());
+      salvador.mudar(await plano(() => salvador.ler().anuncio));
+      void salvador.salvar();
+    } catch (e) { naoDeu(chave, e); }
   });
   return {
     id, salvador, textos, imagens,
     andamento: { ler: () => estado, assinar: (f) => { avisos.add(f); return () => void avisos.delete(f); } },
-    lerFotos: () => texto("ler_fotos", () => api.ia(id, "ler_fotos")),
-    escrever: (refazer) => texto(chaveDaTarefa(refazer), () => api.ia(id, "escrever", refazer)),
+    lerFotos: () => texto("ler_fotos", peloPlano.lerFotos, () => api.ia(id, "ler_fotos")),
+    escrever: (refazer) => texto(chaveDaTarefa(refazer), (ler) => peloPlano.escrever(ler, refazer), () => api.ia(id, "escrever", refazer)),
     gerar: (n, ajuste) => imagens.pedir(n, async () => {
       comecou(`imagem:${n}`);
       try { await guardar(); salvador.receber(await api.gerarImagem(id, n, ajuste)); } catch (e) { naoDeu(`imagem:${n}`, e, n); }

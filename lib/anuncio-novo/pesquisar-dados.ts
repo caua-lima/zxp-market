@@ -44,5 +44,5 @@ export async function pesquisarDados(db: Firestore, e: { titulo: string; texto: 
 export async function colarDados(db: Firestore, e: { texto: string; resposta: unknown; por: string; paginas?: readonly string[] }): Promise<DadosDaDescricao | null> {
   const perguntas = perguntasDoTexto(e.texto), tem = await oQueTem(db, e.texto, e.por);
   const achados = lerPesquisa(e.resposta, { perguntas, marca: marcaDaFicha(tem.fontes), paginas: e.paginas });
-  return achados.some(Boolean) || e.paginas?.length ? guardarDados(db, e.texto, { ...tem, dados: juntarPesquisa(tem.dados, achados), pesquisado: Date.now() }) : null;
+  return achados.some(Boolean) || e.paginas ? guardarDados(db, e.texto, { ...tem, dados: juntarPesquisa(tem.dados, achados), pesquisado: Date.now() }) : null;
 }
