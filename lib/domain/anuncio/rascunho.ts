@@ -230,6 +230,11 @@ export function resumir(r: Rascunho): ResumoDoRascunho {
   };
 }
 
+/** Aberto por engano: ninguém escreveu nem pôs nada. Pode sumir sem perguntar. */
+export const estaVazio = (r: Rascunho): boolean =>
+  r.situacao === "montando" && !r.fotos.length && !r.dados.length && !r.titulo && !r.descricao && !r.descricaoLivre && !Object.values(r.produto).some((v) => v.length)
+  && !IMAGENS.some((i) => r.imagens[i.n].versoes.length || r.imagens[i.n].trabalho);
+
 // ── o que a tela pode mudar ─────────────────────────────────────────────
 
 /** Cada chave que a tela manda → como limpar. Chave fora daqui é ignorada. */

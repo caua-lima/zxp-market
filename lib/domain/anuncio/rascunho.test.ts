@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarMudancas, duplicarRascunho, lerGarantia, lerMudancas, lerRascunho, prazoDaGarantia, precoCheio, resumir, semPreco, trabalhando, TRABALHO_VENCE_MS } from "./rascunho";
+import { aplicarMudancas, duplicarRascunho, estaVazio, lerGarantia, lerMudancas, lerRascunho, prazoDaGarantia, precoCheio, resumir, semPreco, trabalhando, TRABALHO_VENCE_MS } from "./rascunho";
 
 const IMG_A = "abcdefgh12345678", IMG_B = "bbbbbbbb12345678";
 const guardado = {
@@ -105,5 +105,14 @@ describe("um campo do produto por vez", () => {
   });
   it("com o produto inteiro junto vira um pedido só: o banco recusa os dois caminhos na mesma gravação", () => {
     expect(lerMudancas({ produto: { nome: "Garrafa" }, campos: { marca: "Marca" } }, { preco: false })).toEqual([{ caminho: ["produto"], valor: expect.objectContaining({ nome: "Garrafa", marca: "Marca" }) }]);
+  });
+});
+
+describe("estaVazio", () => {
+  it("só o que ninguém tocou some sem perguntar", () => {
+    expect(estaVazio(lerRascunho("v", {}))).toBe(true);
+    expect(estaVazio(lerRascunho("v", { produto: { sobre: "Texto do fornecedor" } }))).toBe(false);
+    expect(estaVazio(lerRascunho("v", { fotos: [{ id: "foto00000001", largura: 10, altura: 10 }] }))).toBe(false);
+    expect(estaVazio(lerRascunho("v", { situacao: "publicado" }))).toBe(false);
   });
 });
