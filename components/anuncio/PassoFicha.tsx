@@ -63,6 +63,12 @@ function Categoria() {
       acao={atual ? <button type="button" className="btn btn-ghost btn-sm" aria-expanded={trocando} onClick={() => setTrocando((v) => !v)}>{trocando ? "Deixar como está" : "Trocar"}</button> : undefined}
     >
       {atual && <p className={f.categoria}><b>{atual.nome}</b><span>{atual.caminho || atual.id}</span></p>}
+      {atual?.sugerida && !aberto && (
+        <div className={f.conferir}>
+          <p>Foi a IA que escolheu. Leia o caminho acima: é aí que o comprador vai achar este produto?</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ categoria: { ...atual, sugerida: undefined } })}>É esta</button>
+        </div>
+      )}
       {categoria.erro && <p className={s.falha} role="alert">{categoria.erro} <button type="button" className="btn btn-ghost btn-xs" onClick={categoria.tentar}>Tentar de novo</button></p>}
       {aberto && (
         <>

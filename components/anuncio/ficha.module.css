@@ -2,6 +2,8 @@
 .categoria{margin:0;display:flex;flex-direction:column;gap:2px}
 .categoria b{font-size:.98rem}
 .categoria span{font-size:.82rem;color:var(--muted);line-height:1.45}
+.conferir{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--surface-hover);border:1px solid var(--border-field)}
+.conferir p{margin:0;flex:1 1 260px;font-size:.88rem;line-height:1.5}
 .categorias{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}
 .categorias button{width:100%;min-height:52px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:9px 12px;border:1px solid var(--border-field);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:.9rem;text-align:left;cursor:pointer}
 .categorias button:hover:not(:disabled){background:var(--surface-hover);border-color:var(--brand)}

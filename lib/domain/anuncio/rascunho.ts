@@ -27,7 +27,7 @@ export type TipoDeAnuncio = "gold_special" | "gold_pro";
 export const ROTULO_TIPO: Record<TipoDeAnuncio, string> = { gold_special: "Clássico", gold_pro: "Premium" };
 
 export type Garantia = { tipo: "vendedor" | "fabrica" | "sem"; prazo: number; unidade: "dias" | "meses" | "anos" };
-export type CategoriaEscolhida = { id: string; nome: string; caminho: string; limiteTitulo: number };
+export type CategoriaEscolhida = { id: string; nome: string; caminho: string; limiteTitulo: number; /** Foi a IA que escolheu, e ninguém conferiu ainda. */ sugerida?: true };
 /**
  * `venda` é o que o comprador paga já com o desconto; o preço cheio sai daqui.
  * `custo` só existe quando alguém digitou: sem ele, vale o do Estoque.
@@ -153,7 +153,7 @@ export const precoCheio = (p: PrecoDoAnuncio): number => Math.round((p.venda / (
 function lerCategoria(v: unknown): CategoriaEscolhida | null {
   const b = obj(v);
   const id = String(b.id ?? "").toUpperCase();
-  return /^MLB\d{1,12}$/.test(id) ? { id, nome: linha(b.nome, 120), caminho: linha(b.caminho, 300), limiteTitulo: inteiro(b.limiteTitulo, 20, 255, LIMITE_TITULO) } : null;
+  return /^MLB\d{1,12}$/.test(id) ? { id, nome: linha(b.nome, 120), caminho: linha(b.caminho, 300), limiteTitulo: inteiro(b.limiteTitulo, 20, 255, LIMITE_TITULO), ...(b.sugerida === true ? { sugerida: true } : {}) } : null;
 }
 
 const link = (v: unknown) => { const t = linha(v, 600); return /^https:\/\/[^\s"<>]+$/i.test(t) ? t : ""; };

@@ -28,7 +28,7 @@ export function PassoProduto() {
     if (categoria.lida) m.dados = ligarNaFicha(m.dados as Rascunho["dados"], categoria.lida.ficha);
     mudar(m);
     if (!anuncio.categoria) void acharCategoria(leitura.buscaDeCategoria || leitura.nome).then((c) => {
-      if (c) oficina.salvador.mudar({ categoria: { id: c.id, nome: c.nome, caminho: c.caminho, limiteTitulo: c.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, c.ficha) });
+      if (c) oficina.salvador.mudar({ categoria: { id: c.id, nome: c.nome, caminho: c.caminho, limiteTitulo: c.limiteTitulo, sugerida: true }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, c.ficha) });
     });
     return null;
   }

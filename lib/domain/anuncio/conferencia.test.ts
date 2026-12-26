@@ -30,6 +30,13 @@ describe("conferirAnuncio", () => {
     expect(c.passos).toEqual({ produto: [], ficha: [], textos: [], imagens: [], preco: [], publicar: [] });
     expect([c.podeMarcarPronto, c.podePublicar]).toEqual([true, true]);
   });
+  it("categoria que a IA escolheu pede conferência, sem travar", () => {
+    const daIA = mudar({ categoria: { ...completo.categoria, sugerida: true } });
+    expect(codigos(daIA, "ficha")).toEqual(["ficha_conferir_categoria"]);
+    expect(conferirAnuncio(daIA, ficha).podePublicar).toBe(true);
+    // "É esta" manda a mesma categoria sem a marca, e o aviso some.
+    expect(codigos(mudar({ categoria: { ...daIA.categoria, sugerida: undefined } }, daIA), "ficha")).toEqual([]);
+  });
   it("rascunho vazio diz o que falta em cada passo", () => {
     const c = conferirAnuncio(lerRascunho("v", {}), null);
     expect(c.podeMarcarPronto).toBe(false);

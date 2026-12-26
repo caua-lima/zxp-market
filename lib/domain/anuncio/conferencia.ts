@@ -128,6 +128,7 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
     passos.ficha.push(...achados.filter((a) => a.codigo !== "ficha_falta_MODEL"));
     passos.textos.push(...achados.filter((a) => a.codigo === "ficha_falta_MODEL"));
   }
+  if (r.categoria?.sugerida) passos.ficha.push(avisa("ficha_conferir_categoria", `A IA escolheu a categoria "${r.categoria.nome}". Confira se é a deste produto.`));
   // O que já virou bloqueio pelo atributo não aparece de novo como pergunta aberta.
   const cobrados = new Set(passos.ficha.map((a) => a.codigo.replace(/^ficha_falta_/, "")));
   const abertos = aConfirmar(r.dados).filter((d) => !d.atributo || !cobrados.has(d.atributo));
