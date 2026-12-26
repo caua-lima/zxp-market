@@ -12,6 +12,11 @@ import s from "./anuncio.module.css";
  * entre duas palavras sumiria no meio da digitação.
  */
 
+/** Enquanto a IA reescreve um pedaço ninguém digita nele: o texto novo entraria por cima. */
+export function Travado({ enquanto, children }: { enquanto: boolean; children: ReactNode }) {
+  return <fieldset className={s.travado} disabled={enquanto} aria-busy={enquanto || undefined}>{children}</fieldset>;
+}
+
 export function Cartao({ titulo, explica, acao, children }: { titulo: string; explica?: ReactNode; acao?: ReactNode; children?: ReactNode }) {
   const id = useId();
   return (

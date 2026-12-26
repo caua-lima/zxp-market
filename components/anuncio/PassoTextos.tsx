@@ -13,13 +13,14 @@ import { partesCompletas, type PartesEscritas } from "@/lib/domain/anuncio/rascu
 import { LIMITE_TITULO } from "@/lib/domain/anuncio/titulo";
 import { AcaoDaIA } from "./AcaoDaIA";
 import { useMontagem } from "./contexto";
-import { Achados, Campo, CampoLista, Cartao } from "./pecas";
+import { Achados, Campo, CampoLista, Cartao, Travado } from "./pecas";
 import s from "./anuncio.module.css";
 import x from "./textos.module.css";
 
 /** Passo 3: título, campo Modelo e descrição. */
 export function PassoTextos() {
-  const { oficina, anuncio, conferencia, mudar } = useMontagem();
+  const { oficina, anuncio, conferencia, textos, mudar } = useMontagem();
+  const refazendo = (parte: string) => textos.rodando.includes(parte) || textos.esperando.includes(parte);
   const escrito = Boolean(anuncio.titulo || anuncio.descricao), abertos = aConfirmar(anuncio.dados).filter((d) => d.valor).length;
   const de = (...prefixos: string[]) => conferencia.passos.textos.filter((a) => prefixos.some((p) => a.codigo.startsWith(p)));
 
@@ -40,13 +41,16 @@ export function PassoTextos() {
       </AcaoDaIA>
 
       {escrito && (
-        <>
+        <Travado enquanto={refazendo("escrever")}>
           <Achados lista={de("texto_numero")} acao={estaCerto} />
           <div className={s.duas}>
-            <div className={s.coluna}><Descricao achados={de("descricao_")} /></div>
-            <div className={s.coluna}><Titulo achados={de("titulo_")} /><Modelo achados={de("modelo_", "ficha_falta_MODEL")} /></div>
+            <Travado enquanto={refazendo("descricao")}><Descricao achados={de("descricao_")} /></Travado>
+            <div className={s.coluna}>
+              <Travado enquanto={refazendo("titulos")}><Titulo achados={de("titulo_")} /></Travado>
+              <Travado enquanto={refazendo("palavras")}><Modelo achados={de("modelo_", "ficha_falta_MODEL")} /></Travado>
+            </div>
           </div>
-        </>
+        </Travado>
       )}
       {!escrito && <p className={s.vazio}>Prefere escrever você? <button type="button" className="btn btn-ghost btn-xs" onClick={() => mudar({ titulo: anuncio.produto.nome || "Título do anúncio", descricao: { abertura: anuncio.produto.nome || "Nome do produto", apresentacao: "", beneficios: [], comoUsar: [], perguntas: [], fechamento: "", chamada: "" } })}>Começar em branco</button></p>}
     </>

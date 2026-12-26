@@ -9,7 +9,7 @@ import { trabalhando, type SlotDeImagem, type VersaoDaImagem } from "@/lib/domai
 import { api } from "./api";
 import { useMontagem } from "./contexto";
 import { baixarFoto, copiarFoto, imagensDe, lembrarFoto, lerImagemCopiada, prepararFoto, useColarImagem, useFoto } from "./fotos";
-import { Achados, Andando, Campo, CampoLista, Cartao, Escolha, useAgora } from "./pecas";
+import { Achados, Andando, Campo, CampoLista, Cartao, Escolha, Travado, useAgora } from "./pecas";
 import { Refazer } from "./PassoTextos";
 import s from "./anuncio.module.css";
 import m from "./imagens.module.css";
@@ -281,8 +281,8 @@ function PeloChatGPT({ tipo, travada, aoTrazer, aoErrar }: { tipo: TipoDeImagem;
 }
 
 function Roteiro({ tipo, roteiro, achados, aberto }: { tipo: TipoDeImagem; roteiro: RoteiroDaImagem; achados: Achado[]; aberto: boolean }) {
-  const { anuncio, mudar } = useMontagem();
-  const { n } = tipo;
+  const { anuncio, textos, mudar } = useMontagem();
+  const { n } = tipo, refazendo = [`imagens:${n}`, "escrever"].some((t) => textos.rodando.includes(t) || textos.esperando.includes(t));
   if (!tipo.comTexto) return null;
   const trocar = (p: Partial<RoteiroDaImagem>) => mudar({ roteiros: { [n]: { ...roteiro, ...p } } });
   const daFicha = n === 5 ? itensDeMedida(anuncio.dados) : [], mudouNaFicha = daFicha.length > 0 && daFicha.join("|") !== roteiro.itens.join("|");
@@ -290,14 +290,14 @@ function Roteiro({ tipo, roteiro, achados, aberto }: { tipo: TipoDeImagem; rotei
   return (
     <details className={s.dobra} open={aberto || temBloqueio(achados)}>
       <summary>O que vai nesta imagem</summary>
-      <div className={s.coluna}>
+      <Travado enquanto={refazendo}>
         <Campo rotulo="Título" valor={roteiro.titulo} maximo={80} aoMudar={(titulo) => trocar({ titulo })} aoLado={contar(roteiro.titulo, LETRAS.titulo)} />
         <Campo rotulo="Frase de apoio" opcional valor={roteiro.subtitulo} maximo={120} aoMudar={(subtitulo) => trocar({ subtitulo })} aoLado={contar(roteiro.subtitulo, LETRAS.subtitulo)} />
         {tipo.itens && <CampoLista rotulo={n === 5 ? "Medidas e dados" : `${tipo.itens.rotulo}s`} linhas={tipo.itens.max} valor={roteiro.itens} aoMudar={(itens) => trocar({ itens })} ajuda={n === 5 ? "Um por linha. Só o que está confirmado na ficha." : `Um por linha, ${tipo.itens.min === tipo.itens.max ? tipo.itens.min : `de ${tipo.itens.min} a ${tipo.itens.max}`}.`} aoLado={mudouNaFicha ? <button type="button" className="btn btn-ghost btn-xs" onClick={() => trocar({ itens: daFicha })}>Trazer da ficha</button> : undefined} />}
         <Campo rotulo="Cena" opcional linhas={3} valor={roteiro.cena} maximo={900} aoMudar={(cena) => trocar({ cena })} ajuda="O lugar, a luz, quem usa. Mudou o texto ou a cena, gere de novo." />
         <Achados lista={achados} />
         <Refazer parte="imagens" imagem={n} titulo="Quero outra ideia" exemplo="Ex.: mostre num escritório" />
-      </div>
+      </Travado>
     </details>
   );
 }
