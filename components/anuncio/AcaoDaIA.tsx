@@ -1,0 +1,105 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import { lerRespostaColada, pedidoParaColar, type Esquema } from "@/lib/domain/anuncio/ia";
+import type { TarefaDeTexto } from "./oficina";
+import { useMontagem } from "./contexto";
+import { baixarFoto, copiarFoto } from "./fotos";
+import { Andando } from "./pecas";
+import s from "./anuncio.module.css";
+
+/**
+ * Um trabalho da IA, pelos dois caminhos.
+ *
+ * Com a chave da OpenAI ligada, um botão faz tudo. Sem ela (ou sem crédito), o
+ * mesmo pedido é copiado pro ChatGPT que a pessoa já paga e a resposta volta
+ * colada: o resultado passa pelas mesmas travas.
+ */
+export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, compacta, children }: {
+  tarefa: TarefaDeTexto;
+  titulo: string; texto?: ReactNode; rotulo: string;
+  andando: string; costuma: number;
+  /** O que impede de começar ("Ponha uma foto antes"). */
+  falta?: string;
+  aoRodar: () => void;
+  copiar: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; deuCerto: string };
+  compacta?: boolean;
+  children?: ReactNode;
+}) {
+  const { ia, textos, andamento } = useMontagem();
+  const [manual, setManual] = useState(false);
+  const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
+  const falha = andamento.falhas[tarefa];
+  const semAutomatico = !ia.ligada;
+
+  return (
+    <div className={`${s.ia} ${compacta ? s.iaCompacta : ""}`}>
+      <div className={s.iaLinha}>
+        <div className={s.iaTexto}>
+          <p className={s.iaTitulo}>{titulo}</p>
+          {texto && <p className={s.explica}>{texto}</p>}
+        </div>
+        {!rodando && (
+          <div className={s.botoes}>
+            {!semAutomatico && <button type="button" className="btn btn-primary" onClick={aoRodar} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
+            <button type="button" className={`btn ${semAutomatico ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => setManual((v) => !v)}>
+              {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
+            </button>
+          </div>
+        )}
+      </div>
+      {children}
+      {falta && !rodando && <p className={s.vazio}>{falta}</p>}
+      {rodando && <Andando texto={textos.esperando.includes(tarefa) ? "Na fila…" : andando} desde={andamento.desde[tarefa]} costuma={costuma} />}
+      {falha && !rodando && <p className={s.falha} role="alert">{falha.texto}</p>}
+      {manual && !rodando && !falta && <PeloChatGPT {...copiar} aoFechar={() => setManual(false)} />}
+    </div>
+  );
+}
+
+function PeloChatGPT({ pedido, esquema, aoColar, deuCerto, aoFechar }: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; deuCerto: string; aoFechar: () => void }) {
+  const { anuncio } = useMontagem();
+  const id = useId();
+  const [copiado, setCopiado] = useState(""), [semCopia, setSemCopia] = useState("");
+  const [colado, setColado] = useState(""), [saida, setSaida] = useState<{ ok: boolean; texto: string } | null>(null);
+  const fotos = [anuncio.fotoPrincipal, ...anuncio.fotos.map((f) => f.id).filter((f) => f !== anuncio.fotoPrincipal)].filter(Boolean).slice(0, 3);
+
+  async function copiarPedido() {
+    const texto = pedidoParaColar(pedido(), esquema);
+    try { await navigator.clipboard.writeText(texto); setCopiado("pedido"); setSemCopia(""); } catch { setSemCopia(texto); }
+  }
+  async function copiarAFoto(foto: string) {
+    try { await copiarFoto(foto); setCopiado(foto); } catch { await baixarFoto(foto, "produto.jpg").then(() => setCopiado(`baixada:${foto}`), () => setSaida({ ok: false, texto: "Não consegui copiar a foto. Anexe pelo ChatGPT mesmo." })); }
+  }
+  function usar(texto: string) {
+    setColado(texto);
+    if (texto.trim().length < 20) { setSaida(null); return; }
+    const resposta = lerRespostaColada(texto);
+    const erro = resposta === null ? "Não achei a resposta neste texto. No ChatGPT, use o botão de copiar embaixo da mensagem e cole ela inteira aqui." : aoColar(resposta);
+    setSaida(erro ? { ok: false, texto: erro } : { ok: true, texto: deuCerto });
+    if (!erro) setColado("");
+  }
+
+  return (
+    <ol className={s.colar}>
+      <li><div>
+        <p>Copie o pedido. Ele já leva tudo que você preencheu.</p>
+        <span className={s.botoes}><button type="button" className="btn btn-ghost btn-sm" onClick={() => void copiarPedido()}>{copiado === "pedido" ? "Pedido copiado ✓" : "Copiar pedido"}</button></span>
+        {semCopia && <textarea className={`inp ${s.area}`} readOnly value={semCopia} rows={5} aria-label="Pedido pra copiar à mão" onFocus={(e) => e.target.select()} />}
+      </div></li>
+      <li><div>
+        <p>Abra uma conversa nova no ChatGPT, cole o pedido e junte {fotos.length > 1 ? "as fotos" : "a foto"} do produto.</p>
+        <span className={s.botoes}>
+          <a className="btn btn-ghost btn-sm" href="https://chatgpt.com/" target="_blank" rel="noreferrer">Abrir o ChatGPT ↗</a>
+          {fotos.map((f, i) => <button key={f} type="button" className="btn btn-ghost btn-sm" onClick={() => void copiarAFoto(f)}>{copiado === f ? `Foto ${i + 1} copiada ✓` : copiado === `baixada:${f}` ? `Foto ${i + 1} baixada ✓` : `Copiar foto ${i + 1}`}</button>)}
+        </span>
+      </div></li>
+      <li><div>
+        <label htmlFor={id} style={{ fontSize: ".88rem", lineHeight: 1.5 }}>Copie a resposta inteira dele e cole aqui. O Dash separa cada coisa no lugar.</label>
+        <textarea id={id} className={`inp ${s.area}`} rows={4} value={colado} placeholder="Cole a resposta do ChatGPT" onChange={(e) => usar(e.target.value)} />
+        {saida && <p className={saida.ok ? s.ok : s.falha} role="status">{saida.texto}</p>}
+        <span className={s.botoes}><button type="button" className="btn btn-quiet btn-sm" onClick={aoFechar}>{saida?.ok ? "Fechar" : "Cancelar"}</button></span>
+      </div></li>
+    </ol>
+  );
+}
