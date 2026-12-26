@@ -1,0 +1,82 @@
+"use client";
+
+import { authedFetch } from "@/lib/api/authed-fetch";
+import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
+import type { FichaDaCategoria } from "@/lib/domain/anuncio/ficha";
+import type { ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
+import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
+import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
+import type { CustosDoCanal } from "@/lib/domain/anuncio/preco";
+import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
+import type { CanalDoAnuncio, FotoDoProduto, PrecoDoAnuncio, Publicacao, Rascunho, ResumoDoRascunho, SituacaoDoRascunho, VersaoDaImagem } from "@/lib/domain/anuncio/rascunho";
+
+/** As rotas do Criar anúncio, vistas da tela. Toda falha já vem com a frase pra mostrar. */
+
+export type EstadoDaIA = { ligada: boolean; ilegivel?: boolean; origem?: "dash" | "vercel" | null; final?: string; limiteUsd?: number; gastoUsd?: number; imagens?: number };
+export type PodeNaTela = { preco: boolean; publicar: boolean };
+export type CategoriaDaTela = { id: string; nome: string; caminho: string; limiteTitulo: number; maxFotos: number; aceitaAnuncio: boolean; ficha: FichaDaCategoria };
+export type Refazer = { parte: ParteDoAnuncio; pedido?: string; imagem?: number };
+export type SaidaDaPublicacao = { resultados: { canal: CanalDoAnuncio; erros: ErroDoML[]; publicado: Publicacao | null }[]; geral: ErroDoML | null; anuncio: Rascunho | null };
+
+export class FalhaDaApi extends Error {
+  constructor(texto: string, readonly status: number, readonly codigo: string, readonly corpo: Record<string, unknown> = {}) { super(texto); }
+}
+
+function frase(status: number, corpo: Record<string, unknown>): string {
+  if (typeof corpo.details === "string" && corpo.details) return corpo.details;
+  if (status === 403) return "Seu acesso não inclui criar anúncio. Peça ao dono pra liberar em Acesso.";
+  if (status === 401) return "Sua sessão expirou. Recarregue a página e entre de novo.";
+  if (status === 413) return "Este arquivo é grande demais. Mande um menor.";
+  if (status === 504 || status === 408) return "Demorou demais pra responder. Se terminar do outro lado, aparece aqui sozinho.";
+  return `O Dash respondeu com erro ${status}. Tente de novo.`;
+}
+
+async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
+  let r: Response;
+  try { r = await authedFetch(`/api/anuncios${caminho}`, init); } catch { throw new FalhaDaApi("Sem conexão. Confira a internet.", 0, "sem_rede"); }
+  const corpo = ((await r.json().catch(() => null)) as Record<string, unknown> | null) ?? {};
+  if (!r.ok) throw new FalhaDaApi(frase(r.status, corpo), r.status, String(corpo.error ?? "erro"), corpo);
+  return corpo as T;
+}
+
+const json = (method: string, corpo: unknown, extra: RequestInit = {}): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), ...extra });
+const q = (p: Record<string, string>) => `?${new URLSearchParams(p)}`;
+
+export const api = {
+  listar: () => chamar<{ anuncios: ResumoDoRascunho[]; pode: PodeNaTela; ia: EstadoDaIA }>(""),
+  abrir: (id: string) => chamar<{ anuncio: Rascunho }>(q({ id })).then((r) => r.anuncio),
+  criar: (corpo: PedidoDeMudanca) => chamar<{ anuncio: Rascunho }>("", json("POST", corpo)).then((r) => r.anuncio),
+  duplicar: (id: string) => chamar<{ anuncio: Rascunho }>("", json("POST", { duplicar: id })).then((r) => r.anuncio),
+  salvar: (id: string, mudancas: PedidoDeMudanca) => {
+    const pedido = json("PATCH", { mudancas });
+    // `keepalive` termina de salvar mesmo com a aba fechando, mas só até 64 KB.
+    return chamar<{ anuncio: Rascunho }>(q({ id }), { ...pedido, keepalive: String(pedido.body).length < 50_000 }).then((r) => r.anuncio);
+  },
+  mudarSituacao: (id: string, situacao: Exclude<SituacaoDoRascunho, "publicado">) => chamar<{ anuncio: Rascunho }>(q({ id }), json("PATCH", { situacao })).then((r) => r.anuncio),
+  apagar: (id: string) => chamar<{ ok: true }>(q({ id }), { method: "DELETE" }),
+
+  mandarImagem: (anuncio: string, uso: "foto" | NumeroDaImagem, arquivo: Blob) => chamar<{ imagem: FotoDoProduto | VersaoDaImagem }>(`/imagem${q({ anuncio, uso: String(uso) })}`, { method: "POST", headers: { "Content-Type": arquivo.type || "application/octet-stream" }, body: arquivo }).then((r) => r.imagem),
+  tirarImagem: (anuncio: string, id: string) => chamar<{ ok: true }>(`/imagem${q({ anuncio, id })}`, { method: "DELETE" }),
+  baixarImagem: async (id: string): Promise<Blob> => {
+    const r = await authedFetch(`/api/anuncios/imagem${q({ id })}`).catch(() => null);
+    if (!r?.ok) throw new FalhaDaApi("Não consegui abrir esta imagem.", r?.status ?? 0, "imagem");
+    return r.blob();
+  },
+
+  ia: (id: string, tarefa: "ler_fotos" | "escrever", refazer?: Refazer) => chamar<{ anuncio: Rascunho }>("/ia", json("POST", { id, tarefa, refazer })).then((r) => r.anuncio),
+  gerarImagem: (id: string, n: NumeroDaImagem, ajuste?: string) => chamar<{ anuncio: Rascunho }>("/gerar-imagem", json("POST", { id, n, ajuste })).then((r) => r.anuncio),
+
+  buscarCategorias: (busca: string) => chamar<{ sugestoes: { id: string; nome: string; dominio: string }[] }>(`/categoria${q({ q: busca })}`).then((r) => r.sugestoes),
+  categoria: (id: string) => chamar<{ categoria: CategoriaDaTela }>(`/categoria${q({ id })}`).then((r) => r.categoria),
+  produtos: () => chamar<{ produtos: ProdutoParaAnunciar[] }>("/produtos").then((r) => r.produtos),
+
+  preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo })),
+  conferirNoML: (id: string) => chamar<{ canais: { canal: CanalDoAnuncio; erros: ErroDoML[] }[] }>("/publicar", json("POST", { id, modo: "conferir" })).then((r) => r.canais),
+  publicar: (id: string, mesmoAssim = false) => chamar<SaidaDaPublicacao>("/publicar", json("POST", { id, modo: "publicar", conferi: true, mesmoAssim })),
+
+  configIA: {
+    salvar: (e: { chave?: string; limiteUsd?: number }) => chamar<{ ia: EstadoDaIA }>("/config-ia", json("PUT", e)).then((r) => r.ia),
+    desligar: () => chamar<{ ia: EstadoDaIA }>("/config-ia", { method: "DELETE" }).then((r) => r.ia),
+    ler: () => chamar<{ ia: EstadoDaIA }>("/config-ia").then((r) => r.ia),
+  },
+};

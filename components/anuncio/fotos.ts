@@ -1,0 +1,98 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { caber, comoMandar } from "@/lib/domain/anuncio/medida-foto";
+import { api } from "./api";
+
+/**
+ * Fotos no navegador: abrir, reduzir, converter, miniatura e exibição.
+ *
+ * As imagens do rascunho só saem do servidor pra quem está logado, então um
+ * `<img src>` direto não abre: baixa com a sessão e mostra o arquivo local.
+ */
+
+async function abrir(arquivo: Blob): Promise<ImageBitmap> {
+  try { return await createImageBitmap(arquivo); } catch { throw new Error("Não consegui abrir esta foto. Mande em JPG ou PNG."); }
+}
+
+function desenhar(foto: ImageBitmap, largura: number, altura: number, qualidade: number): Promise<Blob> {
+  const tela = document.createElement("canvas");
+  tela.width = largura; tela.height = altura;
+  const c = tela.getContext("2d")!;
+  // JPEG não tem transparência: sem isto o fundo de um PNG recortado sai preto.
+  c.fillStyle = "#fff"; c.fillRect(0, 0, largura, altura);
+  c.imageSmoothingQuality = "high";
+  c.drawImage(foto, 0, 0, largura, altura);
+  return new Promise((ok, erro) => tela.toBlob((b) => (b ? ok(b) : erro(new Error("Não consegui preparar esta foto."))), "image/jpeg", qualidade));
+}
+
+export async function prepararFoto(arquivo: Blob, uso: "foto" | "arte"): Promise<Blob> {
+  const foto = await abrir(arquivo);
+  try {
+    const como = comoMandar({ uso, mime: arquivo.type, bytes: arquivo.size, largura: foto.width, altura: foto.height });
+    return como.redesenhar ? await desenhar(foto, como.largura, como.altura, 0.92) : arquivo;
+  } finally { foto.close(); }
+}
+
+/** A foto pequenina da lista, guardada dentro do próprio anúncio: a lista não baixa imagem nenhuma. */
+export async function miniaturaDe(arquivo: Blob): Promise<string> {
+  const foto = await abrir(arquivo);
+  try {
+    for (const lado of [112, 88, 64]) {
+      const m = caber(foto.width, foto.height, lado), b = await desenhar(foto, m.largura, m.altura, 0.72);
+      const url = await new Promise<string>((ok) => { const l = new FileReader(); l.onload = () => ok(String(l.result)); l.readAsDataURL(b); });
+      if (url.length <= 15_500) return url;
+    }
+    return "";
+  } finally { foto.close(); }
+}
+
+/** Só as imagens de um arrastar, colar ou escolher. */
+export const imagensDe = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+
+/** Copia como PNG: é o único formato de imagem que todo navegador deixa pôr na área de transferência. */
+export async function copiarFoto(id: string): Promise<void> {
+  const png = async () => {
+    const foto = await abrir(await api.baixarImagem(id));
+    const tela = document.createElement("canvas");
+    tela.width = foto.width; tela.height = foto.height;
+    tela.getContext("2d")!.drawImage(foto, 0, 0); foto.close();
+    return new Promise<Blob>((ok, erro) => tela.toBlob((b) => (b ? ok(b) : erro(new Error("Não consegui copiar a foto."))), "image/png"));
+  };
+  // A promessa vai DENTRO do ClipboardItem: o Safari só aceita copiar no instante do clique.
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+}
+
+export async function baixarFoto(id: string, nome: string): Promise<void> {
+  const url = URL.createObjectURL(await api.baixarImagem(id));
+  const a = document.createElement("a");
+  a.href = url; a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+// ── exibição ────────────────────────────────────────────────────────────
+
+const abertas = new Map<string, Promise<string>>();
+const MAX_ABERTAS = 60;
+
+function guardar(id: string, url: Promise<string>): Promise<string> {
+  abertas.set(id, url);
+  url.catch(() => abertas.delete(id));
+  if (abertas.size > MAX_ABERTAS) { const [velha, p] = [...abertas][0]; abertas.delete(velha); void p.then((u) => URL.revokeObjectURL(u), () => {}); }
+  return url;
+}
+const urlDe = (id: string) => abertas.get(id) ?? guardar(id, api.baixarImagem(id).then((b) => URL.createObjectURL(b)));
+
+/** O arquivo que acabou de subir já está aqui: não precisa baixar de volta. */
+export const lembrarFoto = (id: string, arquivo: Blob) => void guardar(id, Promise.resolve(URL.createObjectURL(arquivo)));
+
+export function useFoto(id: string): { url: string; falhou: boolean } {
+  const [lida, setLida] = useState({ id: "", url: "", falhou: false });
+  useEffect(() => {
+    if (!id) return;
+    let vale = true;
+    urlDe(id).then((url) => { if (vale) setLida({ id, url, falhou: false }); }, () => { if (vale) setLida({ id, url: "", falhou: true }); });
+    return () => { vale = false; };
+  }, [id]);
+  return lida.id === id ? lida : { url: "", falhou: false };
+}
