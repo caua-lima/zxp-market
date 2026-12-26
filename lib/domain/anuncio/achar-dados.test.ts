@@ -58,8 +58,17 @@ describe("de onde veio", () => {
   it("o próprio produto vem antes; o de outra loja entra como aproximado, pelo que mais se repete", () => {
     const parecidos = [fonte("parecidos", { Peso: "300 g" }, "Um"), fonte("parecidos", { Peso: "0.25 kg" }, "Dois", "https://ml/2"), fonte("parecidos", { Peso: "250 g" }, "Três"), fonte("parecidos", { Peso: "250 g" }, "Quatro", "https://ml/4")];
     expect(acharDados(p, [...parecidos, fonte("loja", { Peso: "260 g" }, "Anúncio irmão", "https://ml/9")])).toEqual([{ valor: "260 g", origem: "loja", aproximado: false, fonte: "Anúncio irmão", link: "https://ml/9" }]);
-    expect(acharDados(p, parecidos)[0]).toMatchObject({ valor: "250 g", origem: "parecidos", aproximado: true, fonte: "2 produtos parecidos" });
+    expect(acharDados(p, parecidos)[0]).toMatchObject({ valor: "250 g", origem: "parecidos", aproximado: true, fonte: "3 produtos parecidos" });
     expect(acharDados(p, parecidos.slice(0, 1))[0]).toMatchObject({ valor: "300 g", fonte: "Um" });
+  });
+  it("cada parecido dizendo uma coisa: nenhum serve", () => {
+    expect(acharDados(p, [fonte("parecidos", { Peso: "1 g" }), fonte("parecidos", { Peso: "100 g" }), fonte("parecidos", { Peso: "320 g" })])).toEqual([null]);
+  });
+  it("o produto não pesa mais que o pacote dele, nem o mesmo que um kit", () => {
+    const pacote = fonte("pacote", { Peso: "0.06 kg" }, "Pacote");
+    expect(acharDados(p, [pacote, fonte("parecidos", { Peso: "200 g" })])[0]).toMatchObject({ valor: "60 g com a embalagem", origem: "pacote" });
+    expect(acharDados(p, [pacote, fonte("parecidos", { Peso: "200 g" }), fonte("parecidos", { Peso: "50 g" }, "Um igual")])[0]).toMatchObject({ valor: "50 g", fonte: "Um igual" });
+    expect(acharDados(p, [fonte("parecidos", { Peso: "80 g", "Formato de venda": "Pack" }), fonte("parecidos", { Peso: "90 g" }, "2 Pares Meia")])).toEqual([null]);
   });
   it("sem nada melhor, usa o peso do pacote e diz que é com a embalagem", () => {
     expect(acharDados(p, [fonte("pacote", { Peso: "350 g" }, "Pacote")])[0]).toEqual({ valor: "350 g com a embalagem", origem: "pacote", aproximado: true, fonte: "Pacote" });

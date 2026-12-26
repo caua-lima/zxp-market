@@ -38,10 +38,11 @@ function lerMedida(valor: string): Medida | null {
 }
 
 const EM_CM: Record<string, number> = { mm: 0.1, cm: 1, m: 100 };
-/** "12.5 cm" → "12,5 cm". Peso grande vira quilo, e espessura pedida em micras vem em micras. */
+/** "12.5 cm" → "12,5 cm". Peso vai na unidade que se fala, e espessura pedida em micras vem em micras. */
 function escrever(m: Medida, emMicras: boolean): string {
   if (emMicras && EM_CM[m.unidade]) return `${br(m.numero * EM_CM[m.unidade] * 10_000)} micras`;
   if (m.unidade === "g" && m.numero >= 1000) return `${br(m.numero / 1000)} kg`;
+  if (m.unidade === "kg" && m.numero < 1) return `${br(m.numero * 1000)} g`;
   return `${br(m.numero)}${m.unidade ? ` ${m.unidade === "l" ? "L" : m.unidade}` : ""}`;
 }
 
@@ -148,28 +149,40 @@ export function ehParecido(titulo: string, nome: string): boolean {
 
 const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : [...cheias(v), ...medidas(v).map((x) => x.n)].sort().join(" "); };
 
-/** O valor que mais se repete. Um concorrente sozinho pode ter errado; três dizendo o mesmo, dificilmente. */
+/**
+ * O valor que mais se repete. Um concorrente sozinho pode ter errado; dois dizendo
+ * o mesmo, dificilmente. Se cada um diz uma coisa (1 g, 100 g, 320 g), nenhum serve.
+ */
 function maisComum(lista: readonly { valor: string; fonte: FonteDeDados }[]): DadoAchado | null {
   const grupos = new Map<string, { valor: string; fonte: FonteDeDados }[]>();
   for (const x of lista) { const k = chaveDoValor(x.valor); grupos.set(k, [...(grupos.get(k) ?? []), x]); }
-  const maior = [...grupos.values()].sort((a, b) => b.length - a.length)[0];
-  if (!maior) return null;
+  const [maior, segundo] = [...grupos.values()].sort((a, b) => b.length - a.length);
+  if (!maior || (segundo && segundo.length === maior.length)) return null;
   const [{ valor, fonte }] = maior;
   return { valor, origem: "parecidos", aproximado: true, fonte: maior.length > 1 ? `${maior.length} produtos parecidos` : fonte.nome, ...(fonte.link ? { link: fonte.link } : {}) };
 }
+
+const PEDE_PESO = /^peso\b/;
+const emGramas = (v: string): number => { const m = lerMedida(v); return m && (m.unidade === "g" || m.unidade === "kg") ? m.numero * (m.unidade === "kg" ? 1000 : 1) : 0; };
+/** Um kit pesa por todos os que vêm nele. */
+const ehKit = (f: FonteDeDados) => /^(?:kit|\d+ (?:pares|pecas|unidades|un|pcs))\b/.test(simples(f.nome)) || f.atributos.some((a) => simples(a.nome) === "formato de venda" && /^(?:kit|pack|pacote)$/.test(simples(a.valor)));
 
 /** Do que é o próprio produto pro que só se parece com ele. */
 const DO_PRODUTO = ["ficha", "loja", "catalogo"] as const;
 
 export function acharDados(perguntas: readonly Pergunta[], fontes: readonly FonteDeDados[]): (DadoAchado | null)[] {
+  const pacote = fontes.find((f) => f.origem === "pacote"), doPacote = emGramas(pacote?.atributos[0]?.valor ?? ""), somosKit = fontes.some((f) => f.origem === "ficha" && ehKit(f));
+  /** O produto não pesa mais que o próprio pacote. */
+  const pesoCabe = (valor: string, fonte: FonteDeDados) => (somosKit || !ehKit(fonte)) && (!doPacote || emGramas(valor) <= doPacote);
   return perguntas.map((p) => {
+    const pedePeso = p.nomes.some((n) => PEDE_PESO.test(simples(n)));
     for (const origem of DO_PRODUTO) for (const f of fontes.filter((x) => x.origem === origem)) {
       const valor = responder(p, f.atributos);
       if (valor) return { valor, origem, aproximado: false, fonte: f.nome, ...(f.link ? { link: f.link } : {}) };
     }
-    const parecido = maisComum(fontes.filter((f) => f.origem === "parecidos").flatMap((fonte) => { const valor = responder(p, fonte.atributos); return valor ? [{ valor, fonte }] : []; }));
+    const parecido = maisComum(fontes.filter((f) => f.origem === "parecidos").flatMap((fonte) => { const valor = responder(p, fonte.atributos); return valor && (!pedePeso || pesoCabe(valor, fonte)) ? [{ valor, fonte }] : []; }));
     if (parecido) return parecido;
-    const pacote = fontes.find((f) => f.origem === "pacote"), peso = pacote ? responder(p, pacote.atributos) : "";
+    const peso = pacote ? responder(p, pacote.atributos) : "";
     return peso ? { valor: `${peso} com a embalagem`, origem: "pacote" as const, aproximado: true, fonte: pacote!.nome } : null;
   });
 }
