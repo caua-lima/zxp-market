@@ -57,7 +57,14 @@ export type Capacidade =
    * 08/12/2026): atender é trabalho do time inteiro. Continua sendo uma
    * capacidade própria pra poder ser restringida sem caçar `if` pelo código.
    */
-  | "atender_clientes";
+  | "atender_clientes"
+  /**
+   * Criar anúncio: montar o rascunho (fotos, ficha, textos, imagens). A equipe
+   * monta sem ver custo, margem nem preço (decisão do dono em 25/12/2026).
+   */
+  | "criar_anuncio"
+  /** Mandar o anúncio pro Mercado Livre e mudar descrição que está no ar: só o owner. */
+  | "publicar_anuncio";
 
 /** As capacidades de edição, e a aba que cada uma libera. */
 const EDICAO: Record<string, PermissionTab> = {
@@ -84,7 +91,8 @@ export function podeCapacidade(
   // Todo mundo do time atende — ver o comentário da capacidade.
   if (cap === "atender_clientes") return true;
   // Exclusivo do owner — nenhuma lista de permissões abre.
-  if (cap === "ver_financeiro_privado") return false;
+  if (cap === "ver_financeiro_privado" || cap === "publicar_anuncio") return false;
+  if (cap === "criar_anuncio") return papel === "equipe" || papel === "partner";
   if (cap === "usar_etiquetas") {
     if (papel === "equipe") return true;
     if (papel === "partner") return true;
@@ -130,6 +138,7 @@ export function capacidadeDaAba(aba: string): Capacidade {
   if (aba === "financeiro") return "ver_financeiro_privado";
   if (aba === "etiquetas") return "usar_etiquetas";
   if (aba === "atendimento") return "atender_clientes";
+  if (aba === "criar-anuncio") return "criar_anuncio";
   if (aba === "dashboard") return "ver_resumo";
   // PDV mostra custo e lucro de cada venda.
   if (aba === "dre" || aba === "devolucoes" || aba === "custos" || aba === "preco" || aba === "pdv") return "ver_financeiro";

@@ -183,3 +183,21 @@ describe("atender clientes (perguntas e mensagens do ML)", () => {
     expect(capacidadeDaAba("atendimento")).toBe("atender_clientes");
   });
 });
+
+describe("criar anúncio (25/12/2026): a equipe monta, só o dono publica", () => {
+  it("owner, Sócio e Colaborador montam; member não", () => {
+    for (const papel of ["owner", "partner", "equipe"] as Papel[]) expect(podeCapacidade(papel, undefined, "criar_anuncio"), papel).toBe(true);
+    expect(podeCapacidade("member", undefined, "criar_anuncio")).toBe(false);
+    expect(capacidadeDaAba("criar-anuncio")).toBe("criar_anuncio");
+  });
+
+  it("publicar é SÓ do owner — nem o Sócio com tudo liberado", () => {
+    expect(podeCapacidade("owner", undefined, "publicar_anuncio")).toBe(true);
+    expect(podeCapacidade("partner", ["custos", "metas", "estoque", "ads"], "publicar_anuncio")).toBe(false);
+    for (const papel of ["member", "equipe"] as Papel[]) expect(podeCapacidade(papel, undefined, "publicar_anuncio"), papel).toBe(false);
+  });
+
+  it("montar anúncio não abre custo nem preço pro Colaborador", () => {
+    expect(podeCapacidade("equipe", undefined, "ver_financeiro")).toBe(false);
+  });
+});
