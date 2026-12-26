@@ -37,6 +37,10 @@ vi.mock("@/lib/ml/no-ar", () => ({
   trocarDescricao: (...a: unknown[]) => trocarDescricao(...a), voltarDescricao: (...a: unknown[]) => voltarDescricao(...a),
 }));
 
+const procurarDados = vi.fn(), pesquisarDados = vi.fn(), colarDados = vi.fn();
+vi.mock("@/lib/ml/dados-que-faltam", () => ({ dadosGuardados: async () => null, procurarDados: (...a: unknown[]) => procurarDados(...a) }));
+vi.mock("@/lib/anuncio-novo/pesquisar-dados", () => ({ pesquisarDados: (...a: unknown[]) => pesquisarDados(...a), colarDados: (...a: unknown[]) => colarDados(...a) }));
+
 const abrirCustos = vi.fn();
 vi.mock("@/lib/ml/custos-anuncio", () => ({ abrirCustos: (...a: unknown[]) => abrirCustos(...a), FalhaDoPreco: class extends Error {} }));
 
@@ -53,6 +57,7 @@ const preco = await import("./preco/route");
 const publicar = await import("./publicar/route");
 const produtos = await import("./produtos/route");
 const noAr = await import("./no-ar/route");
+const dadosNoAr = await import("./no-ar/dados/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
@@ -95,7 +100,7 @@ describe("descrições no ar", () => {
 
   it("lê a descrição e só manda pro catálogo um produto de verdade", async () => {
     entrar("owner"); descricaoDeAgora.mockReset(); descricaoDeAgora.mockResolvedValue({ texto: "", doCatalogo: "Texto do catálogo." });
-    expect(await (await noAr.GET(req("/no-ar?id=MLB1&catalogo=MLB17"))).json()).toEqual({ texto: "", doCatalogo: "Texto do catálogo." });
+    expect(await (await noAr.GET(req("/no-ar?id=MLB1&catalogo=MLB17"))).json()).toEqual({ texto: "", doCatalogo: "Texto do catálogo.", dados: null });
     await noAr.GET(req("/no-ar?id=MLB1&catalogo=../users/me")); await noAr.GET(req("/no-ar?id=MLB1"));
     expect(descricaoDeAgora.mock.calls).toEqual([["MLB1", "MLB17"], ["MLB1", null], ["MLB1", null]]);
   });
@@ -104,6 +109,28 @@ describe("descrições no ar", () => {
     entrar("owner"); conferirNoAr.mockRejectedValueOnce(new FalhaNoAr("O Mercado Livre não respondeu."));
     const r = await noAr.POST(req("/no-ar", "POST"));
     expect([r.status, await r.json()]).toEqual([502, { error: "ml_falhou", details: "O Mercado Livre não respondeu." }]);
+  });
+});
+
+describe("os dados que faltam numa descrição no ar", () => {
+  const pedir = (corpo: object) => dadosNoAr.POST(req("/no-ar/dados", "POST", corpo)), colar = (corpo: object) => dadosNoAr.PUT(req("/no-ar/dados", "PUT", corpo));
+  const TEXTO = "- Peso: [CONFIRMAR: peso]";
+  beforeEach(() => { for (const f of [procurarDados, pesquisarDados, colarDados]) f.mockReset(); });
+
+  it("é só do dono", async () => {
+    expect([(await pedir({ onde: "ml", ids: ["MLB1"], texto: TEXTO })).status, (await colar({ texto: TEXTO, resposta: {} })).status]).toEqual([403, 403]);
+    expect(procurarDados).not.toHaveBeenCalled();
+  });
+  it("procura no Mercado Livre só com código de anúncio de verdade", async () => {
+    entrar("owner"); procurarDados.mockResolvedValue({ dados: [null] });
+    expect([(await pedir({ onde: "ml", ids: ["../x"], texto: TEXTO })).status, (await pedir({ onde: "ml", ids: ["MLB1"], texto: " " })).status, (await pedir({ onde: "internet", texto: TEXTO })).status]).toEqual([400, 400, 400]);
+    expect(await (await pedir({ onde: "ml", ids: ["MLB1", "MLB1", "x"], irmaos: ["MLB2", "?"], texto: TEXTO })).json()).toEqual({ dados: { dados: [null] } });
+    expect(procurarDados.mock.calls).toEqual([[banco.db, expect.objectContaining({ mlbs: ["MLB1"], irmaos: ["MLB2"], texto: TEXTO, por: "owner@x.com" })]]);
+  });
+  it("falha da pesquisa vira frase, e resposta colada sem nada útil também", async () => {
+    entrar("owner"); pesquisarDados.mockResolvedValue({ codigo: "sem_credito", falha: "Acabou o crédito." }); colarDados.mockResolvedValue(null);
+    const [a, b] = await Promise.all([pedir({ onde: "internet", titulo: "Varal", texto: TEXTO }), colar({ texto: TEXTO, resposta: {} })]);
+    expect([a.status, (await a.json()).details, b.status, (await b.json()).error]).toEqual([422, "Acabou o crédito.", 422, "nada_achado"]);
   });
 });
 
