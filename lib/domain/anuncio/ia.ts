@@ -254,6 +254,7 @@ export function pedidoDoAnuncio(e: EntradaDoAnuncio): string {
     ["DESCRIÇÃO",
       "- Fale do produto e do uso dele. Nunca fale da foto, da imagem nem do anúncio (\"na foto você vê\", \"confira a imagem\"): o comprador já está olhando pra eles.",
       "- O uso comum desse tipo de produto pode ser dito, porque todo mundo sabe: varal estende roupa, garrafa leva bebida. O formato e as partes que estão em Aparência também, sem número, medida nem material.",
+      "- Dado óbvio fica só na ficha: que um varal não é elétrico não vira benefício, pergunta nem frase.",
       "- Com poucos dados confirmados, escreva menos. Texto curto e certo vende mais que texto comprido e vazio."].join("\n"),
     ["IMAGENS (7, verticais, vistas no celular)",
       ...IMAGENS.map((i) => `- ${i.n}. ${i.nome}: ${i.objetivo}${i.comTexto ? "" : " Sem texto."}`),

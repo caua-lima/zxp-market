@@ -91,6 +91,7 @@ describe("pedido do anúncio", () => {
     const p = pedidoDoAnuncio(entrada);
     expect(p).toContain("Nunca fale da foto, da imagem nem do anúncio");
     expect(p).toContain("Com poucos dados confirmados, escreva menos.");
+    expect(p).toContain("Dado óbvio fica só na ficha");
   });
   it("usa o limite da categoria e o pedido de refazer", () => {
     expect(pedidoDoAnuncio({ ...entrada, limiteTitulo: 100 })).toContain("Até 100 letras");
