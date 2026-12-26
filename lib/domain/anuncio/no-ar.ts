@@ -1,0 +1,73 @@
+import { temBloqueio, type Achado } from "./achado";
+import { conferirDescricao } from "./descricao";
+
+/**
+ * A conferência das descrições que já estão no ar.
+ *
+ * Quem lê os anúncios é o servidor, quando o dono pede. O resultado fica
+ * guardado pra tela abrir sem ler o Mercado Livre de novo, e só com o que
+ * precisa de alguém: anúncio certo entra na conta, não na lista. O texto não é
+ * guardado. Ele é lido na hora de corrigir, pra ninguém trabalhar em cima de
+ * uma versão velha.
+ */
+export type AnuncioNoAr = {
+  mlb: string; titulo: string; miniatura: string; link: string; pausado: boolean; full: boolean;
+  /** Igual em quem tem o mesmo texto. Full e Agências costumam ter: corrige um, corrige os dois. */
+  marca: string;
+  achados: Achado[];
+  /** Trocada por aqui: dá pra voltar ao texto de antes. */
+  trocada: { em: number; por: string } | null;
+};
+
+export type ConferenciaNoAr = { em: number; por: string; conferidos: number; /** O Mercado Livre não respondeu por eles. */ semLer: string[]; anuncios: AnuncioNoAr[] };
+
+/** "Falta a parte tal" vale pro anúncio novo. No que já vende seria um aviso em quase todos, sem erro nenhum. */
+export const achadosNoAr = (texto: string): Achado[] => conferirDescricao(texto).filter((a) => a.codigo !== "descricao_secao");
+
+export const precisaDeAlguem = (a: AnuncioNoAr): boolean => a.achados.length > 0 || Boolean(a.trocada);
+
+const texto = (v: unknown, max = 300) => String(v ?? "").slice(0, max);
+type Bruto = Record<string, unknown>;
+
+function lerAnuncioNoAr(v: unknown): AnuncioNoAr | null {
+  const a = (v ?? {}) as Bruto, mlb = texto(a.mlb, 20);
+  if (!/^MLB\d+$/.test(mlb)) return null;
+  const achados = (Array.isArray(a.achados) ? (a.achados as Bruto[]) : []).flatMap((x): Achado[] => (x?.codigo && x.texto ? [{ nivel: x.nivel === "avisa" ? "avisa" : "bloqueia", codigo: texto(x.codigo, 60), texto: texto(x.texto, 400), ...(x.trecho ? { trecho: texto(x.trecho, 200) } : {}) }] : []));
+  const t = a.trocada as Bruto | null | undefined;
+  return { mlb, titulo: texto(a.titulo), miniatura: texto(a.miniatura), link: texto(a.link), pausado: a.pausado === true, full: a.full === true, marca: texto(a.marca, 64) || mlb, achados, trocada: t?.em ? { em: Number(t.em) || 0, por: texto(t.por, 120) } : null };
+}
+
+export function lerConferencia(bruto: unknown): ConferenciaNoAr | null {
+  const c = (bruto ?? {}) as Bruto, em = Number(c.em);
+  if (!Number.isFinite(em) || em <= 0) return null;
+  return { em, por: texto(c.por, 120), conferidos: Number(c.conferidos) || 0, semLer: (Array.isArray(c.semLer) ? c.semLer : []).map((x) => texto(x, 20)), anuncios: (Array.isArray(c.anuncios) ? c.anuncios : []).flatMap((a) => lerAnuncioNoAr(a) ?? []) };
+}
+
+export type GrupoNoAr = { marca: string; anuncios: AnuncioNoAr[]; achados: Achado[]; /** O comprador vê o erro, ou o Mercado Livre pode derrubar. */ grave: boolean };
+
+/** Os que têm algo a corrigir, juntos por texto igual. Primeiro o que está errado e vendendo agora. */
+export function gruposPraCorrigir(c: ConferenciaNoAr): GrupoNoAr[] {
+  const grupos = new Map<string, GrupoNoAr>();
+  for (const a of c.anuncios) {
+    if (!a.achados.length) continue;
+    const g = grupos.get(a.marca) ?? { marca: a.marca, anuncios: [], achados: a.achados, grave: temBloqueio(a.achados) };
+    g.anuncios.push(a);
+    grupos.set(a.marca, g);
+  }
+  const parado = (g: GrupoNoAr) => g.anuncios.every((a) => a.pausado);
+  for (const g of grupos.values()) g.anuncios.sort((a, b) => Number(a.pausado) - Number(b.pausado) || Number(b.full) - Number(a.full));
+  return [...grupos.values()].sort((a, b) => Number(b.grave) - Number(a.grave) || Number(parado(a)) - Number(parado(b)) || a.anuncios[0].titulo.localeCompare(b.anuncios[0].titulo, "pt-BR"));
+}
+
+/** Uma conferência nova não esquece o que foi trocado por aqui, enquanto o texto no ar for aquele. */
+export function juntarComAnterior(nova: ConferenciaNoAr, antes: ConferenciaNoAr | null): ConferenciaNoAr {
+  const trocados = new Map((antes?.anuncios ?? []).filter((a) => a.trocada).map((a) => [a.mlb, a]));
+  const anuncios = nova.anuncios.map((a) => { const t = trocados.get(a.mlb); return t && t.marca === a.marca ? { ...a, trocada: t.trocada } : a; });
+  return { ...nova, anuncios: anuncios.filter(precisaDeAlguem) };
+}
+
+/** O que muda na lista depois de trocar (ou voltar) a descrição de alguns anúncios. */
+export function depoisDaTroca(c: ConferenciaNoAr, e: { mlbs: readonly string[]; texto: string; marca: string; trocada: AnuncioNoAr["trocada"] }): ConferenciaNoAr {
+  const achados = achadosNoAr(e.texto);
+  return { ...c, anuncios: c.anuncios.map((a) => (e.mlbs.includes(a.mlb) ? { ...a, marca: e.marca, achados, trocada: e.trocada } : a)).filter(precisaDeAlguem) };
+}
