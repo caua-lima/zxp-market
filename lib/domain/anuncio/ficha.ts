@@ -154,6 +154,17 @@ export function lerPacote(bruto: unknown): Pacote | null {
   return p.altura || p.largura || p.comprimento || p.peso ? p : null;
 }
 
+/**
+ * O que a pessoa digita nas medidas do pacote, em cm ou gramas: "7,5" = 7.5,
+ * "1,2 kg" = 1200, "75 mm" = 7.5. Sem unidade, vale a do campo.
+ */
+export function medidaDigitada(texto: unknown, para: "cm" | "g"): number {
+  const m = String(texto ?? "").toLowerCase().trim().match(/^(\d+(?:[.,]\d+)?)\s*([a-z]*)/);
+  if (!m) return 0;
+  const vezes = para === "g" ? { kg: 1000, quilo: 1000, quilos: 1000 }[m[2]] : { mm: 0.1, m: 100 }[m[2]];
+  return Number(m[1].replace(",", ".")) * (vezes ?? 1);
+}
+
 export const pacoteCompleto = (p: Pacote | null | undefined): p is Pacote => Boolean(p && p.altura && p.largura && p.comprimento && p.peso);
 
 export type EntradaDaFicha = {

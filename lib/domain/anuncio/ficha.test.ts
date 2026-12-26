@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DadoDoProduto } from "./dados";
-import { gtinValido, lerFicha, lerPacote, montarFicha, resolverAtributo, type CampoDaFicha } from "./ficha";
+import { gtinValido, lerFicha, lerPacote, medidaDigitada, montarFicha, resolverAtributo, type CampoDaFicha } from "./ficha";
 
 const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 const dado = (atributo: string, valor: string, situacao: DadoDoProduto["situacao"] = "confirmado"): DadoDoProduto => ({ id: atributo, nome: atributo, valor, situacao, origem: "pessoa", atributo });
@@ -94,4 +94,8 @@ describe("montarFicha", () => {
     const { achados } = montarFicha({ ...completa, dados: [dado("PLACE", "Janela"), dado("OPEN_WIDTH", "50 kg")] });
     expect(achados.map((a) => [a.codigo, a.nivel])).toEqual([["ficha_invalido_OPEN_WIDTH", "avisa"]]);
   });
+});
+
+it("lê a medida do pacote do jeito que a pessoa digita", () => {
+  expect([medidaDigitada("7,5", "cm"), medidaDigitada("75 mm", "cm"), medidaDigitada("1 m", "cm"), medidaDigitada("1,2 kg", "g"), medidaDigitada("350", "g"), medidaDigitada("350g", "g"), medidaDigitada("", "g"), medidaDigitada("abc", "cm")]).toEqual([7.5, 7.5, 100, 1200, 350, 350, 0, 0]);
 });
