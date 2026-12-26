@@ -180,6 +180,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "Trabalho em andamento de quem estava escrevendo.",
   },
   {
+    colecao: "anuncios_novos",
+    classe: "irrecuperavel",
+    conteudo: "Anúncios em montagem na aba Criar anúncio: dados confirmados, textos, roteiro das imagens e preço.",
+    perda: "O que a equipe confirmou e escreveu à mão antes de publicar. Depois de publicado, está no Mercado Livre.",
+  },
+  {
     colecao: "alertasDispensados",
     classe: "irrecuperavel",
     conteudo: "Alertas que alguém marcou como já tratados.",
@@ -234,6 +240,18 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     classe: "efemero",
     conteudo: "Envios pro Full como o painel do ML mostra (agenda, prazo de editar, recebido, custo da coleta), lidos pela extensão.",
     perda: "A extensão relê o painel do ML na próxima rodada.",
+  },
+  {
+    colecao: "anuncios_novos_imagens",
+    classe: "efemero",
+    conteudo: "Fotos e imagens dos anúncios em montagem, em pedaços de até 900 KB.",
+    perda: "A pessoa põe as fotos de novo e gera as imagens outra vez; as de anúncio publicado estão no Mercado Livre.",
+  },
+  {
+    colecao: "ia_config",
+    classe: "efemero",
+    conteudo: "Chave da OpenAI (cifrada), limite de gasto e o contador de uso de cada mês.",
+    perda: "O dono cola a chave de novo; o contador do mês recomeça e a fatura certa continua no painel da OpenAI.",
   },
   {
     colecao: "senhas_cofre",
@@ -397,6 +415,7 @@ export const ORDEM_DE_RESTAURACAO: readonly string[] = [
   "tarefas",
   "alertasDispensados",
   "rascunho",
+  "anuncios_novos",
   "usuarios",
   "auditLog",
 ];

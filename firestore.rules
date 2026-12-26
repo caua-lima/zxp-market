@@ -423,6 +423,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Aba Criar anúncio: rascunhos (têm o preço), imagens e a chave da OpenAI
+    // cifrada. Só o servidor, que tira o preço pra quem não vê o financeiro.
+    match /anuncios_novos/{docId} {
+      allow read, write: if false;
+    }
+    match /anuncios_novos_imagens/{docId} {
+      allow read, write: if false;
+    }
+    match /ia_config/{docId} {
+      allow read, write: if false;
+    }
+
     // Envios AGENDADOS pro Full: unidades com destino marcado, que as agências
     // não podem mais anunciar. É plano, não estoque — não mexe no livro. Quem
     // edita estoque agenda (o dono não é o único que dá entrada na mercadoria).
@@ -944,6 +956,15 @@ service cloud.firestore {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /senhas_cofre/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /anuncios_novos/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /anuncios_novos_imagens/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /ia_config/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /vendas_presenciais/{docId} {
