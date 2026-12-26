@@ -1,12 +1,9 @@
 import "server-only";
-import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
-import { caminhoDoTime } from "@/lib/empresas";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { destinoDoAviso } from "@/lib/domain/destino-notificacao";
-import { podeCapacidade } from "@/lib/domain/capacidades";
-import { papelDe, type PermissionTab } from "@/lib/domain/types";
+import { quemPode } from "@/lib/quem-pode";
 import type { SalePushPayload } from "@/lib/domain/notifications";
 import {
   conteudoDoAvisoPraHoje,
@@ -51,17 +48,7 @@ async function lerJson(caminho: string, token: string): Promise<Record<string, u
 }
 
 /** Quem separa: os e-mails com `usar_etiquetas` agora. */
-export async function quemSepara(): Promise<string[]> {
-  const snap = await getAdminDb().collection(caminhoDoTime()).get();
-  const emails = new Set<string>();
-  for (const d of snap.docs) {
-    const x = d.data() ?? {};
-    const permissoes: PermissionTab[] = Array.isArray(x.permissoesEdicao) ? (x.permissoesEdicao as PermissionTab[]) : [];
-    const email = String(x.email ?? d.id).trim().toLowerCase();
-    if (email && podeCapacidade(papelDe(x.role), permissoes, "usar_etiquetas")) emails.add(email);
-  }
-  return [...emails].sort();
-}
+export const quemSepara = (): Promise<string[]> => quemPode("usar_etiquetas");
 
 export type ResultadoPraHoje =
   | { estado: "avisado" | "ja_avisado"; eventId: string }
