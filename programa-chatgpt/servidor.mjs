@@ -113,7 +113,7 @@ export function criarServidor({ login, plano, porta, sozinho, aoPassar = () => {
       return ir(res, "/");
     }
     res.on("finish", () => aoPassar());
-    return pagina(res, { titulo: "Pronto, ele abre sozinho", texto: "Já pode fechar a janela preta. Esta página volta em instantes.", volta: true });
+    return pagina(res, { titulo: "Pronto, ele abre sozinho", texto: "Já pode fechar a janela do Terminal. Esta página volta em instantes.", volta: true });
   }
 
   return createServer(async (req, res) => {

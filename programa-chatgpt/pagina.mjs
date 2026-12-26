@@ -56,7 +56,7 @@ ${de ? `<div class="linha">${outras.map((c) => botao("/entrar", `Entrar como ${e
     ? `<h1>Você está usando o seu plano do ChatGPT</h1><p>Os textos e as pesquisas da aba Criar anúncio agora gastam do limite do seu plano, o mesmo das suas conversas. Quanto já foi e quanto este programa pode gastar, você vê e muda nas configurações do ChatGPT.</p>${dash}`
     : `<h1>Programa do Dash</h1><p class="sinal"><span aria-hidden="true">●</span> Ligado. Usando o plano do ChatGPT de ${escapar(email || "quem entrou")}.</p>${dash}`}
 <section><h2>Abrir junto com o Mac</h2>
-<p>${sozinho ? "Ligado. O programa abre sozinho e não precisa de janela nenhuma." : "Desligado. Hoje ele só funciona com a janela preta aberta. Ligando, ele abre sozinho com o Mac e você pode fechar a janela."}</p>
+<p>${sozinho ? "Ligado. O programa abre sozinho e não precisa de janela nenhuma." : "Desligado. Hoje ele só funciona com a janela do Terminal aberta. Ligando, ele abre sozinho com o Mac e você pode fechar a janela."}</p>
 <div class="linha">${botao("/sozinho", sozinho ? "Parar de abrir sozinho" : "Abrir sozinho com o Mac", { campos: { acao: sozinho ? "desligar" : "ligar" } })}</div></section>
 <section><h2>Conta</h2><div class="linha">${botao("/entrar", "Usar outra conta")}${botao("/sair", "Sair desta conta", { classe: "quieto" })}</div></section>`;
 }

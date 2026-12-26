@@ -146,7 +146,7 @@ describe("os botões da página", () => {
 
   it("abrir sozinho passa o programa pro Mac, e a falha conta que nada mudou", async () => {
     await entrar();
-    expect((await apertar("/sozinho", { acao: "ligar" })).corpo).toContain("Já pode fechar a janela preta");
+    expect((await apertar("/sozinho", { acao: "ligar" })).corpo).toContain("Já pode fechar a janela do Terminal");
     await vi.waitFor(() => expect(aoPassar).toHaveBeenCalledOnce());
     expect((await apertar("/sozinho", { acao: "desligar" })).corpo).toContain("Não abre mais sozinho");
     await vi.waitFor(() => expect(aoParar).toHaveBeenCalledOnce());
