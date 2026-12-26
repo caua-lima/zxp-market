@@ -112,14 +112,22 @@ function recusaDoML(r: Resposta, texto: string): string {
   return traduzirErrosDoML(r.json, r.status, null)[0].texto;
 }
 
-async function mandar(token: string, mlb: string, texto: string): Promise<string | null> {
-  const r = await chamar(token, `/items/${mlb}/description?api_version=2`, "PUT", { plain_text: texto });
-  if (deuCerto(r)) return null;
+/** `emDuvida`: o ML não respondeu nem se o texto entrou. */
+type Recusado = { texto: string; emDuvida?: true };
+
+async function mandar(token: string, mlb: string, texto: string): Promise<Recusado | null> {
+  let r = await chamar(token, `/items/${mlb}/description?api_version=2`, "PUT", { plain_text: texto });
   // Anúncio que nunca teve descrição: é criar, não trocar.
-  if (r.status === 404) { const c = await chamar(token, `/items/${mlb}/description`, "POST", { plain_text: texto }); return deuCerto(c) ? null : recusaDoML(c, texto); }
+  if (r.status === 404) r = await chamar(token, `/items/${mlb}/description`, "POST", { plain_text: texto });
+  if (deuCerto(r)) return null;
+  if (r.status !== 0 && r.status < 500) return { texto: recusaDoML(r, texto) };
   // Sem resposta não quer dizer que não entrou: olha antes de dizer que falhou.
-  if (r.status === 0 || r.status >= 500) { await esperar(1500); return (await lerTexto(token, mlb)) === igualar(texto) ? null : "O Mercado Livre não respondeu, e a descrição continua a antiga. Tente de novo."; }
-  return recusaDoML(r, texto);
+  await esperar(1500);
+  const agora = await lerTexto(token, mlb);
+  if (agora === igualar(texto)) return null;
+  return agora === null
+    ? { emDuvida: true, texto: "O Mercado Livre não respondeu, e não deu pra ver se a descrição entrou. Espere uns minutos e abra este anúncio de novo." }
+    : { texto: "O Mercado Livre não respondeu, e a descrição continua a antiga. Tente de novo." };
 }
 
 /** Põe a lista em dia e anota na trilha quem mexeu em quê. */
@@ -141,9 +149,12 @@ export async function trocarDescricao(db: Firestore, e: { mlbs: readonly string[
     if (atual === texto) { trocas.push({ mlb, ok: true }); continue; }
     if (atual !== igualar(e.antes)) { trocas.push({ mlb, ok: false, texto: "A descrição deste anúncio mudou depois que você abriu. Feche e abra de novo pra ver a atual." }); continue; }
     // O texto de antes é guardado primeiro: se algo cair no meio, dá pra voltar.
-    await db.collection(COLECAO).doc(mlb).set({ antes: atual, depois: texto, em: e.agora, por: e.por });
+    const guardado = db.collection(COLECAO).doc(mlb), anterior = (await guardado.get()).data();
+    await guardado.set({ antes: atual, depois: texto, em: e.agora, por: e.por });
     const recusa = await mandar(token, mlb, texto);
-    trocas.push(recusa ? { mlb, ok: false, texto: recusa } : { mlb, ok: true });
+    // Não entrou: volta a valer o que estava guardado da troca anterior, que é o original.
+    if (recusa && !recusa.emDuvida) await (anterior ? guardado.set(anterior) : guardado.delete());
+    trocas.push(recusa ? { mlb, ok: false, texto: recusa.texto } : { mlb, ok: true });
   }
   return fechar(db, trocas, texto, { em: e.agora, por: e.por, ...(igualar(e.antes) ? {} : { semAntes: true as const }) }, { por: e.por, agora: e.agora, detalhe: "descrição corrigida pelo Criar anúncio" });
 }
@@ -157,7 +168,7 @@ export async function voltarDescricao(db: Firestore, e: { mlb: string; por: stri
   if (atual === null) throw new FalhaNoAr("O Mercado Livre não respondeu. Nada mudou.");
   if (atual !== igualar(guardado.depois) && atual !== antes) throw new FalhaNoAr("A descrição mudou de novo depois da troca. Confira no Mercado Livre antes de voltar.");
   const recusa = atual === antes ? null : await mandar(token, e.mlb, antes);
-  if (recusa) throw new FalhaNoAr(recusa);
+  if (recusa) throw new FalhaNoAr(recusa.texto);
   await db.collection(COLECAO).doc(e.mlb).delete();
   return fechar(db, [{ mlb: e.mlb, ok: true }], antes, null, { por: e.por, agora: e.agora, detalhe: "descrição voltou ao texto de antes" });
 }

@@ -92,12 +92,29 @@ describe("trocar", () => {
     expect(gruposPraCorrigir(r.conferencia!)).toHaveLength(2);
   });
 
+  it("segunda correção recusada: o texto original continua guardado pra voltar", async () => {
+    await trocar(["MLB1"]);
+    aoTrocar = () => Response.json({}, { status: 400 });
+    expect((await trocar(["MLB1"], "Outra tentativa", BOA)).trocas[0].ok).toBe(false);
+    aoTrocar = () => Response.json({});
+    await voltarDescricao(banco.db, { mlb: "MLB1", por: DONO, agora: 300 });
+    expect(noML.MLB1.texto).toBe(RUIM);
+    // Primeira tentativa recusada não deixa volta nenhuma: nada foi trocado.
+    aoTrocar = () => Response.json({}, { status: 400 });
+    await trocar(["MLB2"]);
+    await expect(voltarDescricao(banco.db, { mlb: "MLB2", por: DONO, agora: 301 })).rejects.toThrow("Não achei");
+  });
+
   it("sem resposta: olha no anúncio antes de dizer que falhou", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 400 });
     aoTrocar = (mlb, texto) => { noML[mlb].texto = texto; return new Error("caiu"); };
     expect((await trocar(["MLB1"])).trocas).toEqual([{ mlb: "MLB1", ok: true }]);
     aoTrocar = () => new Error("caiu");
     expect((await trocar(["MLB2"])).trocas[0]).toMatchObject({ ok: false, texto: expect.stringContaining("continua a antiga") });
+    // Nem a conferência respondeu: não dá pra afirmar nada, e o texto de antes fica guardado.
+    aoTrocar = (mlb) => { noML[mlb].texto = null; return new Error("caiu"); };
+    expect((await trocar(["MLB2"])).trocas[0]).toMatchObject({ ok: false, texto: expect.stringContaining("não deu pra ver") });
+    expect((await banco.db.collection("anuncios_no_ar").doc("MLB2").get()).data()).toMatchObject({ depois: BOA });
     vi.useRealTimers();
   });
 
