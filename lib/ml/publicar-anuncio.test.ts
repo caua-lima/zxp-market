@@ -24,7 +24,7 @@ const { conferirNoML, publicarNoML } = await import("./publicar-anuncio");
 const { buscarRascunho, criarRascunho, gravarMudancas, guardarVersao } = await import("@/lib/anuncio-novo/banco");
 
 const ficha = lerFicha([{ id: "BRAND", name: "Marca", tags: { required: true }, value_type: "string" }, { id: "MODEL", name: "Modelo", tags: { required: true }, value_type: "string" }]);
-const categoria = { id: "MLB1", nome: "Garrafas", caminho: "", limiteTitulo: 60, maxFotos: 12, aceitaAnuncio: true, ficha };
+const categoria = { id: "MLB1", nome: "Garrafas", caminho: "", limiteTitulo: 60, maxFotos: 12, aceitaAnuncio: true, dominio: "", ficha };
 const DONO = "dono@x.com";
 let banco = bancoDeMemoria({});
 

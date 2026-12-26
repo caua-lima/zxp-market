@@ -48,7 +48,7 @@ export async function sugerirCategorias(busca: string): Promise<SugestaoDeCatego
   });
 }
 
-export type CategoriaLida = { id: string; nome: string; caminho: string; limiteTitulo: number; maxFotos: number; aceitaAnuncio: boolean; ficha: FichaDaCategoria };
+export type CategoriaLida = { id: string; nome: string; caminho: string; limiteTitulo: number; maxFotos: number; aceitaAnuncio: boolean; /** O tipo de produto, como o catálogo do ML chama: "MLB-DRYING_RACKS". */ dominio: string; ficha: FichaDaCategoria };
 
 export async function lerCategoria(id: string): Promise<CategoriaLida> {
   if (!/^MLB\d{1,12}$/.test(id)) throw new FalhaDaCategoria("Este código de categoria não existe.");
@@ -59,7 +59,7 @@ export async function lerCategoria(id: string): Promise<CategoriaLida> {
     return {
       id, nome: String(cat.name ?? id), caminho: caminho.join(" › "), limiteTitulo: Number(ajustes.max_title_length) || LIMITE_TITULO, maxFotos: Number(ajustes.max_pictures_per_item) || 12,
       // Categoria com filhas é só um degrau: o anúncio vai numa das de baixo.
-      aceitaAnuncio: filhas === 0 && ajustes.listing_allowed !== false, ficha: lerFicha(atributos),
+      aceitaAnuncio: filhas === 0 && ajustes.listing_allowed !== false, dominio: String(ajustes.catalog_domain ?? ""), ficha: lerFicha(atributos),
     };
   });
 }

@@ -112,6 +112,18 @@ async function lerFontes(token: string, mlbs: readonly string[], irmaos: readonl
   return { fontes, vistos: [...vistos].slice(0, 40) };
 }
 
+/**
+ * As fichas que ajudam a preencher um anúncio novo: a do código de barras, que é o
+ * mesmo produto, e as dos parecidos. Até quatro chamadas: a busca já traz a ficha.
+ */
+export async function fichasParaAnuncioNovo(e: { nome: string; dominio: string; gtin: string }): Promise<FonteDeDados[]> {
+  const token = await abrirToken(), vistos = new Set<string>();
+  const [mesmo] = e.gtin ? (await buscarProdutos(token, { product_identifier: e.gtin }, vistos)).filter((p) => emComum(e.nome, String(p.name)) >= 2) : [];
+  const ler = (p: Bruto) => ({ nome: String(p.name ?? ""), ...comLink(paginaDoProduto(p.id)), atributos: lerAtributos(p.attributes) });
+  const outros = await parecidos(token, e.nome, e.dominio, new Set(mesmo ? [String(mesmo.id)] : []), vistos);
+  return [...(mesmo ? [{ origem: "catalogo" as const, ...ler(mesmo) }] : []), ...outros.map(({ produto: p, outroTamanho }) => ({ origem: "parecidos" as const, ...ler(p), ...(outroTamanho ? { outroTamanho } : {}) }))];
+}
+
 /** Procura no ML os dados que faltam neste texto e guarda o que achou. */
 export async function procurarDados(db: Firestore, e: { mlbs: readonly string[]; irmaos: readonly string[]; texto: string; por: string; agora: number }): Promise<DadosDaDescricao> {
   const perguntas = perguntasDoTexto(e.texto), vazio = semDados(perguntas.length, e.por, e.agora);

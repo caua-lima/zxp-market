@@ -24,7 +24,7 @@ const token = vi.fn(async () => "T" as string | null);
 vi.mock("@/app/api/ml/token", () => ({ getMlAccessToken: () => token() }));
 vi.mock("./vendedor", () => ({ sellerIdAtual: async () => "77" }));
 
-const { dadosGuardados, procurarDados } = await import("./dados-que-faltam");
+const { dadosGuardados, fichasParaAnuncioNovo, procurarDados } = await import("./dados-que-faltam");
 
 const TEXTO = "ESPECIFICAÇÕES\n\n- Material: [CONFIRMAR: material]\n- Altura: [CONFIRMAR: medida]\n- Peso: [CONFIRMAR: peso]";
 const TITULO = "Filtro Coador De Café Inox 104";
@@ -84,4 +84,24 @@ describe("procurar os dados que faltam", () => {
     token.mockResolvedValue(null);
     await expect(procurar()).rejects.toThrow("desconectada");
   });
+});
+
+describe("as fichas pra um anúncio novo", () => {
+  const novo = (gtin = "") => fichasParaAnuncioNovo({ nome: TITULO, dominio: "MLB-X", gtin });
+  it("vêm da busca, sem abrir produto por produto, e o de outro tamanho vai marcado", async () => {
+    produtos = { MLB901: { nome: "Coador Café Inox 104 Dourado", atributos: { Altura: "9.5 cm" } }, MLB903: { nome: "Coador Café Inox 103", atributos: { Altura: "8 cm" } }, MLB904: { nome: "Cafeteira Elétrica 104" } };
+    expect(await novo()).toEqual([
+      { origem: "parecidos", nome: "Coador Café Inox 104 Dourado", link: "https://www.mercadolivre.com.br/p/MLB901", atributos: [{ nome: "Altura", valor: "9.5 cm" }] },
+      { origem: "parecidos", nome: "Coador Café Inox 103", link: "https://www.mercadolivre.com.br/p/MLB903", outroTamanho: true, atributos: [{ nome: "Altura", valor: "8 cm" }] },
+    ]);
+    expect(new Set(pedidos)).toEqual(new Set(["GET /products/search"]));
+    expect(pedidos.length).toBeLessThanOrEqual(4);
+  });
+  it("o do código de barras vem na frente e não se repete; se o nome não bate, não é ele", async () => {
+    produtos = { MLB950: { nome: "Coador Café Inox 104 Família", codigo: "7890000000017" } };
+    expect((await novo("7890000000017")).map((f) => [f.origem, f.nome])).toEqual([["catalogo", "Coador Café Inox 104 Família"]]);
+    produtos.MLB950.nome = "Capa de Celular";
+    expect(await novo("7890000000017")).toEqual([]);
+  });
+  it("conta desconectada diz o que fazer", async () => { token.mockResolvedValue(null); await expect(novo()).rejects.toThrow("desconectada"); });
 });
