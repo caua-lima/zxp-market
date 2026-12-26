@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ESTIMATIVA_USD } from "@/lib/domain/anuncio/custo-ia";
+import { custoDaPesquisa, ESTIMATIVA_USD } from "@/lib/domain/anuncio/custo-ia";
 import { lerFicha } from "@/lib/domain/anuncio/ficha";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
@@ -15,7 +15,7 @@ const sugerirCategorias = vi.fn(async (_q: string) => [{ id: "MLB1", nome: "Casa
 vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: (id: string) => lerCategoria(id), sugerirCategorias: (q: string) => sugerirCategorias(q) }));
 
 const { buscarImagem, buscarRascunho, criarRascunho, guardarFoto, gravarMudancas } = await import("./banco");
-const { escreverAnuncio, falhou, gerarImagem, lerFotos, lerRefazer } = await import("./tarefas-ia");
+const { escreverAnuncio, falhou, gerarImagem, lerFotos, lerRefazer, pesquisarFicha } = await import("./tarefas-ia");
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 176, 0, 0, 6, 0, 8, 2, 0]);
 const uso = { input_tokens: 1_000_000, output_tokens: 0 }; // 2 dólares de texto: fácil de conferir
@@ -32,6 +32,27 @@ const gasto = async () => { const s = await banco.db.collection("ia_config").get
 
 beforeEach(() => { banco = bancoDeMemoria({}); sugerirCategorias.mockClear(); process.env.OPENAI_API_KEY = "sk-teste"; process.env.SENHAS_COFRE_CHAVE = "teste"; responderNoFormato.mockReset(); criarImagem.mockReset(); lerCategoria.mockClear(); });
 afterEach(() => { process.env = { ...antes }; });
+
+describe("pesquisar a ficha", () => {
+  const PAGINA = "https://loja.com.br/garrafa", inicial = { produto: { nome: "Garrafa" }, categoria: { id: "MLB2", nome: "Garrafas" } };
+  it("guarda o que achou com a página, e soma a pesquisa no gasto do mês", async () => {
+    const r = await criarRascunho(banco.db, inicial, POR, 1);
+    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: 1, valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 4, paginas: [PAGINA] });
+    const saida = (await pesquisarFicha(banco.db, r.id, POR)) as Rascunho;
+    expect(responderNoFormato.mock.calls[0][0]).toMatchObject({ nome: "pesquisa", pesquisar: true, fotos: [] });
+    expect(saida.dados[0]).toMatchObject({ atributo: "MATERIAL", valor: "Inox", situacao: "a_confirmar", origem: "internet", link: PAGINA });
+    expect((await buscarRascunho(banco.db, r.id))?.categoria).toMatchObject({ pesquisada: "Garrafa" });
+    expect(await gasto()).toBeCloseTo(custoDaPesquisa(uso, 4));
+  });
+  it("sem busca de verdade não guarda nada, e sem categoria nem pergunta", async () => {
+    const r = await criarRascunho(banco.db, inicial, POR, 1), semCategoria = await criarRascunho(banco.db, { produto: { nome: "Garrafa" } }, POR, 1);
+    responderNoFormato.mockResolvedValue({ ok: true, json: { dados: [{ campo: 1, valor: "Inox", produto: "parecido", link: PAGINA }] }, usage: uso, buscas: 0, paginas: [] });
+    expect(await pesquisarFicha(banco.db, r.id, POR)).toMatchObject({ codigo: "sem_pesquisa" });
+    expect((await buscarRascunho(banco.db, r.id))?.dados).toEqual([]);
+    expect(await pesquisarFicha(banco.db, semCategoria.id, POR)).toMatchObject({ codigo: "sem_categoria" });
+    expect(responderNoFormato).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("ler as fotos", () => {
   const leitura = { nome: "Garrafa Inox", marca: "Marca", descricaoVisual: "Garrafa cinza.", cores: ["cinza"], estilo: "limpo", buscaDeCategoria: "garrafa térmica", dados: [{ nome: "Material", valor: "Inox", origem: "foto" }], acompanha: ["1x Garrafa"] };

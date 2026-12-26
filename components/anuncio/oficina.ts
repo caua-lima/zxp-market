@@ -25,7 +25,7 @@ export type Falha = {
   /** A versão mais nova da imagem quando falhou. Chegou outra depois, a falha é velha. */
   ultima?: string;
 };
-/** "ler_fotos", "escrever", "titulos", "imagens:3" (o roteiro da imagem 3). */
+/** "ler_fotos", "pesquisar", "escrever", "titulos", "imagens:3" (o roteiro da imagem 3). */
 export type TarefaDeTexto = string;
 export const chaveDaTarefa = (r?: Refazer): TarefaDeTexto => (r ? `${r.parte}${r.imagem ? `:${r.imagem}` : ""}` : "escrever");
 
@@ -37,6 +37,8 @@ export type Oficina = {
   imagens: Fila<NumeroDaImagem>;
   andamento: { ler: () => Andamento; assinar: (f: () => void) => () => void };
   lerFotos: () => void;
+  /** Procura na internet o que ficou em branco na ficha. */
+  pesquisar: () => void;
   escrever: (refazer?: Refazer) => void;
   gerar: (n: NumeroDaImagem, ajuste?: string) => void;
   /** Busca de novo no servidor. */
@@ -86,6 +88,7 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
     id, salvador, textos, imagens,
     andamento: { ler: () => estado, assinar: (f) => { avisos.add(f); return () => void avisos.delete(f); } },
     lerFotos: () => texto("ler_fotos", peloPlano.lerFotos, () => api.ia(id, "ler_fotos")),
+    pesquisar: () => texto("pesquisar", peloPlano.pesquisarFicha, () => api.ia(id, "pesquisar")),
     escrever: (refazer) => texto(chaveDaTarefa(refazer), (ler) => peloPlano.escrever(ler, refazer), () => api.ia(id, "escrever", refazer)),
     gerar: (n, ajuste) => imagens.pedir(n, async () => {
       comecou(`imagem:${n}`);
@@ -106,7 +109,7 @@ const deOlho = new Set<() => void>();
 function fazendo(o: Oficina): string {
   const imagens = o.imagens.ler().rodando.length + o.imagens.ler().esperando.length, textos = o.textos.ler().rodando;
   if (imagens) return imagens === 1 ? "gerando 1 imagem" : `gerando ${imagens} imagens`;
-  return textos.includes("ler_fotos") ? "lendo as fotos" : textos.length ? "escrevendo" : "";
+  return textos.includes("ler_fotos") ? "lendo as fotos" : textos.some((t) => t !== "pesquisar") ? "escrevendo" : textos.length ? "pesquisando os dados" : "";
 }
 function publicarResumo(id: string, novo: ResumoVivo | null) {
   if (JSON.stringify(vivos.get(id) ?? null) === JSON.stringify(novo)) return;

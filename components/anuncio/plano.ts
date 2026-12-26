@@ -6,7 +6,7 @@ import { lacunasDaDescricao } from "@/lib/domain/anuncio/descricao";
 import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import { ESQUEMA_DA_PESQUISA, pedidoDaPesquisa } from "@/lib/domain/anuncio/pesquisa-web";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
-import { escreverOAnuncio, falhou, fotosNaOrdem, lerAsFotos, type Maos } from "@/lib/domain/anuncio/tarefas";
+import { escreverOAnuncio, falhou, fotosNaOrdem, lerAsFotos, pesquisarAFicha, type Maos } from "@/lib/domain/anuncio/tarefas";
 import { api, FalhaDaApi, type Refazer } from "./api";
 import { fotoEmTexto } from "./fotos";
 import { programa } from "./programa";
@@ -23,7 +23,7 @@ function comOPlano(ler: () => Rascunho): Maos {
     ler,
     categoria: (id) => api.categoria(id).catch(() => null),
     sugerir: (busca) => api.buscarCategorias(busca).catch(() => []),
-    perguntar: async ({ nome, pedido, esquema, esforco, fotos }) => programa.responder({ nome, pedido, esquema, esforco, fotos: await Promise.all(fotosNaOrdem(ler(), fotos).map(fotoEmTexto)) }),
+    perguntar: async ({ nome, pedido, esquema, esforco, fotos, pesquisar }) => programa.responder({ nome, pedido, esquema, esforco, pesquisar, fotos: await Promise.all(fotosNaOrdem(ler(), fotos).map(fotoEmTexto)) }),
   };
 }
 
@@ -37,7 +37,10 @@ export const peloPlano = {
   lerFotos: async (ler: () => Rascunho): Promise<PedidoDeMudanca> => ouErro(await lerAsFotos(comOPlano(ler), ler())),
   escrever: async (ler: () => Rascunho, refazer?: Refazer): Promise<PedidoDeMudanca> => ouErro(await escreverOAnuncio(comOPlano(ler), ler(), refazer)),
 
-  /** Pesquisa na internet o que falta na descrição. Quem confere e guarda é o servidor. */
+  /** Pesquisa na internet o que ficou em branco na ficha do anúncio novo. */
+  pesquisarFicha: async (ler: () => Rascunho): Promise<PedidoDeMudanca> => ouErro(await pesquisarAFicha(comOPlano(ler), ler())),
+
+  /** Pesquisa na internet o que falta na descrição de um que já está no ar. Quem confere e guarda é o servidor. */
   async pesquisar(e: { titulo: string; texto: string; dados: DadosDaDescricao }): Promise<DadosDaDescricao> {
     const pedido = pedidoDaPesquisa({ ...e, perguntas: perguntasDasLacunas(lacunasDaDescricao(e.texto)) });
     const r = ouErro(await programa.responder({ nome: "pesquisa", pedido, esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", fotos: [], pesquisar: true }));

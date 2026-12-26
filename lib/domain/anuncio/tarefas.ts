@@ -8,6 +8,8 @@ import {
 import { juntarAnuncio, juntarLeitura, type PedidoDeMudanca } from "./juntar";
 import { ligarNaFicha } from "./ligar-ficha";
 import { entradaDaLeitura, entradaDoAnuncio } from "./pedidos";
+import { juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa } from "./pesquisa-da-ficha";
+import { ESQUEMA_DA_PESQUISA } from "./pesquisa-web";
 import type { Rascunho } from "./rascunho";
 
 /**
@@ -26,6 +28,8 @@ export type Pergunta = {
   tarefa: Tarefa; nome: string; pedido: string; esquema: Esquema; esforco: "low" | "medium" | "high";
   /** Quantas fotos reais vão junto, a principal primeiro. */
   fotos: number;
+  /** Deixa a IA pesquisar na internet antes de responder. */
+  pesquisar?: boolean;
   /** Só a chave aceita limite: no plano do ChatGPT a OpenAI recusa o campo. */
   maxTokens?: number; prazoMs?: number;
 };
@@ -33,7 +37,7 @@ export type CategoriaDaTarefa = { id: string; nome: string; caminho: string; lim
 export type Maos = {
   /** O anúncio como está agora: a pessoa pode mexer nele enquanto a IA pensa. */
   ler: () => Promise<Rascunho> | Rascunho;
-  perguntar: (p: Pergunta) => Promise<{ json: unknown } | FalhaDaTarefa>;
+  perguntar: (p: Pergunta) => Promise<{ json: unknown; /** Quantas buscas fez e que páginas abriu. */ buscas?: number; paginas?: readonly string[] } | FalhaDaTarefa>;
   /** `null` quando o Mercado Livre não respondeu. */
   categoria: (id: string) => Promise<CategoriaDaTarefa | null>;
   /** Sem resposta, lista vazia: a leitura segue e a pessoa escolhe na ficha. */
@@ -84,6 +88,23 @@ export async function lerAsFotos(m: Maos, r: Rascunho): Promise<PedidoDeMudanca 
     if (!agora.categoria) mudancas.categoria = { id: categoria.id, nome: categoria.nome, caminho: categoria.caminho, limiteTitulo: categoria.limiteTitulo, sugerida: true };
   }
   return mudancas;
+}
+
+/** Pesquisa na internet o que ficou em branco na ficha. Chega como sugestão, com a página de cada valor. */
+export async function pesquisarAFicha(m: Pick<Maos, "ler" | "perguntar" | "categoria">, r: Rascunho): Promise<PedidoDeMudanca | FalhaDaTarefa> {
+  if (!r.categoria) return falhar("sem_categoria", "Escolha a categoria antes: é ela que diz o que a ficha pede.");
+  const categoria = await m.categoria(r.categoria.id);
+  if (!categoria) return falhar("sem_categoria", "O Mercado Livre não respondeu o que esta categoria pede. Tente de novo.");
+  const perguntas = oQuePesquisar(r, categoria.ficha);
+  if (!perguntas.length) return juntarPesquisaDaFicha(r, []);
+  const resposta = await m.perguntar({ tarefa: "pesquisar", nome: "pesquisa", pedido: pedidoDaPesquisaDaFicha(r, perguntas), fotos: 0, pesquisar: true, esquema: ESQUEMA_DA_PESQUISA, esforco: "medium", maxTokens: 16_000, prazoMs: 270_000 });
+  if (falhou(resposta)) return resposta;
+  // Respondeu de memória, sem buscar nada: não vale.
+  if (!resposta.buscas && !resposta.paginas?.length) return falhar("sem_pesquisa", "A IA respondeu sem pesquisar. Tente de novo.");
+  const agora = await m.ler();
+  // Trocou de produto ou de categoria no meio: a resposta é do outro.
+  if (agora.categoria?.id !== r.categoria.id || nomePesquisado(agora) !== nomePesquisado(r)) return falhar("mudou", "O nome ou a categoria mudou durante a pesquisa. Pesquise de novo.");
+  return juntarPesquisaDaFicha(agora, sugestoesDaPesquisa(resposta.json, { perguntas, marca: r.produto.marca, paginas: resposta.paginas }));
 }
 
 /** Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa. */

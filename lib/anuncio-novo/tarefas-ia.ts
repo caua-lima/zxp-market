@@ -1,11 +1,11 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { lerImagem } from "@/lib/domain/anuncio/arquivo-imagem";
-import { custoDaImagem, custoDoTexto, type Tarefa } from "@/lib/domain/anuncio/custo-ia";
+import { custoDaImagem, custoDaPesquisa, custoDoTexto, type Tarefa } from "@/lib/domain/anuncio/custo-ia";
 import { ESQUEMA_DA_CONFERENCIA, lerConferencia, PARTES_DO_ANUNCIO, PEDIDO_DA_CONFERENCIA, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
 import { montarPrompt, montarPromptDeAjuste, type NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { lerMudancas, type Rascunho } from "@/lib/domain/anuncio/rascunho";
-import { escreverOAnuncio, falhar, falhou, fotosNaOrdem, lerAsFotos, type FalhaDaTarefa, type Maos } from "@/lib/domain/anuncio/tarefas";
+import { escreverOAnuncio, falhar, falhou, fotosNaOrdem, lerAsFotos, pesquisarAFicha, type FalhaDaTarefa, type Maos } from "@/lib/domain/anuncio/tarefas";
 import { abrirIA, somarGasto } from "@/lib/ia/chave";
 import { criarImagem, responderNoFormato, type FotoParaIA } from "@/lib/ia/openai";
 import { lerCategoria, sugerirCategorias } from "@/lib/ml/categorias";
@@ -40,8 +40,8 @@ function comAChave(db: Firestore, chave: string, r: Rascunho): Maos {
     sugerir: (busca) => sugerirCategorias(busca).catch(() => []),
     perguntar: async ({ tarefa, fotos, ...p }) => {
       const resposta = await responderNoFormato({ ...p, chave, fotos: await fotosReais(db, r, fotos) });
-      if (resposta.ok || resposta.usage) await somar(db, tarefa, custoDoTexto(resposta.usage, tarefa));
-      return resposta.ok ? { json: resposta.json } : falhar(resposta.erro.codigo, resposta.erro.texto);
+      if (resposta.ok || resposta.usage) await somar(db, tarefa, p.pesquisar ? custoDaPesquisa(resposta.usage, resposta.buscas ?? 0) : custoDoTexto(resposta.usage, tarefa));
+      return resposta.ok ? { json: resposta.json, buscas: resposta.buscas, paginas: resposta.paginas } : falhar(resposta.erro.codigo, resposta.erro.texto);
     },
   };
 }
@@ -56,6 +56,17 @@ export async function lerFotos(db: Firestore, id: string, por: string): Promise<
   const ia = await abrirIA(db, "ler_fotos", Date.now());
   if (!ia.ok) return falhar(ia.codigo, ia.texto);
   const m = await lerAsFotos(comAChave(db, ia.chave, r), r);
+  return falhou(m) ? m : guardar(db, id, por, m);
+}
+
+/** Pesquisa na internet o que ficou em branco na ficha. */
+export async function pesquisarFicha(db: Firestore, id: string, por: string): Promise<Rascunho | Recusa | FalhaDaTarefa> {
+  const r = await buscarRascunho(db, id);
+  if (!r) return { recusa: "nao_existe" };
+  if (r.situacao === "publicado") return { recusa: "ja_publicado" };
+  const ia = await abrirIA(db, "pesquisar", Date.now());
+  if (!ia.ok) return falhar(ia.codigo, ia.texto);
+  const m = await pesquisarAFicha(comAChave(db, ia.chave, r), r);
   return falhou(m) ? m : guardar(db, id, por, m);
 }
 
