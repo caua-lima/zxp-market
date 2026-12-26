@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  esquemaDaParte, ESQUEMA_DA_CATEGORIA, ESQUEMA_DA_CONFERENCIA, ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, juntarCategorias, lerAnuncio, lerConferencia, lerEscolhaDaCategoria, lerLeitura, lerRespostaColada,
-  PARTES_DO_ANUNCIO, pedidoDaCategoria, pedidoDaLeitura, pedidoDoAnuncio, pedidoParaColar, type Esquema,
+  esquemaDaParte, ESQUEMA_DA_CATEGORIA, ESQUEMA_DA_CONFERENCIA, ESQUEMA_DA_LEITURA, ESQUEMA_DO_ANUNCIO, juntarCategorias, lerAnuncio, lerConferencia, lerEscolhaDaCategoria, lerLeitura,
+  PARTES_DO_ANUNCIO, pedidoDaCategoria, pedidoDaLeitura, pedidoDoAnuncio,
 } from "./ia";
+import { lerRespostaColada, pedidoParaColar, type Esquema } from "./esquema";
 import type { DadoDoProduto } from "./dados";
 
 const dado = (nome: string, valor: string, situacao: DadoDoProduto["situacao"]): DadoDoProduto => ({ id: nome, nome, valor, situacao, origem: "pessoa" });

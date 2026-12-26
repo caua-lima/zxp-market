@@ -1,6 +1,6 @@
 import "server-only";
 import { MODELO_IMAGEM, MODELO_TEXTO, traduzirErroDaIA, type ErroDaIA } from "@/lib/domain/anuncio/custo-ia";
-import { lerRespostaColada, type Esquema } from "@/lib/domain/anuncio/ia";
+import { lerRespostaColada, type Esquema } from "@/lib/domain/anuncio/esquema";
 import { TAMANHO_DA_IMAGEM } from "@/lib/domain/anuncio/imagens";
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { lerRespostaColada, pedidoParaColar, type Esquema } from "@/lib/domain/anuncio/ia";
+import { lerRespostaColada, pedidoParaColar, type Esquema } from "@/lib/domain/anuncio/esquema";
 import type { TarefaDeTexto } from "./oficina";
 import { useMontagem } from "./contexto";
 import { baixarFoto, copiarFoto } from "./fotos";

@@ -1,5 +1,6 @@
 import { confirmados, lerDados, type DadoDoProduto } from "./dados";
 import type { PartesDaDescricao } from "./descricao";
+import { lista, objeto, texto, type Esquema } from "./esquema";
 import { IMAGENS, LETRAS, lerRoteiro, sugerirEstilo, type EstiloDaImagem, type RoteiroDaImagem } from "./imagens";
 import { palavrasDe } from "./palavras";
 import { LIMITE_TITULO, ordenarOpcoes } from "./titulo";
@@ -7,19 +8,12 @@ import { LIMITE_TITULO, ordenarOpcoes } from "./titulo";
 /**
  * O que se pede à IA, e como se lê a resposta.
  *
- * Dois caminhos usam o MESMO pedido e a MESMA leitura: o automático (API, com
- * formato garantido) e o de copiar no ChatGPT e colar a resposta de volta (o
- * formato vai escrito no fim do pedido). Tudo que volta passa pelas funções
- * `ler…`, que não confiam em nada: cortam, limpam e descartam.
+ * O mesmo pedido e a mesma leitura servem aos dois caminhos (ver `esquema.ts`).
+ * Tudo que volta passa pelas funções `ler…`, que não confiam em nada: cortam,
+ * limpam e descartam.
  *
  * Nunca vai no pedido: custo, margem, faturamento ou qualquer número da loja.
  */
-
-export type Esquema = Record<string, unknown>;
-const texto = (description: string): Esquema => ({ type: "string", description });
-const lista = (description: string, items: Esquema = { type: "string" }): Esquema => ({ type: "array", description, items });
-/** Formato estrito da API: todo campo é obrigatório e nenhum a mais é aceito. */
-const objeto = (properties: Record<string, Esquema>, description?: string): Esquema => ({ type: "object", ...(description ? { description } : {}), properties, required: Object.keys(properties), additionalProperties: false });
 
 const REGRAS_DE_VERDADE = [
   "Nunca invente medida, peso, material, capacidade, potência, voltagem, compatibilidade, certificação ou resistência.",
@@ -314,38 +308,4 @@ export function lerConferencia(bruto: unknown): ConferenciaDaImagem | null {
   const b = registro(bruto);
   if (typeof b.produtoIgual !== "boolean") return null;
   return { textoLido: cortaLista(b.textoLido, 40, 200), produtoIgual: b.produtoIgual, diferencas: cortaLista(b.diferencas, 8, 200), defeitos: cortaLista(b.defeitos, 8, 200) };
-}
-
-// ── caminho de copiar e colar ───────────────────────────────────────────
-
-/** O formato da resposta escrito por extenso, a partir do mesmo esquema da API. */
-function exemploDoEsquema(e: Esquema): unknown {
-  if (e.type === "object") return Object.fromEntries(Object.entries(e.properties as Record<string, Esquema>).map(([k, v]) => [k, exemploDoEsquema(v)]));
-  if (e.type === "array") { const item = exemploDoEsquema(e.items as Esquema); return [typeof item === "string" ? String(e.description ?? item) : item]; }
-  if (e.type === "integer") return 1;
-  if (e.type === "boolean") return true;
-  return Array.isArray(e.enum) ? (e.enum as string[]).join(" ou ") : String(e.description ?? "texto");
-}
-
-export function pedidoParaColar(pedido: string, esquema: Esquema): string {
-  return `${pedido}\n\nFORMATO DA RESPOSTA\nResponda só com um bloco de código JSON, sem nenhum texto antes ou depois, com exatamente estes campos (o que está escrito em cada um explica o que vai nele):\n\n\`\`\`json\n${JSON.stringify(exemploDoEsquema(esquema), null, 2)}\n\`\`\``;
-}
-
-/**
- * A resposta colada: aceita com ou sem ```json, com conversa em volta e com as
- * vírgulas sobrando que o ChatGPT às vezes deixa. `null` se não é JSON.
- */
-export function lerRespostaColada(colado: unknown): unknown | null {
-  const t = String(colado ?? "").replace(/^\uFEFF/, "");
-  const cercado = t.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
-  for (const candidato of [cercado, t]) {
-    if (!candidato) continue;
-    const a = candidato.indexOf("{"), z = candidato.lastIndexOf("}");
-    if (a < 0 || z <= a) continue;
-    const corpo = candidato.slice(a, z + 1);
-    for (const tentativa of [corpo, corpo.replace(/,\s*([}\]])/g, "$1")]) {
-      try { return JSON.parse(tentativa) as unknown; } catch { /* tenta a próxima forma */ }
-    }
-  }
-  return null;
 }
