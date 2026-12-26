@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { caber, comoMandar } from "@/lib/domain/anuncio/medida-foto";
 import { api } from "./api";
 
@@ -49,6 +49,31 @@ export async function miniaturaDe(arquivo: Blob): Promise<string> {
 
 /** Só as imagens de um arrastar, colar ou escolher. */
 export const imagensDe = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+
+/**
+ * Ctrl+V em qualquer lugar da tela, quando o copiado é uma imagem. Colando texto
+ * num campo, vale o texto: o Excel e o Word mandam também uma foto do que foi
+ * copiado, e ela entraria no lugar.
+ */
+export function useColarImagem(aoColar: (arquivos: File[]) => void) {
+  const atual = useRef(aoColar);
+  useEffect(() => { atual.current = aoColar; });
+  useEffect(() => {
+    const ouvir = (e: ClipboardEvent) => {
+      const noCampo = e.target instanceof HTMLElement && e.target.closest("input, textarea") && e.clipboardData?.types.includes("text/plain");
+      const fotos = noCampo ? [] : imagensDe(e.clipboardData);
+      if (fotos.length) { e.preventDefault(); atual.current(fotos); }
+    };
+    document.addEventListener("paste", ouvir);
+    return () => document.removeEventListener("paste", ouvir);
+  }, []);
+}
+
+/** A imagem que está copiada, pelo botão. `null` = o que está copiado não é imagem. */
+export async function lerImagemCopiada(): Promise<Blob | null> {
+  for (const item of await navigator.clipboard.read()) { const tipo = item.types.find((t) => t.startsWith("image/")); if (tipo) return item.getType(tipo); }
+  return null;
+}
 
 /** Copia como PNG: é o único formato de imagem que todo navegador deixa pôr na área de transferência. */
 export async function copiarFoto(id: string): Promise<void> {

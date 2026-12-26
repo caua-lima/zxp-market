@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { filtrarOpcoes, opcoesDoEstoque, type OpcaoDoEstoque, type ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import { ESQUEMA_DA_LEITURA, lerLeitura, pedidoDaLeitura } from "@/lib/domain/anuncio/ia";
 import { juntarLeitura } from "@/lib/domain/anuncio/juntar";
@@ -10,7 +10,7 @@ import { MAX_FOTOS, type FotoDoProduto, type Rascunho } from "@/lib/domain/anunc
 import { AcaoDaIA } from "./AcaoDaIA";
 import { api } from "./api";
 import { useMontagem } from "./contexto";
-import { imagensDe, lembrarFoto, miniaturaDe, prepararFoto, useFoto } from "./fotos";
+import { imagensDe, lembrarFoto, miniaturaDe, prepararFoto, useColarImagem, useFoto } from "./fotos";
 import { Campo, Cartao } from "./pecas";
 import s from "./anuncio.module.css";
 import p from "./produto.module.css";
@@ -114,14 +114,7 @@ function Fotos() {
       setSubindo((n) => n - 1);
     }
   }
-  const mandarRef = useRef(mandar);
-  useEffect(() => { mandarRef.current = mandar; });
-  // Ctrl+V em qualquer lugar do passo, menos quando a pessoa está colando texto num campo.
-  useEffect(() => {
-    const aoColar = (e: ClipboardEvent) => { const f = imagensDe(e.clipboardData); if (f.length) { e.preventDefault(); void mandarRef.current(f); } };
-    document.addEventListener("paste", aoColar);
-    return () => document.removeEventListener("paste", aoColar);
-  }, []);
+  useColarImagem((f) => void mandar(f));
 
   async function principal(foto: string) {
     mudar({ fotoPrincipal: foto });

@@ -85,10 +85,15 @@ export function Achados({ lista, semNada, acao }: { lista: readonly Achado[]; se
   );
 }
 
+/** A hora, atualizada de tempos em tempos. */
+export function useAgora(cadaMs = 10_000): number {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), cadaMs); return () => clearInterval(t); }, [cadaMs]);
+  return agora;
+}
+
 function useSegundos(desde?: number): number {
-  const [inicio] = useState(() => Date.now());
-  const [agora, setAgora] = useState(inicio);
-  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const agora = useAgora(1000), [inicio] = useState(agora);
   return Math.max(0, Math.floor((agora - (desde ?? inicio)) / 1000));
 }
 
