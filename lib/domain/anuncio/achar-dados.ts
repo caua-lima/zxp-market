@@ -223,8 +223,8 @@ const DO_PRODUTO = ["ficha", "loja", "catalogo"] as const;
 
 export function acharDados(perguntas: readonly Pergunta[], fontes: readonly FonteDeDados[]): (DadoAchado | null)[] {
   const pacote = fontes.find((f) => f.origem === "pacote"), doPacote = emGramas(pacote?.atributos[0]?.valor ?? ""), somosKit = fontes.some((f) => f.origem === "ficha" && ehKit(f));
-  /** O produto não pesa mais que o próprio pacote. */
-  const pesoCabe = (valor: string, fonte: FonteDeDados) => (somosKit || !ehKit(fonte)) && (!doPacote || emGramas(valor) <= doPacote);
+  /** O produto não pesa mais que o próprio pacote, nem quase nada: há quem cadastre 0,5 g só pra passar. */
+  const pesoCabe = (valor: string, fonte: FonteDeDados) => (somosKit || !ehKit(fonte)) && emGramas(valor) >= (doPacote ? doPacote / 5 : 2) && (!doPacote || emGramas(valor) <= doPacote);
   return perguntas.map((p) => {
     const pedePeso = p.nomes.some((n) => PEDE_PESO.test(simples(n)));
     for (const origem of DO_PRODUTO) for (const f of fontes.filter((x) => x.origem === origem)) {
@@ -256,7 +256,7 @@ export function origemEmPalavras(d: DadoAchado): string {
 // ── o que fica guardado ─────────────────────────────────────────────────
 
 /** Sobe quando o jeito de procurar muda: o que foi achado com o de antes é procurado de novo. */
-export const REGRA_DA_BUSCA = 3;
+export const REGRA_DA_BUSCA = 4;
 const TRES_DIAS = 3 * 24 * 3600_000;
 
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */

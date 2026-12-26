@@ -73,7 +73,7 @@ describe("de onde veio", () => {
   });
   it("o produto não pesa mais que o pacote dele, nem o mesmo que um kit", () => {
     const pacote = fonte("pacote", { Peso: "0.06 kg" }, "Pacote");
-    expect(acharDados(p, [pacote, fonte("parecidos", { Peso: "200 g" })])[0]).toMatchObject({ valor: "60 g com a embalagem", origem: "pacote" });
+    for (const Peso of ["200 g", "0.5 g"]) expect(acharDados(p, [pacote, fonte("parecidos", { Peso })])[0]).toMatchObject({ valor: "60 g com a embalagem", origem: "pacote" });
     expect(acharDados(p, [pacote, fonte("parecidos", { Peso: "200 g" }), fonte("parecidos", { Peso: "50 g" }, "Um igual")])[0]).toMatchObject({ valor: "50 g", fonte: "Um igual" });
     expect(acharDados(p, [fonte("parecidos", { Peso: "80 g", "Formato de venda": "Pack" }), fonte("parecidos", { Peso: "90 g" }, "2 Pares Meia")])).toEqual([null]);
   });
