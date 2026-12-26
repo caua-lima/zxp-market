@@ -79,7 +79,7 @@ function Preco() {
         <div className={s.coluna}>
           <Cartao titulo="Preço">
             <div className={s.linha}>
-              <Campo rotulo="O comprador paga" valor={form.venda} modo="decimal" maximo={14} placeholder="0,00" sufixo="R$" aoMudar={(v) => trocar({ venda: v })} />
+              <Campo rotulo="O comprador paga" valor={form.venda} modo="decimal" maximo={14} placeholder="0,00" prefixo="R$" aoMudar={(v) => trocar({ venda: v })} />
               <Campo rotulo="Desconto da promoção" opcional valor={form.desconto} modo="numeric" maximo={2} placeholder="0" sufixo="%" aoMudar={(v) => trocar({ desconto: v.replace(/\D/g, "") })} />
             </div>
             {venda > 0 && <p className={p.resultado}>{desconto > 0 ? <>O anúncio sobe por <b>{fmtBRL(cheio)}</b>. Com a promoção de {desconto}% que você cria depois, o comprador paga <b>{fmtBRL(venda)}</b>.</> : <>O anúncio sobe por <b>{fmtBRL(cheio)}</b>. Vai fazer promoção? Ponha o desconto aqui, pra ele já caber no preço.</>}</p>}
@@ -90,7 +90,7 @@ function Preco() {
             </div>
           </Cartao>
           <Cartao titulo="Custo do produto">
-            <Campo rotulo="Custo por unidade" opcional valor={form.custo} modo="decimal" maximo={14} sufixo="R$" placeholder={doEstoque?.custo ? emTexto(doEstoque.custo) : "0,00"} aoMudar={(v) => trocar({ custo: v })}
+            <Campo rotulo="Custo por unidade" opcional valor={form.custo} modo="decimal" maximo={14} prefixo="R$" placeholder={doEstoque?.custo ? emTexto(doEstoque.custo) : "0,00"} aoMudar={(v) => trocar({ custo: v })}
               ajuda={custo ? "Digitado aqui, vale só pra esta conta. Apague pra usar o do Estoque." : doEstoque ? `Do Estoque: ${doEstoque.produto}.` : semCusto ? "Não achei este produto no Estoque. Escreva o custo pra saber quanto sobra." : "Em branco, vale o do Estoque."} />
           </Cartao>
         </div>

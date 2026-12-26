@@ -33,12 +33,13 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const categoria = useCategoria(anuncio.categoria?.id ?? "");
   const conferencia = useMemo(() => conferirAnuncio(anuncio, categoria.lida?.ficha ?? null), [anuncio, categoria.lida]);
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
-  const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(conferencia, pode)));
+  const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(naVisao, pode)));
   const [manual, abrirManual] = useState("");
   const topo = useRef<HTMLDivElement>(null);
 
   const irPara = (p: Passo) => { setPasso(p); topo.current?.scrollIntoView({ block: "start" }); };
   const vezDaIA = trabalhoDaIA(passo, anuncio), trabalhando = vezDaIA && (textos.rodando.includes(vezDaIA.tarefa) || textos.esperando.includes(vezDaIA.tarefa));
+  const noManual = vezDaIA && manual === vezDaIA.tarefa, oferecer = vezDaIA && !trabalhando && !noManual;
   function chamarIA(tarefa: string) {
     document.getElementById(idDaAcao(tarefa))?.scrollIntoView({ block: "center" });
     if (!ia.ligada) abrirManual(tarefa);
@@ -97,9 +98,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
         {!publicado && (
           <div className={s.rodape}>
             {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
-            <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : vezDaIA ? vezDaIA.texto : oQueFalta(naVisao, passo)}</span>
+            <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : noManual ? <><b>Siga os três passos na tela.</b> Quando a resposta entrar, este aviso some.</> : vezDaIA ? vezDaIA.texto : oQueFalta(naVisao, passo)}</span>
             {depois && <button type="button" className={`btn ${vezDaIA && !trabalhando ? "btn-ghost" : "btn-primary"}`} onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
-            {vezDaIA && !trabalhando && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{ia.ligada ? "" : " pelo ChatGPT"}</button>}
+            {oferecer && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{ia.ligada ? "" : " pelo ChatGPT"}</button>}
           </div>
         )}
       </div>

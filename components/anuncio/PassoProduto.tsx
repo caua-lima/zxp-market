@@ -17,7 +17,7 @@ import p from "./produto.module.css";
 
 /** Passo 1: o que é o produto, as fotos reais e o que a pessoa sabe dele. */
 export function PassoProduto() {
-  const { oficina, anuncio, categoria, mudar, mudarProduto, irPara } = useMontagem();
+  const { oficina, anuncio, categoria, mudar, mudarProduto } = useMontagem();
   const { produto } = anuncio;
 
   /** A resposta colada segue o mesmo caminho do automático, que roda no servidor. */
@@ -63,7 +63,7 @@ export function PassoProduto() {
         </div>
       </div>
       <AcaoDaIA
-        tarefa="ler_fotos" titulo={produto.descricaoVisual ? "Fotos lidas" : "Deixe a IA olhar as fotos"}
+        tarefa="ler_fotos" feita={Boolean(produto.descricaoVisual)} titulo={produto.descricaoVisual ? "Fotos lidas" : "Deixe a IA olhar as fotos"}
         texto={produto.descricaoVisual ? "Trocou a foto ou colou informação nova? Leia de novo: o que você já confirmou não muda." : "Ela descreve o produto, acha a categoria e sugere a ficha. Você confere tudo no próximo passo."}
         rotulo={produto.descricaoVisual ? "Ler de novo" : "Ler as fotos"} andando="Olhando as fotos e procurando a categoria…" costuma={35}
         falta={anuncio.fotos.length ? undefined : "Ponha pelo menos uma foto do produto."} aoRodar={oficina.lerFotos}
@@ -75,7 +75,6 @@ export function PassoProduto() {
             <Campo rotulo="Aparência" linhas={4} valor={produto.descricaoVisual} maximo={1200} aoMudar={(descricaoVisual) => mudarProduto({ descricaoVisual })} ajuda="Todas as imagens saem desta descrição e da foto principal. Se algo estiver errado, corrija aqui." />
           </details>
         )}
-        {produto.descricaoVisual && <span className={s.botoes}><button type="button" className="btn btn-ghost btn-sm" onClick={() => irPara("ficha")}>Conferir a ficha</button></span>}
       </AcaoDaIA>
     </>
   );
@@ -134,7 +133,7 @@ function Fotos() {
       >
         <input ref={entrada} id={id} type="file" accept="image/*" multiple className={s.soLeitor} tabIndex={-1} onChange={(e) => { void mandar([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <button type="button" className="btn btn-ghost" disabled={cheio} onClick={() => entrada.current?.click()}>Escolher fotos</button>
-        <span className={s.ajuda}>{cheio ? "Limite de fotos atingido." : "ou arraste pra cá, ou cole com Ctrl+V"}</span>
+        {cheio ? <span className={s.ajuda}>Limite de fotos atingido.</span> : <span className={`${s.ajuda} ${s.soComMouse}`}>ou arraste pra cá, ou cole com Ctrl+V</span>}
       </div>
       {(anuncio.fotos.length > 0 || subindo > 0) && (
         <ul className={p.fotos}>

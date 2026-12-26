@@ -137,7 +137,7 @@ function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMud
     <li className={f.linha} data-situacao={situacao}>
       <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
       <span className={f.nome}>
-        <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>
+        {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
         {situacao === "a_confirmar" && dado?.valor && <small>{ROTULO_ORIGEM[dado.origem]}{dado.porque ? `: ${dado.porque}` : ""}</small>}
         {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
       </span>

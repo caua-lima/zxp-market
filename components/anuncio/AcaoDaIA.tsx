@@ -18,7 +18,7 @@ export const idDaAcao = (tarefa: TarefaDeTexto) => `ia-${tarefa.replace(":", "-"
  * mesmo pedido é copiado pro ChatGPT que a pessoa já paga e a resposta volta
  * colada: o resultado passa pelas mesmas travas.
  */
-export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, compacta, children }: {
+export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falta, aoRodar, copiar, compacta, feita, children }: {
   tarefa: TarefaDeTexto;
   titulo: string; texto?: ReactNode; rotulo: string;
   andando: string; costuma: number;
@@ -27,6 +27,8 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   aoRodar: () => void;
   copiar: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; deuCerto: string };
   compacta?: boolean;
+  /** Já foi feito: repetir vira opção, não o próximo passo. */
+  feita?: boolean;
   children?: ReactNode;
 }) {
   const { ia, textos, andamento, ligarIA, manual: aberto, abrirManual } = useMontagem();
@@ -44,11 +46,11 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
         </div>
         {!rodando && (
           <div className={s.botoes}>
-            {!semAutomatico && <button type="button" className="btn btn-primary" onClick={aoRodar} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
-            <button type="button" className={`btn ${semAutomatico ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => abrirManual(manual ? "" : tarefa)}>
+            {!semAutomatico && <button type="button" className={`btn ${feita ? "btn-ghost" : "btn-primary"}`} onClick={aoRodar} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
+            <button type="button" className={`btn ${semAutomatico && !feita ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => abrirManual(manual ? "" : tarefa)}>
               {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
             </button>
-            {semAutomatico && ligarIA && !compacta && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
+            {semAutomatico && ligarIA && !compacta && !feita && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
           </div>
         )}
       </div>

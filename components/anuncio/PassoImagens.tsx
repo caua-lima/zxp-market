@@ -47,6 +47,7 @@ export function PassoImagens() {
 
   const semTexto = !IMAGENS.some((t) => t.comTexto && anuncio.imagens[t.n].roteiro.titulo);
   const faltam = IMAGENS.filter((t) => !anuncio.imagens[t.n].escolhida && !["fila", "gerando"].includes(estadoDe(t.n)));
+  const saindo = IMAGENS.filter((t) => ["fila", "gerando"].includes(estadoDe(t.n))).length;
   const daPraGerar = faltam.filter((t) => !temBloqueio(conferirRoteiro(t.n, anuncio.imagens[t.n].roteiro)));
 
   /** A imagem que a pessoa trouxe do ChatGPT (ou de qualquer lugar) entra na posição aberta. */
@@ -81,7 +82,11 @@ export function PassoImagens() {
           <div className={s.botoes}>
             {daPraGerar.length > 0 && <button type="button" className="btn btn-primary" onClick={() => daPraGerar.forEach((t) => oficina.gerar(t.n))}>{daPraGerar.length === 1 ? "Gerar a que falta" : `Gerar as ${daPraGerar.length} que faltam`}</button>}
             {imagens.esperando.length > 0 && <button type="button" className="btn btn-ghost" onClick={() => oficina.imagens.limpar()}>Parar a fila</button>}
-            <span className={s.ajuda}>{daPraGerar.length > 0 ? `De 1 a 2 minutos cada, quatro por vez.${ia.limiteUsd !== undefined ? ` Gasta perto de ${emDolar(daPraGerar.length * CUSTO_DE_UMA)}.` : ""} Pode sair desta tela que elas continuam.` : faltam.length ? "As que faltam ainda não têm texto." : "Nenhuma faltando."}</span>
+            <span className={s.ajuda}>{
+              daPraGerar.length > 0 ? `De 1 a 2 minutos cada, quatro por vez.${ia.limiteUsd !== undefined ? ` Gasta perto de ${emDolar(daPraGerar.length * CUSTO_DE_UMA)}.` : ""} Pode sair desta tela que elas continuam.`
+                : saindo ? `${saindo === 1 ? "Uma imagem está saindo" : `${saindo} imagens estão saindo`}. Pode sair desta tela que ${saindo === 1 ? "ela continua" : "elas continuam"}.`
+                  : faltam.length ? "As que faltam ainda não têm texto." : "As sete estão aqui. Agora compare cada uma com a foto real."
+            }</span>
           </div>
         ) : <p className={s.vazio}>Faça uma por vez pelo ChatGPT: escolha a imagem, copie o pedido e traga o resultado. O estilo muda o pedido, então escolha antes.</p>}
       </Cartao>
@@ -293,7 +298,7 @@ function Roteiro({ tipo, roteiro, achados, aberto }: { tipo: TipoDeImagem; rotei
       <Travado enquanto={refazendo}>
         <Campo rotulo="Título" valor={roteiro.titulo} maximo={80} aoMudar={(titulo) => trocar({ titulo })} aoLado={contar(roteiro.titulo, LETRAS.titulo)} />
         <Campo rotulo="Frase de apoio" opcional valor={roteiro.subtitulo} maximo={120} aoMudar={(subtitulo) => trocar({ subtitulo })} aoLado={contar(roteiro.subtitulo, LETRAS.subtitulo)} />
-        {tipo.itens && <CampoLista rotulo={n === 5 ? "Medidas e dados" : `${tipo.itens.rotulo}s`} linhas={tipo.itens.max} valor={roteiro.itens} aoMudar={(itens) => trocar({ itens })} ajuda={n === 5 ? "Um por linha. Só o que está confirmado na ficha." : `Um por linha, ${tipo.itens.min === tipo.itens.max ? tipo.itens.min : `de ${tipo.itens.min} a ${tipo.itens.max}`}.`} aoLado={mudouNaFicha ? <button type="button" className="btn btn-ghost btn-xs" onClick={() => trocar({ itens: daFicha })}>Trazer da ficha</button> : undefined} />}
+        {tipo.itens && <CampoLista rotulo={n === 5 ? "Medidas e dados" : `${tipo.itens.rotulo}s`} linhas={tipo.itens.max} valor={roteiro.itens} aoMudar={(itens) => trocar({ itens })} ajuda={n === 5 ? "Um por linha. Só o que está confirmado na ficha." : `Um por linha, ${tipo.itens.min === tipo.itens.max ? `${tipo.itens.min} no total` : `de ${tipo.itens.min} a ${tipo.itens.max}`}.`} aoLado={mudouNaFicha ? <button type="button" className="btn btn-ghost btn-xs" onClick={() => trocar({ itens: daFicha })}>Trazer da ficha</button> : undefined} />}
         <Campo rotulo="Cena" opcional linhas={3} valor={roteiro.cena} maximo={900} aoMudar={(cena) => trocar({ cena })} ajuda="O lugar, a luz, quem usa. Mudou o texto ou a cena, gere de novo." />
         <Achados lista={achados} />
         <Refazer parte="imagens" imagem={n} titulo="Quero outra ideia" exemplo="Ex.: mostre num escritório" />

@@ -9,13 +9,13 @@
 .categorias span{font-size:.78rem;color:var(--muted)}
 
 .linhas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.linha{display:grid;grid-template-columns:24px minmax(130px,1fr) minmax(0,1.7fr) minmax(0,auto);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.linha{display:grid;grid-template-columns:24px minmax(130px,1fr) minmax(0,1.7fr) 160px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
 .linha:first-child{border-top:0}
 .estado{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;border:1.5px solid var(--border-strong);color:var(--muted)}
 .linha[data-situacao="confirmado"] .estado{border-color:var(--success);background:var(--success-soft);color:var(--success)}
 .linha[data-situacao="a_confirmar"] .estado{border-color:var(--warning);background:var(--warning-soft);color:var(--warning)}
 .nome{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:.9rem;line-height:1.35}
-.nome label{font-weight:600;overflow-wrap:anywhere}
+.nome label,.nome > b{font-weight:600;overflow-wrap:anywhere}
 .nome em{font-style:normal;font-weight:500;font-size:.76rem;color:var(--muted)}
 .nome small{font-size:.78rem;color:var(--muted);line-height:1.4}
 .nome small[data-erro]{color:var(--red-text)}

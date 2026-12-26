@@ -9,4 +9,4 @@
 .estrategia{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px 22px}
 .estrategia dt{font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:3px}
 .estrategia dd{margin:0;font-size:.88rem;line-height:1.55}
-.estrategia ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.estrategia ul{list-style:disc;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}

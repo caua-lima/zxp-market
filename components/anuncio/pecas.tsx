@@ -35,10 +35,12 @@ export function Cartao({ titulo, explica, acao, children }: { titulo: string; ex
 
 type DoCampo = {
   rotulo: string; opcional?: boolean; ajuda?: ReactNode; valor: string; aoMudar: (v: string) => void; placeholder?: string;
-  maximo?: number; linhas?: number; desligado?: boolean; modo?: "text" | "numeric" | "decimal"; aoLado?: ReactNode; id?: string; sufixo?: string;
+  maximo?: number; linhas?: number; desligado?: boolean; modo?: "text" | "numeric" | "decimal"; aoLado?: ReactNode; id?: string;
+  /** A unidade, depois do número ("cm") ou antes dele ("R$"). */
+  sufixo?: string; prefixo?: string;
 };
 
-export function Campo({ rotulo, opcional, ajuda, valor, aoMudar, placeholder, maximo, linhas, desligado, modo, aoLado, id, sufixo }: DoCampo) {
+export function Campo({ rotulo, opcional, ajuda, valor, aoMudar, placeholder, maximo, linhas, desligado, modo, aoLado, id, sufixo, prefixo }: DoCampo) {
   const proprio = useId(), alvo = id ?? proprio;
   const [digitando, setDigitando] = useState<string | null>(null);
   const comuns = {
@@ -49,12 +51,12 @@ export function Campo({ rotulo, opcional, ajuda, valor, aoMudar, placeholder, ma
   return (
     <div className={s.campo}>
       <span className={s.cartaoCabeca}>
-        <label className={s.rotulo} htmlFor={alvo}>{rotulo}{opcional && <em> (opcional)</em>}</label>
+        <label className={s.rotulo} htmlFor={alvo}>{rotulo}{(sufixo || prefixo) && <span className={s.soLeitor}> em {sufixo ?? prefixo}</span>}{opcional && <em> (opcional)</em>}</label>
         {aoLado}
       </span>
       {linhas
         ? <textarea {...comuns} className={`inp ${s.area}`} rows={linhas} onChange={(e) => mudou(e.target.value)} />
-        : <span className={sufixo ? s.sufixo : undefined}><input {...comuns} className="inp" type="text" inputMode={modo} autoComplete="off" onChange={(e) => mudou(e.target.value)} />{sufixo && <span aria-hidden="true">{sufixo}</span>}</span>}
+        : <span className={sufixo ? s.sufixo : prefixo ? s.prefixo : undefined}><input {...comuns} className="inp" type="text" inputMode={modo} autoComplete="off" onChange={(e) => mudou(e.target.value)} />{(sufixo || prefixo) && <span aria-hidden="true">{sufixo ?? prefixo}</span>}</span>}
       {ajuda && <span id={`${alvo}-ajuda`} className={s.ajuda}>{ajuda}</span>}
     </div>
   );

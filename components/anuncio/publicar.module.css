@@ -26,5 +26,5 @@
 .noArTexto{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px;font-size:.92rem;line-height:1.4;overflow-wrap:anywhere}
 .noArTexto small{font-size:.8rem;color:var(--muted)}
 .avisos{flex:1 1 100%}
-.depois{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:.92rem;line-height:1.55}
+.depois{list-style:decimal;margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:.92rem;line-height:1.55}
 @media(max-width:420px){.previa{grid-template-columns:88px minmax(0,1fr)}}

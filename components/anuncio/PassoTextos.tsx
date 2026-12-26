@@ -31,7 +31,7 @@ export function PassoTextos() {
     <>
       <p className={s.abertura}>A IA escreve o anúncio inteiro com o que você confirmou na ficha, inclusive os textos das sete imagens. Você revisa e muda o que quiser.</p>
       <AcaoDaIA
-        tarefa="escrever" titulo={escrito ? "Anúncio escrito" : "Escrever o anúncio"} compacta={escrito}
+        tarefa="escrever" titulo={escrito ? "Anúncio escrito" : "Escrever o anúncio"} compacta={escrito} feita={escrito}
         texto={abertos ? `Há ${abertos} ${abertos === 1 ? "dado esperando" : "dados esperando"} você confirmar na Ficha. O que não estiver confirmado fica fora do texto.` : escrito ? "Mudou a ficha ou a foto? Escreva de novo. O que você editou à mão é trocado." : "Título, palavras de busca, descrição e o roteiro das imagens, de uma vez."}
         rotulo={escrito ? "Escrever tudo de novo" : "Escrever o anúncio"} andando="Pensando no comprador e escrevendo…" costuma={70}
         falta={anuncio.produto.nome ? undefined : "Escreva o nome do produto no primeiro passo."} aoRodar={() => oficina.escrever()}

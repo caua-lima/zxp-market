@@ -69,7 +69,7 @@ function Conteudo({ ia, aoFechar, aoMudar }: { ia: EstadoDaIA; aoFechar: () => v
       ) : <span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setTrocando(true)}>{daVercel ? "Usar outra chave" : "Trocar a chave"}</button></span>}
 
       <form className={s.linha} onSubmit={(e) => { e.preventDefault(); if (mudouLimite) void fazer("limite", () => api.configIA.salvar({ limiteUsd: novoLimite }), "Limite salvo."); }}>
-        <Campo rotulo="Limite por mês" valor={limite} modo="decimal" maximo={6} sufixo="US$" aoMudar={setLimite} ajuda="Chegou nele, o Dash para de gerar até virar o mês." />
+        <Campo rotulo="Limite por mês" valor={limite} modo="decimal" maximo={6} prefixo="US$" aoMudar={setLimite} ajuda="Chegou nele, o Dash para de gerar até virar o mês." />
         <span style={{ alignSelf: "center" }}><button type="submit" className="btn btn-ghost" disabled={!mudouLimite || Boolean(indo)}>{indo === "limite" ? "Salvando…" : "Salvar limite"}</button></span>
       </form>
 

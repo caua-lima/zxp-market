@@ -52,9 +52,11 @@
 .contador{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .contador[data-tom="atencao"]{color:var(--warning)}
 .contador[data-tom="erro"]{color:var(--red-text);font-weight:700}
-.sufixo{position:relative}
-.sufixo > span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:.82rem;color:var(--muted);pointer-events:none}
+.sufixo,.prefixo{position:relative}
+.sufixo > span,.prefixo > span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:.85rem;color:var(--muted);pointer-events:none}
 .sufixo > input{padding-right:42px}
+.prefixo > span{right:auto;left:12px}
+.prefixo > input{padding-left:46px}
 .vazio{margin:0;color:var(--muted);font-size:.88rem;line-height:1.5}
 .dobra > summary{cursor:pointer;font-size:.88rem;font-weight:650;color:var(--brand-strong);min-height:32px;display:list-item;align-content:center}
 .dobra[open] > summary{margin-bottom:12px}
@@ -121,7 +123,10 @@
   .topoAcoes{margin-left:0}
   .rodape{bottom:6px;padding:10px 12px}
   .rodape > :global(.btn){flex:1 1 auto}
+  .rodapeTexto{order:-1;flex-basis:100%}
 }
+/* No celular não há Ctrl+V nem o que arrastar. */
+@media(hover:none){.soComMouse{display:none}}
 @media(pointer:coarse){
   .escolha button,.sugestao{min-height:44px}
   .dobra > summary{min-height:44px}
