@@ -32,7 +32,7 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
   children?: ReactNode;
 }) {
   const { ia, textos, andamento, ligarIA, manual: aberto, abrirManual } = useMontagem();
-  const manual = aberto === tarefa;
+  const manual = aberto === tarefa, [recebido, setRecebido] = useState(false);
   const rodando = textos.rodando.includes(tarefa) || textos.esperando.includes(tarefa);
   const falha = andamento.falhas[tarefa];
   const semAutomatico = !ia.ligada;
@@ -46,28 +46,29 @@ export function AcaoDaIA({ tarefa, titulo, texto, rotulo, andando, costuma, falt
         </div>
         {!rodando && (
           <div className={s.botoes}>
-            {!semAutomatico && <button type="button" className={`btn ${feita ? "btn-ghost" : "btn-primary"}`} onClick={aoRodar} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
-            <button type="button" className={`btn ${semAutomatico && !feita ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => abrirManual(manual ? "" : tarefa)}>
+            {!semAutomatico && <button type="button" className={`btn ${feita ? "btn-ghost" : "btn-primary"}`} onClick={() => { setRecebido(false); aoRodar(); }} disabled={Boolean(falta)} title={falta}>{rotulo}</button>}
+            <button type="button" className={`btn ${semAutomatico && !feita ? "btn-primary" : "btn-ghost"}`} aria-expanded={manual} disabled={Boolean(falta)} title={falta} onClick={() => { setRecebido(false); abrirManual(manual ? "" : tarefa); }}>
               {semAutomatico ? `${rotulo} pelo ChatGPT` : "Fazer pelo ChatGPT"}
             </button>
             {semAutomatico && ligarIA && !compacta && !feita && <button type="button" className="btn btn-quiet btn-sm" onClick={ligarIA}>Fazer o Dash gerar sozinho</button>}
           </div>
         )}
       </div>
+      {recebido && !rodando && <p className={s.ok} role="status">{copiar.deuCerto}</p>}
       {children}
       {falta && !rodando && <p className={s.vazio}>{falta}</p>}
       {rodando && <Andando texto={textos.esperando.includes(tarefa) ? "Na fila…" : andando} desde={andamento.desde[tarefa]} costuma={costuma} />}
       {falha && !rodando && <p className={s.falha} role="alert">{falha.texto}</p>}
-      {manual && !rodando && !falta && <PeloChatGPT {...copiar} aoFechar={() => abrirManual("")} />}
+      {manual && !rodando && !falta && <PeloChatGPT {...copiar} aoReceber={() => { setRecebido(true); abrirManual(""); }} aoFechar={() => abrirManual("")} />}
     </div>
   );
 }
 
-function PeloChatGPT({ pedido, esquema, aoColar, deuCerto, aoFechar }: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; deuCerto: string; aoFechar: () => void }) {
+function PeloChatGPT({ pedido, esquema, aoColar, aoReceber, aoFechar }: { pedido: () => string; esquema: Esquema; aoColar: (resposta: unknown) => string | null; aoReceber: () => void; aoFechar: () => void }) {
   const { anuncio } = useMontagem();
   const id = useId();
   const [copiado, setCopiado] = useState(""), [semCopia, setSemCopia] = useState("");
-  const [colado, setColado] = useState(""), [saida, setSaida] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [colado, setColado] = useState(""), [erro, setErro] = useState("");
   const fotos = [anuncio.fotoPrincipal, ...anuncio.fotos.map((f) => f.id).filter((f) => f !== anuncio.fotoPrincipal)].filter(Boolean).slice(0, 3);
 
   async function copiarPedido() {
@@ -75,15 +76,15 @@ function PeloChatGPT({ pedido, esquema, aoColar, deuCerto, aoFechar }: { pedido:
     try { await navigator.clipboard.writeText(texto); setCopiado("pedido"); setSemCopia(""); } catch { setSemCopia(texto); }
   }
   async function copiarAFoto(foto: string) {
-    try { await copiarFoto(foto); setCopiado(foto); } catch { await baixarFoto(foto, "produto.jpg").then(() => setCopiado(`baixada:${foto}`), () => setSaida({ ok: false, texto: "Não consegui copiar a foto. Anexe pelo ChatGPT mesmo." })); }
+    try { await copiarFoto(foto); setCopiado(foto); } catch { await baixarFoto(foto, "produto.jpg").then(() => setCopiado(`baixada:${foto}`), () => setErro("Não consegui copiar a foto. Anexe pelo ChatGPT mesmo.")); }
   }
   function usar(texto: string) {
     setColado(texto);
-    if (texto.trim().length < 20) { setSaida(null); return; }
+    if (texto.trim().length < 20) { setErro(""); return; }
     const resposta = lerRespostaColada(texto);
-    const erro = resposta === null ? "Não achei a resposta neste texto. No ChatGPT, use o botão de copiar embaixo da mensagem e cole ela inteira aqui." : aoColar(resposta);
-    setSaida(erro ? { ok: false, texto: erro } : { ok: true, texto: deuCerto });
-    if (!erro) setColado("");
+    const problema = resposta === null ? "Não achei a resposta neste texto. No ChatGPT, use o botão de copiar embaixo da mensagem e cole ela inteira aqui." : aoColar(resposta);
+    if (problema) setErro(problema);
+    else aoReceber();
   }
 
   return (
@@ -103,8 +104,8 @@ function PeloChatGPT({ pedido, esquema, aoColar, deuCerto, aoFechar }: { pedido:
       <li><div>
         <label htmlFor={id} style={{ fontSize: ".88rem", lineHeight: 1.5 }}>Copie a resposta inteira dele e cole aqui. O Dash separa cada coisa no lugar.</label>
         <textarea id={id} className={`inp ${s.area}`} rows={4} value={colado} placeholder="Cole a resposta do ChatGPT" onChange={(e) => usar(e.target.value)} />
-        {saida && <p className={saida.ok ? s.ok : s.falha} role="status">{saida.texto}</p>}
-        <span className={s.botoes}><button type="button" className="btn btn-quiet btn-sm" onClick={aoFechar}>{saida?.ok ? "Fechar" : "Cancelar"}</button></span>
+        {erro && <p className={s.falha} role="alert">{erro}</p>}
+        <span className={s.botoes}><button type="button" className="btn btn-quiet btn-sm" onClick={aoFechar}>Cancelar</button></span>
       </div></li>
     </ol>
   );
