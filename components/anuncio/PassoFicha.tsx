@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { confirmados, responder, ROTULO_ORIGEM, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
+import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type Pacote } from "@/lib/domain/anuncio/ficha";
+import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
+import type { Garantia } from "@/lib/domain/anuncio/rascunho";
+import { api } from "./api";
+import { useMontagem } from "./contexto";
+import { Achados, Campo, CampoLista, Cartao, Escolha } from "./pecas";
+import s from "./anuncio.module.css";
+import f from "./ficha.module.css";
+
+/** Passo 2: categoria, ficha técnica, o que vem na caixa, código de barras, pacote e garantia. */
+export function PassoFicha() {
+  const { conferencia } = useMontagem();
+  return (
+    <>
+      <p className={s.abertura}>Só entra no anúncio o que alguém confirmou. O que a IA viu na foto espera o seu sim aqui; o que você não souber, marque e siga.</p>
+      <Categoria />
+      <Dados />
+      <div className={s.duas}>
+        <div className={s.coluna}><NaCaixa /><CodigoDeBarras /></div>
+        <div className={s.coluna}><PacoteDeEnvio /><GarantiaDoProduto /></div>
+      </div>
+      <Cartao titulo="Como está a ficha"><Achados lista={conferencia.passos.ficha} semNada="Ficha completa." /></Cartao>
+    </>
+  );
+}
+
+// ── categoria ───────────────────────────────────────────────────────────
+
+type Sugestao = { id: string; nome: string; dominio: string };
+
+function Categoria() {
+  const { oficina, anuncio, categoria, mudar } = useMontagem();
+  const atual = anuncio.categoria;
+  const [trocando, setTrocando] = useState(false), [busca, setBusca] = useState(anuncio.produto.nome);
+  const [achadas, setAchadas] = useState<Sugestao[] | null>(null), [erro, setErro] = useState(""), [abrindo, setAbrindo] = useState("");
+  const aberto = trocando || !atual;
+
+  // Procura sozinho pelo nome do produto, e de novo quando a pessoa para de digitar.
+  useEffect(() => {
+    if (!aberto || busca.trim().length < 3) return;
+    let vale = true;
+    const t = setTimeout(() => { api.buscarCategorias(busca.trim()).then((r) => { if (vale) { setAchadas(r); setErro(""); } }, (e: Error) => { if (vale) setErro(e.message); }); }, 500);
+    return () => { vale = false; clearTimeout(t); };
+  }, [aberto, busca]);
+
+  async function escolher(c: Sugestao) {
+    setAbrindo(c.id); setErro("");
+    try {
+      const lida = await api.categoria(c.id);
+      if (!lida.aceitaAnuncio) setErro(`O Mercado Livre não deixa anunciar direto em "${lida.nome}". Escolha outra.`);
+      else { mudar({ categoria: { id: lida.id, nome: lida.nome, caminho: lida.caminho, limiteTitulo: lida.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, lida.ficha) }); setTrocando(false); }
+    } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui abrir esta categoria."); }
+    setAbrindo("");
+  }
+
+  return (
+    <Cartao
+      titulo="Categoria no Mercado Livre" explica={atual && !aberto ? undefined : "É ela que decide o que a ficha pede, a comissão e onde o anúncio aparece."}
+      acao={atual ? <button type="button" className="btn btn-ghost btn-sm" aria-expanded={trocando} onClick={() => setTrocando((v) => !v)}>{trocando ? "Deixar como está" : "Trocar"}</button> : undefined}
+    >
+      {atual && <p className={f.categoria}><b>{atual.nome}</b><span>{atual.caminho || atual.id}</span></p>}
+      {categoria.erro && <p className={s.falha} role="alert">{categoria.erro} <button type="button" className="btn btn-ghost btn-xs" onClick={categoria.tentar}>Tentar de novo</button></p>}
+      {aberto && (
+        <>
+          <Campo rotulo="Procurar" valor={busca} placeholder="Ex.: garrafa térmica" aoMudar={setBusca} />
+          {erro && <p className={s.falha} role="alert">{erro}</p>}
+          {achadas && (achadas.length
+            ? <ul className={f.categorias}>{achadas.map((c) => <li key={c.id}><button type="button" onClick={() => void escolher(c)} disabled={Boolean(abrindo)}><b>{abrindo === c.id ? "Abrindo…" : c.nome}</b>{c.dominio && <span>{c.dominio}</span>}</button></li>)}</ul>
+            : <p className={s.vazio}>O Mercado Livre não sugeriu nada pra isso. Escreva como o comprador procura, com menos palavras.</p>)}
+        </>
+      )}
+    </Cartao>
+  );
+}
+
+// ── dados do produto ────────────────────────────────────────────────────
+
+const ESTADO: Record<SituacaoDoDado | "vazio", { icone: string; nome: string }> = {
+  confirmado: { icone: "✓", nome: "Confirmado" }, a_confirmar: { icone: "?", nome: "Falta confirmar" }, nao_sei: { icone: "–", nome: "Não sei" }, nao_se_aplica: { icone: "–", nome: "Não se aplica" }, vazio: { icone: "", nome: "Em branco" },
+};
+
+function Dados() {
+  const { anuncio, categoria, mudar } = useMontagem();
+  const ficha = categoria.lida?.ficha;
+  const { linhas, avulsos } = ficha ? linhasDaFicha(anuncio.dados, ficha) : { linhas: [], avulsos: anuncio.dados };
+  // Quais linhas aparecem abertas é decidido ao entrar no passo.
+  const [desdeInicio, setDesdeInicio] = useState<{ categoria: string; ids: string[] }>({ categoria: "", ids: [] });
+  const idDaCategoria = categoria.lida?.id ?? "";
+  if (ficha && desdeInicio.categoria !== idDaCategoria) setDesdeInicio({ categoria: idDaCategoria, ids: linhas.filter(precisa).map((l) => l.campo.id) });
+  // O que a IA sugerir depois também sobe; o que a pessoa responde fica onde está, senão a linha some no meio da digitação.
+  const principais = linhas.filter((l) => desdeInicio.ids.includes(l.campo.id) || (l.dado && l.dado.origem !== "pessoa"));
+  const outros = linhas.filter((l) => !principais.includes(l));
+
+  const mudarDado = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => mudar({ dados: responder(anuncio.dados, alvo, r) });
+  const doTexto = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor && d.origem === "fornecedor");
+  const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length;
+
+  return (
+    <Cartao
+      titulo="Dados do produto" explica={`${confirmados(anuncio.dados).length} confirmados${esperando ? ` · ${esperando} esperando você confirmar` : ""}`}
+      acao={doTexto.length > 1 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (doTexto.includes(d) ? { ...d, situacao: "confirmado" } : d)) })}>{`Confirmar os ${doTexto.length} que vieram do texto que você colou`}</button> : undefined}
+    >
+      {!ficha && anuncio.categoria && !categoria.erro && <p className={s.vazio} role="status">Lendo o que o Mercado Livre pede nesta categoria…</p>}
+      {!anuncio.categoria && <p className={s.vazio}>Escolha a categoria acima pra ver o que o Mercado Livre pede.</p>}
+      {principais.length > 0 && <ul className={f.linhas}>{principais.map((l) => <Linha key={l.campo.id} linha={l} aoMudar={mudarDado} />)}</ul>}
+      {avulsos.length > 0 && (
+        <>
+          <p className={s.rotulo}>Outros dados <em>(entram na descrição)</em></p>
+          <ul className={f.linhas}>{avulsos.map((d) => <LinhaAvulsa key={d.id} dado={d} aoMudar={mudarDado} aoTirar={() => mudar({ dados: anuncio.dados.filter((x) => x !== d) })} />)}</ul>
+        </>
+      )}
+      <Acrescentar aoPor={(nome, valor) => mudarDado({ nome }, { valor })} />
+      {outros.length > 0 && (
+        <details className={s.dobra}>
+          <summary>{`Mais ${outros.length} campos que o Mercado Livre aceita`}</summary>
+          <p className={s.explica} style={{ marginBottom: 10 }}>Ficha mais completa aparece em mais filtros da busca. Responda só o que tiver certeza.</p>
+          <ul className={f.linhas}>{outros.map((l) => <Linha key={l.campo.id} linha={l} aoMudar={mudarDado} />)}</ul>
+        </details>
+      )}
+    </Cartao>
+  );
+}
+
+const precisa = (l: LinhaDaFicha) => l.campo.obrigatorio || l.campo.condicional || Boolean(l.dado);
+
+type AoMudar = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => void;
+
+function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMudar: AoMudar }) {
+  const id = useId(), alvo = { nome: campo.nome, atributo: campo.id };
+  const situacao = dado?.situacao ?? "vazio", fora = situacao === "nao_sei" || situacao === "nao_se_aplica";
+  const problema = dado?.valor && !fora ? resolverAtributo(campo, dado.valor) : null;
+  return (
+    <li className={f.linha} data-situacao={situacao}>
+      <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
+      <span className={f.nome}>
+        <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>
+        {situacao === "a_confirmar" && dado?.valor && <small>{ROTULO_ORIGEM[dado.origem]}{dado.porque ? `: ${dado.porque}` : ""}</small>}
+        {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
+      </span>
+      <span className={f.resposta}>
+        {fora ? <span className={f.fora}>{ESTADO[situacao].nome}</span> : <Resposta id={id} campo={campo} valor={dado?.valor ?? ""} aoMudar={(valor) => aoMudar(alvo, { valor })} />}
+        {situacao === "a_confirmar" && dado?.valor && (!problema || problema.ok) && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(alvo, { situacao: "confirmado" })}>Está certo</button>}
+        {!fora && !dado?.valor && dado?.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(alvo, { valor: o })}>{o}</button>)}</span> : null}
+      </span>
+      <span className={f.saida}>
+        {fora
+          ? <button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "a_confirmar" })}>Responder</button>
+          : situacao !== "confirmado" && !campo.obrigatorio && <><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_sei" })}>Não sei</button><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_se_aplica" })}>Não tem</button></>}
+      </span>
+    </li>
+  );
+}
+
+/** O controle certo pra cada tipo de campo. O valor é sempre um texto: "24 cm", "Sim", "Inox". */
+function Resposta({ id, campo, valor, aoMudar }: { id: string; campo: CampoDaFicha; valor: string; aoMudar: (v: string) => void }) {
+  const [digitando, setDigitando] = useState<string | null>(null);
+  if (campo.tipo === "sim_nao") return <Escolha rotulo={campo.nome} opcoes={[{ valor: "Sim", nome: "Sim" }, { valor: "Não", nome: "Não" }]} valor={/^s/i.test(valor) ? "Sim" : /^n/i.test(valor) ? "Não" : null} aoMudar={aoMudar} />;
+  if (campo.tipo === "lista" && !campo.varios) {
+    const casada = resolverAtributo(campo, valor);
+    const escolhida = casada.ok ? casada.atributo.value_name ?? "" : "";
+    return (
+      <select id={id} className="inp" value={escolhida} onChange={(e) => aoMudar(e.target.value)}>
+        <option value="">{valor && !escolhida ? `A IA disse "${valor}": escolha` : "Escolha"}</option>
+        {campo.valores.map((v) => <option key={v.id || v.nome} value={v.nome}>{v.nome}</option>)}
+      </select>
+    );
+  }
+  if (campo.tipo === "numero_unidade") {
+    const m = valor.match(/^([\d.,]*)\s*(.*)$/), numero = m?.[1] ?? "", unidade = campo.unidades.find((u) => u.toLowerCase() === (m?.[2] ?? "").toLowerCase()) ?? campo.unidadePadrao ?? campo.unidades[0] ?? "";
+    const juntar = (n: string, u: string) => aoMudar(n.trim() ? `${n.trim()} ${u}` : "");
+    return (
+      <span className={f.comUnidade}>
+        <input id={id} className="inp" inputMode="decimal" autoComplete="off" value={digitando ?? numero} onFocus={() => setDigitando(numero)} onBlur={() => setDigitando(null)} onChange={(e) => { const n = e.target.value.replace(/[^\d.,]/g, ""); setDigitando(n); juntar(n, unidade); }} />
+        <select className="inp" aria-label={`Unidade de ${campo.nome}`} value={unidade} onChange={(e) => juntar(numero, e.target.value)}>{campo.unidades.map((u) => <option key={u}>{u}</option>)}</select>
+      </span>
+    );
+  }
+  const lista = campo.valores.length ? `${id}-opcoes` : undefined;
+  return (
+    <>
+      <input id={id} className="inp" list={lista} inputMode={campo.tipo === "numero" ? "decimal" : undefined} autoComplete="off" maxLength={campo.limite} placeholder={campo.varios ? "Separe por vírgula" : undefined} value={digitando ?? valor} onFocus={() => setDigitando(valor)} onBlur={() => setDigitando(null)} onChange={(e) => { setDigitando(e.target.value); aoMudar(e.target.value); }} />
+      {lista && <datalist id={lista}>{campo.valores.slice(0, 200).map((v) => <option key={v.id || v.nome} value={v.nome} />)}</datalist>}
+    </>
+  );
+}
+
+function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar: AoMudar; aoTirar: () => void }) {
+  const id = useId(), [digitando, setDigitando] = useState<string | null>(null);
+  return (
+    <li className={f.linha} data-situacao={dado.situacao}>
+      <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
+      <span className={f.nome}><label htmlFor={id}>{dado.nome}</label>{dado.situacao === "a_confirmar" && dado.valor && <small>{ROTULO_ORIGEM[dado.origem]}{dado.porque ? `: ${dado.porque}` : ""}</small>}</span>
+      <span className={f.resposta}>
+        <input id={id} className="inp" autoComplete="off" value={digitando ?? dado.valor} onFocus={() => setDigitando(dado.valor)} onBlur={() => setDigitando(null)} onChange={(e) => { setDigitando(e.target.value); aoMudar(dado, { valor: e.target.value }); }} />
+        {dado.situacao === "a_confirmar" && dado.valor && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
+        {!dado.valor && dado.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(dado, { valor: o })}>{o}</button>)}</span> : null}
+      </span>
+      <span className={f.saida}><button type="button" className="btn btn-quiet btn-xs" aria-label={`Tirar ${dado.nome}`} onClick={aoTirar}>Tirar</button></span>
+    </li>
+  );
+}
+
+function Acrescentar({ aoPor }: { aoPor: (nome: string, valor: string) => void }) {
+  const [aberto, setAberto] = useState(false), [nome, setNome] = useState(""), [valor, setValor] = useState("");
+  if (!aberto) return <span><button type="button" className="btn btn-quiet btn-sm" onClick={() => setAberto(true)}>+ Acrescentar um dado</button></span>;
+  const por = () => { if (!nome.trim() || !valor.trim()) return; aoPor(nome.trim(), valor.trim()); setNome(""); setValor(""); };
+  return (
+    <form className={f.novo} onSubmit={(e) => { e.preventDefault(); por(); }}>
+      <Campo rotulo="O que é" valor={nome} maximo={60} placeholder="Ex.: Comprimento do cabo" aoMudar={setNome} />
+      <Campo rotulo="Quanto ou qual" valor={valor} maximo={300} placeholder="Ex.: 1,5 m" aoMudar={setValor} />
+      <span className={s.botoes}><button type="submit" className="btn btn-ghost btn-sm" disabled={!nome.trim() || !valor.trim()}>Acrescentar</button><button type="button" className="btn btn-quiet btn-sm" onClick={() => setAberto(false)}>Fechar</button></span>
+    </form>
+  );
+}
+
+// ── caixa, código, pacote e garantia ────────────────────────────────────
+
+function NaCaixa() {
+  const { anuncio, mudar } = useMontagem();
+  return (
+    <Cartao titulo="O que vem na caixa" explica="Um item por linha, com a quantidade.">
+      <CampoLista rotulo="Itens" valor={anuncio.acompanha} placeholder={"1x Garrafa\n1x Manual"} aoMudar={(acompanha) => mudar({ acompanha })} />
+      {anuncio.acompanhaSugerido.length > 0 && (
+        <div className={s.campo}>
+          <span className={s.ajuda}>A IA acha que vem junto. Toque no que for verdade:</span>
+          <div className={s.sugestoes}>{anuncio.acompanhaSugerido.map((i) => <button key={i} type="button" className={s.sugestao} onClick={() => mudar({ acompanha: [...anuncio.acompanha, i], acompanhaSugerido: anuncio.acompanhaSugerido.filter((x) => x !== i) })}>+ {i}</button>)}</div>
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
+function CodigoDeBarras() {
+  const { anuncio, categoria, mudar } = useMontagem();
+  const id = useId(), { gtin, motivoSemGtin } = anuncio.codigo, regra = categoria.lida?.ficha.gtin;
+  return (
+    <Cartao titulo="Código de barras" explica={regra?.obrigatorio ? "Esta categoria exige." : "Os números embaixo das listras da embalagem."}>
+      <Campo rotulo="Número" valor={gtin} modo="numeric" maximo={20} placeholder="7891234567895" aoMudar={(v) => mudar({ codigo: { gtin: v, motivoSemGtin } })} ajuda={gtin ? (gtinValido(gtin) ? "✓ Número confere." : "Não confere: olhe de novo na embalagem.") : undefined} />
+      {!gtin && Boolean(regra?.motivos.length) && (
+        <div className={s.campo}>
+          <label className={s.rotulo} htmlFor={id}>Não tem? Diga por quê</label>
+          <select id={id} className="inp" value={motivoSemGtin} onChange={(e) => mudar({ codigo: { gtin: "", motivoSemGtin: e.target.value } })}>
+            <option value="">Escolha</option>
+            {regra!.motivos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </select>
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
+const MEDIDAS: { campo: keyof Pacote; nome: string; unidade: "cm" | "g" }[] = [{ campo: "altura", nome: "Altura", unidade: "cm" }, { campo: "largura", nome: "Largura", unidade: "cm" }, { campo: "comprimento", nome: "Comprimento", unidade: "cm" }, { campo: "peso", nome: "Peso", unidade: "g" }];
+
+function PacoteDeEnvio() {
+  const { anuncio, mudar } = useMontagem();
+  const atual = anuncio.pacote ?? { altura: 0, largura: 0, comprimento: 0, peso: 0 };
+  return (
+    <Cartao titulo="Pacote pronto pra enviar" explica="Meça já embalado. O Mercado Livre cobra o frete por estas medidas, e arredonda pra cima.">
+      <div className={s.linhaCurta}>
+        {MEDIDAS.map((m) => <Campo key={m.campo} rotulo={m.nome} sufixo={m.unidade} modo="decimal" valor={atual[m.campo] ? String(atual[m.campo]) : ""} aoMudar={(v) => mudar({ pacote: { ...atual, [m.campo]: medidaDigitada(v, m.unidade) } })} />)}
+      </div>
+    </Cartao>
+  );
+}
+
+const TIPOS: { valor: Garantia["tipo"]; nome: string }[] = [{ valor: "vendedor", nome: "Da loja" }, { valor: "fabrica", nome: "De fábrica" }, { valor: "sem", nome: "Sem garantia" }];
+
+function GarantiaDoProduto() {
+  const { anuncio: { garantia }, mudar } = useMontagem();
+  const id = useId();
+  return (
+    <Cartao titulo="Garantia" explica={garantia.tipo === "sem" ? "Sem garantia o anúncio converte menos, e o comprador ainda tem os direitos da lei." : undefined}>
+      <Escolha rotulo="Quem dá a garantia" opcoes={TIPOS} valor={garantia.tipo} aoMudar={(tipo) => mudar({ garantia: { ...garantia, tipo } })} />
+      {garantia.tipo !== "sem" && (
+        <div className={s.linha}>
+          <Campo rotulo="Tempo" valor={String(garantia.prazo)} modo="numeric" aoMudar={(v) => { const prazo = Number(v.replace(/\D/g, "")); if (prazo) mudar({ garantia: { ...garantia, prazo } }); }} />
+          <div className={s.campo}>
+            <label className={s.rotulo} htmlFor={id}>Unidade</label>
+            <select id={id} className="inp" value={garantia.unidade} onChange={(e) => mudar({ garantia: { ...garantia, unidade: e.target.value } })}><option value="dias">dias</option><option value="meses">meses</option><option value="anos">anos</option></select>
+          </div>
+        </div>
+      )}
+    </Cartao>
+  );
+}
