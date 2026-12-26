@@ -69,13 +69,16 @@ export function perguntasDasLacunas(lacunas: readonly Lacuna[]): Pergunta[] {
 // ── como o valor entra no texto ─────────────────────────────────────────
 
 const JA_APROXIMADO = /^(?:aprox\.?|aproximadamente|cerca de|em torno de)\s*/i;
+/** O buraco é a resposta inteira do FAQ: "R: [CONFIRMAR]". */
+const RESPOSTA_INTEIRA = /^\s*(?:R|Resposta)\s*:\s*$/i;
 
 /** O valor no lugar do buraco: com "aprox." se veio de outro produto, e sem repetir o que a linha já diz. */
-export function comoEntra(valor: string, aproximado: boolean, antes: string): string {
+export function comoEntra(valor: string, aproximado: boolean, antes: string, depois = ""): string {
   let v = valor.replace(/\s+/g, " ").trim();
   if (/\baté\s*$/i.test(antes)) v = v.replace(/^até\s+/i, "");
   if (/(?:aprox\.?|aproximadamente|cerca de|em torno de)\s*$/i.test(antes)) return v.replace(JA_APROXIMADO, "");
-  return aproximado && /^\d/.test(v) ? `aprox. ${v}` : v;
+  const pronto = aproximado && /^\d/.test(v) ? `aprox. ${v}` : v;
+  return v && RESPOSTA_INTEIRA.test(antes) ? `${pronto.charAt(0).toUpperCase()}${pronto.slice(1)}${depois.trim() || /[.!?]$/.test(pronto) ? "" : "."}` : pronto;
 }
 
 export type Resposta = { valor: string; aproximado: boolean };
@@ -83,6 +86,6 @@ export type Resposta = { valor: string; aproximado: boolean };
 /** As respostas na ordem dos buracos, prontas pro `corrigirDescricao`. */
 export function respostasDasLacunas(lacunas: readonly Lacuna[], perguntas: readonly Pergunta[], respostas: readonly (Resposta | null | undefined)[]): string[] {
   const saida = lacunas.map(() => "");
-  perguntas.forEach((p, i) => { const r = respostas[i]; if (r?.valor.trim()) for (const l of p.lacunas) saida[l] = comoEntra(r.valor, r.aproximado, lacunas[l].antes); });
+  perguntas.forEach((p, i) => { const r = respostas[i]; if (r?.valor.trim()) for (const l of p.lacunas) saida[l] = comoEntra(r.valor, r.aproximado, lacunas[l].antes, lacunas[l].depois); });
   return saida;
 }

@@ -32,6 +32,10 @@ describe("como o valor entra no texto", () => {
     expect(comoEntra("até 4 cm", true, "Abertura do gancho: até")).toBe("aprox. 4 cm");
     // Material não tem "aprox.".
     expect(comoEntra("Nylon e polietileno", true, "Material:")).toBe("Nylon e polietileno");
+    // A resposta inteira do FAQ é uma frase.
+    expect(comoEntra("36 ao 42", true, "R:")).toBe("Aprox. 36 ao 42.");
+    expect(comoEntra("36 ao 42", false, "R: ", "no pé brasileiro.")).toBe("36 ao 42");
+    expect(comoEntra("", false, "R:")).toBe("");
   });
   it("uma resposta fecha os dois buracos, e o que ficou sem resposta sai com a linha", () => {
     const lacunas = lacunasDaDescricao(VARAL), p = perguntasDasLacunas(lacunas);
