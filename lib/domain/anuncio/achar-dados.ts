@@ -140,11 +140,13 @@ function responder(p: Pergunta, atributos: readonly AtributoLido[]): string {
 const cheias = (t: string) => new Set(palavrasDe(t).filter((p) => !/\d/.test(p) && p.length > 1 && !PALAVRAS_SOLTAS.has(semAcento(p))).map(chaveDaPalavra).filter(Boolean));
 const medidas = (t: string) => [...semAcento(t).matchAll(/(\d+(?:[.,]\d+)?)\s*(cm|mm|metros?|mts?|m|litros?|l|ml|kg|g|w|v)?(?![a-z])/g)].map((m) => ({ n: Number(m[1].replace(",", ".")), u: m[2] ? siglaDaUnidade(m[2]) || m[2] : "" }));
 
+/** Quantas palavras de verdade os dois nomes dividem. */
+export const emComum = (a: string, b: string): number => { const x = cheias(a); return [...cheias(b)].filter((p) => x.has(p)).length; };
+
 /** É o mesmo produto, vendido por outra loja? O número no nome manda: coador 103 não é o 104. */
 export function ehParecido(titulo: string, nome: string): boolean {
-  const a = cheias(titulo), b = cheias(nome), nossas = medidas(titulo), deles = medidas(nome);
-  const comuns = [...b].filter((p) => a.has(p)).length;
-  return comuns >= 3 && comuns >= b.size / 2 && nossas.every((x) => deles.some((y) => x.n === y.n && (x.u === y.u || !x.u || !y.u)));
+  const a = cheias(titulo), b = cheias(nome), nossas = medidas(titulo), deles = medidas(nome), comuns = emComum(titulo, nome);
+  return a.size > 0 && comuns >= 3 && comuns >= b.size / 2 && nossas.every((x) => deles.some((y) => x.n === y.n && (x.u === y.u || !x.u || !y.u)));
 }
 
 const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : [...cheias(v), ...medidas(v).map((x) => x.n)].sort().join(" "); };
@@ -200,7 +202,14 @@ export function origemEmPalavras(d: DadoAchado): string {
 // ── o que fica guardado ─────────────────────────────────────────────────
 
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */
-export type DadosDaDescricao = { em: number; por: string; dados: (DadoAchado | null)[]; fontes: FonteDeDados[]; /** Quando a internet já foi pesquisada, pela IA ou pelo ChatGPT. */ pesquisado: number };
+export type DadosDaDescricao = {
+  em: number; por: string; dados: (DadoAchado | null)[]; fontes: FonteDeDados[];
+  /** Os nomes que a busca do ML trouxe, servindo ou não. É por eles que se vê por que um dado não apareceu. */
+  vistos: string[];
+  /** Quando a internet já foi pesquisada, pela IA ou pelo ChatGPT. */
+  pesquisado: number;
+};
+export const semDados = (perguntas: number, por: string, em: number): DadosDaDescricao => ({ em, por, dados: Array.from({ length: perguntas }, () => null), fontes: [], vistos: [], pesquisado: 0 });
 
 const ORIGENS: ReadonlySet<string> = new Set<OrigemDoAchado>(["ficha", "loja", "catalogo", "internet", "parecidos", "pacote"]);
 const texto = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -221,7 +230,7 @@ export function lerDadosDaDescricao(bruto: unknown, perguntas: number): DadosDaD
     const x = registro(f), origem = String(x.origem), link = linkSeguro(x.link);
     return ORIGENS.has(origem) && origem !== "internet" ? [{ origem: origem as FonteDeDados["origem"], nome: texto(x.nome, 160), ...(link ? { link } : {}), atributos: lista(x.atributos).map((a) => ({ nome: texto(registro(a).nome, 80), valor: texto(registro(a).valor, 160) })) }] : [];
   });
-  return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, pesquisado: Number(b.pesquisado) || 0 };
+  return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, vistos: lista(b.vistos).map((x) => texto(x, 160)).filter(Boolean), pesquisado: Number(b.pesquisado) || 0 };
 }
 
 /** O que a pesquisa trouxe entra onde faltava. O que é do próprio produto não é trocado por palpite de fora. */

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 
 /** Um Mercado Livre de mentira: anúncios, produtos do catálogo e a busca. */
-type Item = { titulo: string; atributos?: Record<string, string>; pacote?: string; texto?: string; catalogo?: string };
-let itens: Record<string, Item> = {}, produtos: Record<string, { nome: string; atributos?: Record<string, string>; texto?: string }> = {}, fora = false;
+type Item = { titulo: string; atributos?: Record<string, string>; pacote?: string; texto?: string; catalogo?: string; codigo?: string };
+let itens: Record<string, Item> = {}, produtos: Record<string, { nome: string; atributos?: Record<string, string>; texto?: string; codigo?: string }> = {}, fora = false;
 const pedidos: string[] = [];
 const comoML = (a: Record<string, string> = {}) => Object.entries(a).map(([name, value_name], i) => ({ id: `A${i}`, name, value_name }));
 vi.mock("./fetch-ml", () => ({
@@ -11,8 +11,8 @@ vi.mock("./fetch-ml", () => ({
     const u = new URL(url);
     pedidos.push(`${init.method ?? "GET"} ${u.pathname}`);
     if (fora) return Response.json({}, { status: 500 });
-    if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").filter((id) => itens[id]).map((id) => ({ status_code: 200, body: { id, title: itens[id].titulo, permalink: `http://produto/${id}`, domain_id: "MLB-X", catalog_product_id: itens[id].catalogo ?? null, attributes: [...comoML(itens[id].atributos), ...(itens[id].pacote ? [{ id: "SELLER_PACKAGE_WEIGHT", name: "Peso da embalagem", value_name: itens[id].pacote }] : [])] } })));
-    if (u.pathname === "/products/search") return Response.json({ results: Object.entries(produtos).map(([id, p]) => ({ id, name: p.nome, attributes: comoML(p.atributos) })) });
+    if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").filter((id) => itens[id]).map((id) => ({ status_code: 200, body: { id, title: itens[id].titulo, permalink: `http://produto/${id}`, domain_id: "MLB-X", catalog_product_id: itens[id].catalogo ?? null, attributes: [...comoML(itens[id].atributos), ...(itens[id].pacote ? [{ id: "SELLER_PACKAGE_WEIGHT", name: "Peso da embalagem", value_name: itens[id].pacote }] : []), ...(itens[id].codigo ? [{ id: "GTIN", name: "Código universal de produto", value_name: itens[id].codigo }] : []), { id: "SELLER_SKU", name: "SKU", value_name: "COADOR-1" }] } })));
+    if (u.pathname === "/products/search") return Response.json({ results: Object.entries(produtos).filter(([, p]) => !u.searchParams.get("product_identifier") || p.codigo === u.searchParams.get("product_identifier")).map(([id, p]) => ({ id, name: p.nome, attributes: comoML(p.atributos) })) });
     const p = produtos[u.pathname.split("/")[2]];
     if (u.pathname.startsWith("/products/") && p) return Response.json({ id: u.pathname.split("/")[2], name: p.nome, attributes: comoML(p.atributos), short_description: { content: p.texto ?? "" } });
     const mlb = u.pathname.match(/^\/items\/(MLB\d+)\/description$/)?.[1];
@@ -53,7 +53,17 @@ describe("procurar os dados que faltam", () => {
     // O 103 e a cafeteira nem entram na conta.
     expect(d.fontes.filter((f) => f.origem === "parecidos").map((f) => f.nome)).toEqual(["Coador Café Inox 104 Dourado", "Coador Café Inox 104 Prata"]);
     expect(pedidos.every((p) => p.startsWith("GET "))).toBe(true);
-    expect(pedidos.length).toBeLessThanOrEqual(10);
+    expect(pedidos.length).toBeLessThanOrEqual(12);
+  });
+  it("o código de barras acha o mesmo produto; se o nome não bate, não é ele", async () => {
+    itens.MLB1.codigo = "7890000000017";
+    produtos = { MLB950: { nome: "Filtro de Café Permanente", atributos: { Altura: "9 cm", Peso: "85 g" }, codigo: "7890000000017" } };
+    expect((await procurar()).dados.slice(1)).toEqual([{ valor: "9 cm", origem: "catalogo", aproximado: false, fonte: "Filtro de Café Permanente", link: "https://www.mercadolivre.com.br/p/MLB950" }, expect.objectContaining({ valor: "85 g", origem: "catalogo" })]);
+    produtos.MLB950.nome = "Capa de Celular";
+    const d = await procurar();
+    expect(valores(d).slice(1)).toEqual([null, "pacote: 350 g com a embalagem"]);
+    expect(d.vistos).toEqual(["Capa de Celular"]);
+    expect(JSON.stringify(d.fontes)).not.toContain("COADOR-1");
   });
   it("guarda pelo texto: abrir de novo não procura outra vez, e texto mudado procura", async () => {
     await procurar();

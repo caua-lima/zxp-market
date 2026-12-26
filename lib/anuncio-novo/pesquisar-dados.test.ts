@@ -16,7 +16,7 @@ const PAGINA = "https://loja.com.br/coador", uso = { input_tokens: 10_000, outpu
 const item = (campo: number, valor: string, link = PAGINA) => ({ campo, valor, produto: "parecido", link });
 const responder = (dados: unknown[], extra: object = {}) => responderNoFormato.mockResolvedValue({ ok: true, json: { dados }, usage: uso, buscas: 3, paginas: [PAGINA], ...extra });
 const valores = (d: unknown) => (d as DadosDaDescricao).dados.map((x) => (x ? `${x.origem}: ${x.valor}` : null));
-const doML: DadosDaDescricao = { em: 1, por: "", dados: [{ valor: "Aço inoxidável", origem: "ficha", aproximado: false, fonte: "Anúncio" }, null, { valor: "350 g com a embalagem", origem: "pacote", aproximado: true, fonte: "Pacote" }], fontes: [{ origem: "ficha", nome: "Anúncio", atributos: [{ nome: "Material", valor: "Aço inoxidável" }] }], pesquisado: 0 };
+const doML: DadosDaDescricao = { em: 1, por: "", dados: [{ valor: "Aço inoxidável", origem: "ficha", aproximado: false, fonte: "Anúncio" }, null, { valor: "350 g com a embalagem", origem: "pacote", aproximado: true, fonte: "Pacote" }], fontes: [{ origem: "ficha", nome: "Anúncio", atributos: [{ nome: "Material", valor: "Aço inoxidável" }] }], vistos: [], pesquisado: 0 };
 let banco = bancoDeMemoria({});
 const gasto = async () => (await banco.db.collection("ia_config").get()).docs.filter((d) => d.id.startsWith("uso_")).reduce((t, d) => t + Number(d.data().usd ?? 0), 0);
 const antes = { ...process.env };

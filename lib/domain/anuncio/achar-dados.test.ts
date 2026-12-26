@@ -99,7 +99,7 @@ describe("linhasComoFicha", () => {
 describe("o que fica guardado", () => {
   const dado = (origem: DadoAchado["origem"], aproximado = false, valor = "1 kg"): DadoAchado => ({ valor, origem, aproximado, fonte: "2 produtos parecidos" });
   it("volta igual, e o que não serve é jogado fora", () => {
-    const d = { em: 5, por: "dono@x.com", dados: [dado("ficha"), null], fontes: [fonte("ficha", { Peso: "1 kg" }, "Anúncio", "https://ml/1")], pesquisado: 0 };
+    const d = { em: 5, por: "dono@x.com", dados: [dado("ficha"), null], fontes: [fonte("ficha", { Peso: "1 kg" }, "Anúncio", "https://ml/1")], vistos: ["Um", "Dois"], pesquisado: 0 };
     expect(lerDadosDaDescricao(JSON.parse(JSON.stringify(d)), 2)).toEqual(d);
     // O texto mudou de tamanho: as respostas não seriam mais das mesmas perguntas.
     expect(lerDadosDaDescricao(d, 3)).toBeNull();

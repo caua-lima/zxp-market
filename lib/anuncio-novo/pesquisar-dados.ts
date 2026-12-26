@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { juntarPesquisa, type DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
+import { juntarPesquisa, semDados, type DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
 import { custoDaPesquisa } from "@/lib/domain/anuncio/custo-ia";
 import { ESQUEMA_DA_PESQUISA, faltaPesquisar, lerPesquisa, marcaDaFicha, pedidoDaPesquisa } from "@/lib/domain/anuncio/pesquisa-web";
 import { abrirIA } from "@/lib/ia/chave";
@@ -17,7 +17,7 @@ import { falhar, somar, type FalhaDaTarefa } from "./tarefas-ia";
  */
 
 const oQueTem = async (db: Firestore, texto: string, por: string): Promise<DadosDaDescricao> =>
-  (await dadosGuardados(db, texto)) ?? { em: Date.now(), por, dados: perguntasDoTexto(texto).map(() => null), fontes: [], pesquisado: 0 };
+  (await dadosGuardados(db, texto)) ?? semDados(perguntasDoTexto(texto).length, por, Date.now());
 
 export async function pesquisarDados(db: Firestore, e: { titulo: string; texto: string; por: string }): Promise<DadosDaDescricao | FalhaDaTarefa> {
   const perguntas = perguntasDoTexto(e.texto), tem = await oQueTem(db, e.texto, e.por);
