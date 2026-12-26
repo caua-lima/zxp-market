@@ -21,7 +21,7 @@ const GRUPOS: { situacao: SituacaoDoRascunho; nome: (dono: boolean) => string }[
 export function ListaDeAnuncios({ anuncios: doBanco, dono, aoCriar, ...resto }: DaLista & { aoCriar: () => void }) {
   const agora = useAgora(60_000), vivos = useResumosVivos();
   const anuncios = [...vivos.values(), ...doBanco.filter((a) => !vivos.has(a.id))].sort((a, z) => z.atualizadoEm - a.atualizadoEm);
-  if (!anuncios.length) return <ComoFunciona aoCriar={aoCriar} criando={resto.abrindo === "novo"} />;
+  if (!anuncios.length) return <ComoFunciona dono={dono} aoCriar={aoCriar} criando={resto.abrindo === "novo"} />;
   return (
     <>
       {GRUPOS.map((g) => {
@@ -61,14 +61,16 @@ function Item({ a, agora, abrindo, aoAbrir, aoDuplicar, aoApagar }: { a: ResumoV
   );
 }
 
-/** Primeira vez: o que acontece, em três linhas, e o botão. */
-function ComoFunciona({ aoCriar, criando }: { aoCriar: () => void; criando: boolean }) {
+/** Primeira vez: o que acontece, em três linhas, e o botão. A equipe monta; quem publica é o dono. */
+function ComoFunciona({ dono, aoCriar, criando }: { dono: boolean; aoCriar: () => void; criando: boolean }) {
   return (
     <section className={l.primeira} aria-label="Como funciona">
       <ol>
         <li><b>Ponha a foto e o nome.</b><span>A IA olha o produto, acha a categoria e sugere a ficha. Você confirma.</span></li>
         <li><b>Receba o anúncio escrito.</b><span>Título, campo Modelo, descrição e as sete imagens, dentro das regras do Mercado Livre.</span></li>
-        <li><b>Publique pausado.</b><span>Full, Agências ou os dois. Só começa a vender quando você puser estoque.</span></li>
+        {dono
+          ? <li><b>Publique pausado.</b><span>Full, Agências ou os dois. Só começa a vender quando você puser estoque.</span></li>
+          : <li><b>Marque como pronto.</b><span>O dono recebe um aviso, define o preço e publica.</span></li>}
       </ol>
       <button type="button" className="btn btn-primary" onClick={aoCriar} disabled={criando}>{criando ? "Abrindo…" : "Criar o primeiro anúncio"}</button>
     </section>
