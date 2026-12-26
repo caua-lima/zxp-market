@@ -34,6 +34,8 @@ export function politicaDeConteudo(opcoes: { dev: boolean }): string {
       "wss://*.firebaseio.com",
       "https://*.firebaseapp.com",
       "https://www.google.com",
+      // O programa do ChatGPT no computador de quem usa o Criar anúncio.
+      "http://127.0.0.1:47823",
       ...(opcoes.dev ? ["http://127.0.0.1:*", "http://localhost:*", "ws://localhost:*", "ws://127.0.0.1:*"] : []),
     ].join(" "),
     "frame-src": "'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROGRAMA } from "@/lib/domain/anuncio/programa";
 import { cabecalhosDeSeguranca, politicaDeConteudo } from "./cabecalhos";
 
 const mapa = (dev: boolean) => Object.fromEntries(cabecalhosDeSeguranca({ dev }).map((c) => [c.key, c.value]));
@@ -23,7 +24,9 @@ describe("S27 — cabeçalhos de segurança", () => {
       expect(csp).toContain(esperado);
     }
     expect(csp).not.toContain("unsafe-eval");
-    expect(csp).not.toContain("127.0.0.1");
+    // Deste computador, só a porta do programa do ChatGPT.
+    expect(csp.match(/127\.0\.0\.1\S*/g)?.map((x) => x.replace(/;$/, ""))).toEqual([PROGRAMA.endereco.replace("http://", "")]);
+    expect(csp).not.toContain("localhost");
   });
 
   it("dev: sem HSTS (localhost é http) e com o emulador liberado", () => {
