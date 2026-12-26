@@ -64,6 +64,13 @@ describe("sugerirPelaFicha", () => {
   });
 });
 
+describe("o que vem na caixa", () => {
+  it("\"inclui\" só vem de fora quando é não", () => {
+    const campos = [campo("PUMP", "Inclui bomba", "sim_nao", SIM_NAO), campo("CABLE", "Inclui cabo", "sim_nao", SIM_NAO)], igual = outro({ "Inclui bomba": "Não", "Inclui cabo": "Sim" });
+    expect(sugerir(campos, [igual, igual, igual]).map((d) => [d.nome, d.valor])).toEqual([["Inclui bomba", "Não"]]);
+  });
+});
+
 describe("o que só a embalagem diz", () => {
   it("glúten, orgânico, idade e voltagem não vêm de outro produto, nem com o código de barras", () => {
     const nomes = ["É livre de glúten", "É orgânico", "Contém lactose", "É vegano", "É hipoalergênico", "É dermatologicamente testado"], campos = [...nomes.map((n, i) => campo(`X${i}`, n, "sim_nao", SIM_NAO)), campo("AGE", "Idade mínima recomendada", "numero_unidade", { unidades: ["anos"] }), campo("VOLTAGE", "Voltagem", "texto", { valores: [{ id: "1", nome: "127V" }, { id: "2", nome: "220V" }] }), campo("INGREDIENTS", "Ingredientes", "texto", { varios: true })];
@@ -91,6 +98,12 @@ describe("o que o nome já diz", () => {
     expect(diz(campos, "Luminária De Mesa LED")).toEqual(["Tecnologia de iluminação: LED · nome"]);
     // Duas medidas que servem: não dá pra saber qual.
     expect(diz(campos, "Kit Garrafa 500ml e Copo 300ml")).toEqual([]);
+  });
+  it("conta o que o nome conta, e quantos vêm no pacote não vem de outro", () => {
+    const varetas = campo("RODS", "Quantidade de varetas", "numero"), sacos = campo("BAGS", "Quantidade de sacos", "numero"), dois = [outro({ "Quantidade de varetas": "8", "Quantidade de sacos": "50" }), outro({ "Quantidade de varetas": "8", "Quantidade de sacos": "50" })];
+    expect(diz([varetas, sacos], "Varal De Janela 5 Varetas", dois)).toEqual(["Quantidade de varetas: 5 · nome", "Quantidade de sacos: 50 · parecidos"]);
+    expect(diz([varetas, sacos], "Saco A Vácuo Liso", dois)).toEqual(["Quantidade de varetas: 8 · parecidos"]);
+    expect(diz([sacos], "Saco A Vácuo 25x35 100 Sacos", dois)).toEqual(["Quantidade de sacos: 100 · nome"]);
   });
   it("\"espremedor de laranja\" não é laranja, e peso que aguenta não é o que pesa", () => {
     expect(diz([campo("COLOR", "Cor", "texto", { valores: [{ id: "1", nome: "Laranja" }] })], "Espremedor De Laranja")).toEqual([]);

@@ -3,7 +3,7 @@ import { mudaNaVariacao } from "./copia";
 import { VEIO_PRONTO, type DadoDoProduto } from "./dados";
 import { resolverAtributo, type CampoDaFicha } from "./ficha";
 import { naoSeCopia, soDele } from "./nao-se-copia";
-import { chaveDaPalavra, mesmasPalavras, palavrasDe, PALAVRAS_SOLTAS, semAcento } from "./palavras";
+import { chaveDaPalavra, chavesDe, mesmasPalavras, palavrasDe, PALAVRAS_SOLTAS, semAcento } from "./palavras";
 
 /**
  * Completa a ficha de um anúncio novo com o que está no nome dele e com o que
@@ -50,6 +50,8 @@ function votoDe(campo: CampoDaFicha, f: FonteDeDados): Voto | null {
 // ── o que o nome já diz ─────────────────────────────────────────────────
 
 const PEDE_CONTEUDO = /^(?:capacidade|volume|peso liquido|peso da unidade|conteudo)\b/;
+/** O que o campo conta: "Quantidade de varetas" conta varetas. */
+const oQueConta = (c: CampoDaFicha) => chaveDaPalavra(/^(?:quantidade|numero) d[aeo]s? (\w+)/.exec(simples(c.nome))?.[1] ?? "");
 const dizAlgo = (s: string) => s.split(" ").some((p) => p.length > 1 && !PALAVRAS_SOLTAS.has(p));
 
 /**
@@ -58,7 +60,11 @@ const dizAlgo = (s: string) => s.split(" ").some((p) => p.length > 1 && !PALAVRA
  */
 function noNome(campo: CampoDaFicha, nome: string, deles: readonly Voto[]): string {
   // "Espremedor de Laranja" não é laranja.
-  if (campo.tipo === "sim_nao" || campo.tipo === "numero" || /\bcor(?:es)?\b/.test(simples(campo.nome))) return "";
+  if (campo.tipo === "sim_nao" || /\bcor(?:es)?\b/.test(simples(campo.nome))) return "";
+  if (campo.tipo === "numero") {
+    const conta = oQueConta(campo), quantos = [...simples(nome).matchAll(/(?:^| )(\d+) (\w+)/g)].filter((m) => conta && chaveDaPalavra(m[2]) === conta);
+    return quantos.length === 1 ? quantos[0][1] : "";
+  }
   if (campo.tipo === "numero_unidade") {
     if (!PEDE_CONTEUDO.test(simples(campo.nome))) return "";
     const medidas = [...nome.matchAll(/(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*(\p{L}+)/gu)].map((m) => valorDe({ nome: campo.nome, valor: `${m[1]} ${m[2]}` })).filter((v) => v && resolverAtributo(campo, v).ok);
@@ -113,11 +119,13 @@ export function sugerirPelaFicha(e: { nome: string; pesoDoPacote?: number; campo
     if (certo) { saida.push(sugestao({ nome: campo.nome, atributo: campo.id, valor: certo.valor, origem: "catalogo", porque: MESMO_CODIGO })); continue; }
     const escrito = noNome(campo, e.nome, parecidos.flatMap((f) => votoDe(campo, f) ?? []));
     if (escrito) { saida.push(sugestao({ nome: campo.nome, atributo: campo.id, valor: escrito, origem: "nome" })); continue; }
-    if (!copia) continue;
+    // Quantos sacos vêm no pacote é desta oferta. Quantas varetas tem o varal, não.
+    if (!copia || chavesDe(e.nome).has(oQueConta(campo))) continue;
     // Kit e unidade são o mesmo produto em outra medida.
     const servem = mudaComOTamanho(campo) ? parecidos.filter((f) => !f.outroTamanho && ehKit(f) === somosKit) : parecidos;
     const votado = maisVotado(servem.flatMap((f) => votoDe(campo, f) ?? []));
-    if (votado) saida.push(sugestao({ nome: campo.nome, atributo: campo.id, origem: "parecidos", ...votado }));
+    // "Inclui cabo: Sim" promete o que pode não estar na caixa. "Não" não promete nada.
+    if (votado && !(votado.valor === "Sim" && /^inclui\b/.test(simples(campo.nome)))) saida.push(sugestao({ nome: campo.nome, atributo: campo.id, origem: "parecidos", ...votado }));
   }
 
   const jaDizem = [...e.campos.map((c) => c.nome), ...e.dados.map((d) => d.nome)], temMedidas = jaDizem.some((n) => /^(?:dimensoes|medidas)\b/.test(simples(n)));
