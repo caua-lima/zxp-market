@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharDados, aindaVale, ehParecido, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
+import { acharDados, aindaVale, ehParecido, fichaDoNome, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, mesmoTipo, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
 import { perguntasDasLacunas } from "./dados-que-faltam";
 import { lacunasDaDescricao } from "./descricao";
 
@@ -83,11 +83,33 @@ describe("de onde veio", () => {
   });
 });
 
+describe("o nome também é ficha", () => {
+  it("lê o material e a espessura escritos no nome", () => {
+    expect(fichaDoNome("Embalagem Lisa P/ Vácuo 22x25 Cm 0,12mm 1000 Un Nylon Poli")).toEqual([{ nome: "Material", valor: "Nylon e polietileno" }, { nome: "Espessura", valor: "0,12mm" }]);
+    expect(fichaDoNome("Coador De Café Inox 104")).toEqual([{ nome: "Material", valor: "Aço inoxidável" }]);
+    expect(fichaDoNome("Suporte Para Papel Toalha Inox")).toEqual([{ nome: "Material", valor: "Aço inoxidável" }]);
+    // Não é do que ele é feito, ou não dá pra saber qual parte é de quê.
+    expect([fichaDoNome("Esponja Para Panela De Inox"), fichaDoNome("Mesa De Madeira E Vidro"), fichaDoNome("Mangueira 10mm")]).toEqual([[], [], []]);
+  });
+  it("a bobina lisa aprende com os sacos lisos, e não com a gofrada", () => {
+    const NOSSA = "Bobina Embalagem A Vácuo Lisa 25cm X 5m Seladora De Câmara", p = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]");
+    const nomes = ["Saco Embalagem A Vácuo Nylon Poli 20x30 100 Un Lisa Seladora", "Embalagem a Vácuo Lisa 25x30cm 500 Unidades Nylon Poli", "Embalagem Lisa P/ Vácuo 22x25 Cm 0,12mm 1000 Un"];
+    expect(nomes.map((n) => mesmoTipo(NOSSA, n))).toEqual([true, true, true]);
+    expect(["Bobina De Embalagem A Vácuo Gofrada 25cm X 5m Seladora", "Bobina De Saco Embalagem Seladora A Vácuo Ranhuras 15cm X 5m"].map((n) => mesmoTipo(NOSSA, n))).toEqual([false, false]);
+    expect(mesmoTipo(NOSSA, "Bobina Embalagem A Vácuo Lisa Sem Ranhuras 30cm")).toBe(true);
+    expect(acharDados(p, nomes.map((n) => ({ ...fonte("parecidos", {}, n), outroTamanho: true })))).toEqual([
+      expect.objectContaining({ valor: "Nylon e polietileno", fonte: "2 produtos parecidos", aproximado: true }), expect.objectContaining({ valor: "120 micras", fonte: nomes[2], aproximado: true })]);
+  });
+});
+
 describe("micras", () => {
   const p = pede("- Espessura: [CONFIRMAR: espessura em micras]");
   it("converte, e não aceita espessura que plástico nenhum tem", () => {
     expect(["0.016 cm", "160 µm", "0,16 mm"].map((Espessura) => valores(p, fonte("ficha", { Espessura }))[0])).toEqual(["160 micras", "160 micras", "160 micras"]);
     expect(valores(p, fonte("ficha", { Micragem: "160" }))).toEqual(["160 micras"]);
+    // "12 micras" de embalagem a vácuo é 0,12 mm. O filme esticável de 17 é de 17 mesmo.
+    expect(valores(p, fonte("ficha", { Espessura: "12 micras" }, "Embalagem A Vácuo Lisa"))).toEqual(["120 micras"]);
+    expect(valores(p, fonte("ficha", { Espessura: "17 micras" }, "Filme Stretch Transparente"))).toEqual(["17 micras"]);
     expect(["16 cm", "160", "Resistente", "2 micras"].map((Espessura) => valores(p, fonte("ficha", { Espessura }))[0])).toEqual([null, null, null, null]);
   });
 });

@@ -18,7 +18,7 @@ import { abrirToken, COLECAO, lerTexto, marcaDe } from "./no-ar";
  * texto: o resultado fica em `anuncios_no_ar/dados_{marca}`.
  */
 
-const MAX_IRMAOS = 3, MAX_PARECIDOS = 8, MAX_ATRIBUTOS = 40;
+const MAX_IRMAOS = 3, MAX_PARECIDOS = 16, MAX_ATRIBUTOS = 40;
 export const perguntasDoTexto = (texto: string): Pergunta[] => perguntasDasLacunas(lacunasDaDescricao(texto));
 const documento = (db: Firestore, texto: string) => db.collection(COLECAO).doc(`dados_${marcaDe(texto)}`);
 
@@ -70,7 +70,9 @@ async function parecidos(token: string, titulo: string, dominio: string, menos: 
     }
     if (iguais.size >= 3) break;
   }
-  return [...iguais.values(), ...outros.values()].slice(0, MAX_PARECIDOS);
+  // Os três primeiros são abertos: vêm antes os que mais dividem o nome.
+  const noNome = (x: Parecido) => emComum(titulo, String(x.produto.name)), porNome = (l: Map<string, Parecido>) => [...l.values()].sort((a, b) => noNome(b) - noNome(a));
+  return [...porNome(iguais), ...porNome(outros)].slice(0, MAX_PARECIDOS);
 }
 
 /** Tudo que o ML sabe deste produto e dos parecidos. O que não responder fica de fora: é uma ajuda, não uma trava. */
