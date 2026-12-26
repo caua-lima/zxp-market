@@ -20,9 +20,9 @@ export type PedidoDeMudanca = Record<string, unknown>;
 export function juntarLeitura(r: Rascunho, l: LeituraDasFotos): PedidoDeMudanca {
   const jaTem = new Set(r.acompanha.map((i) => semAcento(i)));
   return {
-    produto: {
-      ...r.produto, nome: r.produto.nome || l.nome, marca: r.produto.marca || l.marca,
-      descricaoVisual: l.descricaoVisual || r.produto.descricaoVisual, cores: l.cores.length ? l.cores : r.produto.cores,
+    campos: {
+      ...(!r.produto.nome && l.nome ? { nome: l.nome } : {}), ...(!r.produto.marca && l.marca ? { marca: l.marca } : {}),
+      ...(l.descricaoVisual ? { descricaoVisual: l.descricaoVisual } : {}), ...(l.cores.length ? { cores: l.cores } : {}),
     },
     dados: juntarSugestoes(r.dados, l.dados),
     acompanhaSugerido: l.acompanha.filter((i) => !jaTem.has(semAcento(i))),

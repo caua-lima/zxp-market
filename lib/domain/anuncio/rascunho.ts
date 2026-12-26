@@ -253,10 +253,12 @@ export type Mudanca = { caminho: string[]; valor: unknown };
 export function lerMudancas(bruto: unknown, pode: { preco: boolean }): Mudanca[] {
   const b = obj(bruto);
   const saida: Mudanca[] = [];
-  for (const [secao, ler] of Object.entries(SECOES)) if (secao in b) saida.push({ caminho: [secao], valor: ler(b[secao]) });
+  const campos = obj(b.campos), produtoInteiro = "produto" in b;
+  // O Firestore recusa mandar "produto" e "produto.nome" juntos: com o inteiro, os campos entram nele.
+  const completo: Bruto = produtoInteiro ? { ...b, produto: { ...obj(b.produto), ...campos } } : b;
+  for (const [secao, ler] of Object.entries(SECOES)) if (secao in completo) saida.push({ caminho: [secao], valor: ler(completo[secao]) });
   // Um campo do produto por vez: a IA grava a aparência enquanto a pessoa digita o nome, e um não apaga o outro.
-  const campos = obj(b.campos);
-  if (Object.keys(campos).length) { const limpo = lerProduto(campos) as unknown as Bruto; for (const k of Object.keys(limpo)) if (k in campos) saida.push({ caminho: ["produto", k], valor: limpo[k] }); }
+  if (!produtoInteiro && Object.keys(campos).length) { const limpo = lerProduto(campos) as unknown as Bruto; for (const k of Object.keys(limpo)) if (k in campos) saida.push({ caminho: ["produto", k], valor: limpo[k] }); }
   if (pode.preco && "preco" in b) saida.push({ caminho: ["preco"], valor: lerPreco(b.preco) });
   for (const [k, v] of Object.entries(obj(b.roteiros))) { const t = IMAGENS.find((i) => String(i.n) === k); if (t) saida.push({ caminho: ["imagens", chaveDoSlot(t.n), "roteiro"], valor: lerRoteiro(t.n, v) }); }
   for (const [k, v] of Object.entries(obj(b.escolhidas))) { const t = IMAGENS.find((i) => String(i.n) === k); if (t && idLimpo(v)) saida.push({ caminho: ["imagens", chaveDoSlot(t.n), "escolhida"], valor: idLimpo(v) }); }

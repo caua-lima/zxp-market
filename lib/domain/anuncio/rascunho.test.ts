@@ -96,3 +96,14 @@ describe("trabalhando", () => {
     expect(trabalhando(null, 1)).toBe(false);
   });
 });
+
+describe("um campo do produto por vez", () => {
+  it("muda só o campo que veio, na tela e no pedido pro banco", () => {
+    expect(lerMudancas({ campos: { marca: " Marca  Nova ", inventado: 1 } }, { preco: false })).toEqual([{ caminho: ["produto", "marca"], valor: "Marca Nova" }]);
+    const r = lerRascunho("r", { produto: { nome: "Garrafa", sobre: "Texto" } });
+    expect(aplicarMudancas(r, { campos: { marca: "Marca" } }, { preco: false }).produto).toMatchObject({ nome: "Garrafa", sobre: "Texto", marca: "Marca" });
+  });
+  it("com o produto inteiro junto vira um pedido só: o banco recusa os dois caminhos na mesma gravação", () => {
+    expect(lerMudancas({ produto: { nome: "Garrafa" }, campos: { marca: "Marca" } }, { preco: false })).toEqual([{ caminho: ["produto"], valor: expect.objectContaining({ nome: "Garrafa", marca: "Marca" }) }]);
+  });
+});
