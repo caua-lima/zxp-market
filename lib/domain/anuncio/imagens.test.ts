@@ -31,6 +31,7 @@ describe("roteiro", () => {
     expect(codigos(conferirRoteiro(2, { ...roteiro, titulo: "T".repeat(33), subtitulo: "s".repeat(57) }))).toEqual(["imagem_titulo_longo", "imagem_subtitulo_longo"]);
     expect(codigos(conferirRoteiro(4, { ...roteiro, itens: ["a", "b", "c".repeat(35)] }))).toEqual(["imagem_item_longo"]);
     expect(codigos(conferirRoteiro(2, { ...roteiro, subtitulo: "Com frete grátis" }))).toEqual(["imagem_promocional"]);
+    expect(conferirRoteiro(2, { ...roteiro, subtitulo: "Combate a gripe" })).toMatchObject([{ nivel: "avisa", codigo: "imagem_saude", trecho: "Combate a gripe" }]);
   });
   it("sem dado confirmado, a imagem de medidas pede a ficha", () => {
     expect(conferirRoteiro(5, { ...roteiro, itens: [] })[0].texto).toContain("ficha");

@@ -1,5 +1,6 @@
 import { avisa, bloqueia, type Achado } from "./achado";
 import { chaveDaPalavra, palavrasDe, PALAVRAS_DE_PROMOCAO, semAcento } from "./palavras";
+import { avisoDeSaude } from "./saude";
 
 /**
  * As 7 imagens do anúncio: o que cada uma mostra e o prompt que a gera.
@@ -62,6 +63,9 @@ export function textosDaImagem(n: number, r: RoteiroDaImagem): string[] {
   return [r.titulo, r.subtitulo, ...r.itens].filter(Boolean);
 }
 
+/** Promessa de saúde escrita na imagem. Cada texto é uma frase à parte. */
+export const saudeNaImagem = (n: number, r: RoteiroDaImagem) => avisoDeSaude(textosDaImagem(n, r).join("\n"));
+
 export function conferirRoteiro(n: number, r: RoteiroDaImagem): Achado[] {
   const tipo = tipoDaImagem(n);
   if (!tipo || !tipo.comTexto) return [];
@@ -76,6 +80,8 @@ export function conferirRoteiro(n: number, r: RoteiroDaImagem): Achado[] {
   if (longo) achados.push(avisa("imagem_item_longo", `"${longo}" tem ${longo.length} letras. Até ${LETRAS.item} fica legível no celular.`, longo));
   const promo = palavrasDe(textosDaImagem(n, r).join(" ")).find((p) => PALAVRAS_DE_PROMOCAO.has(chaveDaPalavra(p)));
   if (promo) achados.push(bloqueia("imagem_promocional", `Tire "${promo}": o Mercado Livre não aceita promoção, preço ou frete escrito na imagem.`, promo));
+  const saude = saudeNaImagem(n, r);
+  if (saude) achados.push(avisa("imagem_saude", saude.recado, saude.trecho));
   return achados;
 }
 

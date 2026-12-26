@@ -4,7 +4,7 @@ import { igualAoOriginal, sobrasDaCopia } from "./copia";
 import { aConfirmar, confirmados, numerosSemOrigem } from "./dados";
 import { conferirDescricao, montarDescricao } from "./descricao";
 import { montarFicha, type AtributoML, type FichaDaCategoria } from "./ficha";
-import { compararTextos, IMAGENS, textosDaImagem } from "./imagens";
+import { compararTextos, IMAGENS, saudeNaImagem, textosDaImagem } from "./imagens";
 import { conferirModelo, montarModelo } from "./modelo";
 import { mesmasPalavras } from "./palavras";
 import { partesCompletas, prazoDaGarantia, ROTULO_CANAL, type CanalDoAnuncio, type Rascunho } from "./rascunho";
@@ -73,6 +73,8 @@ function conferirImagens(r: Rascunho, fontes: readonly string[]): Achado[] {
 
     const textos = textosDaImagem(n, slot.roteiro);
     const numeros = numerosSemOrigem(textos.join("\n"), fontes);
+    const saude = saudeNaImagem(n, slot.roteiro);
+    if (saude) achados.push(avisa(`imagem_saude_${n}`, `Imagem ${n} (${nome}): ${saude.recado}`, saude.trecho));
     if (numeros.length) achados.push(bloqueia(`imagem_numero_${n}`, `A imagem ${n} (${nome}) diz "${numeros[0]}" e ninguém confirmou esse número.`, numeros[0]));
     const c = versao.conferencia;
     if (!c) continue;
