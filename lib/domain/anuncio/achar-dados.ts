@@ -284,8 +284,17 @@ const lista = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
 /** Só endereço de site: o link vai pra tela, e parte dele vem de fora. */
 export const linkSeguro = (v: unknown): string => { const l = texto(v, 600); return /^https:\/\/[^\s"'<>]+$/i.test(l) ? l : ""; };
 
+/** O resultado de uma busca muda a toda hora e não é a página de produto nenhum: não serve de fonte. */
+export function ehPaginaDeBusca(link: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(link);
+    return /^lista\.|(?:^|\.)(?:google|bing|duckduckgo)\./i.test(hostname) || /^\/s(?:\/|$)|\/(?:search|busca|buscar|pesquisa)(?:\/|$)/i.test(pathname);
+  } catch { return true; }
+}
+
 function lerDado(v: unknown): DadoAchado | null {
   const b = registro(v), valor = texto(b.valor, 120), origem = String(b.origem), link = linkSeguro(b.link);
+  if (origem === "internet" && link && ehPaginaDeBusca(link)) return null;
   return valor && ORIGENS.has(origem) ? { valor, origem: origem as OrigemDoAchado, aproximado: b.aproximado === true, fonte: texto(b.fonte, 160), ...(link ? { link } : {}) } : null;
 }
 

@@ -1,4 +1,4 @@
-import { ehPalpite, linkSeguro, type DadoAchado, type DadosDaDescricao, type FonteDeDados } from "./achar-dados";
+import { ehPaginaDeBusca, ehPalpite, linkSeguro, type DadoAchado, type DadosDaDescricao, type FonteDeDados } from "./achar-dados";
 import type { Pergunta } from "./dados-que-faltam";
 import { lista, objeto, texto, type Esquema } from "./esquema";
 import { mesmasPalavras, semAcento } from "./palavras";
@@ -92,7 +92,7 @@ export function lerPesquisa(bruto: unknown, e: { perguntas: readonly Pergunta[];
   for (const item of itens) {
     const b = obj(item), numero = Number(b.campo), n = Number.isInteger(numero) ? numero - 1 : e.perguntas.findIndex((p) => mesmasPalavras(p.rotulo, b.campo));
     const p = e.perguntas[n], valor = limpar(b.valor), link = linkSeguro(b.link);
-    if (!p || saida[n] || !valor || !link || (abertas.size > 0 && !abertas.has(enderecoDe(link)))) continue;
+    if (!p || saida[n] || !valor || !link || ehPaginaDeBusca(link) || (abertas.size > 0 && !abertas.has(enderecoDe(link)))) continue;
     if (!/\d/.test(valor) && PEDE_NUMERO.test(simples([p.rotulo, ...p.nomes].join(" ")))) continue;
     saida[n] = { valor, origem: "internet", aproximado: !(e.marca && b.produto === "mesmo"), fonte: siteDe(link), link };
   }

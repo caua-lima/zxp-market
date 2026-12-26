@@ -42,6 +42,8 @@ describe("a resposta da pesquisa", () => {
     expect(le(item(1, "73 x 49 cm", ""), item(2, "Não encontrado"), item(3, "leve e resistente"))).toEqual([null, null, null]);
     expect(le(item(1, "73 x 49 cm", "javascript:alert(1)"), item(2, "[CONFIRMAR]"), item(9, "1 kg"))).toEqual([null, null, null]);
     expect(lerPesquisa("nada", { perguntas, marca: "" })).toEqual([null, null, null]);
+    // Resultado de busca não é página de produto nenhum.
+    expect(le(item(1, "73 x 49 cm", "https://lista.mercadolivre.com.br/varal-de-janela"), item(3, "900 g", "https://www.loja.com.br/busca/varal"))).toEqual([null, null, null]);
   });
   it("no automático, link que a IA não abriu é inventado", () => {
     const paginas = ["https://www.loja.com.br/varal/?utm_source=openai"];

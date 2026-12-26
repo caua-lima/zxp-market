@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharDados, aindaVale, ehParecido, fichaDoNome, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, mesmoTipo, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
+import { acharDados, aindaVale, ehPaginaDeBusca, ehParecido, fichaDoNome, juntarPesquisa, lerDadosDaDescricao, linhasComoFicha, mesmoTipo, origemEmPalavras, REGRA_DA_BUSCA, semDados, type DadoAchado, type FonteDeDados } from "./achar-dados";
 import { perguntasDasLacunas } from "./dados-que-faltam";
 import { lacunasDaDescricao } from "./descricao";
 
@@ -142,6 +142,13 @@ describe("o que fica guardado", () => {
     // O texto mudou de tamanho: as respostas não seriam mais das mesmas perguntas.
     expect(lerDadosDaDescricao(d, 3)).toBeNull();
     expect(lerDadosDaDescricao({ em: 5, dados: [{ valor: "x", origem: "chute" }, { ...dado("internet"), link: "javascript:alert(1)" }] }, 2)?.dados).toEqual([null, dado("internet")]);
+  });
+  it("dado cuja fonte é o resultado de uma busca não vale", () => {
+    const busca = ["https://lista.mercadolivre.com.br/coador-de-cafe", "https://www.google.com/search?q=coador", "https://www.amazon.com.br/s?k=coador", "https://www.loja.com.br/busca/coador+inox/", "https://loja.com.br/pt/search?q=x"];
+    const produto = ["https://produto.mercadolivre.com.br/MLB-1-coador-_JM", "https://www.loja.com.br/produto/buscador-de-metais-1", "https://www.loja.com.br/coador/p?q=1", "https://www.loja.com.br/sacola-termica"];
+    expect([busca.map(ehPaginaDeBusca), produto.map(ehPaginaDeBusca)]).toEqual([busca.map(() => true), produto.map(() => false)]);
+    // O que já estava guardado também cai.
+    expect(lerDadosDaDescricao({ em: 5, dados: [{ ...dado("internet", true), link: busca[0] }, { ...dado("internet", true), link: produto[0] }] }, 2)?.dados.map(Boolean)).toEqual([false, true]);
   });
   it("regra antiga ou dado faltando há dias procura de novo; o que veio da internet fica", () => {
     const d = { ...semDados(2, "dono@x.com", 1_000), dados: [dado("ficha"), null] }, dias = (n: number) => 1_000 + n * 24 * 3600_000;
