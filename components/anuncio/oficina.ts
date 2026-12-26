@@ -4,8 +4,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { marcarEdicao } from "@/lib/edicao-em-andamento";
 import { criarFila, type Fila } from "@/lib/domain/anuncio/fila";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
-import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
-import { trabalhando } from "@/lib/domain/anuncio/rascunho";
+import { estaVazio, resumir, trabalhando, type Rascunho, type ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
 import { criarSalvador, NaoAdianta, type Salvador } from "@/lib/domain/anuncio/salvador";
 import { IMAGENS } from "@/lib/domain/anuncio/imagens";
 import { api, FalhaDaApi, type PodeNaTela, type Refazer } from "./api";
@@ -83,16 +82,55 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
   };
 }
 
+// ── a lista anda junto com o que está aberto ────────────────────────────
+
+/** O resumo pra lista, com o que a IA está fazendo agora. */
+export type ResumoVivo = ResumoDoRascunho & { fazendo?: string };
+
+let vivos: ReadonlyMap<string, ResumoVivo> = new Map();
+const deOlho = new Set<() => void>();
+
+function fazendo(o: Oficina): string {
+  const imagens = o.imagens.ler().rodando.length + o.imagens.ler().esperando.length, textos = o.textos.ler().rodando;
+  if (imagens) return imagens === 1 ? "gerando 1 imagem" : `gerando ${imagens} imagens`;
+  return textos.includes("ler_fotos") ? "lendo as fotos" : textos.length ? "escrevendo" : "";
+}
+function publicarResumo(id: string, novo: ResumoVivo | null) {
+  if (JSON.stringify(vivos.get(id) ?? null) === JSON.stringify(novo)) return;
+  const m = new Map(vivos);
+  if (novo) m.set(id, novo); else m.delete(id);
+  vivos = m;
+  // Fora do desenho da tela: a oficina também muda enquanto outro componente está sendo montado.
+  queueMicrotask(() => { for (const f of [...deOlho]) f(); });
+}
+const assinarVivos = (f: () => void) => { deOlho.add(f); return () => void deOlho.delete(f); };
+const lerVivos = () => vivos;
+
+/** Os anúncios que passaram pela tela, como estão agora: a lista não precisa ler o banco pra ficar em dia. */
+export const useResumosVivos = () => useSyncExternalStore(assinarVivos, lerVivos, lerVivos);
+
+/** Quem abriu um anúncio novo, não escreveu nada e saiu não deixa um vazio pra trás. */
+export function descartarVazios(menos: string | null): void {
+  for (const [id, o] of [...abertas]) {
+    if (id === menos || !parado(o) || !estaVazio(o.salvador.ler().anuncio)) continue;
+    fecharOficina(id);
+    void api.apagar(id).catch(() => {});
+  }
+}
+
 /** Reaproveita a oficina que já estava aberta: ela pode ter trabalho em andamento. */
 export function abrirOficina(anuncio: Rascunho, pode: PodeNaTela): Oficina {
   const existente = abertas.get(anuncio.id);
   if (existente && existente.salvador.ler().situacao !== "parado") { existente.salvador.receber(anuncio); return existente; }
   const nova = criarOficina(anuncio, pode);
   abertas.set(anuncio.id, nova);
+  const contar = () => { if (abertas.get(anuncio.id) === nova) publicarResumo(anuncio.id, { ...resumir(nova.salvador.ler().anuncio), fazendo: fazendo(nova) }); };
+  nova.salvador.assinar(contar); nova.textos.assinar(contar); nova.imagens.assinar(contar);
+  contar();
   return nova;
 }
 
-export const fecharOficina = (id: string) => void abertas.delete(id);
+export function fecharOficina(id: string): void { abertas.delete(id); publicarResumo(id, null); }
 
 const parado = (o: Oficina) => !o.salvador.temPendencia() && !o.textos.ler().rodando.length && !o.imagens.ler().rodando.length;
 
