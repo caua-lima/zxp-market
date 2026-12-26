@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
+
+/** Um Mercado Livre de mentira: anúncios, produtos do catálogo e a busca. */
+type Item = { titulo: string; atributos?: Record<string, string>; pacote?: string; texto?: string; catalogo?: string };
+let itens: Record<string, Item> = {}, produtos: Record<string, { nome: string; atributos?: Record<string, string>; texto?: string }> = {}, fora = false;
+const pedidos: string[] = [];
+const comoML = (a: Record<string, string> = {}) => Object.entries(a).map(([name, value_name], i) => ({ id: `A${i}`, name, value_name }));
+vi.mock("./fetch-ml", () => ({
+  fetchML: async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    pedidos.push(`${init.method ?? "GET"} ${u.pathname}`);
+    if (fora) return Response.json({}, { status: 500 });
+    if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").filter((id) => itens[id]).map((id) => ({ status_code: 200, body: { id, title: itens[id].titulo, permalink: `http://produto/${id}`, domain_id: "MLB-X", catalog_product_id: itens[id].catalogo ?? null, attributes: [...comoML(itens[id].atributos), ...(itens[id].pacote ? [{ id: "SELLER_PACKAGE_WEIGHT", name: "Peso da embalagem", value_name: itens[id].pacote }] : [])] } })));
+    if (u.pathname === "/products/search") return Response.json({ results: Object.entries(produtos).map(([id, p]) => ({ id, name: p.nome, attributes: comoML(p.atributos) })) });
+    const p = produtos[u.pathname.split("/")[2]];
+    if (u.pathname.startsWith("/products/") && p) return Response.json({ id: u.pathname.split("/")[2], name: p.nome, attributes: comoML(p.atributos), short_description: { content: p.texto ?? "" } });
+    const mlb = u.pathname.match(/^\/items\/(MLB\d+)\/description$/)?.[1];
+    return mlb ? Response.json({ plain_text: itens[mlb]?.texto ?? "" }) : Response.json({}, { status: 404 });
+  },
+}));
+const token = vi.fn(async () => "T" as string | null);
+vi.mock("@/app/api/ml/token", () => ({ getMlAccessToken: () => token() }));
+vi.mock("./vendedor", () => ({ sellerIdAtual: async () => "77" }));
+
+const { dadosGuardados, procurarDados } = await import("./dados-que-faltam");
+
+const TEXTO = "ESPECIFICAÇÕES\n\n- Material: [CONFIRMAR: material]\n- Altura: [CONFIRMAR: medida]\n- Peso: [CONFIRMAR: peso]";
+const TITULO = "Filtro Coador De Café Inox 104";
+let banco = bancoDeMemoria({});
+const procurar = (irmaos: string[] = []) => procurarDados(banco.db, { mlbs: ["MLB1"], irmaos, texto: TEXTO, por: "dono@x.com", agora: 100 });
+const valores = (d: { dados: ({ valor: string; origem: string } | null)[] }) => d.dados.map((x) => (x ? `${x.origem}: ${x.valor}` : null));
+
+beforeEach(() => { pedidos.length = 0; fora = false; banco = bancoDeMemoria({}); token.mockResolvedValue("T"); produtos = {}; itens = { MLB1: { titulo: TITULO, atributos: { Material: "Aço inoxidável" }, pacote: "350 g" } }; });
+
+describe("procurar os dados que faltam", () => {
+  it("a ficha e os outros anúncios do produto respondem primeiro, sem ir atrás de parecidos", async () => {
+    itens.MLB2 = { titulo: "Coador irmão", texto: "- Altura: 9 cm\n- Peso: 90 g" };
+    const d = await procurar(["MLB1", "MLB2"]);
+    expect(valores(d)).toEqual(["ficha: Aço inoxidável", "loja: 9 cm", "loja: 90 g"]);
+    expect(d.dados[1]).toMatchObject({ aproximado: false, fonte: "Coador irmão (MLB2)", link: "https://produto/MLB2" });
+    expect(pedidos).toEqual(["GET /items/bulk", "GET /items/MLB2/description"]);
+  });
+  it("depois vêm o catálogo, os parecidos e, só pro peso, o pacote", async () => {
+    itens.MLB1.catalogo = "MLB900";
+    produtos = {
+      MLB900: { nome: "Coador do catálogo" }, MLB901: { nome: "Coador Café Inox 104 Dourado", atributos: { Altura: "9.5 cm" } }, MLB902: { nome: "Coador Café Inox 104 Prata", texto: "Altura: 9,5 cm" },
+      MLB903: { nome: "Coador Café Inox 103", atributos: { Altura: "8 cm" } }, MLB904: { nome: "Cafeteira Elétrica 104", atributos: { Altura: "30 cm" } },
+    };
+    const d = await procurar();
+    expect(valores(d)).toEqual(["ficha: Aço inoxidável", "parecidos: 9,5 cm", "pacote: 350 g com a embalagem"]);
+    expect(d.dados[1]).toMatchObject({ aproximado: true, fonte: "2 produtos parecidos", link: "https://www.mercadolivre.com.br/p/MLB901" });
+    // O 103 e a cafeteira nem entram na conta.
+    expect(d.fontes.filter((f) => f.origem === "parecidos").map((f) => f.nome)).toEqual(["Coador Café Inox 104 Dourado", "Coador Café Inox 104 Prata"]);
+    expect(pedidos.every((p) => p.startsWith("GET "))).toBe(true);
+    expect(pedidos.length).toBeLessThanOrEqual(10);
+  });
+  it("guarda pelo texto: abrir de novo não procura outra vez, e texto mudado procura", async () => {
+    await procurar();
+    pedidos.length = 0;
+    expect(valores((await dadosGuardados(banco.db, `${TEXTO}\r\n`))!)[0]).toBe("ficha: Aço inoxidável");
+    expect(await dadosGuardados(banco.db, `${TEXTO}\n- Cor: [CONFIRMAR: cor]`)).toBeNull();
+    expect(await dadosGuardados(banco.db, "Texto sem nada faltando")).toBeNull();
+    expect(pedidos).toEqual([]);
+  });
+  it("sem resposta do ML não guarda um vazio, e conta desconectada diz o que fazer", async () => {
+    fora = true;
+    expect(valores(await procurar())).toEqual([null, null, null]);
+    expect(await dadosGuardados(banco.db, TEXTO)).toBeNull();
+    token.mockResolvedValue(null);
+    await expect(procurar()).rejects.toThrow("desconectada");
+  });
+});

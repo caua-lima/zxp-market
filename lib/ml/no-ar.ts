@@ -16,19 +16,21 @@ import { sellerIdAtual } from "./vendedor";
  * for o que a pessoa viu, e o texto de antes fica guardado pra dar pra voltar.
  *
  * `anuncios_no_ar/conferencia` é o resultado da última leitura (a tela abre com
- * um documento, sem falar com o ML). `anuncios_no_ar/{MLB}` é o texto de antes.
+ * um documento, sem falar com o ML). `anuncios_no_ar/{MLB}` é o texto de antes, e
+ * `anuncios_no_ar/dados_{marca}` é o que se achou pros dados que faltam nele.
  */
 
-const COLECAO = "anuncios_no_ar", ULTIMA = "conferencia";
+export const COLECAO = "anuncios_no_ar";
+const ULTIMA = "conferencia";
 /** Descrições lidas ao mesmo tempo: rápido, sem o ML pedir pra esperar. */
 const JUNTAS = 8;
 
 export class FalhaNoAr extends Error {}
 
 const igualar = (t: unknown) => String(t ?? "").replace(/\r\n?/g, "\n").trim();
-const marcaDe = (t: string) => createHash("sha256").update(igualar(t)).digest("hex").slice(0, 16);
+export const marcaDe = (t: string) => createHash("sha256").update(igualar(t)).digest("hex").slice(0, 16);
 
-async function abrirToken(): Promise<string> {
+export async function abrirToken(): Promise<string> {
   const token = await getMlAccessToken().catch(() => null);
   if (!token) throw new FalhaNoAr("A conta do Mercado Livre está desconectada. Conecte de novo na aba Acesso.");
   return token;
@@ -43,7 +45,7 @@ async function emTurnos<T, R>(itens: readonly T[], n: number, f: (i: T) => Promi
 }
 
 /** O texto no ar, ou `null` se o ML não respondeu. Anúncio sem descrição devolve vazio. */
-async function lerTexto(token: string, mlb: string): Promise<string | null> {
+export async function lerTexto(token: string, mlb: string): Promise<string | null> {
   const r = await chamar(token, `/items/${mlb}/description`, "GET", undefined, 3);
   if (r.status === 404) return "";
   // As descrições antigas, em HTML, só vêm em `text`.
