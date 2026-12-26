@@ -50,7 +50,7 @@ function Item({ a, agora, abrindo, aoAbrir, aoDuplicar, aoApagar }: { a: ResumoV
       <span className={l.texto}>
         <button type="button" className={l.abrir} onClick={() => aoAbrir(a.id)} disabled={Boolean(abrindo)}>{abrindo === a.id ? "Abrindo…" : nome}</button>
         {a.titulo && a.titulo !== a.nome && <span className={l.titulo}>{a.titulo}</span>}
-        <span className={s.ajuda}>{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de 7 imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
+        <span className={s.ajuda}>{a.variacao && `${a.variacao} · `}{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de 7 imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
       </span>
       <span className={l.lado}>
         {a.situacao === "pronto" && <StatusBadge tom="ok" icone="✓">Pronto</StatusBadge>}
