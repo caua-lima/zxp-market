@@ -16,7 +16,7 @@ describe("valorNoTexto", () => {
   it("medida de um produto parecido leva \"aprox.\"; a digitada, a do código de barras e o que não é medida, não", () => {
     const de = (origem: DadoDoProduto["origem"], valor: string) => valorNoTexto({ origem, valor });
     expect([de("parecidos", "73 cm"), de("parecidos", "1,5 L"), de("parecidos", "120 micras")]).toEqual(["aprox. 73 cm", "aprox. 1,5 L", "aprox. 120 micras"]);
-    expect([de("pessoa", "73 cm"), de("catalogo", "73 cm"), de("parecidos", "Não"), de("parecidos", "5"), de("parecidos", "Alumínio")]).toEqual(["73 cm", "73 cm", "Não", "5", "Alumínio"]);
+    expect([de("pessoa", "73 cm"), de("catalogo", "73 cm"), de("nome", "500 g"), de("parecidos", "Não"), de("parecidos", "5"), de("parecidos", "Alumínio")]).toEqual(["73 cm", "73 cm", "500 g", "Não", "5", "Alumínio"]);
   });
 });
 
@@ -57,9 +57,10 @@ describe("juntarSugestoes", () => {
     expect(confirmados(r)).toHaveLength(1);
     expect(aConfirmar(r).map((d) => d.nome)).toEqual(["Capacidade", "Altura", "Cor"]);
   });
-  it("palpite da IA não troca o que produtos iguais dizem; o que ela leu na foto troca", () => {
+  it("palpite da IA não troca o que está no nome nem o que produtos iguais dizem; o que ela leu na foto troca", () => {
     const deIguais = [dado({ nome: "Largura", valor: "73 cm", origem: "parecidos" })], com = (origem: DadoDoProduto["origem"]) => juntarSugestoes(deIguais, [dado({ nome: "Largura", valor: "60 cm", origem })])[0].valor;
     expect([com("suposicao"), com("foto"), com("fornecedor")]).toEqual(["73 cm", "60 cm", "60 cm"]);
+    expect(juntarSugestoes([dado({ nome: "Sabor", valor: "Menta", origem: "nome" })], [dado({ nome: "Sabor", valor: "Limão", origem: "suposicao" })])[0].valor).toBe("Menta");
   });
   it("acha o mesmo dado pelo nome quando só um dos dois tem o atributo do ML", () => {
     expect(juntarSugestoes([dado({ nome: "Capacidade" })], lerDados([{ nome: "Capacidade", valor: "1 L", atributo: "CAPACITY", origem: "foto" }]))).toHaveLength(1);

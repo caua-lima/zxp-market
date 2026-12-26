@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { confirmados, deOndeVeio, juntarSugestoes, responder, valorNoTexto, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
-import { sugerirPelaFicha, veioDeParecidos } from "@/lib/domain/anuncio/ficha-de-parecidos";
+import { sugerirPelaFicha, respostaPronta } from "@/lib/domain/anuncio/ficha-de-parecidos";
 import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type Pacote } from "@/lib/domain/anuncio/ficha";
 import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
 import type { Garantia } from "@/lib/domain/anuncio/rascunho";
@@ -54,7 +54,7 @@ function Categoria() {
       const lida = await api.categoria(c.id);
       if (!lida.aceitaAnuncio) setErro(`O Mercado Livre não deixa anunciar direto em "${lida.nome}". Escolha outra.`);
       else if (lida.id === atual?.id) { mudar({ categoria: { ...atual, sugerida: undefined } }); setTrocando(false); }
-      else { mudar({ categoria: { id: lida.id, nome: lida.nome, caminho: lida.caminho, limiteTitulo: lida.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados.filter((d) => !veioDeParecidos(d)), lida.ficha) }); setTrocando(false); }
+      else { mudar({ categoria: { id: lida.id, nome: lida.nome, caminho: lida.caminho, limiteTitulo: lida.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados.filter((d) => !respostaPronta(d)), lida.ficha) }); setTrocando(false); }
     } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui abrir esta categoria."); }
     setAbrindo("");
   }
@@ -109,7 +109,7 @@ function useParecidos() {
       if (!vale || agora.categoria?.id !== lida.id) return;
       setFeita(`${lida.id} ${chave}`);
       // Sugestão da busca de antes que ninguém confirmou sai: com o código de barras a de agora é a exata.
-      const dados = agora.dados.filter((d) => !veioDeParecidos(d));
+      const dados = agora.dados.filter((d) => !respostaPronta(d));
       mudar({ categoria: { ...agora.categoria, procurada: chave }, dados: juntarSugestoes(dados, sugerirPelaFicha({ nome, pesoDoPacote: agora.pacote?.peso, campos: lida.ficha.campos, dados, fontes })) });
     }, (e: Error) => { if (vale) setFalha({ chave, texto: e.message }); });
     return () => { vale = false; };
@@ -136,7 +136,7 @@ function Dados() {
 
   const mudarDado = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => mudar({ dados: responder(anuncio.dados, alvo, r) });
   const doTexto = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor && d.origem === "fornecedor");
-  const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length, deParecidos = anuncio.dados.filter(veioDeParecidos);
+  const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length, prontas = anuncio.dados.filter(respostaPronta);
 
   return (
     <Cartao
@@ -147,10 +147,10 @@ function Dados() {
       {!anuncio.categoria && <p className={s.vazio}>Escolha a categoria acima pra ver o que o Mercado Livre pede.</p>}
       {procurando && <Andando texto="Vendo o que produtos parecidos dizem no Mercado Livre…" costuma={3} />}
       {falha && <p className={s.vazio} role="status">Não consegui ver a ficha de produtos parecidos. {falha} <button type="button" className="btn btn-ghost btn-xs" onClick={tentar}>Tentar de novo</button></p>}
-      {deParecidos.length > 0 && (
+      {prontas.length > 0 && (
         <div className={f.conferir}>
-          <p>{deParecidos.length === 1 ? "Uma resposta veio" : `${deParecidos.length} respostas vieram`} de produtos parecidos no Mercado Livre. Corrija ou tire o que não for do seu e confirme o resto. Medida que você não digitar sai com &ldquo;aprox.&rdquo; no texto.</p>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (veioDeParecidos(d) ? { ...d, situacao: "confirmado" } : d)) })}>{deParecidos.length === 1 ? "Confirmar" : `Confirmar as ${deParecidos.length}`}</button>
+          <p>{prontas.length === 1 ? "Uma resposta já veio pronta" : `${prontas.length} respostas já vieram prontas`}, do nome do produto ou de parecidos no Mercado Livre. Corrija ou tire o que não for do seu e confirme o resto. Medida que você não digitar sai com &ldquo;aprox.&rdquo; no texto.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (respostaPronta(d) ? { ...d, situacao: "confirmado" } : d)) })}>{prontas.length === 1 ? "Confirmar" : `Confirmar as ${prontas.length}`}</button>
         </div>
       )}
       {principais.length > 0 && <ul className={f.linhas}>{principais.map((l) => <Linha key={l.campo.id} linha={l} aoMudar={mudarDado} />)}</ul>}

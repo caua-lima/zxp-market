@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FonteDeDados } from "./achar-dados";
 import type { DadoDoProduto } from "./dados";
 import type { CampoDaFicha } from "./ficha";
-import { sugerirPelaFicha, veioDeParecidos } from "./ficha-de-parecidos";
+import { sugerirPelaFicha, respostaPronta } from "./ficha-de-parecidos";
 
 const campo = (id: string, nome: string, tipo: CampoDaFicha["tipo"], mais: Partial<CampoDaFicha> = {}): CampoDaFicha => ({ id, nome, tipo, obrigatorio: false, condicional: false, valores: [], unidades: [], varios: false, ...mais });
 const SIM_NAO = { valores: [{ id: "1", nome: "Sim" }, { id: "2", nome: "Não" }] }, CM = { unidades: ["cm", "mm"], unidadePadrao: "cm" };
@@ -16,12 +16,12 @@ const resumo = (l: DadoDoProduto[]) => l.map((d) => `${d.nome}: ${d.valor} (${d.
 
 describe("sugerirPelaFicha", () => {
   it("vale o que dois dizem igual, e chega esperando o sim", () => {
-    const [largura, ...resto] = sugerir([LARGURA, TIPO], [outro({ Largura: "73 cm", "Tipo de varal": "De janela" }), outro({ Largura: "730 mm" }), outro({})]);
+    const [largura, ...resto] = sugerir([LARGURA, TIPO], [outro({ Largura: "73 cm", "Tipo de varal": "De janela" }), outro({ Largura: "730 mm" }), outro({})], { nome: "Varal Portátil" });
     expect(largura).toEqual({ id: "atributo:WIDTH", nome: "Largura", valor: "73 cm", situacao: "a_confirmar", origem: "parecidos", atributo: "WIDTH", porque: "igual em 2 no Mercado Livre" });
     // O tipo só um disse.
     expect(resto).toEqual([]);
-    expect(veioDeParecidos(largura)).toBe(true);
-    expect(veioDeParecidos({ ...largura, situacao: "confirmado" })).toBe(false);
+    expect(respostaPronta(largura)).toBe(true);
+    expect(respostaPronta({ ...largura, situacao: "confirmado" })).toBe(false);
   });
   it("se cada um diz uma coisa, ninguém responde", () => {
     const larguras = (...l: string[]) => resumo(sugerir([LARGURA], l.map((Largura) => outro({ Largura }))));
@@ -60,7 +60,7 @@ describe("sugerirPelaFicha", () => {
     expect(sugerir([LARGURA], [outro({ Largura: "73 cm" }), outro({ Largura: "73 cm" }), certo])).toEqual([expect.objectContaining({ valor: "71 cm", origem: "catalogo", porque: "mesmo código de barras" })]);
   });
   it("resposta que o Mercado Livre não aceita no campo não é sugerida", () => {
-    expect(sugerir([TIPO, LARGURA], [1, 2].map(() => outro({ "Tipo de varal": "De teto", Largura: "2 palmos" })))).toEqual([]);
+    expect(sugerir([TIPO, LARGURA], [1, 2].map(() => outro({ "Tipo de varal": "De teto", Largura: "2 palmos" })), { nome: "Varal Portátil" })).toEqual([]);
   });
 });
 
@@ -69,6 +69,36 @@ describe("o que só a embalagem diz", () => {
     const nomes = ["É livre de glúten", "É orgânico", "Contém lactose", "É vegano", "É hipoalergênico", "É dermatologicamente testado"], campos = [...nomes.map((n, i) => campo(`X${i}`, n, "sim_nao", SIM_NAO)), campo("AGE", "Idade mínima recomendada", "numero_unidade", { unidades: ["anos"] }), campo("VOLTAGE", "Voltagem", "texto", { valores: [{ id: "1", nome: "127V" }, { id: "2", nome: "220V" }] }), campo("INGREDIENTS", "Ingredientes", "texto", { varios: true })];
     const igual = outro({ ...Object.fromEntries(nomes.map((n) => [n, "Sim"])), "Idade mínima recomendada": "3 anos", Voltagem: "220V", Ingredientes: "Sal" });
     expect(sugerir([...campos, ELETRICO], [igual, igual, igual, { ...igual, origem: "catalogo" }])).toEqual([]);
+    // Escrito no nome, foi a própria pessoa que disse.
+    expect(sugerir(campos, [], { nome: "Furadeira De Impacto 220V" }).map((d) => [d.nome, d.valor, d.origem])).toEqual([["Voltagem", "220V", "nome"]]);
+  });
+});
+
+describe("o que o nome já diz", () => {
+  const ERVA = "Erva Mate Tereré Menta 500g", TIPO_DE_ERVA = campo("YERBA_MATE_TYPE", "Tipo", "texto", { valores: [{ id: "1", nome: "Tradicional" }] }), SABOR = campo("FLAVOR", "Sabor", "texto"), PESO = campo("NET_WEIGHT", "Peso líquido", "numero_unidade", { unidades: ["g", "kg"] });
+  const erva = (Tipo: string, Sabor: string) => outro({ Tipo, Sabor, "Peso líquido": "500 g" }, { nome: "Erva Mate Tereré 500g" });
+  const diz = (campos: CampoDaFicha[], nome: string, fontes: FonteDeDados[] = []) => sugerir(campos, fontes, { nome }).map((d) => `${d.nome}: ${d.valor} · ${d.origem}`);
+
+  it("os parecidos ensinam as palavras, e o nome escolhe", () => {
+    const fontes = [erva("Chimarrão", "Hortelã"), erva("Chimarrão", "Hortelã"), erva("Tereré", "Menta"), erva("Com ervas", "Menta e Limão")];
+    expect(diz([TIPO_DE_ERVA, SABOR, PESO], ERVA, fontes)).toEqual(["Tipo: Tereré · nome", "Sabor: Menta · nome", "Peso líquido: 500 g · nome"]);
+    expect(sugerir([SABOR], fontes, { nome: ERVA })[0]).toEqual({ id: "atributo:FLAVOR", nome: "Sabor", valor: "Menta", situacao: "a_confirmar", origem: "nome", atributo: "FLAVOR" });
+    expect(diz([SABOR, PESO], "Erva Mate Tereré Menta e Limão 500g", fontes)[0]).toBe("Sabor: Menta e Limão · nome");
+  });
+  it("a capacidade e o material também, mesmo sem ninguém parecido", () => {
+    const campos = [campo("CAPACITY", "Capacidade em volume", "numero_unidade", { unidades: ["mL", "L"] }), MATERIAIS, campo("LIGHT", "Tecnologia de iluminação", "texto", { valores: [{ id: "1", nome: "LED" }, { id: "2", nome: "Fluorescente" }] })];
+    expect(diz(campos, "Garrafa Térmica Inox 1,5L")).toEqual(["Capacidade em volume: 1,5 L · nome", "Materiais: Aço inoxidável · nome"]);
+    expect(diz(campos, "Luminária De Mesa LED")).toEqual(["Tecnologia de iluminação: LED · nome"]);
+    // Duas medidas que servem: não dá pra saber qual.
+    expect(diz(campos, "Kit Garrafa 500ml e Copo 300ml")).toEqual([]);
+  });
+  it("\"espremedor de laranja\" não é laranja, e peso que aguenta não é o que pesa", () => {
+    expect(diz([campo("COLOR", "Cor", "texto", { valores: [{ id: "1", nome: "Laranja" }] })], "Espremedor De Laranja")).toEqual([]);
+    expect(diz([campo("MAX", "Peso máximo suportado", "numero_unidade", { unidades: ["kg"] }), campo("WEIGHT", "Peso", "numero_unidade", { unidades: ["kg"] })], "Varal De Janela 10kg")).toEqual([]);
+  });
+  it("duas palavras que servem: só responde onde cabem duas", () => {
+    const valores = [{ id: "1", nome: "Madeira" }, { id: "2", nome: "Metal" }];
+    expect([diz([campo("A", "Acabamento", "texto", { valores })], "Banco Madeira E Metal"), diz([campo("A", "Acabamentos", "texto", { valores, varios: true })], "Banco Madeira E Metal")]).toEqual([[], ["Acabamentos: Madeira, Metal · nome"]]);
   });
 });
 
