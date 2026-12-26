@@ -42,6 +42,24 @@ describe("buscarTopicos — acha a resposta certa", () => {
   });
 });
 
+describe("buscarTopicos — Criar anúncio", () => {
+  it("acha pelo jeito que a pessoa pergunta", () => {
+    const acha = (q: string) => buscarTopicos(q, "criar-anuncio")[0]?.id;
+    expect(acha("como faço um anúncio")).toBe("criar-anuncio");
+    expect(acha("preciso de chave da openai?")).toBe("anuncio-chatgpt");
+    expect(acha("gerar imagens")).toBe("anuncio-chatgpt");
+    expect(acha("a descrição está com asterisco")).toBe("descricao-no-ar");
+    expect(acha("anúncio pausado")).toBe("anuncio-pausado");
+    expect(acha("quero anunciar outro sabor")).toBe("anuncio-outra-cor");
+  });
+  it("fora da aba, não toma o lugar das outras respostas", () => {
+    for (const t of TOPICOS.filter((x) => x.aba !== "criar-anuncio")) expect(buscarTopicos(t.pergunta)[0]?.aba, t.pergunta).not.toBe("criar-anuncio");
+  });
+  it("a aba tem três sugestões dela", () => {
+    expect(sugestoesPara("criar-anuncio").map((t) => t.aba)).toEqual(["criar-anuncio", "criar-anuncio", "criar-anuncio"]);
+  });
+});
+
 describe("buscarTopicos — a aba atual desempata", () => {
   it("'custo' em Full prioriza coleta; em Estoque prioriza entrada", () => {
     const emFull = buscarTopicos("custo", "full");

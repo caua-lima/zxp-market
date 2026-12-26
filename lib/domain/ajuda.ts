@@ -465,6 +465,80 @@ export const TOPICOS: Topico[] = [
       + "alíquota da época, que é o comportamento contábil correto.\n\n"
       + "Se você não sabe qual usar, confirme com seu contador: varia por regime e por produto.",
   },
+
+  // ── criar anúncio ───────────────────────────────────────────────────────
+  {
+    id: "criar-anuncio",
+    pergunta: "Como crio um anúncio novo?",
+    aba: "criar-anuncio",
+    relacionados: ["anuncio-chatgpt", "anuncio-pausado", "anuncio-outra-cor"],
+    // "anuncio" sozinho não entra: empataria com toda pergunta sobre anúncio, inclusive as das outras abas.
+    termos: ["crio", "criar anuncio", "fazer anuncio", "faco anuncio", "montar anuncio", "anuncio novo", "anunciar", "cadastrar anuncio", "quem publica", "quem pode publicar"],
+    resposta:
+      "Aba Criar anúncio › Novo anúncio. São seis passos, e dá pra parar em qualquer um: tudo fica salvo.\n\n"
+      + "1. Produto: as fotos reais e o nome. Se ele já está no Estoque, use Escolher do Estoque.\n"
+      + "2. Ficha: confira o que a IA sugeriu. Só o que você confirma entra no anúncio.\n"
+      + "3. Textos: título, palavras de busca e descrição.\n"
+      + "4. Imagens: as sete, feitas em cima da sua foto principal.\n"
+      + "5. Preço: o que sobra depois da comissão, do frete, do imposto e do custo.\n"
+      + "6. Publicar: o anúncio entra pausado no Mercado Livre.\n\n"
+      + "A equipe pode fazer tudo menos o preço e o último botão. Quando termina, marca como pronto e o dono recebe um aviso.",
+  },
+  {
+    id: "anuncio-chatgpt",
+    pergunta: "Como uso o ChatGPT pra fazer o anúncio?",
+    aba: "criar-anuncio",
+    relacionados: ["criar-anuncio"],
+    termos: ["chatgpt", "gpt", "openai", "ia", "inteligencia artificial", "chave", "automatico", "gerar imagem", "gerar imagens", "credito", "plus"],
+    resposta:
+      "Tem dois jeitos, e o resultado passa pelas mesmas conferências.\n\n"
+      + "COPIANDO E COLANDO, sem pagar nada a mais: em cada passo, o botão “pelo ChatGPT” copia o pedido pronto. "
+      + "Cole no seu ChatGPT com a foto do produto e traga a resposta, ou a imagem, de volta.\n\n"
+      + "AUTOMÁTICO: o Dash escreve e gera as imagens sozinho. Precisa de uma chave da OpenAI, que é cobrada à parte "
+      + "do ChatGPT Plus: perto de US$ 0,60 por anúncio completo. O dono liga em Criar anúncio › Ver como ligar, e "
+      + "escolhe quanto dá pra gastar por mês.\n\n"
+      + "Nos dois jeitos, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
+  },
+  {
+    id: "descricao-no-ar",
+    pergunta: "Como conserto a descrição de um anúncio que já está no ar?",
+    aba: "criar-anuncio",
+    relacionados: ["criar-anuncio"],
+    termos: ["descricao", "consertar", "conserto", "corrigir descricao", "no ar", "confirmar", "asterisco", "promessa de saude", "anvisa", "texto errado"],
+    resposta:
+      "Aba Criar anúncio, no fim da tela: Descrições que já estão no ar › Conferir agora. O Dash lê todos os anúncios "
+      + "e mostra o que o comprador vê errado: dado que ficou sem preencher ([CONFIRMAR]), sinais como ** e ##, emoji, "
+      + "contato de fora e promessa de saúde.\n\n"
+      + "Abra um deles e o texto já vem corrigido. Preencha o que faltou, escolha o que sai e toque em Aplicar. Só a "
+      + "descrição muda, e o texto de antes fica em “trocadas por aqui”, pra voltar se precisar.\n\n"
+      + "Nada muda no Mercado Livre sem alguém aplicar, e só o dono vê esta parte.",
+  },
+  {
+    id: "anuncio-pausado",
+    pergunta: "Por que o anúncio que publiquei está pausado?",
+    aba: "criar-anuncio",
+    relacionados: ["criar-anuncio", "vincular-sku"],
+    termos: ["pausado", "anuncio pausado", "publiquei", "publicado", "ativo", "ativar anuncio", "anuncio nao aparece", "dois anuncios"],
+    resposta:
+      "Porque ele entra sempre com estoque zero. Assim ninguém compra antes de você olhar como ficou no Mercado Livre.\n\n"
+      + "Pra começar a vender, confira o anúncio lá e ponha estoque. Nas Agências é só informar a quantidade; no Full, "
+      + "mande as unidades pro centro de distribuição.\n\n"
+      + "Marcou Full e Agências? São dois anúncios, cada um com o seu SKU e o seu título. Com o título igual, o "
+      + "Mercado Livre junta os dois e o estoque passa a ser um só.",
+  },
+  {
+    id: "anuncio-outra-cor",
+    pergunta: "Como anuncio outra cor ou outro sabor?",
+    aba: "criar-anuncio",
+    relacionados: ["criar-anuncio", "anuncio-pausado"],
+    termos: ["cor", "outra cor", "sabor", "outro sabor", "variacao", "duplicar", "duplicar anuncio", "copiar anuncio"],
+    resposta:
+      "No menu do anúncio pronto, use Duplicar pra outra cor ou sabor. A cópia vem com os textos, a ficha e o preço. "
+      + "As fotos, o código de barras e o SKU ficam em branco, porque mudam de um pro outro.\n\n"
+      + "Responda a cor nova na Ficha. Se a antiga ainda aparecer em algum texto, o passo Textos mostra onde e troca "
+      + "tudo com um toque.\n\n"
+      + "Deixe o título igual e sem a cor: é por ele que o Mercado Livre mostra as opções na mesma página.",
+  },
 ];
 
 /**
