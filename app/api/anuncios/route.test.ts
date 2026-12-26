@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { podeCapacidade, type Capacidade } from "@/lib/domain/capacidades";
+import { lerFicha } from "@/lib/domain/anuncio/ficha";
 import type { Papel } from "@/lib/domain/types";
 import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 
@@ -21,7 +22,10 @@ vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => banco.db }));
 const testarChave = vi.fn(async () => ({ ok: true }) as unknown);
 const responderNoFormato = vi.fn(), criarImagem = vi.fn();
 vi.mock("@/lib/ia/openai", () => ({ testarChave: (...a: []) => testarChave(...a), responderNoFormato: () => responderNoFormato(), criarImagem: () => criarImagem() }));
-vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: vi.fn(async () => { throw new Error("sem rede no teste"); }), sugerirCategorias: vi.fn(async () => []) }));
+const lerCategoria = vi.fn();
+vi.mock("@/lib/ml/categorias", () => ({ lerCategoria: (id: string) => lerCategoria(id), sugerirCategorias: vi.fn(async () => []), FalhaDaCategoria: class extends Error {} }));
+const publicarNoML = vi.fn(), conferirNoML = vi.fn();
+vi.mock("@/lib/ml/publicar-anuncio", () => ({ publicarNoML: (...a: unknown[]) => publicarNoML(...a), conferirNoML: (...a: unknown[]) => conferirNoML(...a) }));
 
 const abrirCustos = vi.fn();
 vi.mock("@/lib/ml/custos-anuncio", () => ({ abrirCustos: (...a: unknown[]) => abrirCustos(...a), FalhaDoPreco: class extends Error {} }));
@@ -36,11 +40,12 @@ const config = await import("./config-ia/route");
 const ia = await import("./ia/route");
 const gerar = await import("./gerar-imagem/route");
 const preco = await import("./preco/route");
+const publicar = await import("./publicar/route");
 const criar = async (corpo: object = { produto: { nome: "Garrafa" } }) => ((await (await rota.POST(req("", "POST", corpo))).json()) as { anuncio: { id: string; preco: unknown; precoDefinido: boolean; titulo: string } }).anuncio;
 const ler = async (id: string) => ((await (await rota.GET(req(`?id=${id}`))).json()) as { anuncio: Record<string, unknown> }).anuncio;
 
 const antes = { ...process.env };
-beforeEach(() => { banco = bancoDeMemoria({}); entrar("equipe"); process.env.SENHAS_COFRE_CHAVE = "teste"; delete process.env.OPENAI_API_KEY; testarChave.mockClear(); });
+beforeEach(() => { banco = bancoDeMemoria({}); entrar("equipe"); process.env.SENHAS_COFRE_CHAVE = "teste"; delete process.env.OPENAI_API_KEY; testarChave.mockClear(); lerCategoria.mockReset(); lerCategoria.mockRejectedValue(new Error("sem rede no teste")); publicarNoML.mockReset(); conferirNoML.mockReset(); });
 afterEach(() => { process.env = { ...antes }; });
 
 describe("quem entra", () => {
@@ -187,5 +192,51 @@ describe("quanto sobra", () => {
     expect(abrirCustos.mock.calls[0][2]).toEqual({ canais: ["full", "agencias"], tipo: "gold_special", custo: 33 });
     expect((await pedir({ id: a.id, preco: {} })).status).toBe(400);
     expect((await pedir({ id: "naoexiste1234", preco: { venda: 90 } })).status).toBe(404);
+  });
+});
+
+describe("pronto e publicar", () => {
+  const ficha = lerFicha([{ id: "BRAND", name: "Marca", tags: { required: true }, value_type: "string" }]);
+  const completo = async () => {
+    lerCategoria.mockResolvedValue({ id: "MLB1", ficha, aceitaAnuncio: true, maxFotos: 12 });
+    const a = await criar({
+      produto: { nome: "Garrafa Térmica 500ml", marca: "Marca" }, categoria: { id: "MLB1", nome: "Garrafas" }, acompanha: ["1x Garrafa"], pacote: { altura: 8, largura: 8, comprimento: 26, peso: 350 },
+      titulo: "Garrafa Térmica 500ml Marca", descricao: { abertura: "Água gelada", apresentacao: "Leve.", beneficios: ["a – b"] }, canais: ["agencias"], preco: { venda: 90 },
+    });
+    for (const uso of ["foto", "1"]) await imagem.POST(req(`/imagem?anuncio=${a.id}&uso=${uso}`, "POST", PNG));
+    return a.id;
+  };
+  const marcar = (id: string, situacao: string) => rota.PATCH(req(`?id=${id}`, "PATCH", { situacao }));
+  const ir = (corpo: object) => publicar.POST(req("/publicar", "POST", corpo));
+
+  it("a equipe marca pronto quando a parte dela está completa, sem ver o preço", async () => {
+    entrar("owner"); const id = await completo();
+    entrar("equipe");
+    const r = await marcar(id, "pronto");
+    expect(await r.json()).toMatchObject({ anuncio: { situacao: "pronto", preco: null, precoDefinido: true } });
+    expect((await marcar((await criar()).id, "pronto")).status).toBe(422);
+    expect(await (await marcar(id, "montando")).json()).toMatchObject({ anuncio: { situacao: "montando" } });
+  });
+  it("só o dono publica, e só depois de conferir as imagens", async () => {
+    entrar("owner"); const id = await completo();
+    entrar("equipe");
+    expect((await ir({ id, modo: "publicar", conferi: true })).status).toBe(403);
+    entrar("owner");
+    expect((await ir({ id, modo: "publicar" })).status).toBe(422);
+    expect(publicarNoML).not.toHaveBeenCalled();
+    publicarNoML.mockResolvedValue({ resultados: [], geral: null, anuncio: null });
+    expect((await ir({ id, modo: "publicar", conferi: true })).status).toBe(200);
+    expect(publicarNoML.mock.calls[0].slice(1)).toEqual([id, expect.objectContaining({ id: "MLB1" }), "owner@x.com", false]);
+    publicarNoML.mockResolvedValue({ recusa: "publicacao_em_duvida" });
+    expect((await ir({ id, modo: "publicar", conferi: true })).status).toBe(409);
+  });
+  it("conferir não publica; anúncio incompleto nem chega no ML", async () => {
+    entrar("owner"); const id = await completo();
+    conferirNoML.mockResolvedValue([{ canal: "agencias", erros: [] }]);
+    expect(await (await ir({ id, modo: "conferir" })).json()).toEqual({ canais: [{ canal: "agencias", erros: [] }] });
+    await rota.PATCH(req(`?id=${id}`, "PATCH", { mudancas: { preco: null } }));
+    expect((await ir({ id, modo: "conferir" })).status).toBe(422);
+    expect(conferirNoML).toHaveBeenCalledTimes(1);
+    expect(publicarNoML).not.toHaveBeenCalled();
   });
 });

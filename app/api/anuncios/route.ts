@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { apagarRascunho, buscarRascunho, criarRascunho, gravarMudancas, listarRascunhos } from "@/lib/anuncio-novo/banco";
+import { apagarRascunho, buscarRascunho, criarRascunho, gravarMudancas, listarRascunhos, mudarSituacao } from "@/lib/anuncio-novo/banco";
 import { erro, foiRecusado, ok, recusar } from "@/lib/anuncio-novo/resposta";
+import { conferirAnuncio } from "@/lib/domain/anuncio/conferencia";
 import { duplicarRascunho, lerMudancas, semPreco, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { estadoDaIA } from "@/lib/ia/chave";
+import { lerCategoria } from "@/lib/ml/categorias";
 
 /**
  * Anúncios em montagem (aba Criar anúncio).
@@ -12,7 +14,8 @@ import { estadoDaIA } from "@/lib/ia/chave";
  *   GET            → a lista e se o automático está ligado
  *   GET  ?id=      → um anúncio inteiro
  *   POST           → começa um (com o que a tela mandar) ou `{ duplicar: id }`
- *   PATCH ?id=     → troca só os pedaços que vieram
+ *   PATCH ?id=     → troca só os pedaços que vieram, ou `{ situacao }`:
+ *                    "pronto" (a equipe terminou) e "montando" (voltou a mexer)
  *   DELETE ?id=    → apaga o rascunho e as imagens dele
  *
  * O preço só sai e só entra pra quem vê o financeiro.
@@ -55,8 +58,21 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const gate = await requireAccess(req, { capacidade: "criar_anuncio" });
   if (gate instanceof NextResponse) return gate;
-  const corpo = (await req.json().catch(() => null)) as { mudancas?: unknown } | null;
+  const corpo = (await req.json().catch(() => null)) as { mudancas?: unknown; situacao?: unknown } | null;
   const pode = { preco: gate.pode("ver_financeiro") };
+  const situacao = corpo?.situacao === "pronto" || corpo?.situacao === "montando" ? corpo.situacao : null;
+  if (situacao) {
+    const db = getAdminDb(), atual = await buscarRascunho(db, idDe(req));
+    if (!atual) return recusar({ recusa: "nao_existe" });
+    if (atual.situacao === "publicado") return recusar({ recusa: "ja_publicado" });
+    if (situacao === "pronto") {
+      const ficha = atual.categoria ? await lerCategoria(atual.categoria.id).then((c) => c.ficha).catch(() => null) : null;
+      if (!conferirAnuncio(atual, ficha).podeMarcarPronto) return erro(422, "falta_algo", "Ainda falta algo antes de marcar como pronto. Veja os passos com ponto vermelho.");
+    }
+    await mudarSituacao(db, atual.id, situacao, gate.email, Date.now());
+    const r: Rascunho = { ...atual, situacao };
+    return ok({ anuncio: pode.preco ? r : semPreco(r) });
+  }
   const mudancas = lerMudancas(corpo?.mudancas, pode);
   if (!mudancas.length) return erro(400, "nada_pra_mudar", "Não veio nada pra salvar.");
   const r = await gravarMudancas(getAdminDb(), idDe(req), mudancas, gate.email, Date.now());
