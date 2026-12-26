@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { emDolar, LIMITE_PADRAO_USD } from "@/lib/domain/anuncio/custo-ia";
 import { api, type EstadoDaIA } from "./api";
@@ -26,6 +26,8 @@ function Conteudo({ ia, aoFechar, aoMudar }: { ia: EstadoDaIA; aoFechar: () => v
   const [indo, setIndo] = useState(""), [erro, setErro] = useState(""), [ok, setOk] = useState("");
   const [trocando, setTrocando] = useState(!ia.ligada);
   const daVercel = ia.origem === "vercel";
+  // O gasto do mês anda enquanto as imagens saem: mostra o de agora.
+  useEffect(() => { let vale = true; api.configIA.ler().then((nova) => { if (vale) aoMudar(nova); }, () => {}); return () => { vale = false; }; }, [aoMudar]);
 
   async function fazer(o: string, chamar: () => Promise<EstadoDaIA>, deuCerto: string) {
     setIndo(o); setErro(""); setOk("");

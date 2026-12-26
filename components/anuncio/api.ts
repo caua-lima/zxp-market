@@ -50,11 +50,23 @@ function lerCategoria(id: string): Promise<CategoriaDaTela> {
   return nova;
 }
 
+type Lista = { anuncios: ResumoDoRascunho[]; pode: PodeNaTela; ia: EstadoDaIA };
+/** Ir e voltar entre as abas do Dash não relê a lista toda: o que mudou nesta tela já está nela. */
+let lista: { em: number; resposta: Promise<Lista> } | null = null;
+const esquecerLista = () => { lista = null; };
+function lerLista(): Promise<Lista> {
+  if (lista && Date.now() - lista.em < 60_000) return lista.resposta;
+  const resposta = chamar<Lista>("");
+  lista = { em: Date.now(), resposta };
+  resposta.catch(esquecerLista);
+  return resposta;
+}
+
 const json = (method: string, corpo: unknown, extra: RequestInit = {}): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), ...extra });
 const q = (p: Record<string, string>) => `?${new URLSearchParams(p)}`;
 
 export const api = {
-  listar: () => chamar<{ anuncios: ResumoDoRascunho[]; pode: PodeNaTela; ia: EstadoDaIA }>(""),
+  listar: lerLista,
   abrir: (id: string) => chamar<{ anuncio: Rascunho }>(q({ id })).then((r) => r.anuncio),
   criar: (corpo: PedidoDeMudanca) => chamar<{ anuncio: Rascunho }>("", json("POST", corpo)).then((r) => r.anuncio),
   duplicar: (id: string) => chamar<{ anuncio: Rascunho }>("", json("POST", { duplicar: id })).then((r) => r.anuncio),
@@ -64,7 +76,7 @@ export const api = {
     return chamar<{ anuncio: Rascunho }>(q({ id }), { ...pedido, keepalive: String(pedido.body).length < 50_000 }).then((r) => r.anuncio);
   },
   mudarSituacao: (id: string, situacao: Exclude<SituacaoDoRascunho, "publicado">) => chamar<{ anuncio: Rascunho }>(q({ id }), json("PATCH", { situacao })).then((r) => r.anuncio),
-  apagar: (id: string) => chamar<{ ok: true }>(q({ id }), { method: "DELETE" }),
+  apagar: (id: string) => { esquecerLista(); return chamar<{ ok: true }>(q({ id }), { method: "DELETE" }); },
 
   mandarImagem: (anuncio: string, uso: "foto" | NumeroDaImagem, arquivo: Blob) => chamar<{ imagem: FotoDoProduto | VersaoDaImagem }>(`/imagem${q({ anuncio, uso: String(uso) })}`, { method: "POST", headers: { "Content-Type": arquivo.type || "application/octet-stream" }, body: arquivo }).then((r) => r.imagem),
   tirarImagem: (anuncio: string, id: string) => chamar<{ ok: true }>(`/imagem${q({ anuncio, id })}`, { method: "DELETE" }),
@@ -86,8 +98,8 @@ export const api = {
   publicar: (id: string, mesmoAssim = false) => chamar<SaidaDaPublicacao>("/publicar", json("POST", { id, modo: "publicar", conferi: true, mesmoAssim })),
 
   configIA: {
-    salvar: (e: { chave?: string; limiteUsd?: number }) => chamar<{ ia: EstadoDaIA }>("/config-ia", json("PUT", e)).then((r) => r.ia),
-    desligar: () => chamar<{ ia: EstadoDaIA }>("/config-ia", { method: "DELETE" }).then((r) => r.ia),
+    salvar: (e: { chave?: string; limiteUsd?: number }) => chamar<{ ia: EstadoDaIA }>("/config-ia", json("PUT", e)).then((r) => { esquecerLista(); return r.ia; }),
+    desligar: () => chamar<{ ia: EstadoDaIA }>("/config-ia", { method: "DELETE" }).then((r) => { esquecerLista(); return r.ia; }),
     ler: () => chamar<{ ia: EstadoDaIA }>("/config-ia").then((r) => r.ia),
   },
 };
