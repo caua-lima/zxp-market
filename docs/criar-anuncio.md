@@ -56,8 +56,8 @@ categoria, o Dash vê o que produtos parecidos dizem no Mercado Livre e deixa as
 respostas prontas (`ficha-de-parecidos.ts`). Elas esperam confirmação como qualquer
 outra, dizem de onde vieram, e um botão confirma todas de uma vez.
 
-- Vale o que pelo menos dois produtos parecidos dizem igual, e que seja o dobro de
-  qualquer outra resposta. Com o mesmo código de barras, um basta.
+- Vale o que pelo menos dois produtos parecidos dizem igual, desde que sejam a maioria
+  e o dobro de qualquer outra resposta. Com o mesmo código de barras, um basta.
 - Marca, cor, tamanho, modelo, quantidade por pacote e registro nunca vêm de outro
   produto. De outro tamanho, ou de um kit, só vem o que não muda com a medida.
 - Medida que veio de um parecido leva "aprox." na descrição e na imagem. Na ficha do ML
@@ -135,7 +135,7 @@ campo diz de onde veio, com o link. A ordem é da fonte mais certa pra menos cer
 
 1. A ficha do próprio anúncio e a dos outros anúncios do mesmo produto na loja.
 2. O produto do catálogo do ML, pela ligação do anúncio ou pelo código de barras.
-3. Produtos parecidos de outras lojas: o valor que mais se repete. Tem que ser do mesmo
+3. Produtos parecidos de outras lojas: o que a maioria diz. Tem que ser do mesmo
    tamanho, menos pra material e espessura, que não mudam com ele.
 4. A internet. Com a chave ligada, a IA pesquisa sozinha. Sem ela, a pessoa copia o
    pedido pro ChatGPT e cola a resposta. Valor sem página não entra.

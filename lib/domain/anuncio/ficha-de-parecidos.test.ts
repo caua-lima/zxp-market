@@ -28,6 +28,15 @@ describe("sugerirPelaFicha", () => {
     expect([larguras("70 cm", "80 cm"), larguras("70 cm", "70 cm", "70 cm", "80 cm", "80 cm")]).toEqual([[], []]);
     expect(larguras("70 cm", "70 cm", "80 cm")).toEqual(["Largura: 70 cm (igual em 2 de 3 no Mercado Livre)"]);
   });
+  it("dois que concordam no meio de sete é coincidência", () => {
+    const materiais = (...l: string[]) => resumo(sugerir([MATERIAIS], l.map((Materiais) => outro({ Materiais }, { outroTamanho: true }))));
+    expect(materiais("Aço inoxidável", "Inox", "Metal, Plástico", "Aço, Plástico", "Plástico", "Aço", "Alumínio")).toEqual([]);
+    expect(materiais("Aço inoxidável", "Inox", "Aço")).toEqual(["Materiais: Aço inoxidável (igual em 2 de 3 no Mercado Livre)"]);
+  });
+  it("se a lista da categoria chama o material de outro jeito, vale o nome dela", () => {
+    const lista = campo("MATERIAL", "Material", "lista", { valores: [{ id: "7", nome: "Inox" }] });
+    expect(sugerir([lista], [outro({ Material: "Inox" }), outro({ Material: "Inox" })]).map((d) => d.valor)).toEqual(["Inox"]);
+  });
   it("em pergunta de sim ou não, \"Não\" é resposta", () => {
     expect(resumo(sugerir([ELETRICO], [outro({ "É elétrico": "Não" }), outro({ "É elétrico": "Não" })]))).toEqual(["É elétrico: Não (igual em 2 no Mercado Livre)"]);
   });

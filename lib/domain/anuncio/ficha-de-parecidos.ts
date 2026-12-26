@@ -36,20 +36,22 @@ function votoDe(campo: CampoDaFicha, f: FonteDeDados): Voto | null {
   for (const a of [...f.atributos, ...fichaDoNome(f.nome)]) {
     if (!mesmoCampo(campo.nome, a.nome)) continue;
     // Em "É elétrico", "Não" é resposta. Nos outros campos é o mesmo que vazio.
-    const lido = campo.tipo === "sim_nao" ? a.valor.trim() : valorDe(a), r = lido ? resolverAtributo(campo, lido) : null;
-    if (!r?.ok) continue;
+    const limpo = campo.tipo === "sim_nao" ? a.valor.trim() : valorDe(a);
+    // Se a lista da categoria não conhece o nome por extenso, vale o que eles escreveram.
+    const lido = [limpo, limpo && a.valor.trim()].find((v) => v && resolverAtributo(campo, v).ok), r = lido ? resolverAtributo(campo, lido) : null;
+    if (!lido || !r?.ok) continue;
     const valor = campo.tipo === "numero_unidade" || campo.varios ? lido : r.atributo.value_name ?? lido;
     return { valor, chave: r.atributo.value_id ? `id ${r.atributo.value_id}` : chaveDoValor(valor) };
   }
   return null;
 }
 
-/** Pelo menos dois iguais, e o dobro de qualquer outra resposta. */
+/** Pelo menos dois iguais, que sejam a maioria e o dobro de qualquer outra resposta: 2 de 7 é coincidência. */
 function maisVotado(votos: readonly Voto[]): { valor: string; porque: string } | null {
   const grupos = new Map<string, Voto[]>();
   for (const v of votos) grupos.set(v.chave, [...(grupos.get(v.chave) ?? []), v]);
   const [maior, segundo] = [...grupos.values()].sort((a, b) => b.length - a.length);
-  if (!maior || maior.length < 2 || maior.length < 2 * (segundo?.length ?? 0)) return null;
+  if (!maior || maior.length < 2 || maior.length * 2 <= votos.length || maior.length < 2 * (segundo?.length ?? 0)) return null;
   return { valor: maior[0].valor, porque: `igual em ${maior.length}${maior.length < votos.length ? ` de ${votos.length}` : ""} no Mercado Livre` };
 }
 
@@ -90,7 +92,7 @@ export function sugerirPelaFicha(e: { nome: string; pesoDoPacote?: number; campo
   const extras = EXTRAS.filter((x) => !jaDizem.some((n) => falaDe(n, x.nome)) && !(temMedidas && E_MEDIDA.test(x.nome)) && !(somosKit && x.nome === "Peso") && (!x.so || x.so.test(simples(e.nome))));
   const fontes: FonteDeDados[] = [...doCodigo, ...parecidos, ...(e.pesoDoPacote ? [{ origem: "pacote" as const, nome: "Pacote", atributos: [{ nome: "Peso", valor: `${e.pesoDoPacote} g` }] }] : [])];
   acharDados(extras.map((x) => ({ rotulo: x.nome, nomes: [x.pergunta ?? x.nome], lacunas: [] })), fontes).forEach((d, i) => {
-    if (d && !ehPalpite(d)) saida.push(sugestao({ nome: extras[i].nome, valor: d.valor, ...(d.origem === "catalogo" ? { origem: "catalogo", porque: MESMO_CODIGO } : { origem: "parecidos", porque: `igual em ${parseInt(d.fonte, 10)} no Mercado Livre` }) }));
+    if (d && !ehPalpite(d)) saida.push(sugestao({ nome: extras[i].nome, valor: d.valor, ...(d.origem === "catalogo" ? { origem: "catalogo", porque: MESMO_CODIGO } : { origem: "parecidos", porque: `igual em ${d.fonte.replace(/ produtos parecidos$/, "")} no Mercado Livre` }) }));
   });
   return saida;
 }
