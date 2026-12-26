@@ -64,6 +64,13 @@ describe("de onde veio", () => {
   it("cada parecido dizendo uma coisa: nenhum serve", () => {
     expect(acharDados(p, [fonte("parecidos", { Peso: "1 g" }), fonte("parecidos", { Peso: "100 g" }), fonte("parecidos", { Peso: "320 g" })])).toEqual([null]);
   });
+  it("o mesmo produto em outro tamanho responde material e espessura, e só isso", () => {
+    const b = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]\n- Peso: [CONFIRMAR: peso]");
+    const outra: FonteDeDados = { ...fonte("parecidos", { Material: "Nylon e polietileno", Espessura: "0.12 mm", Peso: "400 g" }, "Bobina 30 cm"), outroTamanho: true };
+    expect(valores(b, outra)).toEqual(["Nylon e polietileno", "120 micras", null]);
+    // Do mesmo tamanho vem antes, mesmo sozinho.
+    expect(valores(b, outra, { ...outra, nome: "Bobina 40 cm" }, fonte("parecidos", { Espessura: "150 micras" }))[1]).toBe("150 micras");
+  });
   it("o produto não pesa mais que o pacote dele, nem o mesmo que um kit", () => {
     const pacote = fonte("pacote", { Peso: "0.06 kg" }, "Pacote");
     expect(acharDados(p, [pacote, fonte("parecidos", { Peso: "200 g" })])[0]).toMatchObject({ valor: "60 g com a embalagem", origem: "pacote" });
@@ -73,6 +80,15 @@ describe("de onde veio", () => {
   it("sem nada melhor, usa o peso do pacote e diz que é com a embalagem", () => {
     expect(acharDados(p, [fonte("pacote", { Peso: "350 g" }, "Pacote")])[0]).toEqual({ valor: "350 g com a embalagem", origem: "pacote", aproximado: true, fonte: "Pacote" });
     expect(acharDados(pede("- Altura: [CONFIRMAR: medida]"), [fonte("pacote", { Peso: "350 g" })])).toEqual([null]);
+  });
+});
+
+describe("micras", () => {
+  const p = pede("- Espessura: [CONFIRMAR: espessura em micras]");
+  it("converte, e não aceita espessura que plástico nenhum tem", () => {
+    expect(["0.016 cm", "160 µm", "0,16 mm"].map((Espessura) => valores(p, fonte("ficha", { Espessura }))[0])).toEqual(["160 micras", "160 micras", "160 micras"]);
+    expect(valores(p, fonte("ficha", { Micragem: "160" }))).toEqual(["160 micras"]);
+    expect(["16 cm", "160", "Resistente", "2 micras"].map((Espessura) => valores(p, fonte("ficha", { Espessura }))[0])).toEqual([null, null, null, null]);
   });
 });
 

@@ -12,7 +12,11 @@ import { siglaDaUnidade } from "./unidades";
 
 export type OrigemDoAchado = "ficha" | "loja" | "catalogo" | "internet" | "parecidos" | "pacote";
 export type AtributoLido = { nome: string; valor: string };
-export type FonteDeDados = { origem: Exclude<OrigemDoAchado, "internet">; nome: string; link?: string; atributos: readonly AtributoLido[] };
+export type FonteDeDados = {
+  origem: Exclude<OrigemDoAchado, "internet">; nome: string; link?: string; atributos: readonly AtributoLido[];
+  /** O mesmo tipo de produto em outra medida: só responde o que não muda com ela. */
+  outroTamanho?: boolean;
+};
 export type DadoAchado = {
   valor: string; origem: OrigemDoAchado;
   /** Veio de outro produto: no texto leva "aprox." e na tela fica marcado. */
@@ -38,20 +42,26 @@ function lerMedida(valor: string): Medida | null {
 }
 
 const EM_CM: Record<string, number> = { mm: 0.1, cm: 1, m: 100 };
-/** "12.5 cm" → "12,5 cm". Peso vai na unidade que se fala, e espessura pedida em micras vem em micras. */
-function escrever(m: Medida, emMicras: boolean): string {
-  if (emMicras && EM_CM[m.unidade]) return `${br(m.numero * EM_CM[m.unidade] * 10_000)} micras`;
+/** "12.5 cm" → "12,5 cm". Peso vai na unidade que se fala. */
+function escrever(m: Medida): string {
   if (m.unidade === "g" && m.numero >= 1000) return `${br(m.numero / 1000)} kg`;
   if (m.unidade === "kg" && m.numero < 1) return `${br(m.numero * 1000)} g`;
   return `${br(m.numero)}${m.unidade ? ` ${m.unidade === "l" ? "L" : m.unidade}` : ""}`;
+}
+
+/** De 10 a 2.000 micras. Fora disso a ficha foi preenchida errada ("Espessura: 16 cm" num plástico). */
+function micrasDe(a: AtributoLido, m: Medida | null): Medida | null {
+  const numero = !m ? 0 : m.unidade === "micras" || (!m.unidade && /micr/.test(simples(a.nome))) ? m.numero : (EM_CM[m.unidade] ?? 0) * m.numero * 10_000;
+  return numero >= 10 && numero <= 2_000 ? { numero, unidade: "micras" } : null;
 }
 
 /** O valor de um campo, limpo. Vazio quando a ficha só diz "não se aplica" ou zero. */
 function valorDe(a: AtributoLido, emMicras = false): string {
   const v = a.valor.replace(/\s+/g, " ").trim();
   if (!v || v === "-1" || SEM_VALOR.test(simples(v))) return "";
-  const m = lerMedida(v);
-  return m ? (m.numero > 0 ? escrever(m, emMicras) : "") : v.slice(0, 110);
+  const lida = lerMedida(v), m = emMicras ? micrasDe(a, lida) : lida;
+  if (emMicras) return m ? escrever(m) : "";
+  return m ? (m.numero > 0 ? escrever(m) : "") : v.slice(0, 110);
 }
 
 /** As linhas "Rótulo: valor" de uma descrição, como se fossem ficha. Pergunta e resposta não contam. */
@@ -64,10 +74,14 @@ export function linhasComoFicha(texto: unknown): AtributoLido[] {
 
 // ── o mesmo dado com outro nome ─────────────────────────────────────────
 
+const ESPESSURA = /^(?:espessura(?: em micras| em mm)?|micragem|micras)$/, MATERIAL = /^(?:material(?: principal| do produto)?|composicao)$/;
+/** A bobina de 30 cm é do mesmo plástico que a de 25. O resto da ficha muda com o tamanho. */
+const naoMudaComOTamanho = (p: Pergunta) => p.nomes.some((n) => ESPESSURA.test(simples(n)) || MATERIAL.test(simples(n)));
+
 /** [o que se pergunta, como as fichas chamam]. Inteiro, do começo ao fim: nome parecido não serve. */
 const MESMO_DADO: readonly [RegExp, RegExp][] = [
-  [/^(?:espessura(?: em micras| em mm)?|micragem|micras)$/, /^(?:espessura(?: (?:do|da) (?:material|plastico|filme|saco|embalagem|bobina|parede))?|micragem)$/],
-  [/^(?:material(?: principal| do produto)?|composicao)$/, /^(?:material(?: principal| do produto| da estrutura| do corpo| do filtro| exterior| da embalagem| da bobina)?|materiais|composicao)$/],
+  [ESPESSURA, /^(?:espessura(?: (?:do|da) (?:material|plastico|filme|saco|embalagem|bobina|parede))?|micragem)$/],
+  [MATERIAL, /^(?:material(?: principal| do produto| da estrutura| do corpo| do filtro| exterior| da embalagem| da bobina)?|materiais|composicao)$/],
   [/^(?:diametro(?: da boca| da abertura| superior| externo)?|boca)$/, /^diametro(?: da boca| da abertura| superior| externo| maximo)?$/],
   [/^(?:diametro da base|diametro inferior|base)$/, /^diametro(?: da base| inferior| do fundo)$/],
   [/^altura(?: total| do produto)?$/, /^altura(?: total| do produto| maxima)?$/],
@@ -143,10 +157,15 @@ const medidas = (t: string) => [...semAcento(t).matchAll(/(\d+(?:[.,]\d+)?)\s*(c
 /** Quantas palavras de verdade os dois nomes dividem. */
 export const emComum = (a: string, b: string): number => { const x = cheias(a); return [...cheias(b)].filter((p) => x.has(p)).length; };
 
+/** É o mesmo tipo de produto, de qualquer tamanho? */
+export function mesmoTipo(titulo: string, nome: string): boolean {
+  const comuns = emComum(titulo, nome);
+  return comuns >= 3 && comuns >= cheias(nome).size / 2;
+}
 /** É o mesmo produto, vendido por outra loja? O número no nome manda: coador 103 não é o 104. */
 export function ehParecido(titulo: string, nome: string): boolean {
-  const a = cheias(titulo), b = cheias(nome), nossas = medidas(titulo), deles = medidas(nome), comuns = emComum(titulo, nome);
-  return a.size > 0 && comuns >= 3 && comuns >= b.size / 2 && nossas.every((x) => deles.some((y) => x.n === y.n && (x.u === y.u || !x.u || !y.u)));
+  const deles = medidas(nome);
+  return mesmoTipo(titulo, nome) && medidas(titulo).every((x) => deles.some((y) => x.n === y.n && (x.u === y.u || !x.u || !y.u)));
 }
 
 const chaveDoValor = (v: string) => { const m = lerMedida(v); return m ? (EM_CM[m.unidade] ? `${br(m.numero * EM_CM[m.unidade])}cm` : `${br(m.numero)}${m.unidade}`) : [...cheias(v), ...medidas(v).map((x) => x.n)].sort().join(" "); };
@@ -182,7 +201,8 @@ export function acharDados(perguntas: readonly Pergunta[], fontes: readonly Font
       const valor = responder(p, f.atributos);
       if (valor) return { valor, origem, aproximado: false, fonte: f.nome, ...(f.link ? { link: f.link } : {}) };
     }
-    const parecido = maisComum(fontes.filter((f) => f.origem === "parecidos").flatMap((fonte) => { const valor = responder(p, fonte.atributos); return valor && (!pedePeso || pesoCabe(valor, fonte)) ? [{ valor, fonte }] : []; }));
+    const deParecidos = fontes.filter((f) => f.origem === "parecidos" && (!f.outroTamanho || naoMudaComOTamanho(p))).flatMap((fonte) => { const valor = responder(p, fonte.atributos); return valor && (!pedePeso || pesoCabe(valor, fonte)) ? [{ valor, fonte }] : []; });
+    const parecido = maisComum(deParecidos.filter((x) => !x.fonte.outroTamanho)) ?? maisComum(deParecidos);
     if (parecido) return parecido;
     const peso = pacote ? responder(p, pacote.atributos) : "";
     return peso ? { valor: `${peso} com a embalagem`, origem: "pacote" as const, aproximado: true, fonte: pacote!.nome } : null;
@@ -228,7 +248,7 @@ export function lerDadosDaDescricao(bruto: unknown, perguntas: number): DadosDaD
   if (!(Number(b.em) > 0) || dados.length !== perguntas) return null;
   const fontes = lista(b.fontes).flatMap((f): FonteDeDados[] => {
     const x = registro(f), origem = String(x.origem), link = linkSeguro(x.link);
-    return ORIGENS.has(origem) && origem !== "internet" ? [{ origem: origem as FonteDeDados["origem"], nome: texto(x.nome, 160), ...(link ? { link } : {}), atributos: lista(x.atributos).map((a) => ({ nome: texto(registro(a).nome, 80), valor: texto(registro(a).valor, 160) })) }] : [];
+    return ORIGENS.has(origem) && origem !== "internet" ? [{ origem: origem as FonteDeDados["origem"], nome: texto(x.nome, 160), ...(link ? { link } : {}), ...(x.outroTamanho === true ? { outroTamanho: true } : {}), atributos: lista(x.atributos).map((a) => ({ nome: texto(registro(a).nome, 80), valor: texto(registro(a).valor, 160) })) }] : [];
   });
   return { em: Number(b.em), por: texto(b.por, 120), dados: dados.map(lerDado), fontes, vistos: lista(b.vistos).map((x) => texto(x, 160)).filter(Boolean), pesquisado: Number(b.pesquisado) || 0 };
 }

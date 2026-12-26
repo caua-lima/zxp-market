@@ -4,12 +4,13 @@ import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 /** Um Mercado Livre de mentira: anúncios, produtos do catálogo e a busca. */
 type Item = { titulo: string; atributos?: Record<string, string>; pacote?: string; texto?: string; catalogo?: string; codigo?: string };
 let itens: Record<string, Item> = {}, produtos: Record<string, { nome: string; atributos?: Record<string, string>; texto?: string; codigo?: string }> = {}, fora = false;
-const pedidos: string[] = [];
+const pedidos: string[] = [], buscas: string[] = [];
 const comoML = (a: Record<string, string> = {}) => Object.entries(a).map(([name, value_name], i) => ({ id: `A${i}`, name, value_name }));
 vi.mock("./fetch-ml", () => ({
   fetchML: async (url: string, init: RequestInit) => {
     const u = new URL(url);
     pedidos.push(`${init.method ?? "GET"} ${u.pathname}`);
+    if (u.pathname === "/products/search") buscas.push(`${u.searchParams.get("q") ?? "código"}${u.searchParams.get("domain_id") ? " | na categoria" : ""}`);
     if (fora) return Response.json({}, { status: 500 });
     if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").filter((id) => itens[id]).map((id) => ({ status_code: 200, body: { id, title: itens[id].titulo, permalink: `http://produto/${id}`, domain_id: "MLB-X", catalog_product_id: itens[id].catalogo ?? null, attributes: [...comoML(itens[id].atributos), ...(itens[id].pacote ? [{ id: "SELLER_PACKAGE_WEIGHT", name: "Peso da embalagem", value_name: itens[id].pacote }] : []), ...(itens[id].codigo ? [{ id: "GTIN", name: "Código universal de produto", value_name: itens[id].codigo }] : []), { id: "SELLER_SKU", name: "SKU", value_name: "COADOR-1" }] } })));
     if (u.pathname === "/products/search") return Response.json({ results: Object.entries(produtos).filter(([, p]) => !u.searchParams.get("product_identifier") || p.codigo === u.searchParams.get("product_identifier")).map(([id, p]) => ({ id, name: p.nome, attributes: comoML(p.atributos) })) });
@@ -31,7 +32,7 @@ let banco = bancoDeMemoria({});
 const procurar = (irmaos: string[] = []) => procurarDados(banco.db, { mlbs: ["MLB1"], irmaos, texto: TEXTO, por: "dono@x.com", agora: 100 });
 const valores = (d: { dados: ({ valor: string; origem: string } | null)[] }) => d.dados.map((x) => (x ? `${x.origem}: ${x.valor}` : null));
 
-beforeEach(() => { pedidos.length = 0; fora = false; banco = bancoDeMemoria({}); token.mockResolvedValue("T"); produtos = {}; itens = { MLB1: { titulo: TITULO, atributos: { Material: "Aço inoxidável" }, pacote: "350 g" } }; });
+beforeEach(() => { pedidos.length = 0; buscas.length = 0; fora = false; banco = bancoDeMemoria({}); token.mockResolvedValue("T"); produtos = {}; itens = { MLB1: { titulo: TITULO, atributos: { Material: "Aço inoxidável" }, pacote: "350 g" } }; });
 
 describe("procurar os dados que faltam", () => {
   it("a ficha e os outros anúncios do produto respondem primeiro, sem ir atrás de parecidos", async () => {
@@ -50,10 +51,11 @@ describe("procurar os dados que faltam", () => {
     const d = await procurar();
     expect(valores(d)).toEqual(["ficha: Aço inoxidável", "parecidos: 9,5 cm", "pacote: 350 g com a embalagem"]);
     expect(d.dados[1]).toMatchObject({ aproximado: true, fonte: "2 produtos parecidos", link: "https://www.mercadolivre.com.br/p/MLB901" });
-    // O 103 e a cafeteira nem entram na conta.
-    expect(d.fontes.filter((f) => f.origem === "parecidos").map((f) => f.nome)).toEqual(["Coador Café Inox 104 Dourado", "Coador Café Inox 104 Prata"]);
+    // O 103 vai marcado, porque a altura dele é outra. A cafeteira nem entra.
+    expect(d.fontes.filter((f) => f.origem === "parecidos").map((f) => [f.nome, f.outroTamanho])).toEqual([["Coador Café Inox 104 Dourado", undefined], ["Coador Café Inox 104 Prata", undefined], ["Coador Café Inox 103", true]]);
+    expect(buscas).toEqual([`${TITULO} | na categoria`, "Filtro Coador Café Inox 104 | na categoria", "Filtro Coador Café Inox 104"]);
     expect(pedidos.every((p) => p.startsWith("GET "))).toBe(true);
-    expect(pedidos.length).toBeLessThanOrEqual(12);
+    expect(pedidos.length).toBeLessThanOrEqual(13);
   });
   it("o código de barras acha o mesmo produto; se o nome não bate, não é ele", async () => {
     itens.MLB1.codigo = "7890000000017";

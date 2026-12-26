@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { acharDados, ehParecido, emComum, lerDadosDaDescricao, linhasComoFicha, linkSeguro, semDados, type AtributoLido, type DadosDaDescricao, type FonteDeDados } from "@/lib/domain/anuncio/achar-dados";
+import { acharDados, ehParecido, emComum, lerDadosDaDescricao, linhasComoFicha, linkSeguro, mesmoTipo, semDados, type AtributoLido, type DadosDaDescricao, type FonteDeDados } from "@/lib/domain/anuncio/achar-dados";
 import { perguntasDasLacunas, type Pergunta } from "@/lib/domain/anuncio/dados-que-faltam";
 import { lacunasDaDescricao } from "@/lib/domain/anuncio/descricao";
 import { palavrasDe, PALAVRAS_SOLTAS, semAcento } from "@/lib/domain/anuncio/palavras";
@@ -14,7 +14,7 @@ import { abrirToken, COLECAO, lerTexto, marcaDe } from "./no-ar";
  * catálogo (pela ligação do anúncio ou pelo código de barras) e os parecidos de
  * outras lojas. Só leitura.
  *
- * São no máximo umas doze chamadas, quando o dono abre a correção, e uma vez por
+ * São no máximo umas treze chamadas, quando o dono abre a correção, e uma vez por
  * texto: o resultado fica em `anuncios_no_ar/dados_{marca}`.
  */
 
@@ -51,15 +51,26 @@ async function buscarProdutos(token: string, busca: Record<string, string>, vist
   return achados;
 }
 
-/** O nome do anúncio inteiro acha pouca coisa: sem resposta, procura só pelas primeiras palavras. */
-async function parecidos(token: string, titulo: string, dominio: string, menos: ReadonlySet<string>, vistos: Set<string>): Promise<Bruto[]> {
-  const palavras = palavrasDe(titulo).filter((p) => !PALAVRAS_SOLTAS.has(semAcento(p)));
-  const achados = new Map<string, Bruto>();
-  for (const q of new Set([titulo, palavras.slice(0, 5).join(" ")])) {
-    for (const p of await buscarProdutos(token, { q, ...(dominio ? { domain_id: dominio } : {}) }, vistos)) if (!menos.has(String(p.id)) && ehParecido(titulo, String(p.name))) achados.set(String(p.id), p);
-    if (achados.size >= 3) break;
+type Parecido = { produto: Bruto; outroTamanho: boolean };
+/**
+ * O nome do anúncio inteiro acha pouca coisa: sem resposta, procura só pelas
+ * primeiras palavras. E a última busca é em todas as categorias, porque anúncio
+ * na categoria errada não acharia nenhum igual a ele.
+ */
+async function parecidos(token: string, titulo: string, dominio: string, menos: ReadonlySet<string>, vistos: Set<string>): Promise<Parecido[]> {
+  const curto = palavrasDe(titulo).filter((p) => !PALAVRAS_SOLTAS.has(semAcento(p))).slice(0, 5).join(" ");
+  const iguais = new Map<string, Parecido>(), outros = new Map<string, Parecido>();
+  const naCategoria: Record<string, string> = dominio ? { domain_id: dominio } : {}, buscas = [{ q: titulo, ...naCategoria }, ...(dominio ? [{ q: curto, ...naCategoria }] : []), { q: curto }];
+  for (const busca of buscas) {
+    for (const p of await buscarProdutos(token, busca, vistos)) {
+      const id = String(p.id), nome = String(p.name);
+      if (menos.has(id)) continue;
+      if (ehParecido(titulo, nome)) iguais.set(id, { produto: p, outroTamanho: false });
+      else if (mesmoTipo(titulo, nome)) outros.set(id, { produto: p, outroTamanho: true });
+    }
+    if (iguais.size >= 3) break;
   }
-  return [...achados.values()].slice(0, MAX_PARECIDOS);
+  return [...iguais.values(), ...outros.values()].slice(0, MAX_PARECIDOS);
 }
 
 /** Tudo que o ML sabe deste produto e dos parecidos. O que não responder fica de fora: é uma ajuda, não uma trava. */
@@ -93,8 +104,8 @@ async function lerFontes(token: string, mlbs: readonly string[], irmaos: readonl
   if (primeiro && faltam()) {
     const lidos = await parecidos(token, titulo, String(primeiro.domain_id ?? ""), new Set(doCatalogo), vistos);
     // A busca já traz a ficha. O texto do produto, que costuma ter o resto das medidas, só vem abrindo cada um.
-    const abertos = await Promise.all(lidos.slice(0, 3).map((p) => produto(token, String(p.id))));
-    for (const [i, p] of lidos.entries()) fontes.push({ origem: "parecidos", nome: String(p.name ?? ""), ...comLink(paginaDoProduto(p.id)), atributos: abertos[i] ? fichaDoProduto(abertos[i]) : lerAtributos(p.attributes) });
+    const abertos = await Promise.all(lidos.slice(0, 3).map(({ produto: p }) => produto(token, String(p.id))));
+    for (const [i, { produto: p, outroTamanho }] of lidos.entries()) fontes.push({ origem: "parecidos", nome: String(p.name ?? ""), ...comLink(paginaDoProduto(p.id)), ...(outroTamanho ? { outroTamanho } : {}), atributos: abertos[i] ? fichaDoProduto(abertos[i]) : lerAtributos(p.attributes) });
   }
   return { fontes, vistos: [...vistos].slice(0, 40) };
 }
