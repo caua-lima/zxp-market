@@ -1,0 +1,30 @@
+/* Passo Publicar: onde vender, prévia e o que fazer depois. */
+.canais{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px}
+.canal{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--border-field);border-radius:12px;background:var(--bg);cursor:pointer}
+.canal[data-marcado]{border-color:var(--brand);background:var(--brand-soft)}
+.canal:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.canal input,.conferi input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--brand)}
+.canal b{display:block;font-size:.95rem;line-height:1.35}
+.canal small{display:block;margin-top:2px;font-size:.8rem;line-height:1.45;color:var(--muted)}
+
+.previa{display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px;align-items:start}
+.capa{padding:0;width:100%;aspect-ratio:1200/1540;border:1px solid var(--border);border-radius:10px;background:#fff;color:#3b4a60;overflow:hidden;cursor:pointer;font:inherit;font-size:.8rem}
+.capa img{width:100%;height:100%;object-fit:contain;display:block}
+.capa:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.previaTexto{display:flex;flex-direction:column;gap:8px;min-width:0}
+.previaTexto > b{font-size:1rem;line-height:1.4;overflow-wrap:anywhere}
+.valor{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-family:var(--font-display);font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+.valor s{font-size:.9rem;font-weight:500;color:var(--muted)}
+.valor em{font-family:var(--font-body);font-style:normal;font-size:.8rem;font-weight:650;color:var(--success)}
+.descricao{margin:0;max-height:420px;overflow:auto;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);font-family:inherit;font-size:.87rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.conferi{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--border-field);border-radius:12px;font-size:.92rem;line-height:1.5;cursor:pointer}
+.conferi:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+
+.publicados{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.publicados > li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.noArTexto{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px;font-size:.92rem;line-height:1.4;overflow-wrap:anywhere}
+.noArTexto small{font-size:.8rem;color:var(--muted)}
+.avisos{flex:1 1 100%}
+.depois{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:.92rem;line-height:1.55}
+@media(max-width:420px){.previa{grid-template-columns:88px minmax(0,1fr)}}

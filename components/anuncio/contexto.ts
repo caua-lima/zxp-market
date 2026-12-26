@@ -26,6 +26,8 @@ export type Montagem = {
   mudar: (m: PedidoDeMudanca) => void;
   mudarProduto: (campos: Partial<ProdutoDoRascunho>) => void;
   irPara: (p: Passo) => void;
+  /** Começa outro anúncio igual a este, pra outra cor ou sabor. */
+  duplicar: () => void;
   /** Abre a janela de ligar o automático. Só o dono tem. */
   ligarIA?: () => void;
 };
