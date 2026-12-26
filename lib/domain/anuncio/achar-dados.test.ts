@@ -64,6 +64,11 @@ describe("de onde veio", () => {
   it("cada parecido dizendo uma coisa: nenhum serve", () => {
     expect(acharDados(p, [fonte("parecidos", { Peso: "1 g" }), fonte("parecidos", { Peso: "100 g" }), fonte("parecidos", { Peso: "320 g" })])).toEqual([null]);
   });
+  it("o que está no parêntese só explica, e o mesmo material dito de outro jeito é o mesmo", () => {
+    const b = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]"), saco = (a: Record<string, string>, nome: string) => fonte("parecidos", a, nome);
+    expect(acharDados(b, [saco({ Material: "Nylon Poli (plástico resistente)", Espessura: "12 micras (0,12 mm)" }, "Saco A Vácuo"), saco({ Material: "nylon e polietileno", Espessura: "120 micras" }, "Saco A Vácuo Liso")]).map((d) => [d?.valor, d?.fonte])).toEqual([["Nylon e polietileno", "2 produtos parecidos"], ["120 micras", "2 produtos parecidos"]]);
+    expect(["Inox", "Aço inox (304)", "Aço inox 304", "Metal, plástico"].map((Material) => valores(pede("- Material: [CONFIRMAR: material]"), fonte("ficha", { Material }))[0])).toEqual(["Aço inoxidável", "Aço inoxidável", "Aço inox 304", "Metal, plástico"]);
+  });
   it("o mesmo produto em outro tamanho responde material e espessura, e só isso", () => {
     const b = pede("- Material: [CONFIRMAR: material]\n- Espessura: [CONFIRMAR: espessura em micras]\n- Peso: [CONFIRMAR: peso]");
     const outra: FonteDeDados = { ...fonte("parecidos", { Material: "Nylon e polietileno", Espessura: "0.12 mm", Peso: "400 g" }, "Bobina 30 cm"), outroTamanho: true };

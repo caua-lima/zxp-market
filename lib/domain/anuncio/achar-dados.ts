@@ -59,13 +59,24 @@ function micrasDe(a: AtributoLido, m: Medida | null, aVacuo: boolean): Medida | 
   return numero >= 10 && numero <= 2_000 ? { numero, unidade: "micras" } : null;
 }
 
+/** Do mais inteiro pro mais curto: "nylon poli" é um material só. */
+const MATERIAIS: readonly [RegExp, string][] = [
+  [/\bnylon (?:e )?poli(?:etileno)?\b/, "Nylon e polietileno"], [/\b(?:aco )?inox(?:idavel)?\b/, "Aço inoxidável"], [/\baluminio\b/, "Alumínio"], [/\bsilicone\b/, "Silicone"],
+  [/\bpolipropileno\b/, "Polipropileno"], [/\bpolietileno\b/, "Polietileno"], [/\balgodao\b/, "Algodão"], [/\bbambu\b/, "Bambu"], [/\bmadeira\b/, "Madeira"],
+  [/\bceramica\b/, "Cerâmica"], [/\bporcelana\b/, "Porcelana"], [/\bvidro\b/, "Vidro"], [/\bacrilico\b/, "Acrílico"], [/\bpvc\b/, "PVC"], [/\bmdf\b/, "MDF"], [/\bcouro\b/, "Couro"],
+];
+
+/** O mesmo material dito de outro jeito tem que contar como igual: "Nylon Poli" é nylon e polietileno. */
+const materialDe = (v: string): string => { const s = simples(v); return MATERIAIS.find(([re]) => s.match(re)?.[0] === s)?.[1] ?? ""; };
+
 /** O valor de um campo, limpo. Vazio quando a ficha só diz "não se aplica" ou zero. */
 export function valorDe(a: AtributoLido, emMicras = false, aVacuo = false): string {
   const v = a.valor.replace(/\s+/g, " ").trim();
   if (!v || v === "-1" || SEM_VALOR.test(simples(v))) return "";
-  const lida = lerMedida(v), m = emMicras ? micrasDe(a, lida, aVacuo) : lida;
+  // Em "12 micras (0,12 mm)" e "Nylon Poli (plástico resistente)", o parêntese só explica.
+  const curto = v.replace(/\s*\([^()]*\)$/, ""), lida = lerMedida(curto), m = emMicras ? micrasDe(a, lida, aVacuo) : lida;
   if (emMicras) return m ? escrever(m) : "";
-  return m ? (m.numero > 0 ? escrever(m) : "") : v.slice(0, 110);
+  return m ? (m.numero > 0 ? escrever(m) : "") : (/^(?:materia(?:l|is)|composicao)\b/.test(simples(a.nome)) && materialDe(curto)) || v.slice(0, 110);
 }
 
 /** As linhas "Rótulo: valor" de uma descrição, como se fossem ficha. Pergunta e resposta não contam. */
@@ -75,13 +86,6 @@ export function linhasComoFicha(texto: unknown): AtributoLido[] {
     return m && !/\[|https?:/i.test(m[2]) ? [{ nome: m[1].trim(), valor: m[2].replace(/[.;]$/, "").trim() }] : [];
   });
 }
-
-/** Do mais inteiro pro mais curto: "nylon poli" é um material só. */
-const MATERIAIS: readonly [RegExp, string][] = [
-  [/\bnylon (?:e )?poli(?:etileno)?\b/, "Nylon e polietileno"], [/\b(?:aco )?inox(?:idavel)?\b/, "Aço inoxidável"], [/\baluminio\b/, "Alumínio"], [/\bsilicone\b/, "Silicone"],
-  [/\bpolipropileno\b/, "Polipropileno"], [/\bpolietileno\b/, "Polietileno"], [/\balgodao\b/, "Algodão"], [/\bbambu\b/, "Bambu"], [/\bmadeira\b/, "Madeira"],
-  [/\bceramica\b/, "Cerâmica"], [/\bporcelana\b/, "Porcelana"], [/\bvidro\b/, "Vidro"], [/\bacrilico\b/, "Acrílico"], [/\bpvc\b/, "PVC"], [/\bmdf\b/, "MDF"], [/\bcouro\b/, "Couro"],
-];
 
 /** O nome também é ficha: "Embalagem Nylon Poli Lisa 0,12mm" diz o material e a espessura. */
 export function fichaDoNome(nome: string): AtributoLido[] {
@@ -258,7 +262,7 @@ export function origemEmPalavras(d: DadoAchado): string {
 // ── o que fica guardado ─────────────────────────────────────────────────
 
 /** Sobe quando o jeito de procurar muda: o que foi achado com o de antes é procurado de novo. */
-export const REGRA_DA_BUSCA = 4;
+export const REGRA_DA_BUSCA = 5;
 const TRES_DIAS = 3 * 24 * 3600_000;
 
 /** Guardado por texto: abrir o mesmo anúncio de novo não procura outra vez. `dados` segue a ordem das perguntas. */
