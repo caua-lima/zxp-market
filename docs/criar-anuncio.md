@@ -49,6 +49,24 @@ duas mostram o mesmo componente (`components/tabs/CriarAnuncioTab.tsx`).
 A mesma conferência (`conferencia.ts`) roda na tela e de novo no servidor, antes de
 marcar como pronto e antes de publicar.
 
+## A ficha que se preenche sozinha
+
+Quem cadastra não sabe de cabeça a espessura nem se o saco tem válvula. Ao escolher a
+categoria, o Dash vê o que produtos parecidos dizem no Mercado Livre e deixa as
+respostas prontas (`ficha-de-parecidos.ts`). Elas esperam confirmação como qualquer
+outra, dizem de onde vieram, e um botão confirma todas de uma vez.
+
+- Vale o que pelo menos dois produtos parecidos dizem igual, e que seja o dobro de
+  qualquer outra resposta. Com o mesmo código de barras, um basta.
+- Marca, cor, tamanho, modelo, quantidade por pacote e registro nunca vêm de outro
+  produto. De outro tamanho, ou de um kit, só vem o que não muda com a medida.
+- Medida que veio de um parecido leva "aprox." na descrição e na imagem. Na ficha do ML
+  vai só o número. Quem mediu digita por cima, e aí sai sem (`valorNoTexto`).
+- São no máximo quatro leituras no ML por produto, e a resposta fica um dia no
+  navegador. Só procura de novo se mudar o nome, a categoria ou o código de barras.
+
+Não precisa da chave da OpenAI.
+
 ## Os dois caminhos da IA
 
 O pedido e a leitura da resposta são os mesmos nos dois (`pedidos.ts`, `ia.ts`).
@@ -146,6 +164,7 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 | O que cada imagem mostra, o estilo e as travas do pedido | `lib/domain/anuncio/imagens.ts` |
 | As seções da descrição e a correção automática | `lib/domain/anuncio/descricao.ts` |
 | Onde procurar um dado que falta e o que é o mesmo dado com outro nome | `achar-dados.ts` e `lib/ml/dados-que-faltam.ts` |
+| O que pode vir da ficha de produtos parecidos num anúncio novo | `lib/domain/anuncio/ficha-de-parecidos.ts` |
 | O pedido da pesquisa na internet e o que ela pode trazer | `lib/domain/anuncio/pesquisa-web.ts` |
 | Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
 | O que é promessa de saúde | `lib/domain/anuncio/saude.ts` |
