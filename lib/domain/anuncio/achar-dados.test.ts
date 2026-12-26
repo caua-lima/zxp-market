@@ -158,6 +158,6 @@ describe("o que fica guardado", () => {
     expect(juntarPesquisa([{ ...dado("parecidos", true), fonte: "Varal X" }], [novo])[0]?.valor).toBe("80 g");
   });
   it("diz de onde veio cada um", () => {
-    expect([dado("parecidos", true), { ...dado("parecidos", true), fonte: "Varal X" }, { ...dado("internet", true), fonte: "loja.com.br" }].map(origemEmPalavras)).toEqual(["Igual em 2 produtos parecidos no Mercado Livre", "De um produto parecido: Varal X", "De um produto parecido, em loja.com.br"]);
+    expect([dado("parecidos", true), { ...dado("parecidos", true), fonte: "Varal X" }, { ...dado("internet", true), fonte: "loja.com.br" }, { ...dado("internet"), fonte: "produto.mercadolivre.com.br" }].map(origemEmPalavras)).toEqual(["Igual em 2 produtos parecidos no Mercado Livre", "De um produto parecido: Varal X", "De um produto parecido, em loja.com.br", "Do mesmo produto, no Mercado Livre"]);
   });
 });

@@ -249,7 +249,7 @@ export function origemEmPalavras(d: DadoAchado): string {
   if (d.origem === "loja") return `De outro anúncio seu: ${d.fonte}`;
   if (d.origem === "catalogo") return "Do catálogo do Mercado Livre";
   if (d.origem === "pacote") return "O peso do pacote cadastrado no anúncio";
-  if (d.origem === "internet") return `${d.aproximado ? "De um produto parecido" : "Do mesmo produto"}, em ${d.fonte}`;
+  if (d.origem === "internet") return `${d.aproximado ? "De um produto parecido" : "Do mesmo produto"}, ${/(?:^|\.)mercadolivre\.com/.test(d.fonte) ? "no Mercado Livre" : `em ${d.fonte}`}`;
   return VARIOS.test(d.fonte) ? `Igual em ${d.fonte} no Mercado Livre` : `De um produto parecido: ${d.fonte}`;
 }
 
