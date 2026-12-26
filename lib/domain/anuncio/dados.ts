@@ -1,3 +1,4 @@
+import { ehPaginaDeBusca, linkSeguro } from "./achar-dados";
 import { mesmasPalavras, semAcento } from "./palavras";
 import { siglaDaUnidade } from "./unidades";
 
@@ -14,11 +15,11 @@ import { siglaDaUnidade } from "./unidades";
 
 /** "nao_se_aplica" vai pro ML como N/A: ficha completa conta pontos de qualidade. */
 export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_aplica";
-export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao" | "parecidos" | "catalogo" | "nome";
+export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao" | "parecidos" | "catalogo" | "nome" | "internet";
 
 const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
   pessoa: "informado por você", foto: "visto na foto", fornecedor: "do que você escreveu", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
-  parecidos: "de produtos parecidos", catalogo: "do catálogo do Mercado Livre", nome: "do nome do produto",
+  parecidos: "de produtos parecidos", catalogo: "do catálogo do Mercado Livre", nome: "do nome do produto", internet: "da internet",
 };
 
 export type DadoDoProduto = {
@@ -33,6 +34,10 @@ export type DadoDoProduto = {
   opcoes?: string[];
   /** De onde a IA tirou: "escrito no rótulo", "parece alumínio escovado". */
   porque?: string;
+  /** A página onde o valor da internet está escrito. Da internet, só entra com ela. */
+  link?: string;
+  /** A página é de um produto parecido, e não do mesmo. */
+  aproximado?: true;
 };
 
 /** "visto na foto: escrito no rótulo". O motivo que só repete a origem não aparece duas vezes. */
@@ -46,15 +51,15 @@ export function deOndeVeio(d: Pick<DadoDoProduto, "origem" | "porque">): string 
  * "aprox.": aceitar a sugestão não é ter medido o seu, e número errado volta como
  * devolução. Quem mediu digita por cima, e aí sai sem.
  */
-export const valorNoTexto = (d: Pick<DadoDoProduto, "origem" | "valor">): string => (d.origem === "parecidos" && /^\d+(?:[.,]\d+)?\s*[\p{L}"%°]/u.test(d.valor) ? `aprox. ${d.valor}` : d.valor);
+export const valorNoTexto = (d: Pick<DadoDoProduto, "origem" | "valor" | "aproximado">): string => ((d.origem === "parecidos" || d.aproximado) && /^\d+(?:[.,]\d+)?\s*[\p{L}"%°]/u.test(d.valor) ? `aprox. ${d.valor}` : d.valor);
 
 export const MAX_DADOS = 80;
 const corta = (t: unknown, n: number) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const SITUACOES: readonly SituacaoDoDado[] = ["confirmado", "a_confirmar", "nao_sei", "nao_se_aplica"];
-const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao", "parecidos", "catalogo", "nome"];
+const ORIGENS: readonly OrigemDoDado[] = ["pessoa", "foto", "fornecedor", "anuncio", "suposicao", "parecidos", "catalogo", "nome", "internet"];
 
-/** O que o Dash respondeu sozinho, sem IA: o nome do produto e as fichas do Mercado Livre. */
-export const VEIO_PRONTO: ReadonlySet<OrigemDoDado> = new Set<OrigemDoDado>(["nome", "catalogo", "parecidos"]);
+/** O que chegou com fonte pra conferir: o nome do produto, as fichas do Mercado Livre e as páginas da internet. */
+export const VEIO_PRONTO: ReadonlySet<OrigemDoDado> = new Set<OrigemDoDado>(["nome", "catalogo", "parecidos", "internet"]);
 
 const chaveDoDado = (d: { nome?: unknown; atributo?: unknown }) => (d.atributo ? `atributo:${String(d.atributo).toUpperCase()}` : `nome:${semAcento(d.nome).replace(/[^a-z0-9]+/g, " ").trim()}`);
 
@@ -73,14 +78,17 @@ export function lerDados(bruto: unknown): DadoDoProduto[] {
     vistos.add(chave);
     const pedida = SITUACOES.includes(b.situacao as SituacaoDoDado) ? (b.situacao as SituacaoDoDado) : "a_confirmar";
     const opcoes = Array.isArray(b.opcoes) ? [...new Set((b.opcoes as unknown[]).map((o) => corta(o, 80)).filter(Boolean))].slice(0, 6) : [];
-    const porque = corta(b.porque, 160);
+    const porque = corta(b.porque, 160), dita = ORIGENS.includes(b.origem as OrigemDoDado) ? (b.origem as OrigemDoDado) : "pessoa";
+    const link = dita === "internet" ? linkSeguro(b.link) : "", temPagina = Boolean(link) && !ehPaginaDeBusca(link);
     saida.push({
       id: corta(b.id, 80) || chave.replace(/[^\w:]+/g, "-"),
       nome, valor,
       // Confirmar "vazio" não quer dizer nada: volta a ser pergunta.
       situacao: pedida === "confirmado" && !valor ? "a_confirmar" : pedida,
-      origem: ORIGENS.includes(b.origem as OrigemDoDado) ? (b.origem as OrigemDoDado) : "pessoa",
+      // "Da internet" sem a página é palpite.
+      origem: dita === "internet" && !temPagina ? "suposicao" : dita,
       ...(atributo ? { atributo } : {}), ...(opcoes.length ? { opcoes } : {}), ...(porque ? { porque } : {}),
+      ...(temPagina ? { link, ...(b.aproximado === true ? { aproximado: true as const } : {}) } : {}),
     });
     if (saida.length >= MAX_DADOS) break;
   }
@@ -126,6 +134,7 @@ export function responder(dados: readonly DadoDoProduto[], alvo: { id?: string; 
     id: antes?.id ?? (alvo.atributo ? `atributo:${alvo.atributo}` : `nome:${semAcento(alvo.nome).replace(/[^a-z0-9]+/g, "-")}`), nome: antes?.nome ?? alvo.nome, valor, situacao,
     origem: mexeu || !antes ? "pessoa" : antes.origem,
     ...(antes?.atributo ?? alvo.atributo ? { atributo: antes?.atributo ?? alvo.atributo } : {}), ...(antes?.opcoes ? { opcoes: antes.opcoes } : {}), ...(antes?.porque && !mexeu ? { porque: antes.porque } : {}),
+    ...(antes?.link && !mexeu ? { link: antes.link } : {}), ...(antes?.aproximado && !mexeu ? { aproximado: true as const } : {}),
   };
   return antes ? dados.map((d) => (d === antes ? novo : d)) : [...dados, novo];
 }

@@ -20,6 +20,33 @@ describe("valorNoTexto", () => {
   });
 });
 
+describe("o que veio da internet", () => {
+  const daNet = { nome: "Largura", valor: "73 cm", origem: "internet", link: "https://loja.com.br/varal", aproximado: true, porque: "produto parecido, em loja.com.br" };
+  it("guarda a página, e só leva \"aprox.\" quando é de um produto parecido", () => {
+    const [d] = lerDados([daNet]), [mesmo] = lerDados([{ ...daNet, aproximado: false }]);
+    expect(d).toMatchObject({ origem: "internet", link: "https://loja.com.br/varal", aproximado: true, situacao: "a_confirmar" });
+    expect(deOndeVeio(d)).toBe("da internet: produto parecido, em loja.com.br");
+    expect([valorNoTexto(d), valorNoTexto(mesmo)]).toEqual(["aprox. 73 cm", "73 cm"]);
+  });
+  it("sem página, com link perigoso ou de busca, é palpite", () => {
+    for (const link of [undefined, "javascript:alert(1)", "https://www.google.com/search?q=varal"]) {
+      const [d] = lerDados([{ ...daNet, link }]);
+      expect(d.origem).toBe("suposicao");
+      expect(d).not.toHaveProperty("link");
+    }
+    // Só a internet tem página: o link não gruda em outra origem.
+    expect(lerDados([{ ...daNet, origem: "foto" }])[0]).not.toHaveProperty("link");
+  });
+  it("o sim guarda a página; digitar por cima apaga", () => {
+    const dados = lerDados([daNet]), alvo = { id: dados[0].id, nome: "Largura" };
+    expect(responder(dados, alvo, { situacao: "confirmado" })[0]).toMatchObject({ situacao: "confirmado", link: "https://loja.com.br/varal", aproximado: true });
+    const [meu] = responder(dados, alvo, { valor: "70 cm" });
+    expect(meu.origem).toBe("pessoa");
+    expect(valorNoTexto(meu)).toBe("70 cm");
+    expect(meu).not.toHaveProperty("link");
+  });
+});
+
 describe("lerDados", () => {
   it("normaliza, corta repetido e não aceita confirmação de valor vazio", () => {
     const d = lerDados([
