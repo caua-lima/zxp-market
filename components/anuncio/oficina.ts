@@ -1,0 +1,123 @@
+"use client";
+
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { marcarEdicao } from "@/lib/edicao-em-andamento";
+import { criarFila, type Fila } from "@/lib/domain/anuncio/fila";
+import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
+import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
+import { trabalhando } from "@/lib/domain/anuncio/rascunho";
+import { criarSalvador, NaoAdianta, type Salvador } from "@/lib/domain/anuncio/salvador";
+import { IMAGENS } from "@/lib/domain/anuncio/imagens";
+import { api, FalhaDaApi, type PodeNaTela, type Refazer } from "./api";
+
+/**
+ * A oficina de um anúncio aberto: o que está na tela, o que falta salvar e o que
+ * a IA está fazendo.
+ *
+ * Fica fora dos componentes: voltar pra lista ou trocar de passo não derruba
+ * uma imagem que está saindo, e reabrir o anúncio acha tudo no lugar.
+ */
+
+export type Falha = { texto: string; codigo: string };
+/** "ler_fotos", "escrever", "titulos", "imagens:3" (o roteiro da imagem 3). */
+export type TarefaDeTexto = string;
+export const chaveDaTarefa = (r?: Refazer): TarefaDeTexto => (r ? `${r.parte}${r.imagem ? `:${r.imagem}` : ""}` : "escrever");
+
+type Andamento = { desde: Record<string, number>; falhas: Record<string, Falha> };
+export type Oficina = {
+  id: string;
+  salvador: Salvador;
+  textos: Fila<TarefaDeTexto>;
+  imagens: Fila<NumeroDaImagem>;
+  andamento: { ler: () => Andamento; assinar: (f: () => void) => () => void };
+  lerFotos: () => void;
+  escrever: (refazer?: Refazer) => void;
+  gerar: (n: NumeroDaImagem, ajuste?: string) => void;
+  /** Busca de novo no servidor. */
+  atualizar: () => Promise<void>;
+};
+
+const abertas = new Map<string, Oficina>();
+
+/** Sem crédito, sem chave ou no limite: as próximas falhariam do mesmo jeito. */
+const PARA_TUDO = new Set(["sem_chave", "chave", "credito", "limite", "verificacao", "limite_do_mes"]);
+const falhaDe = (e: unknown): Falha => (e instanceof FalhaDaApi ? { texto: e.message, codigo: e.codigo } : { texto: e instanceof Error && e.message ? e.message : "Algo deu errado. Tente de novo.", codigo: "erro" });
+
+function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
+  const id = inicial.id;
+  const salvador = criarSalvador({
+    inicial, pode,
+    enviar: (m) => api.salvar(id, m).catch((e: unknown) => { throw e instanceof FalhaDaApi && [400, 403, 404, 409].includes(e.status) ? new NaoAdianta(e.message) : e; }),
+  });
+  const textos = criarFila<TarefaDeTexto>(2), imagens = criarFila<NumeroDaImagem>(4);
+  let estado: Andamento = { desde: {}, falhas: {} };
+  const avisos = new Set<() => void>();
+  const mudarEstado = (n: Partial<Andamento>) => { estado = { ...estado, ...n }; for (const a of [...avisos]) a(); };
+  const comecou = (chave: string) => { const falhas = { ...estado.falhas }; delete falhas[chave]; mudarEstado({ desde: { ...estado.desde, [chave]: Date.now() }, falhas }); };
+  const naoDeu = (chave: string, e: unknown) => {
+    const falha = falhaDe(e);
+    if (e instanceof FalhaDaApi && e.corpo.anuncio) salvador.receber(e.corpo.anuncio as Rascunho);
+    if (PARA_TUDO.has(falha.codigo)) imagens.limpar();
+    mudarEstado({ falhas: { ...estado.falhas, [chave]: falha } });
+  };
+  const guardar = async (): Promise<void> => { if (!(await salvador.salvar())) throw new Error(salvador.ler().erro || "Não consegui salvar antes de chamar a IA. Confira a internet."); };
+
+  const texto = (chave: TarefaDeTexto, chamar: () => Promise<Rascunho>) => textos.pedir(chave, async () => {
+    comecou(chave);
+    try { await guardar(); salvador.receber(await chamar()); } catch (e) { naoDeu(chave, e); }
+  });
+  return {
+    id, salvador, textos, imagens,
+    andamento: { ler: () => estado, assinar: (f) => { avisos.add(f); return () => void avisos.delete(f); } },
+    lerFotos: () => texto("ler_fotos", () => api.ia(id, "ler_fotos")),
+    escrever: (refazer) => texto(chaveDaTarefa(refazer), () => api.ia(id, "escrever", refazer)),
+    gerar: (n, ajuste) => imagens.pedir(n, async () => {
+      comecou(`imagem:${n}`);
+      try { await guardar(); salvador.receber(await api.gerarImagem(id, n, ajuste)); } catch (e) { naoDeu(`imagem:${n}`, e); }
+    }),
+    atualizar: async () => { salvador.receber(await api.abrir(id)); },
+  };
+}
+
+/** Reaproveita a oficina que já estava aberta: ela pode ter trabalho em andamento. */
+export function abrirOficina(anuncio: Rascunho, pode: PodeNaTela): Oficina {
+  const existente = abertas.get(anuncio.id);
+  if (existente && existente.salvador.ler().situacao !== "parado") { existente.salvador.receber(anuncio); return existente; }
+  const nova = criarOficina(anuncio, pode);
+  abertas.set(anuncio.id, nova);
+  return nova;
+}
+
+export const fecharOficina = (id: string) => void abertas.delete(id);
+
+const parado = (o: Oficina) => !o.salvador.temPendencia() && !o.textos.ler().rodando.length && !o.imagens.ler().rodando.length;
+
+/** Liga a oficina na tela: redesenha quando muda e cuida de não perder nada ao sair. */
+export function useOficina(o: Oficina) {
+  const salvo = useSyncExternalStore(o.salvador.assinar, o.salvador.ler, o.salvador.ler);
+  const textos = useSyncExternalStore(o.textos.assinar, o.textos.ler, o.textos.ler);
+  const imagens = useSyncExternalStore(o.imagens.assinar, o.imagens.ler, o.imagens.ler);
+  const andamento = useSyncExternalStore(o.andamento.assinar, o.andamento.ler, o.andamento.ler);
+
+  // A atualização automática do app não recarrega a página no meio de um trabalho.
+  const ocupada = !parado(o);
+  useEffect(() => { const chave = `anuncio:${o.id}`; marcarEdicao(chave, ocupada); return () => marcarEdicao(chave, false); }, [o.id, ocupada]);
+
+  useEffect(() => {
+    const guardar = () => { if (o.salvador.temPendencia()) void o.salvador.salvar(); };
+    const aoEsconder = () => { if (document.visibilityState === "hidden") guardar(); };
+    const aoFechar = (e: BeforeUnloadEvent) => { if (o.salvador.temPendencia()) { guardar(); e.preventDefault(); } };
+    document.addEventListener("visibilitychange", aoEsconder);
+    window.addEventListener("beforeunload", aoFechar);
+    return () => { document.removeEventListener("visibilitychange", aoEsconder); window.removeEventListener("beforeunload", aoFechar); guardar(); };
+  }, [o]);
+
+  // Imagem saindo em outra tela (outra pessoa, ou esta página recarregada): pergunta de tempos em tempos.
+  const deFora = useCallback(() => IMAGENS.some((i) => trabalhando(o.salvador.ler().anuncio.imagens[i.n].trabalho, Date.now()) && !o.imagens.ler().rodando.includes(i.n)), [o]);
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === "visible" && deFora()) void o.atualizar().catch(() => {}); }, 12_000);
+    return () => clearInterval(t);
+  }, [o, deFora]);
+
+  return { anuncio: salvo.anuncio, salvo, textos, imagens, andamento };
+}
