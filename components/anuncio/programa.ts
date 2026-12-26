@@ -31,10 +31,9 @@ async function permissao(): Promise<PermissionState | "sem_regra"> {
 
 let indo: Promise<void> | null = null;
 async function perguntar(clicou: boolean): Promise<void> {
-  const regra = await permissao();
-  if (regra === "denied") return mudar("bloqueado");
-  if (!clicou && regra === "prompt") return mudar("desligado");
-  if (clicou) mudar("procurando");
+  // Só a pergunta é que não pode aparecer do nada. Bloqueado, a tentativa falha calada e a permissão explica o porquê.
+  if (!clicou && (await permissao()) === "prompt") return mudar("desligado");
+  if (clicou || situacao === "desligado") mudar("procurando");
   try {
     const r = await fetch(`${PROGRAMA.endereco}/estado`, { cache: "no-store", signal: AbortSignal.timeout(clicou ? PRAZO_COM_PERGUNTA : PRAZO) }), s = lerSituacao(await r.json());
     if (clicou && s !== "fechado") lembrar(true);
@@ -85,6 +84,12 @@ export const programa = {
 
 const assinar = (f: () => void) => { deOlho.add(f); return () => void deOlho.delete(f); };
 export const usePrograma = (): SituacaoDoPrograma => useSyncExternalStore(assinar, programa.ler, () => "desligado");
+
+/** O Dash faz os textos e a pesquisa sozinho? Pelo plano ou pela chave. As imagens são só pela chave. */
+export function useAutomatico(ia: { ligada: boolean }): { automatico: boolean; plano: SituacaoDoPrograma } {
+  const plano = usePrograma();
+  return { plano, automatico: ia.ligada || plano === "ligado" };
+}
 
 /** Procura ao abrir a tela e ao voltar pra ela: a pessoa sai pra entrar no ChatGPT, volta, e já está ligado. */
 export function useProcurarPrograma(): void {

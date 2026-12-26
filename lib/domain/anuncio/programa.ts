@@ -22,6 +22,15 @@ export type SituacaoDoPrograma =
   | "bloqueado"
   | "sem_login" | "sem_plano" | "velho" | "ligado";
 
+/** Já foi ligado aqui e agora não responde: o que dizer. Quem nunca ligou não vê aviso. */
+export const AVISO_DO_PROGRAMA: Partial<Record<SituacaoDoPrograma, string>> = {
+  fechado: "O programa do ChatGPT está fechado neste computador.",
+  bloqueado: "O navegador está bloqueando o programa do ChatGPT.",
+  sem_login: "O programa do ChatGPT está sem a sua conta.",
+  sem_plano: "O programa do ChatGPT está sem permissão pra usar o seu plano.",
+  velho: "O programa do ChatGPT está desatualizado.",
+};
+
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
 /** O que respondeu na porta do programa. Outro programa qualquer conta como fechado. */

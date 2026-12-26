@@ -45,6 +45,8 @@
 .rotulo{font-size:.85rem;font-weight:650;color:var(--text);line-height:1.35}
 .rotulo em{font-style:normal;font-weight:500;color:var(--muted)}
 .ajuda{font-size:.8rem;color:var(--muted);line-height:1.45}
+.plano{margin:0;font-size:.82rem;color:var(--muted);line-height:1.45}
+.plano a{color:var(--info);text-decoration:underline;text-underline-offset:2px}
 .area{resize:vertical;min-height:96px;line-height:1.55;font-family:inherit}
 .linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .linhaCurta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}

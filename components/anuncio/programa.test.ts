@@ -43,10 +43,16 @@ describe("procurar o programa", () => {
   });
 
   it("bloqueado, fechado, sem login e outro programa na porta viram situações diferentes", async () => {
-    regra = "denied"; await programa.procurar(true); expect(programa.ler()).toBe("bloqueado");
-    regra = "sem_regra"; estado = async () => { throw new TypeError("Failed to fetch"); }; await programa.procurar(true); expect(programa.ler()).toBe("fechado");
+    regra = "denied"; estado = async () => { throw new TypeError("Failed to fetch"); }; await programa.procurar(true); expect(programa.ler()).toBe("bloqueado");
+    regra = "sem_regra"; await programa.procurar(true); expect(programa.ler()).toBe("fechado");
     estado = async () => ({ ...LIGADO, login: "sem_login" }); await programa.procurar(true); expect(programa.ler()).toBe("sem_login");
     estado = async () => ({ ola: 1 }); await programa.procurar(true); expect(programa.ler()).toBe("fechado");
+  });
+
+  it("se o programa respondeu, vale a resposta, diga a permissão o que disser", async () => {
+    regra = "denied";
+    await programa.procurar(true);
+    expect(programa.ligado()).toBe(true);
   });
 
   it("procurar e não achar não conta como ligado neste navegador", async () => {
