@@ -1,0 +1,12 @@
+/* Passo Textos: título, Modelo e a descrição como o comprador lê. */
+.opcoes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.opcoes button{width:100%;min-height:44px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--border-field);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:.9rem;line-height:1.4;text-align:left;cursor:pointer}
+.opcoes button:hover{background:var(--surface-hover);border-color:var(--brand)}
+.opcoes button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.opcoes small{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.previa{margin:0;max-height:560px;overflow:auto;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--bg);font-family:inherit;font-size:.9rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.previa:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.estrategia{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px 22px}
+.estrategia dt{font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:3px}
+.estrategia dd{margin:0;font-size:.88rem;line-height:1.55}
+.estrategia ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
