@@ -108,6 +108,13 @@ describe("um campo do produto por vez", () => {
   });
 });
 
+describe("resumir", () => {
+  it("a cor separa duas cópias na lista; a que ninguém confirmou não aparece", () => {
+    expect(resumir(lerRascunho("r1", guardado)).variacao).toBe("Preta");
+    expect(resumir(lerRascunho("r2", duplicarRascunho(lerRascunho("r1", guardado)))).variacao).toBe("");
+  });
+});
+
 describe("estaVazio", () => {
   it("só o que ninguém tocou some sem perguntar", () => {
     expect(estaVazio(lerRascunho("v", {}))).toBe(true);

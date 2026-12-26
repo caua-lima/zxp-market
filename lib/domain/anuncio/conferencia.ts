@@ -1,5 +1,6 @@
 import { avisa, bloqueia, temBloqueio, type Achado } from "./achado";
 import { BOM_ML, MINIMO_ML } from "./arquivo-imagem";
+import { igualAoOriginal, sobrasDaCopia } from "./copia";
 import { aConfirmar, confirmados, numerosSemOrigem } from "./dados";
 import { conferirDescricao, montarDescricao } from "./descricao";
 import { montarFicha, type AtributoML, type FichaDaCategoria } from "./ficha";
@@ -97,6 +98,8 @@ function conferirCanais(r: Rascunho): Achado[] {
   return achados;
 }
 
+const juntarLugares = (l: readonly string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} e ${l[l.length - 1]}`);
+
 export type Conferencia = {
   passos: Record<Passo, Achado[]>;
   textos: TextosFinais;
@@ -129,6 +132,10 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
   if (abertos.length) passos.ficha.push(avisa("ficha_a_confirmar", `${abertos.length === 1 ? "Falta 1 resposta" : `Faltam ${abertos.length} respostas`}: ${abertos.slice(0, 4).map((d) => d.nome).join(", ")}${abertos.length > 4 ? "…" : ""}. Sem resposta, o dado não entra no anúncio.`));
   if (!r.acompanha.length) passos.ficha.push(avisa("ficha_acompanha", "Diga o que vem na caixa. É das primeiras coisas que o comprador procura."));
 
+  for (const s of sobrasDaCopia(r)) {
+    const texto = `Sobrou do anúncio copiado: "${s.trecho}" ${juntarLugares(s.onde)}.${s.para ? ` Este aqui é ${s.para}.` : " Confira se vale pra este também."}`;
+    passos.textos.push(s.leve ? avisa("texto_copia", texto, s.de) : bloqueia("texto_copia", texto, s.de));
+  }
   passos.textos.push(...conferirTitulo(textos.titulo, { limite: r.categoria?.limiteTitulo }));
   if (!ficha || ficha.modelo.existe) passos.textos.push(...conferirModelo(textos.modelo, textos.titulo, ficha?.modelo.limite));
   passos.textos.push(...conferirDescricao(textos.descricao));
@@ -139,6 +146,7 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
   passos.imagens.push(...conferirImagens(r, fontes));
   if (!r.precoDefinido) passos.preco.push(bloqueia("preco_vazio", "Defina o preço."));
   passos.publicar.push(...conferirCanais(r));
+  if (igualAoOriginal(r)) passos.publicar.push(avisa("copia_igual", "Título e ficha estão iguais aos do anúncio copiado. O Mercado Livre juntaria os dois num produto só, com um estoque só. Mude a cor, o sabor ou o título."));
 
   const livre = (ids: readonly Passo[]) => !ids.some((p) => temBloqueio(passos[p]));
   return { passos, textos, podeMarcarPronto: livre(DA_EQUIPE), podePublicar: livre(PASSOS.map((p) => p.id)) };

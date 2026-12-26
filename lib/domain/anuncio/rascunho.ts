@@ -1,3 +1,4 @@
+import { lerCopia, mudaNaVariacao, type Copia } from "./copia";
 import { lerDados, type DadoDoProduto } from "./dados";
 import type { PartesDaDescricao } from "./descricao";
 import { lerPacote, type Pacote } from "./ficha";
@@ -65,6 +66,8 @@ export type Rascunho = {
   /** Sobe a cada gravação. A tela ignora resposta com número menor que o que já tem. */
   rev: number;
   situacao: SituacaoDoRascunho;
+  /** Só em anúncio duplicado: de qual veio, e a cor ou o sabor que era do outro. */
+  copia: Copia | null;
   criadoEm: number; criadoPor: string; atualizadoEm: number; atualizadoPor: string;
   /** Miniatura da primeira foto (data URL pequena), pra lista não ler imagem nenhuma. */
   miniatura: string;
@@ -197,7 +200,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
   const preco = lerPreco(b.preco);
   return {
     id, rev: Number(b.rev) || 0,
-    situacao: b.situacao === "pronto" || b.situacao === "publicado" ? b.situacao : "montando",
+    situacao: b.situacao === "pronto" || b.situacao === "publicado" ? b.situacao : "montando", copia: lerCopia(b.copia),
     criadoEm: Number(b.criadoEm) || 0, criadoPor: linha(b.criadoPor, 120), atualizadoEm: Number(b.atualizadoEm) || 0, atualizadoPor: linha(b.atualizadoPor, 120),
     miniatura: lerMiniatura(b.miniatura), produto, fotos,
     fotoPrincipal: fotos.some((f) => f.id === b.fotoPrincipal) ? String(b.fotoPrincipal) : fotos[0]?.id ?? "",
@@ -221,11 +224,12 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
 /** Quem não vê o financeiro recebe só "já tem preço" ou "ainda não". */
 export const semPreco = (r: Rascunho): Rascunho => ({ ...r, preco: null });
 
-export type ResumoDoRascunho = Pick<Rascunho, "id" | "situacao" | "atualizadoEm" | "atualizadoPor" | "miniatura"> & { nome: string; titulo: string; imagensProntas: number; mlbs: string[] };
+export type ResumoDoRascunho = Pick<Rascunho, "id" | "situacao" | "atualizadoEm" | "atualizadoPor" | "miniatura"> & { nome: string; titulo: string; /** A cor ou o sabor: é o que separa duas cópias na lista. */ variacao: string; imagensProntas: number; mlbs: string[] };
 
 export function resumir(r: Rascunho): ResumoDoRascunho {
   return {
     id: r.id, situacao: r.situacao, atualizadoEm: r.atualizadoEm, atualizadoPor: r.atualizadoPor, miniatura: r.miniatura, nome: r.produto.nome, titulo: r.titulo,
+    variacao: r.dados.filter((d) => d.situacao === "confirmado" && mudaNaVariacao(d)).map((d) => d.valor).join(", ").slice(0, 80),
     imagensProntas: IMAGENS.filter((i) => r.imagens[i.n].escolhida).length, mlbs: r.publicacoes.map((p) => p.mlb),
   };
 }
@@ -239,7 +243,7 @@ export const estaVazio = (r: Rascunho): boolean =>
 
 /** Cada chave que a tela manda → como limpar. Chave fora daqui é ignorada. */
 const SECOES: Record<string, (v: unknown) => unknown> = {
-  produto: lerProduto, miniatura: lerMiniatura, fotoPrincipal: idLimpo, categoria: lerCategoria, dados: lerDados,
+  copia: lerCopia, produto: lerProduto, miniatura: lerMiniatura, fotoPrincipal: idLimpo, categoria: lerCategoria, dados: lerDados,
   acompanha: (v) => lista(v, 15, 100), acompanhaSugerido: (v) => lista(v, 12, 100),
   codigo: (v) => { const b = obj(v); return { gtin: linha(b.gtin, 20).replace(/\D/g, ""), motivoSemGtin: linha(b.motivoSemGtin, 30) }; },
   pacote: lerPacote, garantia: lerGarantia, estrategia: lerEstrategia,
@@ -286,16 +290,17 @@ export function aplicarMudancas(r: Rascunho, bruto: unknown, pode: { preco: bool
  * Outra cor ou sabor do mesmo produto. O TÍTULO fica igual: é por ele que o ML
  * junta os anúncios na mesma página, com o seletor de cor. Fotos e imagens não
  * vêm (mostram a cor antiga), mas o roteiro delas vem. O dado que costuma mudar
- * volta a ser pergunta.
+ * volta a ser pergunta, e a resposta antiga fica em `copia` pra ser caçada nos
+ * textos.
  */
-const MUDA_NA_VARIACAO = /\b(?:cor|sabor|tamanho|voltagem|fragrancia|aroma|estampa|modelo)\b/i;
-
 export function duplicarRascunho(r: Rascunho): Bruto {
   const semImagem = Object.fromEntries(IMAGENS.map((i) => [chaveDoSlot(i.n), { roteiro: r.imagens[i.n].roteiro }]));
+  const muda = (d: DadoDoProduto) => d.situacao === "confirmado" && mudaNaVariacao(d);
   return {
+    copia: { de: r.produto.nome || r.titulo || "outro anúncio", titulo: r.titulo, antes: r.dados.filter(muda).map((d) => ({ nome: d.nome, valor: d.valor })) } satisfies Copia,
     produto: { ...r.produto, estoqueId: "", descricaoVisual: "", cores: [] },
     categoria: r.categoria,
-    dados: r.dados.map((d) => (d.situacao === "confirmado" && (MUDA_NA_VARIACAO.test(d.nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) || /^(?:COLOR|MAIN_COLOR|FLAVOR|SIZE|VOLTAGE)$/.test(d.atributo ?? "")) ? { ...d, situacao: "a_confirmar" as const } : d)),
+    dados: r.dados.map((d) => (muda(d) ? { ...d, situacao: "a_confirmar" as const } : d)),
     acompanha: r.acompanha, codigo: { gtin: "", motivoSemGtin: r.codigo.motivoSemGtin }, pacote: r.pacote, garantia: r.garantia, estrategia: r.estrategia,
     titulos: r.titulos, titulo: r.titulo, titulo2: r.titulo2, palavras: r.palavras, modeloLivre: r.modeloLivre, descricao: r.descricao, descricaoLivre: r.descricaoLivre, numerosOk: r.numerosOk,
     estilo: r.estilo, imagens: semImagem, canais: r.canais, skus: { full: "", agencias: "" },

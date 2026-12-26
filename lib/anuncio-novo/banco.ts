@@ -58,7 +58,7 @@ export async function buscarRascunho(db: Firestore, id: string): Promise<Rascunh
 /** Só os campos da lista: rascunho com estratégia e textos tem uns 20 KB, e a lista não usa. */
 export async function listarRascunhos(db: Firestore): Promise<ResumoDoRascunho[]> {
   const snap = await db.collection(COLECAO).orderBy("atualizadoEm", "desc").limit(MAX_LISTA)
-    .select("situacao", "atualizadoEm", "atualizadoPor", "miniatura", "produto.nome", "titulo", "imagens", "publicacoes").get();
+    .select("situacao", "atualizadoEm", "atualizadoPor", "miniatura", "produto.nome", "dados", "titulo", "imagens", "publicacoes").get();
   return snap.docs.map((d) => resumir(lerRascunho(d.id, d.data())));
 }
 
