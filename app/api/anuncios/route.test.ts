@@ -93,6 +93,13 @@ describe("descrições no ar", () => {
     expect(trocarDescricao.mock.calls[0][1]).toMatchObject({ mlbs: ["MLB1", "MLB2"], antes: "**Varal**", texto: "Varal dobrável", por: "owner@x.com" });
   });
 
+  it("lê a descrição e só manda pro catálogo um produto de verdade", async () => {
+    entrar("owner"); descricaoDeAgora.mockReset(); descricaoDeAgora.mockResolvedValue({ texto: "", doCatalogo: "Texto do catálogo." });
+    expect(await (await noAr.GET(req("/no-ar?id=MLB1&catalogo=MLB17"))).json()).toEqual({ texto: "", doCatalogo: "Texto do catálogo." });
+    await noAr.GET(req("/no-ar?id=MLB1&catalogo=../users/me")); await noAr.GET(req("/no-ar?id=MLB1"));
+    expect(descricaoDeAgora.mock.calls).toEqual([["MLB1", "MLB17"], ["MLB1", null], ["MLB1", null]]);
+  });
+
   it("falha do Mercado Livre chega como frase pra pessoa", async () => {
     entrar("owner"); conferirNoAr.mockRejectedValueOnce(new FalhaNoAr("O Mercado Livre não respondeu."));
     const r = await noAr.POST(req("/no-ar", "POST"));

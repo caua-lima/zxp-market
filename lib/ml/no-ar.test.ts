@@ -3,7 +3,7 @@ import { gruposPraCorrigir } from "@/lib/domain/anuncio/no-ar";
 import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 
 /** Um Mercado Livre de mentira: guarda as descrições e anota tudo que foi pedido. */
-type Anuncio = { status: "active" | "paused"; texto: string | null; full?: boolean; catalogo?: boolean };
+type Anuncio = { status: "active" | "paused"; texto: string | null; full?: boolean; catalogo?: boolean; produto?: string };
 let noML: Record<string, Anuncio> = {};
 const pedidos: string[] = [];
 let aoTrocar: (mlb: string, texto: string) => Response | Error = () => Response.json({});
@@ -12,7 +12,8 @@ vi.mock("./fetch-ml", () => ({
     const u = new URL(url), metodo = init.method ?? "GET", mlb = u.pathname.match(/^\/items\/(MLB\d+)\/description$/)?.[1];
     pedidos.push(`${metodo} ${u.pathname}`);
     if (u.pathname.endsWith("/items/search")) return Response.json({ results: Object.keys(noML).filter((id) => noML[id].status === u.searchParams.get("status")) });
-    if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").map((id) => ({ status_code: 200, body: { id, title: `Anúncio ${id}`, status: noML[id].status, permalink: "http://produto/x", thumbnail: "http://foto/x.jpg", catalog_listing: noML[id].catalogo ?? false, shipping: { logistic_type: noML[id].full ? "fulfillment" : "xd_drop_off" } } })));
+    if (u.pathname === "/items/bulk") return Response.json(u.searchParams.get("ids")!.split(",").map((id) => ({ status_code: 200, body: { id, title: `Anúncio ${id}`, status: noML[id].status, permalink: "http://produto/x", thumbnail: "http://foto/x.jpg", catalog_listing: noML[id].catalogo ?? false, catalog_product_id: noML[id].produto ?? null, shipping: { logistic_type: noML[id].full ? "fulfillment" : "xd_drop_off" } } })));
+    if (u.pathname === "/products/MLB17") return Response.json({ id: "MLB17", short_description: { type: "plaintext", content: "Texto do catálogo.\r\n" } });
     if (!mlb) return Response.json({}, { status: 404 });
     if (metodo === "GET") return noML[mlb].texto === null ? Response.json({}, { status: 500 }) : Response.json({ plain_text: noML[mlb].texto });
     const texto = (JSON.parse(String(init.body)) as { plain_text: string }).plain_text, r = aoTrocar(mlb, texto);
@@ -104,6 +105,23 @@ describe("trocar", () => {
     aoTrocar = (() => { let n = 0; return () => (n++ ? Response.json({}, { status: 201 }) : Response.json({}, { status: 404 })); })();
     expect((await trocar(["MLB4"], BOA, "")).trocas).toEqual([{ mlb: "MLB4", ok: true }]);
     expect(trocas()).toEqual(["PUT /items/MLB4/description", "POST /items/MLB4/description"]);
-    expect(await descricaoDeAgora("MLB4")).toBe(BOA);
+    expect(await descricaoDeAgora("MLB4")).toEqual({ texto: BOA, doCatalogo: "" });
+  });
+
+  it("sem descrição: parte do texto do catálogo, e depois não há pra onde voltar", async () => {
+    noML.MLB4.produto = "MLB17";
+    const c = await conferirNoAr(banco.db, DONO, 100);
+    expect(c.anuncios.find((a) => a.mlb === "MLB4")).toMatchObject({ catalogo: "MLB17", achados: [{ nivel: "avisa", codigo: "descricao_vazia" }] });
+    expect(await descricaoDeAgora("MLB4", "MLB17")).toEqual({ texto: "", doCatalogo: "Texto do catálogo." });
+    // Produto que o catálogo não acha não derruba a janela.
+    expect(await descricaoDeAgora("MLB4", "MLB18")).toEqual({ texto: "", doCatalogo: "" });
+    // Quem já tem descrição não gasta a leitura do catálogo.
+    pedidos.length = 0;
+    await descricaoDeAgora("MLB3", "MLB17");
+    expect(pedidos).toEqual(["GET /items/MLB3/description"]);
+    const r = await trocar(["MLB4"], BOA, "");
+    expect(r.conferencia!.anuncios.find((a) => a.mlb === "MLB4")?.trocada).toEqual({ em: 200, por: DONO, semAntes: true });
+    await expect(voltarDescricao(banco.db, { mlb: "MLB4", por: DONO, agora: 300 })).rejects.toThrow("não tinha descrição");
+    expect(noML.MLB4.texto).toBe(BOA);
   });
 });

@@ -103,7 +103,8 @@ export const api = {
   /** As descrições dos anúncios que já vendem. Só `trocar` e `voltar` mexem no Mercado Livre. */
   noAr: {
     conferir: () => { esquecerLista(); return chamar<{ conferencia: ConferenciaNoAr }>("/no-ar", { method: "POST" }).then((r) => r.conferencia); },
-    ler: (mlb: string) => chamar<{ texto: string }>(`/no-ar${q({ id: mlb })}`).then((r) => r.texto),
+    /** O texto que está no ar. Sem nenhum, vem o que o catálogo do Mercado Livre usa no produto. */
+    ler: (mlb: string, catalogo: string | null) => chamar<{ texto: string; doCatalogo: string }>(`/no-ar${q({ id: mlb, ...(catalogo ? { catalogo } : {}) })}`),
     trocar: (ids: readonly string[], antes: string, texto: string) => { esquecerLista(); return chamar<SaidaDaTroca>("/no-ar", json("PUT", { ids, antes, texto })); },
     voltar: (mlb: string) => { esquecerLista(); return chamar<SaidaDaTroca>(`/no-ar${q({ id: mlb })}`, { method: "DELETE" }); },
   },

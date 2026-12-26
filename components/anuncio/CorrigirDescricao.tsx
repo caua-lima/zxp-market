@@ -28,30 +28,33 @@ const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoFechar: () => void; aoMudar: (c: ConferenciaNoAr | null) => void; aoMexer: (sim: boolean) => void }) {
   const { anuncios } = grupo, varios = anuncios.length > 1;
-  const [hoje, setHoje] = useState<string | null>(null), [erro, setErro] = useState(""), [tentativa, setTentativa] = useState(0);
+  const [lido, setLido] = useState<{ texto: string; doCatalogo: string } | null>(null), [erro, setErro] = useState(""), [tentativa, setTentativa] = useState(0);
   const [respostas, setRespostas] = useState<string[]>([]), [saem, setSaem] = useState<Record<string, boolean>>({}), [aMao, setAMao] = useState<string | null>(null);
   const [vendo, setVendo] = useState<"fica" | "hoje">("fica"), [indo, setIndo] = useState(false), [saida, setSaida] = useState<SaidaDaTroca | null>(null), [copiou, setCopiou] = useState(false);
 
   useEffect(() => {
     let vale = true;
-    api.noAr.ler(anuncios[0].mlb).then((t) => { if (vale) { setHoje(t); setErro(""); } }, (e: Error) => { if (vale) setErro(e.message); });
+    api.noAr.ler(anuncios[0].mlb, anuncios[0].catalogo).then((t) => { if (vale) { setLido(t); setErro(""); } }, (e: Error) => { if (vale) setErro(e.message); });
     return () => { vale = false; };
   }, [anuncios, tentativa]);
 
-  if (hoje === null) return (
+  if (!lido) return (
     <div className={s.coluna}>
       <Topo grupo={grupo} />
       {erro ? <p className={s.falha} role="alert">{erro} <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setErro(""); setTentativa((t) => t + 1); }}>Tentar de novo</button></p> : <Andando texto="Lendo o texto que está no ar…" costuma={2} />}
     </div>
   );
 
-  const lacunas = lacunasDaDescricao(hoje), corrigida = corrigirDescricao(hoje, respostas, (p) => saem[p.frase] ?? p.tipo === "doenca"), { promessas } = corrigida;
+  // Sem descrição própria, o ponto de partida é a do catálogo, que é a que o comprador vê.
+  const hoje = lido.texto, doCatalogo = !hoje && Boolean(lido.doCatalogo), base = hoje || lido.doCatalogo;
+  const lacunas = lacunasDaDescricao(base), corrigida = corrigirDescricao(base, respostas, (p) => saem[p.frase] ?? p.tipo === "doenca"), { promessas } = corrigida;
+  const mudancas = [...(doCatalogo ? ["trouxe a descrição que o catálogo do Mercado Livre usa neste produto"] : []), ...corrigida.mudancas];
   const texto = aMao ?? corrigida.texto, achados = achadosNoAr(texto);
   const feitas = saida?.trocas.filter((t) => t.ok).length ?? 0, recusadas = saida?.trocas.filter((t) => !t.ok) ?? [];
 
   async function aplicar() {
     setIndo(true); setErro("");
-    try { const r = await api.noAr.trocar(anuncios.map((a) => a.mlb), hoje ?? "", texto); setSaida(r); aoMexer(false); if (r.conferencia) aoMudar(r.conferencia); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui trocar."); }
+    try { const r = await api.noAr.trocar(anuncios.map((a) => a.mlb), hoje, texto); setSaida(r); aoMexer(false); if (r.conferencia) aoMudar(r.conferencia); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui trocar."); }
     setIndo(false);
   }
   const copiar = () => void navigator.clipboard.writeText(texto).then(() => setCopiou(true), () => setErro("O navegador não deixou copiar. Selecione o texto e copie."));
@@ -59,7 +62,7 @@ function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoF
   if (saida && !recusadas.length) return (
     <div className={s.coluna}>
       <Topo grupo={grupo} />
-      <p className={s.ok} role="status">Pronto. A descrição nova já está {feitas > 1 ? `nos ${feitas} anúncios` : "no anúncio"}. O texto de antes ficou guardado: pra voltar, abra &quot;trocadas por aqui&quot;, no fim da lista.</p>
+      <p className={s.ok} role="status">Pronto. A descrição nova já está {feitas > 1 ? `nos ${feitas} anúncios` : "no anúncio"}.{hoje && <> O texto de antes ficou guardado: pra voltar, abra &quot;trocadas por aqui&quot;, no fim da lista.</>}</p>
       <div className={s.botoes}><button type="button" className="btn btn-primary" onClick={aoFechar}>Fechar</button></div>
     </div>
   );
@@ -78,11 +81,11 @@ function Conteudo({ grupo, aoFechar, aoMudar, aoMexer }: { grupo: GrupoNoAr; aoF
           )}
           {aMao === null && promessas.length > 0 && <Promessas lista={promessas} aoMudar={(frases, sai) => { aoMexer(true); setSaem({ ...saem, ...Object.fromEntries(frases.map((f) => [f, sai])) }); }} />}
           <div className={n.bloco}>
-            <h3 className={s.cartaoTitulo}>{aMao === null && !corrigida.mudancas.length ? "O que falta fazer" : "O que mudou"}</h3>
+            <h3 className={s.cartaoTitulo}>{aMao === null && !mudancas.length ? "O que falta fazer" : "O que mudou"}</h3>
             {aMao !== null
               ? <p className={s.vazio}>O texto agora é o seu. <button type="button" className="btn btn-ghost btn-xs" onClick={() => setAMao(null)}>Voltar pra correção do Dash</button></p>
-              : corrigida.mudancas.length > 0
-                ? <ul className={n.mudancas}>{corrigida.mudancas.map((m) => <li key={m}>{maiuscula(m)}.</li>)}</ul>
+              : mudancas.length > 0
+                ? <><ul className={n.mudancas}>{mudancas.map((m) => <li key={m}>{maiuscula(m)}.</li>)}</ul>{doCatalogo && <p className={s.explica}>O texto é igual pra todo mundo que vende este produto. Confira se vale pro seu e ponha o que ele tem de diferente.</p>}</>
                 : <p className={s.vazio}>{promessas.length ? "Nada saiu ainda. Marque acima o que não está no rótulo, ou mude direto no texto." : hoje ? "Este erro precisa de você: o Dash não corta no meio da frase. Mude no texto." : "Este anúncio está sem descrição. Escreva no campo do texto."}</p>}
           </div>
           <Achados lista={achados} semNada="O comprador não vê mais nenhum erro." nomes={{ bloqueia: "Falta", avisa: "Olhe" }} />

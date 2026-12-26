@@ -72,30 +72,33 @@ export async function conferirNoAr(db: Firestore, por: string, agora: number): P
   const ids = [...new Set((await Promise.all([listarAnuncios(token, "active"), listarAnuncios(token, "paused")])).flat())];
   const lotes = Array.from({ length: Math.ceil(ids.length / 20) }, (_, i) => ids.slice(i * 20, i * 20 + 20));
   const [basicos, textos, antes] = await Promise.all([
-    emTurnos(lotes, 3, (l) => chamar(token, caminhoDeItens(l, "id,title,status,permalink,thumbnail,shipping,catalog_listing"), "GET", undefined, 3)),
+    emTurnos(lotes, 3, (l) => chamar(token, caminhoDeItens(l, "id,title,status,permalink,thumbnail,shipping,catalog_listing,catalog_product_id"), "GET", undefined, 3)),
     emTurnos(ids, JUNTAS, (id) => lerTexto(token, id)),
     buscarConferencia(db),
   ]);
   const itens = new Map(basicos.flatMap((r) => (Array.isArray(r.json) ? (r.json as LinhaDoLote[]) : [])).flatMap((l) => { const b = anuncioDaLinha(l); return b ? [[String(b.id), b] as const] : []; }));
   const semLer: string[] = [], anuncios: AnuncioNoAr[] = [];
   ids.forEach((mlb, i) => {
-    const b = itens.get(mlb), texto = textos[i];
+    const b = itens.get(mlb), texto = textos[i], produto = String(b?.catalog_product_id ?? ""), catalogo = /^MLB\d+$/.test(produto) ? produto : null;
     if (!b || texto === null) { semLer.push(mlb); return; }
     // No anúncio de catálogo a página é do Mercado Livre: descrição vazia lá não é falta.
     if (!texto && b.catalog_listing === true) return;
     anuncios.push({
       mlb, titulo: String(b.title ?? mlb), miniatura: String(b.thumbnail ?? "").replace(/^http:/, "https:"), link: String(b.permalink ?? "").replace(/^http:/, "https:"),
-      pausado: b.status !== "active", full: (b.shipping as Bruto | undefined)?.logistic_type === "fulfillment", marca: marcaDe(texto), achados: achadosNoAr(texto), trocada: null,
+      pausado: b.status !== "active", full: (b.shipping as Bruto | undefined)?.logistic_type === "fulfillment", marca: marcaDe(texto), achados: achadosNoAr(texto, catalogo), catalogo, trocada: null,
     });
   });
   return guardar(db, juntarComAnterior({ em: agora, por, conferidos: ids.length - semLer.length, semLer, anuncios }, antes));
 }
 
-/** O texto de agora, lido na hora de corrigir. */
-export async function descricaoDeAgora(mlb: string): Promise<string> {
-  const t = await lerTexto(await abrirToken(), mlb);
-  if (t === null) throw new FalhaNoAr("O Mercado Livre não respondeu. Tente de novo em instantes.");
-  return t;
+/** O texto de agora, lido na hora de corrigir. Sem texto nenhum, vem junto o que o catálogo usa no produto. */
+export async function descricaoDeAgora(mlb: string, catalogo: string | null = null): Promise<{ texto: string; doCatalogo: string }> {
+  const token = await abrirToken(), texto = await lerTexto(token, mlb);
+  if (texto === null) throw new FalhaNoAr("O Mercado Livre não respondeu. Tente de novo em instantes.");
+  if (texto || !catalogo) return { texto, doCatalogo: "" };
+  // É só um ponto de partida: se o catálogo não responder, a pessoa escreve do zero.
+  const p = await chamar(token, `/products/${catalogo}`, "GET", undefined, 2);
+  return { texto, doCatalogo: deuCerto(p) ? igualar((p.json.short_description as Bruto | null | undefined)?.content) : "" };
 }
 
 // ── trocar ──────────────────────────────────────────────────────────────
@@ -142,13 +145,14 @@ export async function trocarDescricao(db: Firestore, e: { mlbs: readonly string[
     const recusa = await mandar(token, mlb, texto);
     trocas.push(recusa ? { mlb, ok: false, texto: recusa } : { mlb, ok: true });
   }
-  return fechar(db, trocas, texto, { em: e.agora, por: e.por }, { por: e.por, agora: e.agora, detalhe: "descrição corrigida pelo Criar anúncio" });
+  return fechar(db, trocas, texto, { em: e.agora, por: e.por, ...(igualar(e.antes) ? {} : { semAntes: true as const }) }, { por: e.por, agora: e.agora, detalhe: "descrição corrigida pelo Criar anúncio" });
 }
 
 /** Põe de volta o texto que estava antes da troca. */
 export async function voltarDescricao(db: Firestore, e: { mlb: string; por: string; agora: number }): Promise<{ trocas: Troca[]; conferencia: ConferenciaNoAr | null }> {
   const guardado = (await db.collection(COLECAO).doc(e.mlb).get()).data() as { antes?: unknown; depois?: unknown } | undefined;
   if (typeof guardado?.antes !== "string") throw new FalhaNoAr("Não achei o texto de antes deste anúncio.");
+  if (!guardado.antes) throw new FalhaNoAr("Este anúncio não tinha descrição antes. Pra mudar a nova, abra o anúncio no Mercado Livre.");
   const token = await abrirToken(), antes = guardado.antes, atual = await lerTexto(token, e.mlb);
   if (atual === null) throw new FalhaNoAr("O Mercado Livre não respondeu. Nada mudou.");
   if (atual !== igualar(guardado.depois) && atual !== antes) throw new FalhaNoAr("A descrição mudou de novo depois da troca. Confira no Mercado Livre antes de voltar.");

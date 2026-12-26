@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { achadosNoAr, depoisDaTroca, gruposPraCorrigir, juntarComAnterior, lerConferencia, type AnuncioNoAr, type ConferenciaNoAr } from "./no-ar";
 
 const RUIM = "**Garrafa** térmica", BOA = "Garrafa térmica de inox, leve e firme.";
-const anuncio = (n: number, extra: Partial<AnuncioNoAr> = {}): AnuncioNoAr => ({ mlb: `MLB${n}`, titulo: `Garrafa ${n}`, miniatura: "", link: "", pausado: false, full: false, marca: `m${n}`, achados: achadosNoAr(RUIM), trocada: null, ...extra });
+const anuncio = (n: number, extra: Partial<AnuncioNoAr> = {}): AnuncioNoAr => ({ mlb: `MLB${n}`, titulo: `Garrafa ${n}`, miniatura: "", link: "", pausado: false, full: false, marca: `m${n}`, achados: achadosNoAr(RUIM), catalogo: null, trocada: null, ...extra });
 const conferencia = (...anuncios: AnuncioNoAr[]): ConferenciaNoAr => ({ em: 10, por: "dono@x.com", conferidos: 40, semLer: [], anuncios });
 
 describe("descrições no ar", () => {
@@ -20,6 +20,8 @@ describe("descrições no ar", () => {
   it("sem descrição não junta: são produtos diferentes, e cada um precisa da sua", () => {
     const vazio = { marca: "igual", achados: achadosNoAr("") };
     expect(gruposPraCorrigir(conferencia(anuncio(1, vazio), anuncio(2, vazio))).map((g) => g.anuncios.map((a) => a.mlb))).toEqual([["MLB1"], ["MLB2"]]);
+    // No produto do catálogo o comprador vê a de lá: vale olhar, não é erro à vista.
+    expect(gruposPraCorrigir(conferencia(anuncio(1, vazio), anuncio(2, { ...vazio, catalogo: "MLB17", achados: achadosNoAr("", "MLB17") }))).map((g) => g.grave)).toEqual([true, false]);
     // Promessa contra doença não trava o texto, mas é pra corrigir, não só olhar.
     expect(gruposPraCorrigir(conferencia(anuncio(3, { achados: achadosNoAr("Erva que previne gripe.") })))[0].grave).toBe(true);
   });
@@ -43,6 +45,8 @@ describe("descrições no ar", () => {
     const c = conferencia(anuncio(1));
     expect(lerConferencia(JSON.parse(JSON.stringify(c)))).toEqual(c);
     expect(lerConferencia(undefined)).toBeNull();
-    expect(lerConferencia({ em: 5, anuncios: [{ mlb: "x" }, null, { mlb: "MLB9" }] })?.anuncios).toEqual([{ mlb: "MLB9", titulo: "", miniatura: "", link: "", pausado: false, full: false, marca: "MLB9", achados: [], trocada: null }]);
+    expect(lerConferencia({ em: 5, anuncios: [{ mlb: "x" }, null, { mlb: "MLB9" }] })?.anuncios).toEqual([{ mlb: "MLB9", titulo: "", miniatura: "", link: "", pausado: false, full: false, marca: "MLB9", achados: [], catalogo: null, trocada: null }]);
+    const guardado = conferencia(anuncio(1, { catalogo: "MLB17", trocada: { em: 5, por: "d", semAntes: true } }));
+    expect(lerConferencia(JSON.parse(JSON.stringify(guardado)))).toEqual(guardado);
   });
 });

@@ -91,7 +91,9 @@ function Trocados({ lista, agora, aoMudar }: { lista: AnuncioNoAr[]; agora: numb
         {lista.map((a) => (
           <li key={a.mlb}>
             <span><b>{a.titulo}</b><span className={s.ajuda}>{ondeEstao([a])} · {a.mlb} · trocada {haQuantoTempo(a.trocada?.em ?? agora, agora)}</span></span>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(indo)} onClick={() => void voltar(a)}>{indo === a.mlb ? "Voltando…" : "Voltar ao texto de antes"}</button>
+            {a.trocada?.semAntes
+              ? <span className={s.ajuda}>Antes não tinha descrição</span>
+              : <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(indo)} onClick={() => void voltar(a)}>{indo === a.mlb ? "Voltando…" : "Voltar ao texto de antes"}</button>}
           </li>
         ))}
       </ul>
