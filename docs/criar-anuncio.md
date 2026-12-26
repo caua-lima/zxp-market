@@ -104,8 +104,26 @@ não lê o Mercado Livre.
 
 Abrir um anúncio lê a descrição na hora e já mostra a corrigida (`corrigirDescricao`):
 tira `**`, `##`, emoji e contato, arruma as listas, tira promessa contra doença e
-pergunta o que ficou como `[CONFIRMAR]`. Anúncio de catálogo sem texto próprio começa
+completa o que ficou como `[CONFIRMAR]`. Anúncio de catálogo sem texto próprio começa
 pelo texto do catálogo do ML.
+
+### Os dados que faltavam
+
+Ninguém sabe de cabeça a espessura do plástico, então o Dash procura e já preenche. Cada
+campo diz de onde veio, com o link. A ordem é da fonte mais certa pra menos certa:
+
+1. A ficha do próprio anúncio e a dos outros anúncios do mesmo produto na loja.
+2. O produto do catálogo do ML, pela ligação do anúncio ou pelo código de barras.
+3. Produtos parecidos de outras lojas: o valor que mais se repete. Tem que ser do mesmo
+   tamanho, menos pra material e espessura, que não mudam com ele.
+4. A internet. Com a chave ligada, a IA pesquisa sozinha. Sem ela, a pessoa copia o
+   pedido pro ChatGPT e cola a resposta. Valor sem página não entra.
+5. Só pro peso: o do pacote cadastrado, escrito como "com a embalagem".
+
+Os itens 3, 4 e 5 entram como **aproximado**: no texto levam "aprox." e o botão de aplicar
+conta quantos são. O que ninguém achou sai da descrição, com a linha inteira. O que foi
+achado fica guardado pelo texto. Mudou o jeito de procurar? Suba `REGRA_DA_BUSCA`, e tudo
+é procurado de novo ao abrir.
 
 **Aplicar** relê a descrição antes de trocar. Se alguém mudou o texto no meio, não
 troca. O texto de antes fica guardado pra voltar, e uma troca recusada não mexe nele.
@@ -118,7 +136,7 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 |---|---|
 | `anuncios_novos` | O rascunho, só texto. Cada gravação troca só o pedaço que mudou |
 | `anuncios_novos_imagens` | Fotos e imagens, em pedaços de até 900 KB |
-| `anuncios_no_ar` | O resultado da última conferência e os textos trocados |
+| `anuncios_no_ar` | O resultado da última conferência, os dados achados e os textos trocados |
 | `ia_config` | A chave cifrada, o limite e o gasto de cada mês |
 
 ## Onde mexer
@@ -127,6 +145,8 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 |---|---|
 | O que cada imagem mostra, o estilo e as travas do pedido | `lib/domain/anuncio/imagens.ts` |
 | As seções da descrição e a correção automática | `lib/domain/anuncio/descricao.ts` |
+| Onde procurar um dado que falta e o que é o mesmo dado com outro nome | `achar-dados.ts` e `lib/ml/dados-que-faltam.ts` |
+| O pedido da pesquisa na internet e o que ela pode trazer | `lib/domain/anuncio/pesquisa-web.ts` |
 | Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
 | O que é promessa de saúde | `lib/domain/anuncio/saude.ts` |
 | O que impede de publicar e o que só avisa | `lib/domain/anuncio/conferencia.ts` |
