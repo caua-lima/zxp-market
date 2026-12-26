@@ -17,7 +17,7 @@ export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_
 export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao" | "parecidos" | "catalogo" | "nome";
 
 const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
-  pessoa: "informado por você", foto: "visto na foto", fornecedor: "do texto que você colou", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
+  pessoa: "informado por você", foto: "visto na foto", fornecedor: "do que você escreveu", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
   parecidos: "de produtos parecidos", catalogo: "do catálogo do Mercado Livre", nome: "do nome do produto",
 };
 

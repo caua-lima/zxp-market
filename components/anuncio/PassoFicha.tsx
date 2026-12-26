@@ -141,7 +141,7 @@ function Dados() {
   return (
     <Cartao
       titulo="Dados do produto" explica={`${confirmados(anuncio.dados).length} confirmados${esperando ? ` · ${esperando} esperando você confirmar` : ""}`}
-      acao={doTexto.length > 1 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (doTexto.includes(d) ? { ...d, situacao: "confirmado" } : d)) })}>{`Confirmar os ${doTexto.length} que vieram do texto que você colou`}</button> : undefined}
+      acao={doTexto.length > 1 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (doTexto.includes(d) ? { ...d, situacao: "confirmado" } : d)) })}>{`Confirmar os ${doTexto.length} que vieram do que você escreveu`}</button> : undefined}
     >
       {!ficha && anuncio.categoria && !categoria.erro && <p className={s.vazio} role="status">Lendo o que o Mercado Livre pede nesta categoria…</p>}
       {!anuncio.categoria && <p className={s.vazio}>Escolha a categoria acima pra ver o que o Mercado Livre pede.</p>}
