@@ -64,6 +64,14 @@ describe("sugerirPelaFicha", () => {
   });
 });
 
+describe("o que só a embalagem diz", () => {
+  it("glúten, orgânico, idade e voltagem não vêm de outro produto, nem com o código de barras", () => {
+    const nomes = ["É livre de glúten", "É orgânico", "Contém lactose", "É vegano", "É hipoalergênico", "É dermatologicamente testado"], campos = [...nomes.map((n, i) => campo(`X${i}`, n, "sim_nao", SIM_NAO)), campo("AGE", "Idade mínima recomendada", "numero_unidade", { unidades: ["anos"] }), campo("VOLTAGE", "Voltagem", "texto", { valores: [{ id: "1", nome: "127V" }, { id: "2", nome: "220V" }] }), campo("INGREDIENTS", "Ingredientes", "texto", { varios: true })];
+    const igual = outro({ ...Object.fromEntries(nomes.map((n) => [n, "Sim"])), "Idade mínima recomendada": "3 anos", Voltagem: "220V", Ingredientes: "Sal" });
+    expect(sugerir([...campos, ELETRICO], [igual, igual, igual, { ...igual, origem: "catalogo" }])).toEqual([]);
+  });
+});
+
 describe("o que a categoria não pergunta", () => {
   const SACO = "Saco A Vácuo Liso 20x30", saco = (nome: string, atributos: Record<string, string> = {}) => outro(atributos, { nome });
   it("material e espessura saem até do nome dos outros", () => {

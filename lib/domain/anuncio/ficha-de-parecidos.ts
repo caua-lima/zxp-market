@@ -21,7 +21,12 @@ const simples = (t: unknown) => semAcento(t).replace(/[^a-z0-9]+/g, " ").trim();
 /** O que é só daquele produto, ou da oferta dele: copiar seria anunciar outra coisa. Registro e certificado, nunca. */
 const SO_DELE = /\b(?:marca|linha|fabricante|colecao|personagens?|licenca|desenho|edicao|versao|codigo|mpn|registro|certifica\w*|homologa\w*|anvisa|inmetro|anatel|validade|lote|origem|pais|garantia|formato de venda|kit)\b/;
 const SO_DELE_ID = /^(?:SALE_FORMAT|PIECES_NUMBER|ITEMS_NUMBER)$|^UNITS_PER_|_PER_PACK|^PACK(?:S|AGES)?_|_ID$|REGISTRATION|CERTIFICATION|HOMOLOGATION/;
-const daParaCopiar = (c: CampoDaFicha) => !SO_DELE.test(simples(c.nome)) && !SO_DELE_ID.test(c.id) && !mudaNaVariacao({ nome: c.nome, atributo: c.id });
+/**
+ * O que a lei manda ler na embalagem, e o que machuca se estiver errado. Quinze ervas
+ * "sem glúten" não dizem nada desta, e quem é celíaco acredita no que está escrito.
+ */
+const SO_NA_EMBALAGEM = /\b(?:organic[ao]s?|gluten|lactose|vegan[ao]s?|vegetarian[ao]s?|ingredientes?|composicao|alergen\w*|hipoalergenic[ao]s?|livre de|contem|parabenos?|testad[ao]s?|natural|integral|diet|light|zero|acucar|bpa|a?toxic[ao]s?|transgenic[ao]s?|kosher|halal|idade|faixa etaria|beneficios?|indicac(?:ao|oes)|contraindicac(?:ao|oes)|efeitos?|voltagem|tensao|bivolt)\b/;
+const daParaCopiar = (c: CampoDaFicha) => !SO_DELE.test(simples(c.nome)) && !SO_DELE_ID.test(c.id) && !SO_NA_EMBALAGEM.test(simples(c.nome)) && !mudaNaVariacao({ nome: c.nome, atributo: c.id });
 
 /** Acompanha a medida do produto: só vale de quem tem a mesma. O resto é do tipo dele. */
 const mudaComOTamanho = (c: CampoDaFicha) => c.tipo === "numero" || c.tipo === "numero_unidade" || /\b(?:medidas?|dimensoes|capacidade|volume|peso|largura|altura|comprimento|profundidade|diametro|quantidade|numero)\b/.test(simples(c.nome));
