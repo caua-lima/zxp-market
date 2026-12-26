@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { confirmados, deOndeVeio, responder, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
+import { confirmados, deOndeVeio, juntarSugestoes, responder, valorNoTexto, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
+import { sugerirPelaFicha, veioDeParecidos } from "@/lib/domain/anuncio/ficha-de-parecidos";
 import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type Pacote } from "@/lib/domain/anuncio/ficha";
 import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
 import type { Garantia } from "@/lib/domain/anuncio/rascunho";
 import { api } from "./api";
 import { useMontagem } from "./contexto";
-import { Achados, Campo, CampoLista, Cartao, Escolha } from "./pecas";
+import { Achados, Andando, Campo, CampoLista, Cartao, Escolha } from "./pecas";
 import s from "./anuncio.module.css";
 import f from "./ficha.module.css";
 
@@ -52,7 +53,8 @@ function Categoria() {
     try {
       const lida = await api.categoria(c.id);
       if (!lida.aceitaAnuncio) setErro(`O Mercado Livre não deixa anunciar direto em "${lida.nome}". Escolha outra.`);
-      else { mudar({ categoria: { id: lida.id, nome: lida.nome, caminho: lida.caminho, limiteTitulo: lida.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, lida.ficha) }); setTrocando(false); }
+      else if (lida.id === atual?.id) { mudar({ categoria: { ...atual, sugerida: undefined } }); setTrocando(false); }
+      else { mudar({ categoria: { id: lida.id, nome: lida.nome, caminho: lida.caminho, limiteTitulo: lida.limiteTitulo }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados.filter((d) => !veioDeParecidos(d)), lida.ficha) }); setTrocando(false); }
     } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui abrir esta categoria."); }
     setAbrindo("");
   }
@@ -89,23 +91,52 @@ const ESTADO: Record<SituacaoDoDado | "vazio", { icone: string; nome: string }> 
   confirmado: { icone: "✓", nome: "Confirmado" }, a_confirmar: { icone: "?", nome: "Falta confirmar" }, nao_sei: { icone: "–", nome: "Não sei" }, nao_se_aplica: { icone: "–", nome: "Não se aplica" }, vazio: { icone: "", nome: "Em branco" },
 };
 
+/**
+ * O que produtos parecidos dizem no Mercado Livre entra como sugestão, sem ninguém
+ * pedir: quem cadastra não sabe de cabeça se o saco tem válvula. Procura uma vez por
+ * produto e categoria, e de novo se o nome ou o código de barras mudar.
+ */
+function useParecidos() {
+  const { oficina, anuncio, categoria: { lida }, mudar } = useMontagem();
+  const [falha, setFalha] = useState({ chave: "", texto: "" }), [feita, setFeita] = useState("");
+  const nome = anuncio.produto.nome.replace(/\s+/g, " ").trim(), gtin = gtinValido(anuncio.codigo.gtin) ? anuncio.codigo.gtin : "", chave = [nome, gtin].filter(Boolean).join(" | ");
+  const falta = anuncio.situacao === "montando" && nome.length >= 3 && Boolean(lida) && lida?.id === anuncio.categoria?.id && anuncio.categoria?.procurada !== chave && feita !== `${anuncio.categoria?.id} ${chave}`, parou = falha.chave === chave;
+  useEffect(() => {
+    if (!falta || !lida || parou) return;
+    let vale = true;
+    api.parecidos({ nome, dominio: lida.dominio ?? "", gtin }).then((fontes) => {
+      const agora = oficina.salvador.ler().anuncio;
+      if (!vale || agora.categoria?.id !== lida.id) return;
+      setFeita(`${lida.id} ${chave}`);
+      // Sugestão da busca de antes que ninguém confirmou sai: com o código de barras a de agora é a exata.
+      const dados = agora.dados.filter((d) => !veioDeParecidos(d));
+      mudar({ categoria: { ...agora.categoria, procurada: chave }, dados: juntarSugestoes(dados, sugerirPelaFicha({ nome, pesoDoPacote: agora.pacote?.peso, campos: lida.ficha.campos, dados, fontes })) });
+    }, (e: Error) => { if (vale) setFalha({ chave, texto: e.message }); });
+    return () => { vale = false; };
+  }, [falta, parou, lida, nome, gtin, chave, oficina, mudar]);
+  return { procurando: falta && !parou, falha: falta && parou ? falha.texto : "", tentar: () => setFalha({ chave: "", texto: "" }) };
+}
+
 function Dados() {
   const { anuncio, categoria, mudar } = useMontagem();
+  const { procurando, falha, tentar } = useParecidos();
   const ficha = categoria.lida?.ficha;
   const { linhas, avulsos } = ficha ? linhasDaFicha(anuncio.dados, ficha) : { linhas: [], avulsos: anuncio.dados };
   // Quais linhas aparecem abertas, e quais vêm primeiro, é decidido ao entrar no passo.
   const [desdeInicio, setDesdeInicio] = useState<{ categoria: string; ids: string[]; esperavam: string[] }>({ categoria: "", ids: [], esperavam: [] });
   const idDaCategoria = categoria.lida?.id ?? "";
   if (ficha && desdeInicio.categoria !== idDaCategoria) setDesdeInicio({ categoria: idDaCategoria, ids: linhas.filter(precisa).map((l) => l.campo.id), esperavam: linhas.filter(espera).map((l) => l.campo.id) });
-  // O que a IA sugerir depois também sobe; o que a pessoa responde fica onde está, senão a linha some no meio da digitação.
-  const abertas = linhas.filter((l) => desdeInicio.ids.includes(l.campo.id) || (l.dado && l.dado.origem !== "pessoa"));
+  // O que for sugerido depois também sobe, e fica: quando a pessoa responde, a linha não some no meio da digitação.
+  const chegaram = desdeInicio.categoria === idDaCategoria ? linhas.filter((l) => l.dado && l.dado.origem !== "pessoa" && !desdeInicio.ids.includes(l.campo.id)).map((l) => l.campo.id) : [];
+  if (chegaram.length) setDesdeInicio({ ...desdeInicio, ids: [...desdeInicio.ids, ...chegaram] });
+  const abertas = linhas.filter((l) => desdeInicio.ids.includes(l.campo.id));
   // Numa cópia só a cor está em aberto: ela aparece em cima, e não no meio das que já estão certas.
   const principais = [...abertas.filter((l) => desdeInicio.esperavam.includes(l.campo.id)), ...abertas.filter((l) => !desdeInicio.esperavam.includes(l.campo.id))];
   const outros = linhas.filter((l) => !principais.includes(l));
 
   const mudarDado = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => mudar({ dados: responder(anuncio.dados, alvo, r) });
   const doTexto = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor && d.origem === "fornecedor");
-  const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length;
+  const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length, deParecidos = anuncio.dados.filter(veioDeParecidos);
 
   return (
     <Cartao
@@ -114,6 +145,14 @@ function Dados() {
     >
       {!ficha && anuncio.categoria && !categoria.erro && <p className={s.vazio} role="status">Lendo o que o Mercado Livre pede nesta categoria…</p>}
       {!anuncio.categoria && <p className={s.vazio}>Escolha a categoria acima pra ver o que o Mercado Livre pede.</p>}
+      {procurando && <Andando texto="Vendo o que produtos parecidos dizem no Mercado Livre…" costuma={3} />}
+      {falha && <p className={s.vazio} role="status">Não consegui ver a ficha de produtos parecidos. {falha} <button type="button" className="btn btn-ghost btn-xs" onClick={tentar}>Tentar de novo</button></p>}
+      {deParecidos.length > 0 && (
+        <div className={f.conferir}>
+          <p>{deParecidos.length === 1 ? "Uma resposta veio" : `${deParecidos.length} respostas vieram`} de produtos parecidos no Mercado Livre. Corrija ou tire o que não for do seu e confirme o resto. Medida que você não digitar sai com &ldquo;aprox.&rdquo; no texto.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (veioDeParecidos(d) ? { ...d, situacao: "confirmado" } : d)) })}>{deParecidos.length === 1 ? "Confirmar" : `Confirmar as ${deParecidos.length}`}</button>
+        </div>
+      )}
       {principais.length > 0 && <ul className={f.linhas}>{principais.map((l) => <Linha key={l.campo.id} linha={l} aoMudar={mudarDado} />)}</ul>}
       {avulsos.length > 0 && (
         <>
@@ -148,6 +187,7 @@ function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMud
       <span className={f.nome}>
         {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
         {situacao === "a_confirmar" && dado?.valor && <small>{deOndeVeio(dado)}</small>}
+        {situacao === "confirmado" && dado && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
         {problema && !problema.ok && <small data-erro>{problema.motivo[0].toUpperCase() + problema.motivo.slice(1)}.</small>}
       </span>
       <span className={f.resposta}>
@@ -202,7 +242,11 @@ function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar:
   return (
     <li className={f.linha} data-situacao={dado.situacao}>
       <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
-      <span className={f.nome}><label htmlFor={id}>{dado.nome}</label>{dado.situacao === "a_confirmar" && dado.valor && <small>{deOndeVeio(dado)}</small>}</span>
+      <span className={f.nome}>
+        <label htmlFor={id}>{dado.nome}</label>
+        {dado.situacao === "a_confirmar" && dado.valor && <small>{deOndeVeio(dado)}</small>}
+        {dado.situacao === "confirmado" && valorNoTexto(dado) !== dado.valor && <small>No texto: {valorNoTexto(dado)}. Mediu o seu? Digite por cima.</small>}
+      </span>
       <span className={f.resposta}>
         <input id={id} className="inp" autoComplete="off" value={digitando ?? dado.valor} onFocus={() => setDigitando(dado.valor)} onBlur={() => setDigitando(null)} onChange={(e) => { setDigitando(e.target.value); aoMudar(dado, { valor: e.target.value }); }} />
         {dado.situacao === "a_confirmar" && dado.valor && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}

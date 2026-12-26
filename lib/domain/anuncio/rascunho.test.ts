@@ -19,6 +19,10 @@ describe("lerRascunho", () => {
     expect(v).toMatchObject({ id: "novo", situacao: "montando", fotos: [], categoria: null, preco: null, canais: [], garantia: { prazo: 7, unidade: "dias" } });
     expect(Object.keys(v.imagens)).toHaveLength(7);
   });
+  it("guarda com que nome já procurou produtos parecidos, e outra categoria começa de novo", () => {
+    const categoria = { id: "MLB10", nome: "Garrafas", caminho: "Casa", limiteTitulo: 60, procurada: "Garrafa  Térmica" };
+    expect([lerRascunho("x", { categoria }).categoria?.procurada, lerRascunho("x", { categoria: { ...categoria, procurada: undefined } }).categoria]).toEqual(["Garrafa Térmica", { id: "MLB10", nome: "Garrafas", caminho: "Casa", limiteTitulo: 60 }]);
+  });
   it("descarta id e publicação que não têm cara de id", () => {
     expect(r.fotos.map((f) => f.id)).toEqual([IMG_A]);
     expect(r.fotoPrincipal).toBe(IMG_A);
