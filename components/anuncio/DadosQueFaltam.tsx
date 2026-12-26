@@ -5,6 +5,7 @@ import StatusBadge from "@/components/StatusBadge";
 import { origemEmPalavras, type DadosDaDescricao } from "@/lib/domain/anuncio/achar-dados";
 import { comoEntra, type Pergunta, type Resposta } from "@/lib/domain/anuncio/dados-que-faltam";
 import type { Lacuna } from "@/lib/domain/anuncio/descricao";
+import { soOlhandoOProduto } from "@/lib/domain/anuncio/nao-se-copia";
 import { ESQUEMA_DA_PESQUISA, faltaPesquisar, pedidoDaPesquisa } from "@/lib/domain/anuncio/pesquisa-web";
 import { api } from "./api";
 import { PeloChatGPT } from "./PeloChatGPT";
@@ -91,7 +92,7 @@ export function DadosQueFaltam({ lacunas, perguntas, procura, resposta, digitou,
             aoLado={r?.aproximado ? <StatusBadge tom="atencao" icone="≈">Aproximado</StatusBadge> : digitou(i) && achados[i] ? <button type="button" className="btn btn-quiet btn-xs" onClick={() => aoDigitar(i, undefined)}>Usar o que o Dash achou</button> : undefined}
             ajuda={<>
               {achado && <span className={n.fonte}>{achado.link ? <a href={achado.link} target="_blank" rel="noreferrer">{origemEmPalavras(achado)} ↗</a> : origemEmPalavras(achado)}</span>}
-              {r?.valor.trim() ? <span className={n.linha}>No texto: {antes} <b>{comoEntra(r.valor, r.aproximado, antes, depois)}</b> {depois}{p.lacunas.length > 1 && ` (e em mais ${p.lacunas.length - 1} lugar)`}</span> : !onde && <span className={n.linha}>Em branco, a linha sai do texto.</span>}
+              {r?.valor.trim() ? <span className={n.linha}>No texto: {antes} <b>{comoEntra(r.valor, r.aproximado, antes, depois)}</b> {depois}{p.lacunas.length > 1 && ` (e em mais ${p.lacunas.length - 1} lugar)`}</span> : !onde && <span className={n.linha}>{soOlhandoOProduto(p) && "Isto muda de um produto pra outro: olhe no seu. "}Em branco, a linha sai do texto.</span>}
             </>} />
         );
       })}

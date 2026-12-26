@@ -1,6 +1,7 @@
 import { ehPaginaDeBusca, ehPalpite, linkSeguro, type DadoAchado, type DadosDaDescricao, type FonteDeDados } from "./achar-dados";
 import type { Pergunta } from "./dados-que-faltam";
 import { lista, objeto, texto, type Esquema } from "./esquema";
+import { soOlhandoOProduto } from "./nao-se-copia";
 import { mesmasPalavras, semAcento } from "./palavras";
 
 /**
@@ -15,8 +16,8 @@ import { mesmasPalavras, semAcento } from "./palavras";
 const simples = (t: unknown) => semAcento(t).replace(/[^a-z0-9]+/g, " ").trim();
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** O que ainda vale pesquisar: o que ficou sem resposta e o que é só palpite. */
-export const faltaPesquisar = (perguntas: readonly Pergunta[], dados: readonly (DadoAchado | null)[]): number[] => perguntas.flatMap((_, i) => { const d = dados[i]; return !d || ehPalpite(d) ? [i] : []; });
+/** O que ainda vale pesquisar: o que ficou sem resposta e o que é só palpite. Voltagem e glúten, nem pesquisando. */
+export const faltaPesquisar = (perguntas: readonly Pergunta[], dados: readonly (DadoAchado | null)[]): number[] => perguntas.flatMap((p, i) => { const d = dados[i]; return (!d || ehPalpite(d)) && !soOlhandoOProduto(p) ? [i] : []; });
 
 /** A marca escrita na ficha. Vazia quando é genérica: aí não existe "o mesmo produto" em outra loja. */
 export function marcaDaFicha(fontes: readonly FonteDeDados[]): string {
@@ -92,7 +93,7 @@ export function lerPesquisa(bruto: unknown, e: { perguntas: readonly Pergunta[];
   for (const item of itens) {
     const b = obj(item), numero = Number(b.campo), n = Number.isInteger(numero) ? numero - 1 : e.perguntas.findIndex((p) => mesmasPalavras(p.rotulo, b.campo));
     const p = e.perguntas[n], valor = limpar(b.valor), link = linkSeguro(b.link);
-    if (!p || saida[n] || !valor || !link || ehPaginaDeBusca(link) || (abertas.size > 0 && !abertas.has(enderecoDe(link)))) continue;
+    if (!p || saida[n] || !valor || !link || soOlhandoOProduto(p) || ehPaginaDeBusca(link) || (abertas.size > 0 && !abertas.has(enderecoDe(link)))) continue;
     if (!/\d/.test(valor) && PEDE_NUMERO.test(simples([p.rotulo, ...p.nomes].join(" ")))) continue;
     saida[n] = { valor, origem: "internet", aproximado: !(e.marca && b.produto === "mesmo"), fonte: siteDe(link), link };
   }

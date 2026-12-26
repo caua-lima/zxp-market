@@ -49,6 +49,11 @@ describe("a resposta da pesquisa", () => {
     const paginas = ["https://www.loja.com.br/varal/?utm_source=openai"];
     expect(lerPesquisa({ dados: [item(1, "73 x 49 cm"), item(3, "900 g", "https://outra.com.br/varal")] }, { perguntas, marca: "", paginas }).map((d) => d?.valor ?? null)).toEqual(["73 x 49 cm", null, null]);
   });
+  it("voltagem não é pesquisada, nem entra se vier: o mesmo modelo é vendido em 127 e em 220", () => {
+    const p = perguntasDasLacunas(lacunasDaDescricao("- Voltagem: [CONFIRMAR: voltagem]\n- Peso: [CONFIRMAR: peso]"));
+    expect(faltaPesquisar(p, [null, null])).toEqual([1]);
+    expect(lerPesquisa({ dados: [item(1, "220 V", "https://loja.com.br/a", "mesmo"), item(2, "900 g", "https://loja.com.br/a", "mesmo")] }, { perguntas: p, marca: "Lar & Cia" }).map((d) => d?.valor ?? null)).toEqual([null, "900 g"]);
+  });
   it("só é do mesmo produto quando ele tem marca", () => {
     const le = (marca: string, produto: string) => lerPesquisa({ dados: [item(3, "900 g", undefined, produto)] }, { perguntas, marca })[2]?.aproximado;
     expect([le("Lar & Cia", "mesmo"), le("Lar & Cia", "parecido"), le("", "mesmo")]).toEqual([false, true, true]);
