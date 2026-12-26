@@ -71,3 +71,10 @@ export const PALAVRAS_DE_PROMOCAO: ReadonlySet<string> = new Set([
   "promocao", "promo", "oferta", "desconto", "liquidacao", "queima", "imperdivel", "barato", "barata", "frete", "gratis", "brinde",
   "parcelado", "parcelada", "parcela", "juro", "cupom", "estoque", "melhor", "blackfriday",
 ].map(chaveDaPalavra));
+
+/** Os dois textos dizem as mesmas palavras, sem contar ordem, acento, plural e artigo? */
+export function mesmasPalavras(a: unknown, b: unknown): boolean {
+  const chaves = (t: unknown) => new Set(palavrasDe(t).filter((p) => !PALAVRAS_SOLTAS.has(semAcento(p))).map(chaveDaPalavra).filter(Boolean));
+  const x = chaves(a), y = chaves(b);
+  return x.size > 0 && x.size === y.size && [...x].every((k) => y.has(k));
+}

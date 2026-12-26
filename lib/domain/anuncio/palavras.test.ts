@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaveDaPalavra, palavrasDe } from "./palavras";
+import { chaveDaPalavra, mesmasPalavras, palavrasDe } from "./palavras";
 
 describe("chaveDaPalavra", () => {
   it.each([
@@ -13,5 +13,13 @@ describe("chaveDaPalavra", () => {
   });
   it("mantém medida com vírgula como uma palavra só", () => {
     expect(palavrasDe("Garrafa 1,5L, inox!")).toEqual(["Garrafa", "1,5L", "inox"]);
+  });
+});
+
+describe("mesmasPalavras", () => {
+  it("ignora ordem, acento, plural e artigo", () => {
+    expect(mesmasPalavras("Quantidade de varetas", "Vareta (quantidade)")).toBe(true);
+    expect(mesmasPalavras("Garrafa Térmica Preta", "Garrafa Térmica Azul")).toBe(false);
+    expect(mesmasPalavras("", "")).toBe(false);
   });
 });

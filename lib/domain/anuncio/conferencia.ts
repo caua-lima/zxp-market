@@ -5,7 +5,7 @@ import { conferirDescricao, montarDescricao } from "./descricao";
 import { montarFicha, type AtributoML, type FichaDaCategoria } from "./ficha";
 import { compararTextos, IMAGENS, textosDaImagem } from "./imagens";
 import { conferirModelo, montarModelo } from "./modelo";
-import { chavesDe } from "./palavras";
+import { mesmasPalavras } from "./palavras";
 import { partesCompletas, prazoDaGarantia, ROTULO_CANAL, type CanalDoAnuncio, type Rascunho } from "./rascunho";
 import { conferirTitulo } from "./titulo";
 
@@ -87,10 +87,9 @@ function conferirCanais(r: Rascunho): Achado[] {
   if (!r.canais.length) return [bloqueia("canal_vazio", "Escolha onde vender: Full, Agências ou os dois.")];
   const achados: Achado[] = [];
   if (r.canais.length > 1) {
-    const mesmas = (a: string, b: string) => { const x = chavesDe(a), y = chavesDe(b); return x.size === y.size && [...x].every((k) => y.has(k)); };
     if (!r.titulo2) achados.push(bloqueia("titulo2_vazio", `Escolha um título diferente pro anúncio de ${ROTULO_CANAL[r.canais[1]]}.`));
     // Com título e ficha iguais o ML junta os dois anúncios num produto só, e o estoque passa a ser um.
-    else if (mesmas(r.titulo, r.titulo2)) achados.push(bloqueia("titulo2_igual", "Os dois anúncios estão com o mesmo título. O Mercado Livre juntaria os dois e o estoque do Full e das Agências viraria um só."));
+    else if (mesmasPalavras(r.titulo, r.titulo2)) achados.push(bloqueia("titulo2_igual", "Os dois anúncios estão com o mesmo título. O Mercado Livre juntaria os dois e o estoque do Full e das Agências viraria um só."));
   }
   for (const c of r.canais) if (!r.skus[c]) achados.push(avisa(`sku_${c}`, `Sem SKU no anúncio de ${ROTULO_CANAL[c]}. É por ele que o Dash liga cada venda ao custo do produto.`));
   if (r.canais.length > 1 && r.skus.full && r.skus.full === r.skus.agencias) achados.push(avisa("sku_igual", "Full e Agências estão com o mesmo SKU. No Dash cada um tem o seu estoque, então use um SKU pra cada."));
