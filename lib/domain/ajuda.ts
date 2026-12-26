@@ -477,8 +477,9 @@ export const TOPICOS: Topico[] = [
     resposta:
       "Aba Criar anúncio › Novo anúncio. São seis passos, e dá pra parar em qualquer um: tudo fica salvo.\n\n"
       + "1. Produto: as fotos reais e o nome. Se ele já está no Estoque, use Escolher do Estoque.\n"
-      + "2. Ficha: já vem com o que a IA viu na foto e com o que produtos parecidos dizem no Mercado Livre. Confira: só o que "
-      + "você confirma entra no anúncio, e medida que você não digitou sai com “aprox.”.\n"
+      + "2. Ficha: já vem com o que o nome diz, o que a IA viu na foto e o que produtos parecidos dizem no Mercado Livre. "
+      + "Confira: só o que você confirma entra no anúncio, e medida que você não digitou sai com “aprox.”. Marca, cor, voltagem "
+      + "e glúten ficam pra você, olhando o produto.\n"
       + "3. Textos: título, palavras de busca e descrição.\n"
       + "4. Imagens: as sete, feitas em cima da sua foto principal.\n"
       + "5. Preço: o que sobra depois da comissão, do frete, do imposto e do custo.\n"
@@ -513,7 +514,8 @@ export const TOPICOS: Topico[] = [
       + "Abra um deles e o texto já vem corrigido. Os dados que faltavam vêm preenchidos: o Dash procura na ficha do "
       + "anúncio, no catálogo e em produtos parecidos, e diz de onde tirou cada um. “Aproximado” é o que veio de outro "
       + "produto ou do peso do pacote: entra no texto com “aprox.”. Se tiver o produto à mão, meça e digite por cima.\n\n"
-      + "O que ninguém achou sai do texto. Dá pra pedir pro ChatGPT pesquisar esse pedaço, ali mesmo.\n\n"
+      + "O que ninguém achou sai do texto. Dá pra pedir pro ChatGPT pesquisar esse pedaço, ali mesmo. Marca, cor, garantia, "
+      + "voltagem e glúten nunca vêm de outro produto: olhe no seu.\n\n"
       + "Escolha o que sai e toque em Aplicar. Só a descrição muda, e o texto de antes fica em “trocadas por aqui”, pra "
       + "voltar se precisar.\n\n"
       + "Nada muda no Mercado Livre sem alguém aplicar, e só o dono vê esta parte.",

@@ -58,20 +58,32 @@ como qualquer outra, dizem de onde vieram, e um botão confirma todas de uma vez
 
 - O nome vem antes: "Erva Mate Tereré Menta 500g" já diz o tipo, o sabor e o peso. A
   lista de opções da categoria é curta, então as respostas dos parecidos ensinam que
-  palavra procurar nele.
+  palavra procurar nele. "Varal 5 Varetas" responde a quantidade de varetas.
 - Vale o que pelo menos dois produtos parecidos dizem igual, desde que sejam a maioria
   e o dobro de qualquer outra resposta. Com o mesmo código de barras, um basta.
-- Marca, cor, tamanho, modelo, quantidade por pacote e registro nunca vêm de outro
-  produto. De outro tamanho, ou de um kit, só vem o que não muda com a medida.
-- **O que só a embalagem diz também não vem:** glúten, lactose, orgânico, vegano,
-  ingredientes, idade recomendada, benefícios, voltagem. Quinze ervas "sem glúten" não
-  dizem nada da décima sexta, e quem é celíaco acredita no que está escrito.
+- De outro tamanho, ou de um kit, só vem o que não muda com a medida. E "Inclui cabo:
+  Sim" não vem de ninguém, porque promete o que pode não estar na caixa.
 - Medida que veio de um parecido leva "aprox." na descrição e na imagem. Na ficha do ML
   vai só o número. Quem mediu digita por cima, e aí sai sem (`valorNoTexto`).
 - São no máximo quatro leituras no ML por produto, e a resposta fica um dia no
   navegador. Só procura de novo se mudar o nome, a categoria ou o código de barras.
 
 Não precisa da chave da OpenAI.
+
+### O que nunca vem de outro produto
+
+Vale pra ficha nova, pra correção do que já está no ar e pra pesquisa na internet
+(`nao-se-copia.ts`). O campo fica em branco até alguém olhar o produto:
+
+- **É só dele, ou de quem vende:** marca, registro, garantia, validade, código.
+- **Muda de um pra outro:** cor, sabor, modelo, compatibilidade, quantos vêm no pacote.
+- **Está na embalagem:** glúten, lactose, orgânico, ingredientes, idade, benefícios,
+  consumo. Quinze ervas "sem glúten" não dizem nada da décima sexta, e quem é celíaco
+  acredita no que está escrito.
+- **Errado, machuca:** voltagem, peso máximo, calor, micro-ondas.
+
+O nome do próprio produto pode responder: "Furadeira 220V" diz a voltagem. Marca e
+registro, nem ele.
 
 ## Os dois caminhos da IA
 
@@ -147,6 +159,8 @@ campo diz de onde veio, com o link. A ordem é da fonte mais certa pra menos cer
    pedido pro ChatGPT e cola a resposta. Valor sem página não entra.
 5. Só pro peso: o do pacote cadastrado, escrito como "com a embalagem".
 
+Marca, cor, voltagem, glúten e o resto da lista de cima só vêm dos itens 1 e 2.
+
 Os itens 3, 4 e 5 entram como **aproximado**: no texto levam "aprox." e o botão de aplicar
 conta quantos são. O que ninguém achou sai da descrição, com a linha inteira. O que foi
 achado fica guardado pelo texto. Mudou o jeito de procurar? Suba `REGRA_DA_BUSCA`, e tudo
@@ -174,6 +188,7 @@ Tudo fechado nas regras do Firestore: só o servidor lê e grava.
 | As seções da descrição e a correção automática | `lib/domain/anuncio/descricao.ts` |
 | Onde procurar um dado que falta e o que é o mesmo dado com outro nome | `achar-dados.ts` e `lib/ml/dados-que-faltam.ts` |
 | O que pode vir da ficha de produtos parecidos num anúncio novo | `lib/domain/anuncio/ficha-de-parecidos.ts` |
+| O que nunca é copiado de outro produto | `lib/domain/anuncio/nao-se-copia.ts` |
 | O pedido da pesquisa na internet e o que ela pode trazer | `lib/domain/anuncio/pesquisa-web.ts` |
 | Regras do título e do campo Modelo | `titulo.ts` e `modelo.ts` |
 | O que é promessa de saúde | `lib/domain/anuncio/saude.ts` |
