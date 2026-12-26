@@ -63,6 +63,8 @@ export type Rascunho = {
   categoria: CategoriaEscolhida | null;
   dados: DadoDoProduto[];
   acompanha: string[];
+  /** O que a IA acha que vem na caixa: só entra em `acompanha` quando alguém toca. */
+  acompanhaSugerido: string[];
   codigo: { gtin: string; motivoSemGtin: string };
   pacote: Pacote | null;
   garantia: Garantia;
@@ -185,7 +187,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
     criadoEm: Number(b.criadoEm) || 0, criadoPor: linha(b.criadoPor, 120), atualizadoEm: Number(b.atualizadoEm) || 0, atualizadoPor: linha(b.atualizadoPor, 120),
     miniatura: lerMiniatura(b.miniatura), produto, fotos,
     fotoPrincipal: fotos.some((f) => f.id === b.fotoPrincipal) ? String(b.fotoPrincipal) : fotos[0]?.id ?? "",
-    categoria: lerCategoria(b.categoria), dados: lerDados(b.dados), acompanha: lista(b.acompanha, 15, 100),
+    categoria: lerCategoria(b.categoria), dados: lerDados(b.dados), acompanha: lista(b.acompanha, 15, 100), acompanhaSugerido: lista(b.acompanhaSugerido, 12, 100),
     codigo: { gtin: linha(codigo.gtin, 20).replace(/\D/g, ""), motivoSemGtin: linha(codigo.motivoSemGtin, 30) },
     pacote: lerPacote(b.pacote), garantia: lerGarantia(b.garantia),
     estrategia: lerEstrategia(b.estrategia), titulos: lista(b.titulos, 6, 200), titulo: linha(b.titulo, 200), titulo2: linha(b.titulo2, 200),
@@ -218,7 +220,7 @@ export function resumir(r: Rascunho): ResumoDoRascunho {
 /** Cada chave que a tela manda → como limpar. Chave fora daqui é ignorada. */
 const SECOES: Record<string, (v: unknown) => unknown> = {
   produto: lerProduto, miniatura: lerMiniatura, fotoPrincipal: idLimpo, categoria: lerCategoria, dados: lerDados,
-  acompanha: (v) => lista(v, 15, 100),
+  acompanha: (v) => lista(v, 15, 100), acompanhaSugerido: (v) => lista(v, 12, 100),
   codigo: (v) => { const b = obj(v); return { gtin: linha(b.gtin, 20).replace(/\D/g, ""), motivoSemGtin: linha(b.motivoSemGtin, 30) }; },
   pacote: lerPacote, garantia: lerGarantia, estrategia: lerEstrategia,
   titulos: (v) => lista(v, 6, 200), titulo: (v) => linha(v, 200), titulo2: (v) => linha(v, 200),
