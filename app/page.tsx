@@ -16,6 +16,8 @@ import { useUserData } from "@/components/useUserData";
 import dynamic from "next/dynamic";
 import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
 import { abaEhEditavel } from "@/lib/domain/types";
+import { metasDeMargem } from "@/lib/domain/meta-de-margem";
+import { mesAtual } from "@/lib/domain/calc";
 /**
  * ─── AS ABAS SÓ BAIXAM QUANDO SÃO ABERTAS ───────────────────────────────
  *
@@ -754,8 +756,8 @@ function AppShell() {
                     onFechar={() => setOpenAtendimento(null)}
                   />
                 )}
-                {activeTab === "pedidos" && <PedidosTab metaMargem={data.goals?.metaMargem ?? undefined} openOrderId={openOrderId} chaveDeNavegacao={navKey} />}
-                {activeTab === "ads" && <AdsTab metaMargem={data.goals?.metaMargem ?? undefined} products={data.products} />}
+                {activeTab === "pedidos" && <PedidosTab metas={data.goalEntries} onVerMetas={() => setTab("metas")} openOrderId={openOrderId} chaveDeNavegacao={navKey} />}
+                {activeTab === "ads" && <AdsTab metaMargem={metasDeMargem(data.goalEntries, mesAtual()).liquida} products={data.products} />}
                 {activeTab === "pdv" && <PdvTab products={data.products} />}
                 {activeTab === "criar-anuncio" && <CriarAnuncioTab item={openAnuncio} aoMudarItem={setOpenAnuncio} produtos={produtosParaAnunciar} />}
                 {activeTab === "metas" && <MetasTab uid={user.uid} data={data} />}

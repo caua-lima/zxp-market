@@ -20,6 +20,8 @@ import DateRangePicker from "@/components/dashboard/DateRangePicker";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { dataParaExibir, diaCivilBR } from "@/lib/domain/tempo";
+import { metasDeMargem } from "@/lib/domain/meta-de-margem";
+import type { GoalEntry } from "@/lib/domain/types";
 import { ehVendaValida, margemPonderada, naFaixaDeMargem, type FaixaDeMargem } from "@/lib/domain/pedidos-margem";
 
 type ItemPedido = {
@@ -354,8 +356,12 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
   );
 }
 
-export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavegacao = 0 }: { metaMargem?: number; openOrderId?: string; chaveDeNavegacao?: number }) {
+const SEM_METAS: GoalEntry[] = [];
+
+export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId, chaveDeNavegacao = 0 }: { metas?: GoalEntry[]; /** Leva pra Metas, onde a meta de margem bruta é definida. */ onVerMetas?: () => void; openOrderId?: string; chaveDeNavegacao?: number }) {
   const [range, setRange] = useState(() => monthRange());
+  // A margem daqui é a BRUTA (antes do Ads e dos custos do mês), com meta própria — não é a líquida de Metas e Dashboard.
+  const metaBruta = metasDeMargem(metas, range.to.slice(0, 7)).bruta;
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
@@ -509,10 +515,10 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
         if (adsFiltro === "sem" && temAds) return false;
       }
       if (logisticaFiltro && p.logisticType !== logisticaFiltro) return false;
-      if (!naFaixaDeMargem(p, faixaMargem, metaMargem)) return false;
+      if (!naFaixaDeMargem(p, faixaMargem, metaBruta)) return false;
       return true;
     });
-  }, [pedidos, busca, filtro, valorMin, valorMax, margemMin, margemMax, statusFiltro, produtoFiltro, adsFiltro, adsByItem, logisticaFiltro, faixaMargem, metaMargem]);
+  }, [pedidos, busca, filtro, valorMin, valorMax, margemMin, margemMax, statusFiltro, produtoFiltro, adsFiltro, adsByItem, logisticaFiltro, faixaMargem, metaBruta]);
 
   /**
    * Só os ÚLTIMOS 15 na tela, e "Ver mais" (pedido do dono, 27/11/2026). A
@@ -603,7 +609,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
   const ehHoje = range.from === hoje && range.to === hoje;
   // saudável (bateu a meta de margem) / atenção (positiva mas abaixo) / prejuízo (<0)
   const margemTag = (m: number) => {
-    const s = getMarginStatus(m, metaMargem);
+    const s = getMarginStatus(m, metaBruta);
     return s === "saudavel" ? "tag-g" : s === "atencao" ? "tag-y" : "tag-r";
   };
 
@@ -617,8 +623,8 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
   const ROTULO_RAPIDO = { todos: "Todos", lucro: "Lucrativos", prejuizo: "Prejuízo", semcad: "Sem cadastro", canceldevol: "Cancelado/Devolvido" } as const;
   const avancados: { chave: string; rotulo: string; remover: () => void }[] = [
     ...(valorMin || valorMax ? [{ chave: "valor", rotulo: `Valor ${faixaTexto(valorMin, valorMax, "R$")}`, remover: () => { setValorMin(""); setValorMax(""); } }] : []),
-    ...(margemMin || margemMax ? [{ chave: "margem", rotulo: `Margem ${faixaTexto(margemMin, margemMax, "%")}`, remover: () => { setMargemMin(""); setMargemMax(""); } }] : []),
-    ...(faixaMargem ? [{ chave: "faixa", rotulo: faixaMargem === "acima" ? `Margem ≥ meta (${fmtPct(metaMargem, 0)})` : `Margem < meta (${fmtPct(metaMargem, 0)})`, remover: () => setFaixaMargem("") }] : []),
+    ...(margemMin || margemMax ? [{ chave: "margem", rotulo: `Margem bruta ${faixaTexto(margemMin, margemMax, "%")}`, remover: () => { setMargemMin(""); setMargemMax(""); } }] : []),
+    ...(faixaMargem ? [{ chave: "faixa", rotulo: faixaMargem === "acima" ? `Margem bruta ≥ meta (${fmtPct(metaBruta, 0)})` : `Margem bruta < meta (${fmtPct(metaBruta, 0)})`, remover: () => setFaixaMargem("") }] : []),
     ...(statusFiltro ? [{ chave: "status", rotulo: `Status: ${rotuloStatus(statusFiltro)}`, remover: () => setStatusFiltro("") }] : []),
     ...(produtoFiltro ? [{ chave: "produto", rotulo: `Produto: ${produtoFiltro}`, remover: () => setProdutoFiltro("") }] : []),
     ...(adsFiltro ? [{ chave: "ads", rotulo: adsFiltro === "com" ? "Com Ads" : "Sem Ads", remover: () => setAdsFiltro("") }] : []),
@@ -634,7 +640,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
     setValorMin(""); setValorMax(""); setMargemMin(""); setMargemMax("");
     setStatusFiltro(""); setProdutoFiltro(""); setAdsFiltro(""); setLogisticaFiltro(""); setFaixaMargem("");
   }
-  const statusDaMargem = margemDoFiltro == null ? null : getMarginStatus(margemDoFiltro, metaMargem);
+  const statusDaMargem = margemDoFiltro == null ? null : getMarginStatus(margemDoFiltro, metaBruta);
 
   return (
     <div className={`dash ${css.raiz}`}>
@@ -681,12 +687,12 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
         </div>
         {/* Margem em cor de TEXTO: o tom só no ponto ao lado, contra a meta —
             o número amarelo fixo parecia um alerta permanente. */}
-        <div className={css.res} data-sec title={`Lucro ÷ valor, ponderada por valor, antes do Ads. Meta: ${fmtPct(metaMargem, 0)}`}>
-          <span className={css.resLbl}>Margem</span>
+        <div className={css.res} data-sec title={`Margem bruta: lucro dos pedidos ÷ valor vendido, antes do Ads e dos custos do mês. Meta: ${fmtPct(metaBruta, 0)}`}>
+          <span className={css.resLbl}>Margem bruta</span>
           <b className={css.resVal}>{margemDoFiltro == null ? "—" : fmtPct(margemDoFiltro, 1)}</b>
           <span className={css.resSub}>
             {statusDaMargem && <span className={css.ponto} data-tom={statusDaMargem} aria-hidden="true" />}
-            meta {fmtPct(metaMargem, 0)}
+            {onVerMetas ? <button type="button" className={css.linkMeta} onClick={onVerMetas} title="Mudar a meta de margem bruta em Metas">meta {fmtPct(metaBruta, 0)}</button> : <>meta {fmtPct(metaBruta, 0)}</>}
             {statusDaMargem && <span className="sr-only">{statusDaMargem === "saudavel" ? " — na meta" : statusDaMargem === "atencao" ? " — abaixo da meta" : " — prejuízo"}</span>}
           </span>
         </div>
@@ -738,12 +744,12 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
         <div id="ped-mais-filtros" className={css.maisPainel}>
           <div className={css.maisGrade}>
             <CampoFaixa id="ped-valor" nome="Valor" unidade="R$" min={valorMin} max={valorMax} onMin={setValorMin} onMax={setValorMax} larg={96} />
-            <CampoFaixa id="ped-margem" nome="Margem" unidade="%" min={margemMin} max={margemMax} onMin={setMargemMin} onMax={setMargemMax} larg={80} />
+            <CampoFaixa id="ped-margem" nome="Margem bruta" unidade="%" min={margemMin} max={margemMax} onMin={setMargemMin} onMax={setMargemMax} larg={80} />
             <label className={css.campo}>
-              <span>Margem × meta</span>
+              <span>Margem bruta × meta</span>
               <select value={faixaMargem} onChange={(e) => setFaixaMargem(e.target.value as FaixaDeMargem)}>
                 <option value="">Todas</option>
-                <option value="acima">Na meta (≥ {fmtPct(metaMargem, 0)})</option>
+                <option value="acima">Na meta (≥ {fmtPct(metaBruta, 0)})</option>
                 <option value="abaixo">Abaixo da meta</option>
               </select>
             </label>
@@ -852,7 +858,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
               ? <><b>Vendas</b> = nº de pedidos · <b>Un</b> = unidades vendidas · um pedido com 3 unidades conta como 1 venda e 3 unidades</>
               : <>
                   <b>Retorno</b> = Valor − Taxa ML − Frete − Cupom · <b>Custos</b> = CMV + Frete + Taxa + Cupom + Imposto ·{" "}
-                  <b>Lucro</b> = Valor − Custos · <b>Margem</b> = Lucro ÷ Valor · retorno, lucro e margem do resumo deixam de fora cancelado e devolvido ·{" "}
+                  <b>Lucro</b> = Valor − Custos · <b>Margem bruta</b> = Lucro ÷ Valor, antes do Ads e dos custos do mês (a líquida fica em Metas) · retorno, lucro e margem do resumo deixam de fora cancelado e devolvido ·{" "}
                   <b>clique num pedido</b> para ver a conta completa
                 </>}
           </div>
@@ -899,7 +905,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                   <th style={{ textAlign: "right" }}>Retorno</th>
                   <th style={{ textAlign: "right" }}>Custos</th>
                   <th style={{ textAlign: "right" }}>Lucro líq.</th>
-                  <th>Margem</th>
+                  <th title="Lucro ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
                 </tr>
               </thead>
               <tbody>
@@ -984,7 +990,7 @@ export default function PedidosTab({ metaMargem = 10, openOrderId, chaveDeNavega
                   <th style={{ textAlign: "right" }}>Retorno</th>
                   <th style={{ textAlign: "right" }}>Custos</th>
                   <th style={{ textAlign: "right" }}>Lucro líq.</th>
-                  <th>Margem</th>
+                  <th title="Lucro ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
                 </tr>
               </thead>
               <tbody>
