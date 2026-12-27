@@ -5,7 +5,7 @@ import { validarDeepLink } from "@/lib/domain/deep-link";
 import { CRITICAL_NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_PREFERENCES } from "@/lib/domain/notification-preferences";
 import { redigirPush } from "@/lib/domain/notificacao-publico";
 import type { Papel } from "@/lib/domain/types";
-import { chaveDoAviso, contasParaAvisar, diasDoAviso, passadaDe, textoDoAviso, validadeDoAviso } from "./lembretes";
+import { chaveDoAviso, contasParaAvisar, diasDoAviso, entregaDosAvisos, passadaDe, textoDoAviso, validadeDoAviso } from "./lembretes";
 import type { Obrigacao } from "./modelo";
 
 const conta = (p: Partial<Obrigacao> = {}): Obrigacao => ({
@@ -87,5 +87,23 @@ describe("chega no dono, e só nele", () => {
     expect(link).toBe("/?tab=financeiro&item=rec_rec_abc_2027-03&tipo=conta");
     expect(validarDeepLink(link, "https://app.exemplo.com")).toBe(link);
     expect(destinoDoAviso("bill_due", { contaId: "a b" })).toBe("/?tab=financeiro");
+  });
+});
+
+describe("entrega dos avisos no diagnóstico", () => {
+  const e = (pushId: string, status: string, criadoEm: number) => ({ pushId, status, criadoEm });
+  it("junta os aparelhos de cada aviso, do mais novo ao mais antigo", () => {
+    expect(entregaDosAvisos([
+      e("bill_due:c1:2027-03-10:antes", "accepted", 1_000), e("bill_due:c1:2027-03-10:antes", "permanent_failure", 1_000),
+      e("bill_due:c2:2027-03-12:dia", "accepted", 5_000), e("bill_due:c2:2027-03-12:dia", "pending", 5_000),
+    ])).toEqual([
+      { vencimento: "2027-03-12", momento: "dia", em: new Date(5_000).toISOString(), aparelhos: 2, aceitos: 1, falhas: 0, pendentes: 1 },
+      { vencimento: "2027-03-10", momento: "antes", em: new Date(1_000).toISOString(), aparelhos: 2, aceitos: 1, falhas: 1, pendentes: 0 },
+    ]);
+  });
+  it("conta com dois-pontos no id não troca o vencimento; outro tipo de aviso fica de fora", () => {
+    expect(entregaDosAvisos([e("bill_due:rec:x:2027-03-10:dia", "accepted", 1), e("sale_paid:9", "accepted", 2)]))
+      .toMatchObject([{ vencimento: "2027-03-10", momento: "dia", aceitos: 1 }]);
+    expect(entregaDosAvisos([])).toEqual([]);
   });
 });

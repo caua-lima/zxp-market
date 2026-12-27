@@ -11,6 +11,7 @@
  *
  * Puro (sem Firestore/rede). Quem lê e manda é lib/financeiro/lembretes-run.ts.
  */
+import { resumirEntregas, type StatusEntrega } from "@/lib/domain/entrega-destino";
 import { formatarBRL } from "./dinheiro";
 import { devidoDe, type Obrigacao } from "./modelo";
 
@@ -37,6 +38,32 @@ export function contasParaAvisar(contas: readonly Obrigacao[], hoje: string): Av
 
 /** Um aviso por conta, por vencimento e por momento. */
 export const chaveDoAviso = (a: AvisoDeConta) => `bill_due:${a.conta.id}:${a.conta.vencimento}:${a.momento}`;
+
+/** Limites da busca das entregas destes avisos: tudo que começa com `bill_due:`. */
+export const FAIXA_DAS_CHAVES = { de: "bill_due:", ate: "bill_due;" } as const;
+
+export type EntregaDoAviso = { vencimento: string; momento: string; em: string; aparelhos: number; aceitos: number; falhas: number; pendentes: number };
+
+/**
+ * Cada aviso de conta e em quantos aparelhos ele foi aceito, do mais novo ao mais
+ * antigo. O aviso é direcionado, então não aparece na lista de eventos do time: sem
+ * isto o diagnóstico dizia "3 avisos" e não dizia se algum chegou.
+ */
+export function entregaDosAvisos(entregas: { pushId?: unknown; status?: unknown; criadoEm?: unknown }[]): EntregaDoAviso[] {
+  const porAviso = new Map<string, { em: number; destinos: { status: StatusEntrega }[] }>();
+  for (const e of entregas) {
+    const chave = String(e.pushId ?? "");
+    if (!chave.startsWith(FAIXA_DAS_CHAVES.de)) continue;
+    const a = porAviso.get(chave) ?? { em: 0, destinos: [] };
+    a.em = Math.max(a.em, Number(e.criadoEm) || 0);
+    a.destinos.push({ status: e.status as StatusEntrega });
+    porAviso.set(chave, a);
+  }
+  return [...porAviso].sort((x, y) => y[1].em - x[1].em || x[0].localeCompare(y[0])).map(([chave, a]) => {
+    const [vencimento = "", momento = ""] = chave.split(":").slice(-2), r = resumirEntregas(a.destinos);
+    return { vencimento, momento, em: new Date(a.em).toISOString(), aparelhos: r.total, aceitos: r.aceitos, falhas: r.falhas + r.expirados + r.suprimidos, pendentes: r.pendentes };
+  });
+}
 
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const dataCurta = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}, ${SEMANA[new Date(emUTC(dia)).getUTCDay()]}`;

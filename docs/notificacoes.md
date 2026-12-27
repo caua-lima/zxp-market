@@ -328,7 +328,7 @@ Aviso **3 dias antes** e **no dia** do vencimento de cada conta em aberto do Fin
 - **Quem recebe:** só quem vê o Financeiro (`ver_financeiro_privado`). É direcionado: cai no feed pessoal, nunca na coleção do time.
 - **Não tem chave de desligar.** Nas Configurações aparece como "Sempre ligado".
 - **Contas que se repetem:** as do mês são geradas na própria passada; não depende de alguém abrir o Financeiro.
-- **Conferir:** `⋯ › Diagnosticar notificações › Diagnóstico do sistema` mostra a última passada (`avisoDeContas`). O teste "Boleto a vencer" do mesmo menu manda um aviso de exemplo só para o aparelho de quem clicou.
+- **Conferir:** `⋯ › Diagnosticar notificações › Diagnóstico do sistema` mostra a última passada (`avisoDeContas`) e em quantos aparelhos cada aviso foi aceito (`entregaDosAvisosDeConta`). Ele não aparece em `eventos`, que é só o que vai para o time. O teste "Boleto a vencer" do mesmo menu manda um aviso de exemplo só para o aparelho de quem clicou.
 
 ## Rotinas diárias que chamam outra rota
 

@@ -3,6 +3,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { lerUltimaExecucaoDoCron, ROTINAS } from "@/lib/cron-heartbeat";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { requireAccess } from "@/lib/api-auth";
+import { entregaDosAvisos, FAIXA_DAS_CHAVES } from "@/lib/financeiro/lembretes";
+import { COLECAO_ENTREGAS } from "@/lib/notification-outbox";
 
 export const maxDuration = 30;
 
@@ -130,14 +132,18 @@ export async function GET(req: Request) {
    * página de login e não mandava nada (lib/origem-do-app.ts).
    */
   const nomes = Object.keys(ROTINAS) as (keyof typeof ROTINAS)[];
-  const [execucoes, contas, endereco] = await Promise.all([
+  const [execucoes, contas, entregasDeContas, endereco] = await Promise.all([
     Promise.all(nomes.map((n) => lerUltimaExecucaoDoCron(`rotina_${n}`))),
     db.collection("cron_estado").doc("avisos_de_contas").get().then((d) => d.data() ?? null, () => null),
+    // A limpeza guarda 14 dias de entregas, então são poucas dezenas de leituras no pior caso.
+    db.collection(COLECAO_ENTREGAS).where("pushId", ">=", FAIXA_DAS_CHAVES.de).where("pushId", "<", FAIXA_DAS_CHAVES.ate).limit(100).get()
+      .then((s) => entregaDosAvisos(s.docs.map((d) => d.data())).slice(0, 10), () => null),
     fetch(`${origemDoApp(req)}/api/versao`, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8_000) }).then((r) => r.status, () => 0),
   ]);
   const rotinas = {
     enderecoInterno: endereco === 200 ? "responde" : `NÃO responde (HTTP ${endereco})`,
     avisoDeContas: contas ? { passada: contas.passada, em: new Date(Number(contas.em)).toISOString(), contas: contas.contas, novos: contas.novos } : null,
+    entregaDosAvisosDeConta: entregasDeContas ?? "não consegui ler",
     ...Object.fromEntries(nomes.map((n, i) => [n, execucoes[i] ? { rotina: ROTINAS[n], estado: execucoes[i]!.estado, em: new Date(execucoes[i]!.em).toISOString(), ...execucoes[i]!.resumo } : { rotina: ROTINAS[n], estado: "ainda sem registro" }])),
   };
 
