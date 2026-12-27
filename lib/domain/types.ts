@@ -59,7 +59,10 @@ export type GoalEntry = {
   meta1: number;
   meta2: number | null;
   meta3: number | null;
+  /** Meta de margem LÍQUIDA em % (padrão 10): o que sobra depois do Ads e dos custos. */
   metaMargem: number | null;
+  /** Meta de margem BRUTA dos pedidos em % (padrão 15). Ausente nas metas antigas — ver meta-de-margem.ts. */
+  metaMargemBruta?: number | null;
   metaDiaria: number | null;
   meta2Diaria: number | null;
   meta3Diaria: number | null;

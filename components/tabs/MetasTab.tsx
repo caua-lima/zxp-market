@@ -1,6 +1,7 @@
 "use client";
 
 import { margemSemProdutos, rotuloDoRecorte, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
+import { META_MARGEM_BRUTA_PADRAO, META_MARGEM_LIQUIDA_PADRAO } from "@/lib/domain/meta-de-margem";
 import { useFormularioSujo } from "@/components/useFormularioSujo";
 import { mensagemDeErroDeSalvamento } from "@/lib/domain/salvar-formulario";
 import { useEffect, useMemo, useState } from "react";
@@ -253,7 +254,8 @@ export default function MetasTab({
                   : `Meta 1 ÷ ${diasNoMes(activeEntry.mes)} dias`}
               </div>
             </div>
-            <div className="kpi k-pos"><div className="k-lbl">Margem alvo</div><div className="k-val" style={{ color: "var(--green)" }}>{activeEntry.metaMargem ?? 10}%</div><div className="k-sub">lucro líquido</div></div>
+            <div className="kpi k-pos"><div className="k-lbl">Margem líquida alvo</div><div className="k-val" style={{ color: "var(--green)" }}>{activeEntry.metaMargem ?? META_MARGEM_LIQUIDA_PADRAO}%</div><div className="k-sub">depois do Ads e dos custos</div></div>
+            <div className="kpi k-pos"><div className="k-lbl">Margem bruta alvo</div><div className="k-val" style={{ color: "var(--green)" }}>{activeEntry.metaMargemBruta ?? META_MARGEM_BRUTA_PADRAO}%</div><div className="k-sub">dos pedidos, antes do Ads</div></div>
           </div>
 
           {metasProgresso.length > 0 && (
@@ -448,7 +450,8 @@ function GoalEntryRow({
           {chip("Meta 1", entry.meta1, "var(--link)")}
           {chip("Meta 2", entry.meta2, "var(--destaque)")}
           {chip("Meta 3", entry.meta3, "var(--purple)")}
-          <span className="chip chip-green">margem {entry.metaMargem ?? 10}%</span>
+          <span className="chip chip-green">líquida {entry.metaMargem ?? META_MARGEM_LIQUIDA_PADRAO}%</span>
+          <span className="chip chip-green">bruta {entry.metaMargemBruta ?? META_MARGEM_BRUTA_PADRAO}%</span>
         </div>
       </div>
       {canEdit && (
@@ -477,11 +480,12 @@ function GoalEntryModal({
   const [m2, setM2] = useState(entry?.meta2 ? String(entry.meta2) : "");
   const [m3, setM3] = useState(entry?.meta3 ? String(entry.meta3) : "");
   const [margem, setMargem] = useState(entry?.metaMargem != null ? String(entry.metaMargem) : "10");
+  const [bruta, setBruta] = useState(String(entry?.metaMargemBruta ?? META_MARGEM_BRUTA_PADRAO));
   const [metaLucro, setMetaLucro] = useState(entry?.metaLucro != null ? String(entry.metaLucro) : "");
   const [label, setLabel] = useState(entry?.label ?? "");
   const [erro, setErro] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const sujo = useFormularioSujo({ mes, m1, m2, m3, margem, metaLucro, label });
+  const sujo = useFormularioSujo({ mes, m1, m2, m3, margem, bruta, metaLucro, label });
 
   async function onSave() {
     if (saving) return;
@@ -494,7 +498,8 @@ function GoalEntryModal({
       meta1: v1,
       meta2: parseFloat(m2) || null,
       meta3: parseFloat(m3) || null,
-      metaMargem: parseFloat(margem) || 10,
+      metaMargem: parseFloat(margem) || META_MARGEM_LIQUIDA_PADRAO,
+      metaMargemBruta: parseFloat(bruta) || META_MARGEM_BRUTA_PADRAO,
       metaLucro: parseFloat(metaLucro) || null,
       // meta diária é derivada automaticamente da meta mensal (meta1 / dias)
       metaDiaria: null,
@@ -560,13 +565,21 @@ function GoalEntryModal({
       </div>
 
       <hr className="config-sep" />
-      <div className="config-section-title">Meta de Lucro Líquido</div>
+      <div className="config-section-title">Metas de Margem e Lucro</div>
 
       <div className="config-field">
-        <label htmlFor="metas-6">Margem de lucro líquido alvo (%)</label>
+        <label htmlFor="metas-8">Margem bruta dos pedidos (%)</label>
+        <input id="metas-8" type="number" min="0" step="0.5" placeholder={String(META_MARGEM_BRUTA_PADRAO)} value={bruta} onChange={(e) => setBruta(e.target.value)} />
+        <div className="hint">
+          Lucro do pedido ÷ valor vendido, antes do Ads e dos custos do mês. É a régua da aba Pedidos. Padrão {META_MARGEM_BRUTA_PADRAO}%.
+        </div>
+      </div>
+
+      <div className="config-field">
+        <label htmlFor="metas-6">Margem líquida (%)</label>
         <input id="metas-6" type="number" min="0" step="0.5" placeholder="10" value={margem} onChange={(e) => setMargem(e.target.value)} />
         <div className="hint">
-          Padrão 10%. A meta diária é calculada automaticamente pela meta mensal (Meta 1 ÷ dias do mês).
+          O que sobra depois do Ads e dos custos do mês. É a régua do Dashboard, de Ads e do histórico de metas. Padrão {META_MARGEM_LIQUIDA_PADRAO}%.
         </div>
       </div>
 

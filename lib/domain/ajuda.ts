@@ -289,11 +289,13 @@ export const TOPICOS: Topico[] = [
     termos: [
       "metas do mes", "configurar meta", "configuro meta", "cadastrar meta",
       "definir meta", "criar meta", "meta 1", "meta 2", "meta 3", "objetivo",
+      "meta de margem", "margem bruta", "margem liquida",
     ],
     resposta:
       "Aba Metas › defina até três metas de faturamento pro mês.\n\n"
       + "Elas funcionam como degraus: quando você bate a Meta 1, o alvo passa a ser a Meta 2 automaticamente, e a meta diária se recalcula sozinha.\n\n"
-      + "Use a Meta 1 como o mínimo que paga a operação, e as outras como esticada — assim o painel sempre mostra um alvo que ainda faz sentido perseguir.",
+      + "Use a Meta 1 como o mínimo que paga a operação, e as outras como esticada — assim o painel sempre mostra um alvo que ainda faz sentido perseguir.\n\n"
+      + "No mesmo formulário ficam as duas metas de margem. A bruta (padrão 15%) é o lucro do pedido ÷ valor vendido, antes do Ads e dos custos do mês: é a régua da aba Pedidos. A líquida (padrão 10%) é o que sobra depois disso: é a do Dashboard e de Ads.",
     relacionados: ["meta-diaria"],
   },
   {
