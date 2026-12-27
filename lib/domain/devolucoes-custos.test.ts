@@ -17,29 +17,42 @@ describe("casos reais", () => {
     const d = somarDinheiro([devolvida]);
     expect(classificar({ statusDoPedido: "cancelled", envio: "delivered", temEnvioDeVolta: true, dinheiro: d, reclamacao: { tipo: "mediations", status: "closed", resolucao: "item_returned" } })).toBe("devolucao");
     expect(resultadoDoCaso({ categoria: "devolucao", dinheiro: d, freteDeVolta: 31.5, cmv: 26, avariado: false, vendaContadaNoDre: false }))
-      .toEqual({ custoDeFreteETarifa: 53.55, custoDoProduto: 0, ajusteNoDre: -53.55 });
+      .toEqual({ custo: 53.55, custoDeFreteETarifa: 53.55, custoDoProduto: 0, custoDoReembolso: 0, ajusteNoDre: -53.55 });
     // Se voltar avariado, o produto também é perda.
-    expect(resultadoDoCaso({ categoria: "devolucao", dinheiro: d, freteDeVolta: 31.5, cmv: 26, avariado: true, vendaContadaNoDre: false }).ajusteNoDre).toBe(-79.55);
+    expect(resultadoDoCaso({ categoria: "devolucao", dinheiro: d, freteDeVolta: 31.5, cmv: 26, avariado: true, vendaContadaNoDre: false })).toMatchObject({ custo: 79.55, custoDoProduto: 26, ajusteNoDre: -79.55 });
   });
 
   it("não entregue: tudo voltou — 0 a 0", () => {
     const d = somarDinheiro([naoEntregue]);
     expect(classificar({ statusDoPedido: "cancelled", motivoCancelamento: "shipment_not_delivered", envio: "not_delivered", temEnvioDeVolta: false, dinheiro: d })).toBe("nao_entregue");
     expect(resultadoDoCaso({ categoria: "nao_entregue", dinheiro: d, freteDeVolta: 0, cmv: 18, avariado: false, vendaContadaNoDre: false }))
-      .toEqual({ custoDeFreteETarifa: 0, custoDoProduto: 0, ajusteNoDre: 0 });
+      .toEqual({ custo: 0, custoDeFreteETarifa: 0, custoDoProduto: 0, custoDoReembolso: 0, ajusteNoDre: 0 });
   });
 
   it("coberta pelo ML: o dinheiro fica (17,87), o produto não volta", () => {
     const d = somarDinheiro([coberta]);
     expect(d).toMatchObject({ cobertoPeloML: 19.53, reembolsadoDeVoce: 0, encargosRetidos: 1.66 });
     expect(classificar({ statusDoPedido: "cancelled", envio: "delivered", temEnvioDeVolta: false, dinheiro: d, reclamacao: { tipo: "mediations", status: "closed" } })).toBe("coberta_ml");
-    expect(resultadoDoCaso({ categoria: "coberta_ml", dinheiro: d, freteDeVolta: 0, cmv: 13, avariado: false, vendaContadaNoDre: false }).ajusteNoDre).toBe(4.87);
+    expect(resultadoDoCaso({ categoria: "coberta_ml", dinheiro: d, freteDeVolta: 0, cmv: 13, avariado: false, vendaContadaNoDre: false }))
+      .toEqual({ custo: 0, custoDeFreteETarifa: 0, custoDoProduto: 0, custoDoReembolso: 0, ajusteNoDre: 4.87 });
+  });
+
+  it("coberta pelo ML só custa se o que ficou não pagar o produto; pedido ainda no DRE também não custa", () => {
+    const d = somarDinheiro([coberta]), caso = { categoria: "coberta_ml" as const, dinheiro: d, freteDeVolta: 0, avariado: false };
+    expect(resultadoDoCaso({ ...caso, cmv: 20, vendaContadaNoDre: false })).toMatchObject({ custo: 2.13, custoDoProduto: 2.13, ajusteNoDre: -2.13 });
+    expect(resultadoDoCaso({ ...caso, cmv: 13, vendaContadaNoDre: true })).toMatchObject({ custo: 0, ajusteNoDre: 0 });
+  });
+
+  it("reembolso cheio sem o produto voltar: perde o produto e as tarifas retidas, no DRE ou fora dele", () => {
+    const d = somarDinheiro([devolvida]), caso = { categoria: "reembolso_sem_devolucao" as const, dinheiro: d, freteDeVolta: 0, cmv: 26, avariado: false };
+    expect(resultadoDoCaso({ ...caso, vendaContadaNoDre: false })).toMatchObject({ custo: 48.05, custoDeFreteETarifa: 22.05, custoDoProduto: 26, ajusteNoDre: -48.05 });
+    expect(resultadoDoCaso({ ...caso, vendaContadaNoDre: true })).toMatchObject({ custo: 48.05, ajusteNoDre: -39.04 });
   });
 
   it("reembolso parcial com a venda ainda no DRE: tira o devolvido menos as tarifas que voltaram", () => {
     const d = somarDinheiro([parcial]);
     expect(classificar({ statusDoPedido: "partially_refunded", envio: "delivered", temEnvioDeVolta: false, dinheiro: d, reclamacao: { tipo: "mediations", status: "closed" } })).toBe("reembolso_parcial");
-    expect(resultadoDoCaso({ categoria: "reembolso_parcial", dinheiro: d, freteDeVolta: 0, cmv: 20, avariado: false, vendaContadaNoDre: true }).ajusteNoDre).toBe(-25.51);
+    expect(resultadoDoCaso({ categoria: "reembolso_parcial", dinheiro: d, freteDeVolta: 0, cmv: 20, avariado: false, vendaContadaNoDre: true })).toMatchObject({ custo: 25.51, custoDoReembolso: 25.51, ajusteNoDre: -25.51 });
   });
 });
 
@@ -51,7 +64,7 @@ describe("frete pago pelo comprador no reembolso", () => {
     const d = somarDinheiro([{ status: "cancelled", valor: 76.19, encargos: [], reembolsos: [] }, p]);
     expect(d.reembolsadoDeVoce).toBe(76.19);
     expect(resultadoDoCaso({ categoria: "cancelamento", dinheiro: d, freteDeVolta: 0, cmv: 47.78, avariado: false, vendaContadaNoDre: false }))
-      .toEqual({ custoDeFreteETarifa: 0, custoDoProduto: 0, ajusteNoDre: 0 });
+      .toEqual({ custo: 0, custoDeFreteETarifa: 0, custoDoProduto: 0, custoDoReembolso: 0, ajusteNoDre: 0 });
   });
 });
 
@@ -76,9 +89,10 @@ describe("separações", () => {
 describe("resumo do mês", () => {
   it("taxa de devolução sobre os entregues; cancelamento sobre os pedidos; Full separado", () => {
     const c = (categoria: "devolucao" | "cancelamento", canal: "full" | "agencias", custo = 0) =>
-      ({ categoria, canal, unidades: 1, custoDeFreteETarifa: custo, custoDoProduto: 0, ajusteNoDre: -custo, reembolsadoDeVoce: 0, cobertoPeloML: 0 });
+      ({ categoria, canal, unidades: 1, custo, ajusteNoDre: -custo, reembolsadoDeVoce: 0, cobertoPeloML: 0 });
     const r = resumir([c("devolucao", "full", 10), c("devolucao", "agencias", 5), c("cancelamento", "agencias")], { entregues: 100, pedidos: 200 });
     expect(r).toMatchObject({ devolucoes: 2, taxaDeDevolucao: 2, taxaDeCancelamento: 0.5, custoTotal: 15, ajusteNoDre: -15, full: { devolucoes: 1, custo: 10 }, agencias: { devolucoes: 1, custo: 5 } });
-    expect(resumir([], { entregues: 0, pedidos: 0 }).taxaDeDevolucao).toBeNull();
+    expect(resumir([], { entregues: 0, pedidos: 0 })).toMatchObject({ taxaDeDevolucao: null, pagoPeloML: { casos: 0, valor: 0 } });
+    expect(resumir([{ ...c("cancelamento", "full"), categoria: "coberta_ml", cobertoPeloML: 19.53 }], { entregues: 1, pedidos: 1 })).toMatchObject({ custoTotal: 0, pagoPeloML: { casos: 1, valor: 19.53 } });
   });
 });

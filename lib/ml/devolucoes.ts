@@ -7,7 +7,7 @@ import { diaBRDe } from "@/lib/domain/periodo-br";
 import { custoNaData, type CustoFaixa } from "@/lib/domain/types";
 import {
   classificar, limitarAoVendido, resultadoDoCaso, resumir, somarDinheiro,
-  type Categoria, type Dinheiro, type Pagamento, type Resumo,
+  type Categoria, type Dinheiro, type Pagamento, type Resultado, type Resumo,
 } from "@/lib/domain/devolucoes-custos";
 
 /**
@@ -229,7 +229,7 @@ export async function sincronizarCasos(from: string, to: string, limite = 25): P
   return { lidos, pendentes, casos, avisos };
 }
 
-export type CasoComResultado = Caso & { custoDeFreteETarifa: number; custoDoProduto: number; ajusteNoDre: number };
+export type CasoComResultado = Caso & Resultado;
 
 export type RelatorioDeDevolucoes = { casos: CasoComResultado[]; resumo: Resumo; base: { pedidos: number; entregues: number; separacoes: number }; sync: { em: number; pendentes: number; avisos: string[] } | null };
 

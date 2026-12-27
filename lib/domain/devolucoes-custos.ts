@@ -138,10 +138,20 @@ export function produtoPerdido(categoria: Categoria, avariado: boolean): boolean
 }
 
 export type Resultado = {
-  /** Quanto este caso tirou do seu bolso em frete/tarifa (sem contar o produto). */
+  /**
+   * Quanto este caso tirou do seu bolso, tudo somado. É a soma dos três abaixo.
+   *
+   * O dinheiro da venda que FICOU com você paga o produto que não voltou. Até 27/12/2026
+   * a tela somava o custo do produto mesmo assim: um caso coberto pelo ML aparecia como
+   * "custou R$ 13,00" tendo sobrado dinheiro (o dono: "se ele cobriu, não saiu sem custo?").
+   */
+  custo: number;
+  /** Frete e tarifa que passaram do que ficou da venda. */
   custoDeFreteETarifa: number;
-  /** Custo do produto perdido (não voltou ou voltou avariado). */
+  /** Custo do produto perdido (não voltou ou voltou avariado) que a venda não pagou. */
   custoDoProduto: number;
+  /** Reembolso parcial: o que você devolveu, menos as tarifas que voltaram. */
+  custoDoReembolso: number;
   /**
    * O que o DRE precisa somar ao lucro por causa deste caso (negativo = perda).
    * Depende de o DRE já contar ou não a venda:
@@ -163,27 +173,27 @@ export function resultadoDoCaso(e: {
   categoria: Categoria; dinheiro: Dinheiro; freteDeVolta: number; cmv: number; avariado: boolean; vendaContadaNoDre: boolean;
 }): Resultado {
   const { dinheiro: d } = e;
-  if (e.categoria === "cancelamento" && d.vendido === 0) return { custoDeFreteETarifa: 0, custoDoProduto: 0, ajusteNoDre: 0 };
+  const nada: Resultado = { custo: 0, custoDeFreteETarifa: 0, custoDoProduto: 0, custoDoReembolso: 0, ajusteNoDre: 0 };
+  if (e.categoria === "cancelamento" && d.vendido === 0) return nada;
+  // Venda no DRE com reclamação em aberto ou sem efeito: nada a ajustar ainda.
+  if (e.vendaContadaNoDre && (e.categoria === "em_aberto" || e.categoria === "sem_efeito")) return nada;
   const perdido = produtoPerdido(e.categoria, e.avariado) ? e.cmv : 0;
   const sobrou = d.vendido - d.reembolsadoDeVoce - d.encargosRetidos - e.freteDeVolta;
+  // No reembolso parcial a venda continua de pé: o custo é o que você devolveu, não o que sobrou dela.
+  const parcial = e.categoria === "reembolso_parcial";
+  const custoDeFreteETarifa = r2(parcial ? e.freteDeVolta : Math.max(-sobrou, 0));
+  const custoDoProduto = r2(parcial ? 0 : Math.max(perdido - Math.max(sobrou, 0), 0));
+  const custoDoReembolso = r2(parcial ? Math.max(d.reembolsadoDeVoce - d.encargosDevolvidos, 0) : 0);
+  const custos = { custo: r2(custoDeFreteETarifa + custoDoProduto + custoDoReembolso), custoDeFreteETarifa, custoDoProduto, custoDoReembolso };
 
   if (e.vendaContadaNoDre) {
-    // Reclamação em aberto ou sem efeito: nada a ajustar ainda.
-    if (e.categoria === "em_aberto" || e.categoria === "sem_efeito") return { custoDeFreteETarifa: 0, custoDoProduto: 0, ajusteNoDre: 0 };
-    const devolvidoLiquido = d.reembolsadoDeVoce - d.encargosDevolvidos;
-    return {
-      custoDeFreteETarifa: r2(e.freteDeVolta),
-      // O DRE já tem o custo do produto desta venda.
-      custoDoProduto: r2(perdido),
-      ajusteNoDre: r2(-devolvidoLiquido - e.freteDeVolta),
-    };
+    // O DRE já tem a receita, as tarifas e o produto desta venda.
+    return { ...custos, ajusteNoDre: r2(d.encargosDevolvidos - d.reembolsadoDeVoce - e.freteDeVolta) };
   }
-  // Com o dinheiro da venda mantido, o "custo" é só o que passou do recebido.
-  const custoFrete = sobrou < 0 ? -sobrou : 0;
-  return { custoDeFreteETarifa: r2(custoFrete), custoDoProduto: r2(perdido), ajusteNoDre: r2(sobrou - perdido) };
+  return { ...custos, ajusteNoDre: r2(sobrou - perdido) };
 }
 
-export type CasoResumivel = { categoria: Categoria; canal: "full" | "agencias"; unidades: number; custoDeFreteETarifa: number; custoDoProduto: number; ajusteNoDre: number; reembolsadoDeVoce: number; cobertoPeloML: number };
+export type CasoResumivel = { categoria: Categoria; canal: "full" | "agencias"; unidades: number; custo: number; ajusteNoDre: number; reembolsadoDeVoce: number; cobertoPeloML: number };
 
 export type Resumo = {
   porCategoria: { categoria: Categoria; casos: number; unidades: number; custo: number; ajusteNoDre: number }[];
@@ -194,13 +204,15 @@ export type Resumo = {
   taxaDeCancelamento: number | null;
   custoTotal: number;
   ajusteNoDre: number;
+  /** Casos em que o ML pagou o comprador: quanto ele pagou. A venda ficou com você. */
+  pagoPeloML: { casos: number; valor: number };
   full: { devolucoes: number; custo: number };
   agencias: { devolucoes: number; custo: number };
 };
 
 export function resumir(casos: readonly CasoResumivel[], base: { entregues: number; pedidos: number }): Resumo {
   const ordem = Object.keys(ROTULO_DA_CATEGORIA) as Categoria[];
-  const custoDe = (c: CasoResumivel) => c.custoDeFreteETarifa + c.custoDoProduto;
+  const custoDe = (c: CasoResumivel) => c.custo, cobertos = casos.filter((c) => c.cobertoPeloML > 0);
   const porCategoria = ordem.map((categoria) => {
     const l = casos.filter((c) => c.categoria === categoria);
     return { categoria, casos: l.length, unidades: l.reduce((s, c) => s + c.unidades, 0), custo: r2(l.reduce((s, c) => s + custoDe(c), 0)), ajusteNoDre: r2(l.reduce((s, c) => s + c.ajusteNoDre, 0)) };
@@ -218,6 +230,7 @@ export function resumir(casos: readonly CasoResumivel[], base: { entregues: numb
     taxaDeCancelamento: base.pedidos > 0 ? (cancel / base.pedidos) * 100 : null,
     custoTotal: r2(casos.reduce((s, c) => s + custoDe(c), 0)),
     ajusteNoDre: r2(casos.reduce((s, c) => s + c.ajusteNoDre, 0)),
+    pagoPeloML: { casos: cobertos.length, valor: r2(cobertos.reduce((s, c) => s + c.cobertoPeloML, 0)) },
     full: canal("full"),
     agencias: canal("agencias"),
   };
