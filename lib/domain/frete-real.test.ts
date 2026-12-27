@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freteNoPreco, freteRealPorAnuncio, pontosDeFrete, type PedidoParaFrete } from "./frete-real";
+import { freteNoPreco, freteRealPorAnuncio, juntarPontos, pontosDeFrete, type PedidoParaFrete } from "./frete-real";
 
 const ped = (mlb: string, frete: number | null, extra: Partial<PedidoParaFrete> = {}, i = Math.random()): PedidoParaFrete => ({
   status: "paid", pack_id: null, shipping_id: `s${i}`, shipping_cost: frete,
@@ -49,6 +49,12 @@ describe("frete para um preço de promoção", () => {
     expect(pontos).toContainEqual([19, 6.85, 2]);
     expect(freteNoPreco(pontos, 19.2)).toEqual({ frete: 6.85, real: true });
     expect(freteNoPreco(pontos, 14.5)).toEqual({ frete: 5.65, real: true });
+  });
+  it("junta os dias sem perder a contagem", () => {
+    expect(juntarPontos([[[19, 6.85, 2]], undefined, [[19, 6.85, 1], [14, 5.65, 1]]])).toEqual([[19, 6.85, 3], [14, 5.65, 1]]);
+  });
+  it("longe das vendas, vale o preço mais próximo", () => {
+    expect(freteNoPreco([[19, 6.85, 30], [12, 5.65, 3]], 9)).toEqual({ frete: 5.65, real: false });
   });
   it("sem venda perto, é estimativa; com menos de 3 vendas no total, não sabe", () => {
     expect(freteNoPreco(pontos, 30)).toEqual({ frete: 6.85, real: false });

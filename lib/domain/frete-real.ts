@@ -118,12 +118,23 @@ export function pontosDeFrete(pedidos: readonly PedidoParaFrete[]): Record<strin
 
 /**
  * O frete para vender a este preço. `real` quando saiu de pelo menos 2 vendas com preço
- * parecido (6%, ou R$ 1 no item barato); senão é a mediana de todas, e é estimativa.
+ * parecido (6%, ou R$ 1 no item barato); senão vem das 3 vendas de preço mais próximo, e
+ * é estimativa.
  */
 export function freteNoPreco(pontos: readonly PontoDeFrete[], preco: number): { frete: number; real: boolean } | null {
   const abrir = (l: readonly PontoDeFrete[]) => l.flatMap(([, f, n]) => Array.from({ length: n }, () => f));
   const perto = abrir(pontos.filter(([p]) => Math.abs(p - preco) <= Math.max(preco * 0.06, 1)));
   if (perto.length >= 2) return { frete: mediana(perto), real: true };
-  const todos = abrir(pontos);
-  return todos.length >= 3 ? { frete: mediana(todos), real: false } : null;
+  const proximos = abrir([...pontos].sort((a, b) => Math.abs(a[0] - preco) - Math.abs(b[0] - preco)));
+  return proximos.length >= 3 ? { frete: mediana(proximos.slice(0, 3)), real: false } : null;
+}
+
+/** Junta os pontos de vários dias (ou de vários anúncios do mesmo produto). */
+export function juntarPontos(listas: readonly (readonly PontoDeFrete[] | undefined)[]): PontoDeFrete[] {
+  const m = new Map<string, PontoDeFrete>();
+  for (const [preco, frete, n] of listas.flatMap((l) => l ?? [])) {
+    const k = `${preco}|${frete}`;
+    m.set(k, [preco, frete, (m.get(k)?.[2] ?? 0) + n]);
+  }
+  return [...m.values()];
 }

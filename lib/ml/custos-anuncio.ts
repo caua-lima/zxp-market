@@ -12,12 +12,12 @@ import { sellerIdAtual } from "./vendedor";
  * O que um anúncio que ainda não existe vai custar: comissão e frete do Mercado
  * Livre pro preço, categoria e pacote dele; custo e imposto do Estoque.
  *
- * Só leitura. Cada par preço + pacote fica guardado 10 minutos: ir e voltar no
- * campo do preço não pergunta de novo.
+ * Só leitura. Cada par preço + pacote fica guardado 6 horas (a tabela do ML não muda
+ * durante o dia): ir e voltar no campo do preço não pergunta de novo.
  */
 
 const API = "https://api.mercadolibre.com";
-const VALE_MS = 10 * 60 * 1000;
+const VALE_MS = 6 * 60 * 60 * 1000;
 const guardado = new Map<string, { ate: number; valor: number[] | null }>();
 
 export class FalhaDoPreco extends Error {}
@@ -32,14 +32,14 @@ async function lembrar(chave: string, buscar: () => Promise<number[] | null>): P
   const g = guardado.get(chave);
   if (g && g.ate > Date.now()) return g.valor;
   const valor = await buscar();
-  if (guardado.size > 300) guardado.clear();
+  if (guardado.size > 2000) guardado.clear();
   if (valor) guardado.set(chave, { ate: Date.now() + VALE_MS, valor });
   return valor;
 }
 
 type Pergunta = { canal: CanalDoAnuncio; preco: number; tipo: TipoDeAnuncio; categoria: string };
 
-async function comissaoDe(token: string, p: Pergunta): Promise<{ valor: number; pct: number; fixa: number }> {
+export async function comissaoDe(token: string, p: Pergunta): Promise<{ valor: number; pct: number; fixa: number }> {
   const q = new URLSearchParams({ price: String(p.preco), category_id: p.categoria, currency_id: "BRL", listing_type_id: p.tipo, logistic_type: LOGISTICA_DO_CANAL[p.canal], shipping_mode: "me2" });
   const v = await lembrar(`c:${q}`, async () => {
     const j = await perguntar(`/sites/MLB/listing_prices?${q}`, token);
@@ -58,6 +58,20 @@ async function freteDe(token: string, vendedor: string, p: Pergunta, pacote: Ras
     mode: "me2", condition: "new", logistic_type: LOGISTICA_DO_CANAL[p.canal], free_shipping: String(p.preco >= FRETE_GRATIS_DESDE),
   });
   const v = await lembrar(`f:${vendedor}:${q}`, async () => {
+    const j = (await perguntar(`/users/${vendedor}/shipping_options/free?${q}`, token)) as { coverage?: { all_country?: { list_cost?: number } } } | null;
+    const custo = j?.coverage?.all_country?.list_cost;
+    return custo == null ? null : [Number(custo)];
+  });
+  return v ? v[0] : null;
+}
+
+/** O envio de um anúncio que já existe, no preço pedido. O pacote é o que o ML tem dele. */
+export async function freteDoAnuncio(token: string, vendedor: string, p: Pergunta & { mlb: string; freteGratis: boolean }): Promise<number | null> {
+  const q = new URLSearchParams({
+    item_id: p.mlb, verbose: "true", item_price: String(p.preco), listing_type_id: p.tipo, category_id: p.categoria, currency_id: "BRL",
+    mode: "me2", condition: "new", logistic_type: LOGISTICA_DO_CANAL[p.canal], free_shipping: String(p.freteGratis || p.preco >= FRETE_GRATIS_DESDE),
+  });
+  const v = await lembrar(`i:${vendedor}:${q}`, async () => {
     const j = (await perguntar(`/users/${vendedor}/shipping_options/free?${q}`, token)) as { coverage?: { all_country?: { list_cost?: number } } } | null;
     const custo = j?.coverage?.all_country?.list_cost;
     return custo == null ? null : [Number(custo)];
