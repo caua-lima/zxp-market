@@ -37,7 +37,6 @@ export default function AdsChangelogPanel({
   const [filtroProduto, setFiltroProduto] = useState("");
   const [filtroCampanha, setFiltroCampanha] = useState(initialCampaignId ?? "");
   const [filtroTipo, setFiltroTipo] = useState<AdsAlteracaoTipo | "">("");
-  const [filtroResponsavel, setFiltroResponsavel] = useState("");
   const [filtroDesde, setFiltroDesde] = useState("");
   const [filtroAte, setFiltroAte] = useState("");
 
@@ -48,14 +47,13 @@ export default function AdsChangelogPanel({
     if (filtroProduto && e.productId !== filtroProduto) return false;
     if (filtroCampanha && e.campaignId !== filtroCampanha) return false;
     if (filtroTipo && e.tipo !== filtroTipo) return false;
-    if (filtroResponsavel && !(e.createdByName || e.createdBy).toLowerCase().includes(filtroResponsavel.toLowerCase())) return false;
     const dia = new Date(e.createdAt).toISOString().slice(0, 10);
     if (filtroDesde && dia < filtroDesde) return false;
     if (filtroAte && dia > filtroAte) return false;
     return true;
   });
 
-  const filtrosAtivos = !!(filtroProduto || filtroCampanha || filtroTipo || filtroResponsavel || filtroDesde || filtroAte);
+  const filtrosAtivos = !!(filtroProduto || filtroCampanha || filtroTipo || filtroDesde || filtroAte);
 
   return (
     <div className="dash" style={{ gap: 16 }}>
@@ -88,10 +86,6 @@ export default function AdsChangelogPanel({
             </select>
           </div>
           <div className="config-field">
-            <label htmlFor="adschg-9">Responsável</label>
-            <input id="adschg-9" type="text" placeholder="nome ou e-mail" value={filtroResponsavel} onChange={(e) => setFiltroResponsavel(e.target.value)} />
-          </div>
-          <div className="config-field">
             <label htmlFor="adschg-10">De</label>
             <input id="adschg-10" type="date" value={filtroDesde} onChange={(e) => setFiltroDesde(e.target.value)} />
           </div>
@@ -103,7 +97,7 @@ export default function AdsChangelogPanel({
         {filtrosAtivos && (
           <button
             type="button" className="btn btn-ghost btn-xs" style={{ marginTop: 6 }}
-            onClick={() => { setFiltroProduto(""); setFiltroCampanha(""); setFiltroTipo(""); setFiltroResponsavel(""); setFiltroDesde(""); setFiltroAte(""); }}
+            onClick={() => { setFiltroProduto(""); setFiltroCampanha(""); setFiltroTipo(""); setFiltroDesde(""); setFiltroAte(""); }}
           >
             Limpar filtros
           </button>
