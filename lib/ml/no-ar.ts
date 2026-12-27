@@ -4,6 +4,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { getMlAccessToken } from "@/app/api/ml/token";
 import { achadosNoAr, depoisDaTroca, juntarComAnterior, lerConferencia, type AnuncioNoAr, type ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
 import { traduzirErrosDoML } from "@/lib/domain/anuncio/publicacao";
+import { emTurnos } from "@/lib/em-turnos";
 import { chamar, deuCerto, esperar, type Bruto, type Resposta } from "./chamar";
 import { anuncioDaLinha, caminhoDeItens, type LinhaDoLote } from "./itens-em-lote";
 import { sellerIdAtual } from "./vendedor";
@@ -34,14 +35,6 @@ export async function abrirToken(): Promise<string> {
   const token = await getMlAccessToken().catch(() => null);
   if (!token) throw new FalhaNoAr("A conta do Mercado Livre está desconectada. Conecte de novo na aba Acesso.");
   return token;
-}
-
-/** Faz `f` em todos, no máximo `n` por vez, na ordem de entrada. */
-async function emTurnos<T, R>(itens: readonly T[], n: number, f: (i: T) => Promise<R>): Promise<R[]> {
-  const saida: R[] = new Array(itens.length);
-  let proximo = 0;
-  await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => { while (proximo < itens.length) { const i = proximo++; saida[i] = await f(itens[i]); } }));
-  return saida;
 }
 
 /** O texto no ar, ou `null` se o ML não respondeu. Anúncio sem descrição devolve vazio. */
