@@ -1022,7 +1022,8 @@
     .zxp-rodape { margin-top:10px;padding-top:8px;border-top:1px solid ${C.linha};font-size:12px;color:${C.texto2}; } .zxp-falta { font-weight:700;color:${C.atencao}; }
     .zxp-x { border:0;background:transparent;color:${C.texto2};font:700 16px system-ui;cursor:pointer;line-height:1;padding:0 2px; }
     .zxp-botao { position:fixed;right:16px;bottom:16px;z-index:99999;padding:9px 14px 9px 38px;border-radius:20px;border:1px solid ${C.contorno};background:${C.superficie} url("${LOGO}") 12px center/18px no-repeat;box-shadow:0 4px 14px rgba(${rgb(C.fundo)},.35);font:600 12px ${FONTE};cursor:pointer;color:${C.texto}; }
-    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:${C.superficie};border:2px solid ${C.azul};border-radius:24px;padding:7px 8px 7px 16px;display:flex;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(${rgb(C.fundo)},.45);font:600 13px ${FONTE};color:${C.texto}; }
+    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;z-index:99999;background:${C.superficie};border:2px solid ${C.azul};border-radius:24px;padding:7px 8px 7px 16px;display:flex;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(${rgb(C.fundo)},.45);font:600 13px ${FONTE};color:${C.texto}; }
+    .zxp-nav .zxp-btn { white-space:nowrap;flex:none; }
     @media (prefers-reduced-motion: reduce) { [data-zxp-op], .zxp-card { animation:none !important; } [data-zxp-op] { box-shadow:0 0 0 3px rgba(var(--zxp-rgb),.9); } }
   `;
   document.documentElement.appendChild(estilo);
