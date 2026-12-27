@@ -414,7 +414,7 @@ export function PushNotificationToggle() {
             <div className={s.ferramentas}>
               <button type="button" className={s.linha} onClick={rodarDiagnosticoDoSistema} disabled={admin?.carregando}>
                 <IconeExame tamanho={20} />
-                <span>{admin?.carregando ? "Consultando…" : "Diagnóstico do sistema"}<small>Mercado Livre, rotinas do dia, avisos de boleto e o time. Só você vê.</small></span>
+                <span>{admin?.carregando ? "Consultando…" : "Diagnóstico do sistema"}<small>Mercado Livre, rotinas do dia, avisos de boleto e o time. Só Master vê.</small></span>
               </button>
               {admin?.dados && <pre className={s.bruto}>{JSON.stringify(admin.dados, null, 2)}</pre>}
             </div>

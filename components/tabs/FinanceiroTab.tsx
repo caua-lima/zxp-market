@@ -86,7 +86,7 @@ export default function FinanceiroTab({ contaAberta = null }: { /** Conta que o 
     <div className="dash">
       <TelaHeader
         titulo="Financeiro"
-        subtitulo={`Só você vê esta aba · fonte: lançamentos manuais${atualizadoEm ? ` · atualizado às ${new Date(atualizadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}${falha && dados ? " · DESATUALIZADO" : ""}`}
+        subtitulo={`Só quem é Master vê esta aba · fonte: lançamentos manuais${atualizadoEm ? ` · atualizado às ${new Date(atualizadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}${falha && dados ? " · DESATUALIZADO" : ""}`}
         acao={{ rotulo: "Novo lançamento", onClick: () => setModal("lancar"), desabilitada: !dados?.contas.length }}
         secundarias={[
           { rotulo: "Nova conta a pagar", onClick: () => setModal("obrigacao") },
@@ -238,7 +238,7 @@ function ContasAPagar({ dados, destaque, onPagar, onMudou }: { dados: Dados; des
       <p style={{ margin: "0 0 10px", fontSize: ".85rem", color: dados.aparelhos === 0 ? "var(--yellow)" : "var(--muted)" }}>
         {dados.aparelhos === 0
           ? "Nenhum aparelho seu recebe avisos. Abra o Dash no celular e toque em “Ativar notificações”: sem isso o aviso de vencimento não chega."
-          : `O Dash avisa ${DIAS_ANTES} dias antes e no dia do vencimento, a partir das ${HORA_DA_MANHA}h${dados.aparelhos ? `, ${dados.aparelhos === 1 ? "no seu aparelho" : `nos seus ${dados.aparelhos} aparelhos`}` : ""}. Registrou o pagamento, o aviso para.`}
+          : `O Dash avisa ${DIAS_ANTES} dias antes e no dia do vencimento, a partir das ${HORA_DA_MANHA}h${dados.aparelhos ? `, ${dados.aparelhos === 1 ? "no seu aparelho" : `nos seus ${dados.aparelhos} aparelhos`}` : ""}. Quem mais é Master também recebe. Registrou o pagamento, o aviso para.`}
       </p>
       {lista.length === 0 && <div style={{ color: "var(--muted)", fontSize: ".85rem" }}>Nada {mostrar === "abertas" ? "em aberto" : "cadastrado"}.</div>}
       {lista.map((o) => {
