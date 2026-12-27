@@ -210,12 +210,14 @@ export function entender(pergunta: string, ctx: {
 
   if (/\b(estoque|repor|reposicao|quant[oa]s unidades|sobra\w*|acaba\w*|dura\w*)\b/.test(t) && !acao && !falaDeAds) return { assunto: "estoque" };
   const soONome = !soltas.length && !t.split(" ").some((p) => p.length >= 3 && !VAZIAS.has(p) && !nomes.some((n) => pareceMesmaPalavra(p, n)) && !/^(full|agencias?)$/.test(p));
-  if (alvos.length && (falaDeAds || acao || ctx.aba === "ads" || soONome || (!soltas.length && /\b(faco|fazer|devo|analis\w*|esper\w*|como (esta|ta)|por que|porque)\b/.test(t)))) {
+  // Na aba Ads, o nome basta. Mas com palavra que eu não conheço ("trocar a foto do…") a pergunta pode ser de
+  // outra coisa, e aí só é da campanha se falar de Ads ou de uma mudança que existe lá.
+  if (alvos.length && (falaDeAds || acao || soONome || (!soltas.length && (ctx.aba === "ads" || /\b(faco|fazer|devo|analis\w*|esper\w*|como (esta|ta)|por que|porque)\b/.test(t))))) {
     const jaFez = contouQueFez(pergunta);
     return { assunto: "campanha", alvos, acao: jaFez ? null : acao, jaFez, certeza: !soltas.length };
   }
 
-  if ((falaDeAds || ctx.aba === "ads") && soltas.length <= 1) {
+  if (!alvos.length && (falaDeAds ? soltas.length <= 1 : ctx.aba === "ads" && !soltas.length)) {
     const lista = (recorte: RecorteDaLista): Entendimento => ({ assunto: "lista", recorte, dia: dia.disse && dia.dia !== ctx.hoje ? dia.dia : null });
     if (/\b(prejuizo|perdendo|negativ\w*|ruins?|pior(es)?|vermelho)\b/.test(t)) return lista("prejuizo");
     if (/\b(boas?|bons?|melhor(es)?|lucrand\w*|indo bem)\b/.test(t)) return lista("boas");

@@ -92,7 +92,8 @@ describe("o assunto", () => {
     expect(ler("já subi o roas da tigela, e agora?")).toMatchObject({ assunto: "campanha", alvos: ["mix"], acao: null, jaFez: true });
   });
   it("palavra que ele não conhece tira a certeza", () => {
-    expect(ler("posso fazer um kit com a tigela?")).toMatchObject({ assunto: "campanha", certeza: false });
+    expect(ler("posso subir o roas da tigela na black friday?")).toMatchObject({ assunto: "campanha", certeza: false });
+    expect(ler("posso fazer um kit com a tigela?")).toEqual({ assunto: "outro" });
     expect(ler("posso fazer um kit com a tigela?", "dashboard")).toEqual({ assunto: "outro" });
     expect(ler("devolução paga pelo ML entra como prejuízo?")).toEqual({ assunto: "outro" });
   });
@@ -171,5 +172,14 @@ describe("a pergunta que ele já respondeu", () => {
     expect(respostaGuardada("posso mandar a caneca preta para o full na sexta?", saber)).toBeNull();
     expect(parecidas("posso mandar a caneca preta para o full na sexta?", saber)).toEqual(["a"]);
     expect(parecidas("que horas a loja abre?", saber)).toEqual([]);
+  });
+});
+
+describe("pergunta de outra coisa com o nome do produto", () => {
+  it("na aba Ads, não vira resposta de campanha", () => {
+    for (const p of ["posso trocar a foto principal da tigela?", "a foto da caneca grande ficou boa?", "quem embala a caneca preta?", "qual o tamanho da caixa da tigela?", "o título da caneca grande está bom?", "o cliente reclamou da tigela, e agora?"]) expect(ler(p).assunto, p).toBe("outro");
+  });
+  it("com o assunto do Ads ou uma ação dele, continua sendo", () => {
+    for (const p of ["posso subir o roas da tigela no natal?", "e a caneca grande?", "tigela", "o que faço com a tigela?", "a tigela tá ruim", "pauso a caneca grande por causa da reforma?"]) expect(ler(p).assunto, p).toBe("campanha");
   });
 });
