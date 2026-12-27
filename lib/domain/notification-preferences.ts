@@ -105,6 +105,8 @@ export const CRITICAL_NOTIFICATION_TYPES: ReadonlySet<NotificationEventType> = n
   "full_entrada",
   // O pacote tem prazo de despacho HOJE: nem "somente críticas" segura (pedido do dono em 10/12/2026).
   "order_same_day",
+  // Boleto que passa do dia vira multa (pedido do dono em 27/12/2026: "precisa funcionar com urgência").
+  "bill_due",
 ]);
 
 const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | null> = {
@@ -137,6 +139,8 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   order_same_day: "order_same_day",
   // Trabalho que a equipe entregou e espera por você: segue o toggle de tarefas.
   listing_ready: "task_assigned",
+  // Pedido explícito do dono: sem toggle que o esconda.
+  bill_due: null,
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda

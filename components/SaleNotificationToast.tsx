@@ -29,7 +29,7 @@ function toneDeTipo(type: string): Tone {
     // pra prioridade alta/crítica) — isso é decidido no evento persistido,
     // visível na Central. Aqui, no toast, fica sempre "info" por simplicidade.
     case "task_assigned": return "info";
-    case "task_due": return "warning";
+    case "task_due": case "bill_due": return "warning";
     default: return "info";
   }
 }
@@ -50,6 +50,8 @@ function Icone({ type }: { type: string }) {
     case "task_assigned":
     case "task_due":
       return <svg {...common}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>;
+    case "bill_due":
+      return <svg {...common}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg>;
     case "test":
       return <svg {...common}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /></svg>;
     case "sale_paid":

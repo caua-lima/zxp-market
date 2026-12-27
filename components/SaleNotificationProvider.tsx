@@ -40,6 +40,7 @@ const DURACAO_MS: Partial<Record<string, number>> = {
   task_assigned: 10000,
   listing_ready: 10000,
   task_due: 12000,
+  bill_due: 15000,
 };
 const DURACAO_PADRAO = 8000;
 

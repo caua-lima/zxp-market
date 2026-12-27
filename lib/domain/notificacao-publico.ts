@@ -162,6 +162,9 @@ function textoSemFinanceiro(
       return { title: "Nova mensagem pós-venda", body: "Abra o atendimento para responder" };
     case "order_same_day":
       return { title: "Pedido caiu pra hoje", body: "Chegou depois das etiquetas: imprimir e despachar hoje" };
+    case "bill_due":
+      // O nome da conta fica: sem ele o aviso não serve. O valor é que não vai pra tela de bloqueio.
+      return { title: original && !contemFinanceiro(original.title) ? original.title : "Conta a pagar vencendo", body: "Abra o Financeiro para ver o valor" };
     case "listing_ready":
       return { title: "Anúncio pronto pra publicar", body: "Abra a aba Criar anúncio" };
     default:

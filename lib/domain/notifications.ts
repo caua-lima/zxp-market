@@ -41,6 +41,8 @@ export type NotificationEventType =
   | "order_same_day"
   /** A equipe terminou de montar um anúncio (aba Criar anúncio). Direcionado a quem pode publicar. */
   | "listing_ready"
+  /** Conta a pagar vencendo: 3 dias antes e no dia (lib/financeiro/lembretes.ts). Direcionado só ao dono. */
+  | "bill_due"
   /** Push de teste: conteúdo sintético, só do próprio aparelho, com selo TESTE. Nunca é um aviso operacional. */
   | "test"
   | "system";
@@ -57,7 +59,7 @@ export type NotificationEvent = {
   id: string;
   type: NotificationEventType;
   severity: NotificationEventSeverity;
-  entityType: "order" | "return" | "task" | "system" | "question" | "conversation" | "listing";
+  entityType: "order" | "return" | "task" | "system" | "question" | "conversation" | "listing" | "bill";
   entityId: string;
   /** Chave estável de deduplicação, ex.: "sale_paid:2000123456". Também é o id do documento — reaproveita a garantia de unicidade do próprio Firestore. */
   dedupeKey: string;
@@ -385,6 +387,7 @@ export const NOTIFICATION_TYPE_META: Record<
   question_new: { label: "Pergunta de comprador", severity: "info", group: "atendimento" },
   message_new: { label: "Mensagem pós-venda", severity: "info", group: "atendimento" },
   order_same_day: { label: "Pedido caiu pra hoje", severity: "warning", group: "alertas" },
+  bill_due: { label: "Conta a pagar", severity: "warning", group: "alertas" },
   listing_ready: { label: "Anúncio pronto pra publicar", severity: "info", group: "alertas" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

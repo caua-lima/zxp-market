@@ -9,7 +9,7 @@ import type { NotificationEventType } from "./notifications";
  */
 export function destinoDoAviso(
   type: NotificationEventType,
-  ref: { orderId?: string | null; taskId?: string | null; questionId?: string | null; packId?: string | null; anuncioId?: string | null } = {},
+  ref: { orderId?: string | null; taskId?: string | null; questionId?: string | null; packId?: string | null; anuncioId?: string | null; contaId?: string | null } = {},
 ): string {
   const orderId = ref.orderId?.trim();
   const taskId = ref.taskId?.trim();
@@ -30,6 +30,11 @@ export function destinoDoAviso(
     case "listing_ready": {
       const id = ref.anuncioId?.trim() ?? "";
       return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/?tab=criar-anuncio&item=${encodeURIComponent(id)}&tipo=anuncio` : "/?tab=criar-anuncio";
+    }
+    case "bill_due": {
+      // Direto na lista de contas a pagar, com a conta em destaque.
+      const id = ref.contaId?.trim() ?? "";
+      return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/?tab=financeiro&item=${encodeURIComponent(id)}&tipo=conta` : "/?tab=financeiro";
     }
     case "full_agenda":
     case "full_agenda_status":

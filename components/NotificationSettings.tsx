@@ -49,7 +49,7 @@ const FUSOS: { id: string; rotulo: string }[] = [
 
 /** Os tipos que atravessam o silêncio, em português — vem da MESMA lista que o servidor usa. */
 const CRITICOS_EM_TEXTO = [...CRITICAL_NOTIFICATION_TYPES]
-  .map((t) => ({ sale_negative_margin: "venda com prejuízo", sale_cancelled: "pedido cancelado", return_completed: "devolução concluída" } as Record<string, string>)[t])
+  .map((t) => ({ sale_negative_margin: "venda com prejuízo", sale_cancelled: "pedido cancelado", return_completed: "devolução concluída", order_same_day: "pedido que caiu pra hoje", bill_due: "conta a pagar vencendo" } as Record<string, string>)[t])
   .filter(Boolean)
   .join(", ");
 
