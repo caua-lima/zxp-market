@@ -28,6 +28,7 @@ import AdsTable from "@/components/tabs/ads/AdsTable";
 import TelaHeader from "@/components/TelaHeader";
 import { ORDEM_INICIAL, type OrdemAds } from "@/lib/domain/ads-ordenacao";
 import AdDetailDrawer from "@/components/tabs/ads/AdDetailDrawer";
+import AvisoDoRobo from "@/components/robo/AvisoDoRobo";
 import { num, type AdItem, type LinhaAds, type Modo, type StatusAnuncio } from "@/components/tabs/ads/ads-types";
 
 function isoOf(d: Date) {
@@ -105,7 +106,7 @@ function paraOverviewDaConta(t: Totais, conta: { receita: number; unidades: numb
   };
 }
 
-export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?: number; products?: Product[] }) {
+export default function AdsTab({ metaMargem = 10, products = [], comRobo = false }: { metaMargem?: number; products?: Product[]; /** Master: o robô (na página) assume o lugar do consultor. */ comRobo?: boolean }) {
   const [range, setRange] = useState(() => mesAteHoje());
 
   /**
@@ -476,6 +477,8 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
         )}
       />
 
+      {comRobo && <AvisoDoRobo periodo={range} aoVerCincoDias={setRange} />}
+
       {/* Toggle de análise */}
       <div className="seg" style={{ alignSelf: "flex-start" }} role="group" aria-label="Modo de análise">
         <button type="button" className={`seg-btn ${modo === "pub" ? "active" : ""}`} aria-pressed={modo === "pub"} onClick={() => setModo("pub")}>Publicidade direta</button>
@@ -617,7 +620,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
                       `linhas` do painel acima e nunca divergir nos números.
                       Na aba Ads este é o ÚNICO chat: o de dúvidas se esconde
                       aqui (ver app/page.tsx) pra não haver dois no canto. */}
-                  <AdsChat linhas={linhas} metaMargem={metaMargem} />
+                  {!comRobo && <AdsChat linhas={linhas} metaMargem={metaMargem} />}
 
                   <AdsDataQuality
                     investimentoTotal={t.cost} gastoOrfao={gastoOrfao} gastoSemVinculo={gastoSemVinculo}

@@ -12,6 +12,7 @@ import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { SeletorVerComo } from "@/components/VerComo";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import AjudaChat from "@/components/AjudaChat";
+import RoboChat from "@/components/robo/RoboChat";
 import { useUserData } from "@/components/useUserData";
 import dynamic from "next/dynamic";
 import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
@@ -434,6 +435,8 @@ function AppShell() {
   const { isOwner, displayName, podeVer, canEditTab, papel } = useAccess();
   const [profileOpen, setProfileOpen] = useState(false);
   // O Estoque já está carregado aqui: a aba Criar anúncio não precisa ler os produtos de novo.
+  const metasDoRobo = useMemo(() => metasDeMargem(data.goalEntries, mesAtual()), [data.goalEntries]);
+  const nomesDosProdutos = useMemo(() => [...new Set(data.products.filter((p) => p.ativo !== false).flatMap((p) => [p.name, p.grupo ?? ""]).filter(Boolean))], [data.products]);
   const produtosParaAnunciar = useMemo(() => data.products.flatMap((p) => lerProdutoDoEstoque(p.id, p) ?? []), [data.products]);
 
   // Sem isto, uma venda que chega com o app ABERTO não mostra notificação
@@ -757,7 +760,7 @@ function AppShell() {
                   />
                 )}
                 {activeTab === "pedidos" && <PedidosTab metas={data.goalEntries} onVerMetas={() => setTab("metas")} openOrderId={openOrderId} chaveDeNavegacao={navKey} />}
-                {activeTab === "ads" && <AdsTab metaMargem={metasDeMargem(data.goalEntries, mesAtual()).liquida} products={data.products} />}
+                {activeTab === "ads" && <AdsTab metaMargem={metasDeMargem(data.goalEntries, mesAtual()).liquida} products={data.products} comRobo={isOwner} />}
                 {activeTab === "pdv" && <PdvTab products={data.products} />}
                 {activeTab === "criar-anuncio" && <CriarAnuncioTab item={openAnuncio} aoMudarItem={setOpenAnuncio} produtos={produtosParaAnunciar} />}
                 {activeTab === "metas" && <MetasTab uid={user.uid} data={data} />}
@@ -784,10 +787,10 @@ function AppShell() {
         />
       )}
 
-      {/* Ajuda sobre o SISTEMA. Fica fora da aba Ads de proposito: la ja existe
-          o Consultor, que responde sobre os NUMEROS — dois chats na mesma tela
-          so fariam o usuario escolher errado. */}
-      {activeTab !== "ads" && <AjudaChat abaAtual={activeTab} />}
+      {/* Um chat só no canto. Master: o robô, que decide como o dono, em toda aba.
+          Os outros: a ajuda do sistema, e na aba Ads o Consultor (dentro dela). */}
+      {isOwner ? <RoboChat aba={activeTab} nome={displayName.trim().split(/\s+/)[0]} metas={metasDoRobo} produtos={nomesDosProdutos} />
+        : activeTab !== "ads" && <AjudaChat abaAtual={activeTab} />}
 
       <SaleNotificationProvider onNavigate={abrirDeepLink} />
 
