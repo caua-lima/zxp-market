@@ -1,10 +1,12 @@
 "use client";
 
-import { margemSemProdutos, rotuloDoRecorte, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
+import HistoricoDeMetas from "@/components/metas/HistoricoDeMetas";
+import { mesesParaBuscar } from "@/lib/domain/historico-de-metas";
+import { margemSemProdutos, termosPadraoDoMes } from "@/lib/domain/margem-sem-produtos";
 import { META_MARGEM_BRUTA_PADRAO, META_MARGEM_LIQUIDA_PADRAO } from "@/lib/domain/meta-de-margem";
 import { useFormularioSujo } from "@/components/useFormularioSujo";
 import { mensagemDeErroDeSalvamento } from "@/lib/domain/salvar-formulario";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { tom } from "@/lib/ui-cor";
 import Modal from "@/components/Modal";
 import { fmtBRL, formatMesBR, mesAtual, diasNoMes, diaAtualNoMes, projetarMes, scenariosDeProjecao, fmtPct } from "@/lib/domain/calc";
@@ -34,7 +36,17 @@ function margemDaMeta(j: { margemComCustos?: number; lucroComCustos?: number; to
   return sem?.margemSem ?? j.margemComCustos ?? 0;
 }
 
-type MetricsAtivo = { faturamentoLiquido: number; lucroComCustos: number; margemComCustos: number; faturamentoHoje: number };
+/** `null` em lucro e margem: quem está logado não vê o financeiro. Não é zero. */
+type MetricsAtivo = { faturamentoLiquido: number; lucroComCustos: number | null; margemComCustos: number | null; faturamentoHoje: number };
+
+function lerMetricas(j: (Partial<Record<keyof MetricsAtivo, number>> & Parameters<typeof margemDaMeta>[0]) | null, mes: string): MetricsAtivo | null {
+  if (!j) return null;
+  const veFinanceiro = typeof j.lucroComCustos === "number";
+  return {
+    faturamentoLiquido: j.faturamentoLiquido ?? 0, faturamentoHoje: j.faturamentoHoje ?? 0,
+    lucroComCustos: veFinanceiro ? j.lucroComCustos! : null, margemComCustos: veFinanceiro ? margemDaMeta(j, mes) : null,
+  };
+}
 
 const TONE_COLOR: Record<string, string> = {
   success: "var(--success,var(--green))", warning: "var(--warning)",
@@ -65,32 +77,33 @@ export default function MetasTab({
   const [openNew, setOpenNew] = useState(false);
   const [editEntry, setEditEntry] = useState<GoalEntry | null>(null);
 
-  // Histórico visual (meta vs realizado vs margem) — busca o resultado de
-  // CADA mês com meta cadastrada, uma vez só por mês (cache no state, nunca
-  // refaz pro mesmo mês). Meses futuros/sem venda ainda voltam 0, o que é
-  // correto: ainda não tem realizado.
-  const [historico, setHistorico] = useState<Record<string, { faturamentoLiquido: number; margemComCustos: number } | null>>({});
+  /**
+   * O resultado de cada mês com meta, uma consulta por mês e só dos que já começaram
+   * (os doze de 2027 eram consultados a cada abertura, pra voltar zero). Serve o
+   * progresso da meta ativa e o histórico: era o mês atual lido duas vezes.
+   *
+   * O número vem amarrado ao mês dele, então trocar de meta nunca mostra o realizado
+   * de um mês contra o alvo de outro.
+   */
+  const [porMes, setPorMes] = useState<Record<string, MetricsAtivo | null>>({});
+  const pedidos = useRef(new Set<string>());
+  const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
-    const meses = Array.from(new Set(data.goalEntries.map((e) => e.mes))).filter((m) => !(m in historico));
-    if (meses.length === 0) return;
-    let vivo = true;
-    Promise.all(
-      meses.map((m) =>
-        authedFetch(`/api/ml/metrics?month=${m}`, { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((j) => [m, j ? { faturamentoLiquido: j.faturamentoLiquido ?? 0, margemComCustos: margemDaMeta(j, m) } : null] as const)
-          .catch(() => [m, null] as const),
-      ),
-    ).then((entries) => {
-      if (!vivo) return;
-      setHistorico((prev) => {
-        const next = { ...prev };
-        for (const [m, v] of entries) next[m] = v;
-        return next;
-      });
-    });
-    return () => { vivo = false; };
-  }, [data.goalEntries, historico]);
+    for (const m of mesesParaBuscar(data.goalEntries, mesAtual())) {
+      if (pedidos.current.has(m)) continue;
+      pedidos.current.add(m);
+      authedFetch(`/api/ml/metrics?month=${m}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => lerMetricas(j, m), () => null)
+        .then((lido) => setPorMes((antes) => ({ ...antes, [m]: lido })));
+    }
+  }, [data.goalEntries, tentativa]);
+  function tentarDeNovo() {
+    const falhas = Object.keys(porMes).filter((m) => porMes[m] === null);
+    falhas.forEach((m) => pedidos.current.delete(m));
+    setPorMes((antes) => Object.fromEntries(Object.entries(antes).filter(([, v]) => v !== null)));
+    setTentativa((n) => n + 1);
+  }
 
   // Current month's active entry (first one matching current month, or latest)
   const activeEntry = useMemo<GoalEntry | null>(() => {
@@ -102,47 +115,7 @@ export default function MetasTab({
     );
   }, [data.goalEntries]);
 
-  // Progresso real (faturamento/lucro do mês da meta ativa) — mesma rota que
-  // o Dashboard já usa, só filtrando pelo mês da meta em vez do período livre.
-  /**
-   * ─── O PROGRESSO CARREGA O MÊS A QUE ELE PERTENCE ────────────────────
-   *
-   * Era um `MetricsAtivo | null` solto, e o efeito só zerava quando
-   * `activeEntry` virava NULO. Quando ele mudava de uma meta pra OUTRA —
-   * que acontece ao cadastrar meta nova, sem o componente remontar — o
-   * estado seguia com o progresso da meta ANTERIOR até a busca da nova
-   * responder.
-   *
-   * Nesse intervalo as barras mostram o realizado de um mês contra o alvo
-   * de outro. Não é uma piscada de 'carregando': é um percentual de
-   * progresso errado, desenhado com confiança.
-   *
-   * Guardando o mês junto do número, resposta de outro mês simplesmente
-   * não é a resposta deste — decidido no render, sem reset e sem janela.
-   */
-  const [respostaMeta, setRespostaMeta] = useState<{ mes: string; m: MetricsAtivo } | null>(null);
-  const metricsAtivo = respostaMeta && respostaMeta.mes === activeEntry?.mes ? respostaMeta.m : null;
-
-  useEffect(() => {
-    if (!activeEntry) return;
-    let vivo = true;
-    authedFetch(`/api/ml/metrics?month=${activeEntry.mes}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!vivo || !j) return;
-        setRespostaMeta({
-          mes: activeEntry.mes,
-          m: {
-            faturamentoLiquido: j.faturamentoLiquido ?? 0,
-            lucroComCustos: j.lucroComCustos ?? 0,
-            margemComCustos: margemDaMeta(j, activeEntry.mes),
-            faturamentoHoje: j.faturamentoHoje ?? 0,
-          },
-        });
-      })
-      .catch(() => {});
-    return () => { vivo = false; };
-  }, [activeEntry]);
+  const metricsAtivo = activeEntry ? porMes[activeEntry.mes] ?? null : null;
 
   // Ritmo/projeção só fazem sentido pro mês que está EM ANDAMENTO — meta de
   // mês passado já fechou, não tem "dia atual" nem "dias restantes" reais.
@@ -195,7 +168,7 @@ export default function MetasTab({
   }, [activeEntry, metricsAtivo, isMesAtualAtivo, diaAtual, totalDiasAtivo, diasRestantesAtivo]);
 
   const lucroProgresso = useMemo(() => {
-    if (!activeEntry?.metaLucro || !metricsAtivo) return null;
+    if (!activeEntry?.metaLucro || metricsAtivo?.lucroComCustos == null) return null;
     const meta = activeEntry.metaLucro;
     const lucro = metricsAtivo.lucroComCustos;
     const idealDia = isMesAtualAtivo ? idealAteHoje(meta, diaAtual, totalDiasAtivo) : meta;
@@ -215,6 +188,9 @@ export default function MetasTab({
     const { activeMeta } = selectActiveGoal(metricsAtivo.faturamentoLiquido, activeEntry.meta1, activeEntry.meta2, activeEntry.meta3);
     return { ...scenariosDeProjecao(metricsAtivo.faturamentoLiquido, diaAtual, totalDiasAtivo), activeMeta };
   }, [activeEntry, metricsAtivo, isMesAtualAtivo, diaAtual, totalDiasAtivo]);
+
+  const resultados = useMemo(() => Object.fromEntries(Object.entries(porMes).map(([m, v]) => [m, v && { faturamento: v.faturamentoLiquido, lucro: v.lucroComCustos, margem: v.margemComCustos }])), [porMes]);
+  const mesHoje = mesAtual(), hoje = useMemo(() => ({ mes: mesHoje, dia: diaAtual, diasNoMes: diasNoMes(mesHoje) }), [mesHoje, diaAtual]);
 
   return (
     <div className="dash">
@@ -332,58 +308,7 @@ export default function MetasTab({
         Defina as metas de faturamento e a margem de lucro líquido alvo. A <strong>meta diária</strong> sai automática (Meta 1 ÷ dias do mês) e o acompanhamento com velocímetros aparece no Dashboard.
       </div>
 
-      {data.goalEntries.length > 0 && (
-        <div className="panel">
-          <div className="panel-title" style={{ marginBottom: 12 }}>Histórico — meta vs realizado</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {[...data.goalEntries]
-              .sort((a, b) => b.mes.localeCompare(a.mes))
-              .map((entry) => {
-                const realizado = historico[entry.mes];
-                const meta = entry.meta1;
-                const pct = realizado && meta > 0 ? (realizado.faturamentoLiquido / meta) * 100 : null;
-                const margemMeta = entry.metaMargem ?? 10;
-                const margemOk = realizado != null && realizado.margemComCustos >= margemMeta;
-                return (
-                  <div key={entry.id}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 5, flexWrap: "wrap" }}>
-                      <span style={{ fontWeight: 700, fontSize: ".85rem", textTransform: "capitalize" }}>{formatMesBR(entry.mes)}</span>
-                      {realizado == null ? (
-                        <span style={{ fontSize: ".8rem", color: "var(--muted)" }}>carregando…</span>
-                      ) : (
-                        <span
-                          className="severity-chip"
-                          style={{
-                            color: margemOk ? "var(--green)" : "var(--red)",
-                            background: "transparent",
-                            border: `1px solid ${margemOk ? "var(--green)" : "var(--red)"}`,
-                          }}
-                        >
-                          margem {fmtPct(realizado.margemComCustos, 1)}{rotuloDoRecorte(entry.mes) ? ` sem ${rotuloDoRecorte(entry.mes)}` : ""} (meta {margemMeta}%)
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ height: 8, borderRadius: 4, background: "var(--surface-raised,var(--surface2))", overflow: "hidden" }}>
-                      <div
-                        style={{
-                          height: "100%",
-                          width: `${Math.min(100, Math.max(0, pct ?? 0))}%`,
-                          background: pct != null && pct >= 100 ? "var(--green)" : "var(--accent)",
-                          transition: "width .3s ease",
-                        }}
-                      />
-                    </div>
-                    <div style={{ fontSize: ".8rem", color: "var(--text-secondary,var(--muted))", marginTop: 5 }}>
-                      {realizado == null
-                        ? `meta ${fmtBRL(meta)}`
-                        : `${fmtBRL(realizado.faturamentoLiquido)} de ${fmtBRL(meta)} (${fmtPct((pct ?? 0), 0)})`}
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
-      )}
+      <HistoricoDeMetas entradas={data.goalEntries} resultados={resultados} hoje={hoje} aoTentarDeNovo={tentarDeNovo} />
 
       <div className="panel">
         <div className="panel-title" style={{ marginBottom: 14 }}>Metas cadastradas</div>
