@@ -152,7 +152,7 @@ export default function AdDetailDrawer({
             </div>
           )}
           {historico.length === 0 ? (
-            <div style={{ fontSize: ".82rem", color: "var(--muted)" }}>Nenhuma alteração registrada pra esta campanha ainda.</div>
+            <div style={{ fontSize: ".82rem", color: "var(--muted)" }}>Nenhuma alteração nesta campanha ainda.</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {historico.map((e) => (
@@ -169,7 +169,7 @@ export default function AdDetailDrawer({
 
         {/* F. Ações */}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => onIrParaAlteracoes(l.i.campaignId)}>Registrar alteração</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onIrParaAlteracoes(l.i.campaignId)}>Ver alterações</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={copiarResumo}>Copiar resumo</button>
         </div>
     </Drawer>

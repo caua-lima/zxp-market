@@ -15,8 +15,8 @@ const DESCRICOES: Record<Modo, { titulo: string; resumo: string; texto: string }
   },
   log: {
     titulo: "Alterações de campanha",
-    resumo: "Ajustes manuais registrados pela equipe, pra comparar mudança e resultado.",
-    texto: "Registre ajustes manuais de orçamento, ROAS e estratégia para comparar mudança versus resultado. Alterações registradas pela equipe — não vem do Mercado Livre.",
+    resumo: "O que mudou em cada campanha, pra comparar mudança e resultado.",
+    texto: "Toda mudança de orçamento, ROAS alvo e status feita no Mercado Livre aparece aqui sozinha. Não precisa anotar nada.",
   },
 };
 

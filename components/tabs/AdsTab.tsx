@@ -486,7 +486,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
 
       {modo === "log" ? (
         <AdsChangelogPanel
-          campanhas={campanhasResumo} products={products} itemCampaigns={items} entries={changelog}
+          campanhas={campanhasResumo} products={products} entries={changelog}
           initialCampaignId={changelogCampanhaInicial}
         />
       ) : (

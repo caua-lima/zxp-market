@@ -1214,10 +1214,8 @@ export async function saveNotificationPreferences(uid: string, prefs: Record<str
 }
 
 // ── Últimas alterações de Ads ────────────────────────────────────
-// Registro manual (não vem do ML): "alterei o ROAS pra 20x" — serve pra
-// saber quando cada campanha foi mexida da última vez. campaignId/productId
-// já vêm prontos de quem chama (AdsChangelogPanel), não são recalculados
-// aqui — filtrar por produto depois é só uma query direta em productId.
+// Quem grava é o servidor, a partir da campanha no ML (lib/ml/ads-alteracoes-auto.ts).
+// O que a equipe anotava à mão até 27/12/2026 está na mesma coleção.
 const ADS_LOG_COL = "ads_alteracoes";
 
 /** O cache do changelog é chaveado por `max`, então invalidamos as variações
@@ -1235,13 +1233,6 @@ export function watchAdsAlteracoes(cb: (entries: AdsAlteracao[]) => void, max = 
     const snap = await getDocs(query(sCol(ADS_LOG_COL), orderBy("createdAt", "desc"), limit(max)));
     return snap.docs.map((d) => d.data() as AdsAlteracao);
   }, cb);
-}
-
-export async function addAdsAlteracao(entry: Omit<AdsAlteracao, "id" | "createdBy" | "createdAt">): Promise<void> {
-  const email = getCurrentUserEmail();
-  const id = `adslog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  await setDoc(sDoc(ADS_LOG_COL, id), sanitizeUndefined({ ...entry, id, createdBy: email, createdAt: Date.now() }));
-  invalidarAdsLog();
 }
 
 export async function deleteAdsAlteracao(id: string): Promise<void> {
