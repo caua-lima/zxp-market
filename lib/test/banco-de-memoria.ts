@@ -2,7 +2,7 @@ import type { Firestore } from "firebase-admin/firestore";
 
 /**
  * Um Firestore de mentira, em memória, com VÁRIAS coleções: doc
- * (get/set/create/update/delete), where "==", orderBy, limit, select, getAll,
+ * (get/set/create/update/delete), where "==", ">=" e "<=", orderBy, limit, select, getAll,
  * lote (create recusa documento existente, como o de verdade; set; delete) e
  * transação. `update` entende caminho com ponto em qualquer fundura e as
  * operações de campo (somar, juntar em lista, tirar da lista, apagar). Conta
@@ -27,6 +27,11 @@ function aplicarOperacao(antes: unknown, v: unknown): { apagar: true } | { valor
 }
 
 const clonar = (d: Doc): Doc => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Buffer.isBuffer(v) ? Buffer.from(v) : structuredClone(v)]));
+
+type Comparacao = "==" | ">=" | "<=";
+/** Faixa só casa valores do mesmo tipo, como no Firestore. */
+const passa = (a: unknown, op: Comparacao, b: unknown): boolean =>
+  op === "==" ? a === b : typeof a === typeof b && (op === ">=" ? (a as string) >= (b as string) : (a as string) <= (b as string));
 
 export function bancoDeMemoria(inicial: Record<string, Record<string, Doc>>) {
   const colecoes = new Map<string, Map<string, Doc>>();
@@ -68,14 +73,14 @@ export function bancoDeMemoria(inicial: Record<string, Record<string, Doc>>) {
       if ("apagar" in r) delete alvo[folha]; else alvo[folha] = r.valor;
     }
   };
-  type Pedido = { filtros: [string, unknown][]; ordem?: [string, "asc" | "desc"]; teto?: number };
+  type Pedido = { filtros: [string, Comparacao, unknown][]; ordem?: [string, "asc" | "desc"]; teto?: number };
   const consulta = (c: string, q: Pedido): unknown => ({
-    where: (campo: string, _op: "==", valor: unknown) => consulta(c, { ...q, filtros: [...q.filtros, [campo, valor]] }),
+    where: (campo: string, op: Comparacao, valor: unknown) => consulta(c, { ...q, filtros: [...q.filtros, [campo, op, valor]] }),
     orderBy: (campo: string, sentido: "asc" | "desc" = "asc") => consulta(c, { ...q, ordem: [campo, sentido] }),
     limit: (teto: number) => consulta(c, { ...q, teto }),
     select: () => consulta(c, q),
     get: async () => {
-      let achados = [...col(c)].filter(([, d]) => q.filtros.every(([k, v]) => d[k] === v));
+      let achados = [...col(c)].filter(([, d]) => q.filtros.every(([k, op, v]) => passa(d[k], op, v)));
       if (q.ordem) { const [campo, sentido] = q.ordem; achados = achados.sort(([, a], [, b]) => (Number(a[campo]) - Number(b[campo])) * (sentido === "desc" ? -1 : 1)); }
       const docs = achados.slice(0, q.teto).map(([id]) => foto(c, id));
       return { docs, size: docs.length, empty: !docs.length };

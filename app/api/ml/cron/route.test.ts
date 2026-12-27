@@ -49,6 +49,7 @@ vi.mock("@/lib/devolucoes-run", () => ({ verificarDevolucoes: vi.fn(async () => 
 vi.mock("@/lib/estoque-alerta-run", () => ({ verificarEstoqueBaixo: vi.fn(async () => ({ avisados: [] })) }));
 vi.mock("@/lib/webhook-log-prune", () => ({ podarWebhookLog: vi.fn(async () => ({ apagados: 0 })) }));
 vi.mock("@/lib/cron-heartbeat", () => ({ registrarExecucaoDoCron: vi.fn(async () => undefined), comCarimbo: (_: string, fn: unknown) => fn }));
+vi.mock("@/lib/financeiro/lembretes-run", () => ({ avisarContasSeDevido: vi.fn(async () => ({ rodou: false, motivo: "ja_feita" })) }));
 vi.mock("@/lib/notification-dispatch", () => ({ varrerEntregasPendentes: vi.fn(async () => ({ processadas: 0 })) }));
 vi.mock("@/lib/ml/webhook-inbox", () => ({
   varrerInbox: vi.fn(async () => ({ elegiveis: 0 })),

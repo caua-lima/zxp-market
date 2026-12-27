@@ -1,3 +1,4 @@
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { NextResponse, after } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -231,6 +232,8 @@ export async function POST(req: Request) {
   const topico = veredito.topic;
   after(() => naEmpresa(async () => {
     await processarItem(idDoItem(topico, orderId)).catch(() => {});
+    // Carona do aviso de boleto: venda entra o dia todo, e a rotina diária já parou sem avisar.
+    await avisarContasSeDevido();
     await varrerInbox({ limite: 10, orcamentoMs: 8_000 }).catch(() => {});
     await varrerEntregasPendentes({ limite: 30, orcamentoMs: 10_000 }).catch(() => {});
   }));

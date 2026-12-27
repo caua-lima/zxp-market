@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { etapaFalhou, resumir } from "@/lib/domain/sync-resultado";
 import { getMlAccessToken } from "../token";
 import { requireAccess } from "@/lib/api-auth";
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { dispararMarcos } from "@/lib/marcos-gatilho";
 import { marcarPrimeiraSincronizacao } from "@/lib/ml/primeira-sincronizacao";
@@ -43,6 +44,9 @@ export async function POST(req: Request) {
     }
 
     const range = rangeFromRequest(req);
+    // Carona: com o painel aberto, o aviso de boleto não depende de rotina nenhuma.
+    await avisarContasSeDevido();
+
     /**
      * Cada etapa devolve se COMPLETOU, não só quantos registros gravou.
      *

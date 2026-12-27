@@ -7,6 +7,7 @@ import { lerNivelMercadoLider } from "@/lib/marcos-run";
 import { notificarMarco } from "@/lib/ml/notificar-venda";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { comCarimbo } from "@/lib/cron-heartbeat";
 
@@ -31,6 +32,9 @@ export const maxDuration = 300;
 async function getDaEmpresa(req: Request) {
   const gate = await requireAccess(req, { allowCron: true, capacidade: "administrar" });
   if (gate instanceof NextResponse) return gate;
+
+  // Antes das métricas: boleto a vencer não espera o faturamento responder.
+  await avisarContasSeDevido();
 
   const hoje = hojeBR();
   const mes = hoje.slice(0, 7);

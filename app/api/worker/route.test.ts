@@ -15,6 +15,7 @@ import { avaliarMarcosSeDevido } from "@/lib/marcos-gatilho";
 vi.mock("@/lib/ml/webhook-inbox", () => ({ varrerInbox: vi.fn() }));
 vi.mock("@/lib/notification-dispatch", () => ({ varrerEntregasPendentes: vi.fn() }));
 vi.mock("@/lib/cron-heartbeat", () => ({ registrarExecucaoDoCron: vi.fn(async () => undefined) }));
+vi.mock("@/lib/financeiro/lembretes-run", () => ({ avisarContasSeDevido: vi.fn(async () => ({ rodou: false, motivo: "ja_feita" })) }));
 vi.mock("@/lib/ml/entrada-full", () => ({ verificarEntradaNoFull: vi.fn() }));
 vi.mock("@/lib/marcos-gatilho", () => ({ avaliarMarcosSeDevido: vi.fn() }));
 vi.mock("@/lib/notification-rajada", () => ({ reconciliarResumosDeRajada: vi.fn(async () => ({ janelas: 0, recriados: 0 })) }));

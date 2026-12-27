@@ -10,6 +10,7 @@ import {
 import type { SalePushPayload } from "@/lib/domain/notifications";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { comCarimbo } from "@/lib/cron-heartbeat";
 
@@ -48,6 +49,7 @@ function num(v: unknown): number | null {
 
 async function handler(req: Request) {
   try {
+    await avisarContasSeDevido();
     const origem = origemDoApp(req);
     const auth = req.headers.get("authorization");
     // A empresa vai junto: a rota chamada roda no contexto dela (segundo cliente).

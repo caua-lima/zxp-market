@@ -10,6 +10,7 @@ import { verificarDevolucoes } from "@/lib/devolucoes-run";
 import { verificarEstoqueBaixo } from "@/lib/estoque-alerta-run";
 import { podarWebhookLog } from "@/lib/webhook-log-prune";
 import { comCarimbo, registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { podarInbox, varrerInbox } from "@/lib/ml/webhook-inbox";
@@ -71,6 +72,9 @@ async function getDaEmpresa(req: Request) {
     const bloqueio = (await getAdminDb().doc(`tenants/${empresa}`).get()).data()?.bloqueio as { motivo?: string } | undefined;
     if (bloqueio) return NextResponse.json({ ok: true, bloqueada: bloqueio.motivo ?? true });
   }
+
+  // Antes do sync, que é a parte demorada e a que mais falha.
+  await avisarContasSeDevido();
 
   try {
     const accessToken = await getMlAccessToken();

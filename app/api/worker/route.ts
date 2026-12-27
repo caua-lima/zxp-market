@@ -6,6 +6,7 @@ import { varrerInbox } from "@/lib/ml/webhook-inbox";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { porEmpresa } from "@/lib/empresas";
+import { avisarContasSeDevido } from "@/lib/financeiro/lembretes-run";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { avaliarMarcosSeDevido } from "@/lib/marcos-gatilho";
 import { reconciliarResumosDeRajada } from "@/lib/notification-rajada";
@@ -52,6 +53,10 @@ async function tratar(req: Request) {
   const prazo = inicio + PRAZO_DO_WORKER_MS;
   const resta = () => prazo - Date.now();
   const etapas: Record<string, EtapaDoWorker> = {};
+
+  // Boleto a vencer: uma leitura por chamada, e a passada do dia sai uma vez só.
+  const contas = await avisarContasSeDevido();
+  etapas.contas = contas.motivo === "falhou" ? "falha" : "ok";
 
   // Antes do outbox: o aviso criado aqui já sai na varredura desta chamada.
   const full = await verificarEntradaNoFull().catch((err) => {
