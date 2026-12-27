@@ -5,6 +5,7 @@
  * O texto sai dos MESMOS números que decidem (regras-ads.ts): mudar a regra muda a
  * explicação junto, e as duas nunca discordam.
  */
+import { DIAS_DE_APRENDIZADO } from "../ads-aprendizado";
 import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
 
 export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "geral";
@@ -22,8 +23,8 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "subir-roas", assunto: "ads", pergunta: "Quando eu subo o ROAS, e quanto?",
-      termos: ["quando subir roas", "quando subo roas", "quanto subir", "quanto subo", "subir o roas", "aumentar o roas", "margem ruim", "margem baixa", "quando aumento o roas", "de quanto em quanto"],
-      resposta: `Quando a margem da venda direta dos últimos ${r.dias} dias está em ${r.margemRuim}% ou menos:\n\n• de ${r.margemApertada}% a ${r.margemRuim}%: sobe ${roasBR(r.subida.ruim)}\n• de 0% até ${r.margemApertada}%: sobe ${roasBR(r.subida.apertada)}\n• dando prejuízo: sobe ${roasBR(r.subida.prejuizo)}\n\nDepois de subir, espera ${r.espera} dias.`,
+      termos: ["quando subir roas", "quando subo roas", "quanto subir", "quanto subo", "subir o roas", "aumentar o roas", "margem ruim", "margem baixa", "quando aumento o roas", "de quanto em quanto", "de uma vez", "subir mais de", "posso subir pontos"],
+      resposta: `Quando a margem da venda direta dos últimos ${r.dias} dias está em ${r.margemRuim}% ou menos:\n\n• de ${r.margemApertada}% a ${r.margemRuim}%: sobe ${roasBR(r.subida.ruim)}\n• de 0% até ${r.margemApertada}%: sobe ${roasBR(r.subida.apertada)}\n• dando prejuízo: sobe ${roasBR(r.subida.prejuizo)}\n\nNunca mais que isso de uma vez. Depois de subir, espera ${r.espera} dias.`,
     },
     {
       id: "nao-mexer", assunto: "ads", pergunta: "Quando eu não mexo na campanha?",
@@ -37,7 +38,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "subir-verba", assunto: "ads", pergunta: "Quando eu aumento a verba?",
-      termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento"],
+      termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento", "verba ideal", "qual verba"],
       resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta.`,
     },
     {
@@ -47,8 +48,18 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
-      termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "aprendendo", "aprendizado", "mexer de novo", "mexo de novo"],
+      termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "mexer de novo", "mexo de novo"],
       resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção é o corte de verba: com margem ruim e gasto perto do limite, dá para cortar a verba antes disso.`,
+    },
+    {
+      id: "aprendizado", assunto: "ads", pergunta: "O que é a campanha “Aprendendo”?",
+      termos: ["aprendendo", "aprendizado", "fase de aprendizado", "estabilizar", "campanha aprendendo"],
+      resposta: `É o Mercado Livre se ajustando depois de uma mudança. Ele leva ${DIAS_DE_APRENDIZADO} dias, e o selo “Aprendendo” conta os dias que faltam.\n\nAqui a espera é de ${r.espera} dias. Passou disso, pode seguir a regra, mesmo com o selo ainda na campanha.`,
+    },
+    {
+      id: "rotina", assunto: "ads", pergunta: "Quantas vezes por dia eu olho o Ads?",
+      termos: ["quantas vezes", "vezes por dia", "que horas", "todo dia", "todos os dias", "olhar todo dia", "quando olho de novo", "de quanto em quanto tempo"],
+      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nCampanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
     },
     {
       id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
@@ -62,8 +73,8 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "pausar", assunto: "ads", pergunta: "Quando eu pauso uma campanha?",
-      termos: ["quando pausar", "quando pauso", "pausar", "desligar", "parar campanha", "tirar do ar", "desativar"],
-      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
+      termos: ["quando pausar", "quando pauso", "pausar", "desligar", "parar campanha", "tirar do ar", "desativar", "acabou o estoque", "sem estoque"],
+      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nSe o estoque já acabou, não precisa pausar: o Mercado Livre para o anúncio sozinho, e a campanha volta junto com o estoque.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
     },
     {
       id: "vendas-de-ontem", assunto: "ads", pergunta: "As vendas de ontem ainda não entraram. Posso mexer?",
@@ -92,8 +103,8 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "roas-ideal", assunto: "ads", pergunta: "Qual é o ROAS ideal?",
-      termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "qual roas", "melhor roas"],
-      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar`,
+      termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "roas maximo", "maximo de roas", "qual roas", "melhor roas"],
+      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nPara passar de ${roasBR(r.roasMaximo)}, fale com o Cauã antes.`,
     },
     {
       id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",
@@ -119,6 +130,11 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
       termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
       resposta: "Três coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+    },
+    {
+      id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",
+      termos: ["posso confiar", "confiar em voce", "voce erra", "voce pode errar", "caua concorda", "caua faria isso", "e isso que o caua faz"],
+      resposta: "No Ads, nas promoções e na margem do dia, sim: a resposta sai das regras que o Cauã ditou e dos números de agora.\n\nO que ele não ditou eu não decido: digo que não sei e pergunto para ele.\n\nSe uma resposta parecer estranha, não mexa e mande para ele.",
     },
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",

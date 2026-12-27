@@ -74,7 +74,7 @@ describe("resposta escrita pela IA: só passa o que está nos fatos", () => {
     passa("O período vai de 16/03 a 20/03.");
   });
   it("número inventado, arredondado ou calculado é recusado", () => {
-    for (const t of ["A Caneca Grande deixou 2% de margem.", "A Caneca Grande gastou R$ 101,00.", "O Prato Fundo rendeu 4,4 vezes mais.", "São 35 campanhas.", "Olhe de novo em 29/03.", "O Prato Fundo tem 6,2 pontos a mais."]) recusa(t);
+    for (const t of ["A Caneca Grande deixou 2% de margem.", "A Caneca Grande gastou R$ 101,00.", "O Prato Fundo rendeu 4,4 vezes mais.", "São 37 campanhas.", "Olhe de novo em 29/03.", "O Prato Fundo tem 6,2 pontos a mais."]) recusa(t);
   });
   it("número de uma campanha na boca de outra é recusado", () => {
     recusa("O Prato Fundo deixou 1,8% de margem.");
