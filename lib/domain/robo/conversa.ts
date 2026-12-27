@@ -16,7 +16,7 @@ import { lista, objeto, texto, type Esquema } from "../anuncio/esquema";
 import { normalizar } from "../busca-texto";
 import { fmtBRL } from "../calc";
 import { acharCampanhas, semelhanca, type AcaoPedida, type Entendimento, type RecorteDaLista } from "./entender";
-import { diaCurto, pctBR, roasBR, verbaBR, type AcaoAds } from "./regras-ads";
+import { diaCurto, pctBR, roasBR, unidades, verbaBR, type AcaoAds } from "./regras-ads";
 import type { RegraEscrita } from "./regras-escritas";
 import { resumoDaAnalise, totaisDoAds, type LeituraPronta } from "./responder";
 import type { Saber } from "./saber";
@@ -44,7 +44,7 @@ export type RespostaDaIA =
 export function fatosDoAds(l: LeituraPronta): FatosDoAds {
   const t = totaisDoAds(l.campanhas);
   return {
-    geral: `Período: ${diaCurto(l.de)} a ${diaCurto(l.ate)}, ${l.regras.dias} dias. ${resumoDaAnalise(l.analise)} Todas as campanhas juntas: gasto ${fmtBRL(t.gasto)}, ${t.vendas} vendas diretas, ${fmtBRL(t.receita)} de venda direta${t.semLucro ? "" : `, ${t.lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(t.lucro))}${t.margem != null ? `, margem de ${pctBR(t.margem)}` : ""}`}.`,
+    geral: `Período: ${diaCurto(l.de)} a ${diaCurto(l.ate)}, ${l.regras.dias} dias. ${resumoDaAnalise(l.analise)} Todas as campanhas juntas: gasto ${fmtBRL(t.gasto)}, ${unidades(t.vendas)} vendidas pelo clique, ${fmtBRL(t.receita)} de venda direta${t.semLucro ? "" : `, ${t.lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(t.lucro))}${t.margem != null ? `, margem de ${pctBR(t.margem)}` : ""}`}.`,
     campanhas: l.campanhas.flatMap((c) => {
       const d = l.analise.decisoes.find((x) => x.id === c.id);
       if (!d) return [];
@@ -54,7 +54,7 @@ export function fatosDoAds(l: LeituraPronta): FatosDoAds {
         id: c.id, nome: c.nome, produtos: c.produtos, canal: c.canal, acao: d.acao,
         decisao: [d.titulo, d.porque, `Regra: ${d.regra}`, ...d.avisos].map((x) => x.replace(/\.?$/, ".")).join(" "),
         numeros: [
-          `gasto ${fmtBRL(c.gasto)}`, `${c.cliques} cliques`, `${c.vendasDiretas} vendas diretas`, `venda direta ${fmtBRL(c.receitaDireta)}`,
+          `gasto ${fmtBRL(c.gasto)}`, `${c.cliques} cliques`, `${unidades(c.vendasDiretas)} vendidas pelo clique`, `venda direta ${fmtBRL(c.receitaDireta)}`,
           c.lucroDireto != null && `${c.lucroDireto < 0 ? "prejuízo" : "lucro"} da venda direta ${fmtBRL(Math.abs(c.lucroDireto))}`, c.margemDireta != null && `margem da venda direta ${pctBR(c.margemDireta)}`,
           c.margemAntesAds != null && `margem do produto antes do Ads ${pctBR(c.margemAntesAds)}`, c.lucroDeUmaVenda != null && `uma venda deixa ${fmtBRL(c.lucroDeUmaVenda)} antes do Ads`,
           c.roasAlvo > 0 && `ROAS objetivo ${roasBR(c.roasAlvo)}`, c.verba > 0 && `verba ${verbaBR(c.verba)} por dia`, mexida("ROAS", c.mudouRoas), c.mudouVerba && `verba mudou em ${diaCurto(c.mudouVerba.dia)}`,

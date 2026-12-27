@@ -7,7 +7,7 @@
 import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
 import type { AcaoPedida, Entendimento, ValorPedido } from "./entender";
-import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, verbaBR, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type RegrasAds } from "./regras-ads";
+import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, unidades, verbaBR, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -95,7 +95,7 @@ export function veredito(pedida: AcaoPedida | null, c: CampanhaDoRobo, d: Decisa
 /** "Quanto gastou?", "como está?": os números dos 5 dias, antes da decisão. */
 export function numerosDaCampanha(c: CampanhaDoRobo): string {
   const l = lucroDaCampanha(c), semGasto = c.gasto <= 0 && c.receitaDireta <= 0;
-  const deu = semGasto ? "Não gastou nem vendeu." : `Gastou ${fmtBRL(c.gasto)} e trouxe ${n(c.vendasDiretas, "venda direta", "vendas diretas")}${c.receitaDireta > 0 ? `, somando ${fmtBRL(c.receitaDireta)}` : ""}. ${l == null ? "O lucro não fecha porque falta o custo do produto." : `Deu ${l < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(l))}${c.margemDireta != null ? `, margem de ${pctBR(c.margemDireta)}` : ""}.`}`;
+  const deu = semGasto ? "Não gastou nem vendeu." : `Gastou ${fmtBRL(c.gasto)} e ${c.vendasDiretas > 0 ? `vendeu ${unidades(c.vendasDiretas)} pelo clique` : "não vendeu nada pelo clique"}${c.receitaDireta > 0 ? `, somando ${fmtBRL(c.receitaDireta)}` : ""}. ${l == null ? "O lucro não fecha porque falta o custo do produto." : `Deu ${l < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(l))}${c.margemDireta != null ? `, margem de ${pctBR(c.margemDireta)}` : ""}.`}`;
   return `${deu}${c.roasAlvo > 0 ? ` O ROAS objetivo é ${roasBR(c.roasAlvo)}` : ""}${c.verba > 0 ? `${c.roasAlvo > 0 ? " e a" : " A"} verba é ${verbaBR(c.verba)} por dia` : ""}${c.roasAlvo > 0 || c.verba > 0 ? "." : ""}`;
 }
 
@@ -137,7 +137,7 @@ export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l
   if (e.recorte === "total") {
     const t = totaisDoAds(l.campanhas);
     return {
-      texto: `${quando[0].toUpperCase()}${quando.slice(1)}, o Ads gastou ${fmtBRL(t.gasto)} e trouxe ${n(t.vendas, "venda direta", "vendas diretas")}, somando ${fmtBRL(t.receita)}. ${t.semLucro ? "O lucro não fecha porque falta o custo de algum produto." : `Deu ${t.lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(t.lucro))}${t.margem != null ? `, margem de ${pctBR(t.margem)}` : ""}.`}${outroDia}`,
+      texto: `${quando[0].toUpperCase()}${quando.slice(1)}, o Ads gastou ${fmtBRL(t.gasto)} e ${t.vendas > 0 ? `vendeu ${unidades(t.vendas)} pelo clique, somando ${fmtBRL(t.receita)}` : "não vendeu nada pelo clique"}. ${t.semLucro ? "O lucro não fecha porque falta o custo de algum produto." : `Deu ${t.lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(t.lucro))}${t.margem != null ? `, margem de ${pctBR(t.margem)}` : ""}.`}${outroDia}`,
       seguintes: ["O que eu faço agora?", "Quais estão dando prejuízo?"],
     };
   }

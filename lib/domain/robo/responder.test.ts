@@ -60,7 +60,7 @@ describe("sim ou não, e sempre a decisão da regra", () => {
     expect(camp("ok", "subir_verba", { valor: { de: "verba", n: 50 } }).texto).toMatch(/^Não aumente a verba\./);
   });
   it("quer saber quanto deu: os números, com o período", () => {
-    expect(camp("preju", null, { numeros: true }).texto).toBe("Nos últimos 5 dias (16/03 a 20/03):\nGastou R$ 20,00 e trouxe 5 vendas diretas, somando R$ 200,00. Deu prejuízo de R$ 10,00, margem de −5,0%. O ROAS objetivo é 15,0 e a verba é R$ 30 por dia.");
+    expect(camp("preju", null, { numeros: true }).texto).toBe("Nos últimos 5 dias (16/03 a 20/03):\nGastou R$ 20,00 e vendeu 5 unidades pelo clique, somando R$ 200,00. Deu prejuízo de R$ 10,00, margem de −5,0%. O ROAS objetivo é 15,0 e a verba é R$ 30 por dia.");
     expect(camp("parada", null, { numeros: true }).texto).toContain("Não gastou nem vendeu.");
   });
   it("produto que não está em campanha nenhuma", () => {
@@ -96,7 +96,7 @@ describe("a lista dos 5 dias", () => {
   });
   it("total com o lucro da venda direta", () => {
     expect(totaisDoAds(CAMPANHAS)).toMatchObject({ gasto: 100, vendas: 25, receita: 1000, lucro: 54, semLucro: 0 });
-    expect(lista("total").texto).toContain("o Ads gastou R$ 100,00 e trouxe 25 vendas diretas, somando R$ 1.000,00. Deu lucro de R$ 54,00, margem de 5,4%.");
+    expect(lista("total").texto).toContain("o Ads gastou R$ 100,00 e vendeu 25 unidades pelo clique, somando R$ 1.000,00. Deu lucro de R$ 54,00, margem de 5,4%.");
     expect(lista("total", "2026-03-19").texto).toContain("Para ver só 19/03, escolha o dia no alto da aba Ads.");
   });
   it("sem custo, não inventa o lucro total", () => {

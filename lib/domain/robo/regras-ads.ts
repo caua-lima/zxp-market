@@ -102,6 +102,7 @@ export type CampanhaDoRobo = {
   cliques: number;
   impressoes: number;
   receitaDireta: number;
+  /** Unidades vendidas pelo clique, como o painel conta. */
   vendasDiretas: number;
   lucroDireto: number | null;
   /** Margem da venda direta depois do Ads, em %. null = sem venda direta ou sem custo. */
@@ -156,7 +157,8 @@ export const roasBR = (v: number) => v.toLocaleString("pt-BR", { minimumFraction
 export const pctBR = (v: number) => `${(Math.round(v * 10) / 10 || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace("-", "−")}%`;
 export const verbaBR = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 export const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
-const vendas = (n: number) => (n === 1 ? "1 venda" : `${n} vendas`);
+/** Unidades, e não "vendas": uma compra pode levar duas. */
+export const unidades = (n: number) => (n === 1 ? "1 unidade" : `${n} unidades`);
 const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 /** Quanto o estoque dura, sem nunca dizer "0 dias". */
 const duracao = (n: number) => (n < 1 ? "menos de 1 dia" : dias(Math.floor(n)));
@@ -281,7 +283,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   const lucro = c.lucroDireto;
   const leitura = semVenda
     ? `Gastou ${fmtBRL(c.gasto)} e não vendeu nada pelo clique ${janela}`
-    : `A venda do clique deu ${margem != null ? `${pctBR(margem)} de margem` : "margem desconhecida"} ${janela} (${vendas(c.vendasDiretas)}, ${fmtBRL(c.receitaDireta)}, gasto de ${fmtBRL(c.gasto)}${lucro != null ? `, ${lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(lucro))}` : ""})`;
+    : `A venda do clique deu ${margem != null ? `${pctBR(margem)} de margem` : "margem desconhecida"} ${janela} (${unidades(c.vendasDiretas)}, ${fmtBRL(c.receitaDireta)}, gasto de ${fmtBRL(c.gasto)}${lucro != null ? `, ${lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(lucro))}` : ""})`;
 
   if (c.vendaEstimada) avisos.push("A venda desta campanha é estimada: o mesmo anúncio roda em mais de uma campanha, e o Mercado Livre entrega as vendas somadas.");
   if (c.margemAntesAds != null && c.margemAntesAds <= 0 && !semVenda) {
