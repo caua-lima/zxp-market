@@ -177,7 +177,7 @@ function Toasts({ onNavigate }: { onNavigate: (deepLink: string) => void }) {
         />
       ))}
       {escondidos > 0 && (
-        <div className="sale-toast-mais" role="status" style={{ pointerEvents: "auto", fontSize: ".75rem", color: "var(--muted)", textAlign: "center", padding: "2px 0" }}>
+        <div className="sale-toast-mais" role="status">
           + {escondidos} {escondidos === 1 ? "aviso" : "avisos"} — veja na Central de notificações
         </div>
       )}

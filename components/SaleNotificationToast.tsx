@@ -2,6 +2,9 @@
 
 import { categoriaVisual, rotuloDaAcaoDoAviso } from "@/lib/domain/categoria-notificacao";
 import { useState } from "react";
+import { SeloDoAviso } from "@/components/IconeDoAviso";
+import { SimboloDaMarca } from "@/components/Marca";
+import { NOME_DA_OPERACAO_LEGADA, marcaNaTela } from "@/lib/marca";
 import type { ForegroundPushEvent } from "@/lib/firebase/push";
 
 type ItemPedido = { title: string; quantity: number };
@@ -34,30 +37,10 @@ function toneDeTipo(type: string): Tone {
   }
 }
 
-function Icone({ type }: { type: string }) {
-  const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
-  switch (type) {
-    case "sale_high_value":
-      return <svg {...common}><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" /></svg>;
-    case "sale_low_margin":
-    case "sale_negative_margin":
-      return <svg {...common}><path d="M3 20h18" /><path d="M6 20V10M12 20V4M18 20v-7" /><circle cx="18" cy="8" r="1.4" fill="currentColor" stroke="none" /></svg>;
-    case "sale_cancelled":
-      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></svg>;
-    case "return_opened":
-    case "return_completed":
-      return <svg {...common}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>;
-    case "task_assigned":
-    case "task_due":
-      return <svg {...common}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>;
-    case "bill_due":
-      return <svg {...common}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg>;
-    case "test":
-      return <svg {...common}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /></svg>;
-    case "sale_paid":
-    default:
-      return <svg {...common}><path d="M6 8h12l-1 12H7L6 8z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /><path d="M9.5 12.5l1.8 1.8L15 11" /></svg>;
-  }
+/** "14:32". Vazio se a hora não veio legível: hora inventada é pior que nenhuma. */
+function horaDoAviso(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 function fmtBRL(v: string | undefined): string | null {
@@ -113,19 +96,28 @@ export function SaleNotificationToast({
       onFocusCapture={onPausar}
       onBlurCapture={onRetomar}
     >
-      <div className="sale-toast-head">
-        <span className="sale-toast-icon"><Icone type={event.type} /></span>
-        <span className="sale-toast-title">
-          {ehTeste && !/^TESTE/i.test(event.title) && <span style={{ fontSize: ".75rem", fontWeight: 700, padding: "1px 6px", borderRadius: 4, marginRight: 6, background: "var(--surface2)", color: "var(--muted)", border: "1px solid var(--border)" }}>TESTE</span>}
-          {event.title}
-        </span>
+      {/* A assinatura de quem avisa, como a do sistema: marca, hora e fechar. */}
+      <div className="sale-toast-marca">
+        <SimboloDaMarca largura={26} />
+        <span className="sale-toast-nome">{marcaNaTela() === "vazxpress" ? NOME_DA_OPERACAO_LEGADA : "ZXP Market"}</span>
+        <span className="sale-toast-hora tabular-nums">{horaDoAviso(event.timestamp)}</span>
         <button type="button" className="sale-toast-close" onClick={onClose} aria-label="Fechar notificação">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-
-      {event.productName && <div className="sale-toast-product">{event.productName}</div>}
-      {event.orderId && <div className="sale-toast-sub">Pedido #{event.orderId}</div>}
+      <div className="sale-toast-head">
+        <SeloDoAviso type={event.type} />
+        <div className="sale-toast-texto">
+          <div className="sale-toast-title">
+            {ehTeste && !/^TESTE/i.test(event.title) && <span className="aviso-teste">TESTE</span>}
+            {event.title}
+          </div>
+          {event.productName && <div className="sale-toast-product">{event.productName}</div>}
+          {/* Conta, tarefa, Full, conquista: o texto é o aviso. Sem ele, "Vence hoje: Aluguel" saía sem o valor. */}
+          {!event.productName && event.body && <div className="sale-toast-body">{event.body}</div>}
+          {event.orderId && <div className="sale-toast-sub">Pedido #{event.orderId}</div>}
+        </div>
+      </div>
 
       {itens.length > 1 && (
         <>
@@ -158,8 +150,8 @@ export function SaleNotificationToast({
       ) : (
         lucroFmt && (
           <div className="sale-toast-finance tabular-nums">
-            Lucro est.: {lucroFmt}
-            {event.estimatedMargin && ` · Margem: ${event.estimatedMargin}%`}
+            Lucro estimado <b>{lucroFmt}</b>
+            {event.estimatedMargin && <> · margem <b>{event.estimatedMargin.replace(".", ",")}%</b></>}
           </div>
         )
       )}

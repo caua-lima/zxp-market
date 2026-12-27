@@ -1266,26 +1266,26 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
    prefers-reduced-motion.
    ========================================================================= */
 .sale-toast-region{position:fixed;top:16px;right:16px;z-index:1200;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 32px));pointer-events:none}
+/* O cartão na identidade: assinatura da marca em cima, fio do degradê de ação no topo e o
+   selo com a cor da categoria. A cor do tipo fica só no selo; o título e o ícone dizem o quê. */
 .sale-toast{
-  pointer-events:auto;background:var(--surface-raised);border:1px solid var(--border);
-  border-left:3px solid var(--info-2);border-radius:var(--radius-card);box-shadow:var(--shadow);
-  padding:14px 14px 12px;animation:saleToastIn .2s cubic-bezier(.4,0,.2,1);
+  pointer-events:auto;position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--border-strong);
+  border-radius:var(--radius-card);box-shadow:var(--shadow);
+  padding:12px 14px 14px;animation:saleToastIn .2s cubic-bezier(.4,0,.2,1);
 }
-.sale-toast-success{border-left-color:var(--success)}
-.sale-toast-warning{border-left-color:var(--warning)}
-.sale-toast-danger{border-left-color:var(--danger)}
-.sale-toast-info{border-left-color:var(--info-2)}
-.sale-toast-head{display:flex;align-items:flex-start;gap:8px}
-.sale-toast-icon{flex-shrink:0;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
-.sale-toast-success .sale-toast-icon{color:var(--success)}
-.sale-toast-warning .sale-toast-icon{color:var(--warning)}
-.sale-toast-danger .sale-toast-icon{color:var(--danger)}
-.sale-toast-info .sale-toast-icon{color:var(--info-2)}
-/* Conquista (N13): borda e ícone violeta (o nível mais alto das metas; o âmbar
+.sale-toast::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--grad-acao)}
+.sale-toast-danger::before{background:var(--danger)}
+.sale-toast-warning::before{background:var(--warning)}
+.sale-toast-marca{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:.75rem;color:var(--text-muted,var(--muted))}
+.sale-toast-nome{font-weight:700;letter-spacing:.06em;color:var(--text-secondary,var(--muted))}
+.sale-toast-hora{margin-left:auto}
+.sale-toast-head{display:flex;align-items:flex-start;gap:12px}
+.sale-toast-texto{flex:1;min-width:0}
+/* Conquista (N13): borda, fio e selo violeta (o nível mais alto das metas; o âmbar
    é atenção e já pinta "alerta"), entrada um pouco mais viva e UMA passada de
    luz — só nela, e nada disso com movimento reduzido. */
-.sale-toast-conquista{position:relative;overflow:hidden;border-left-color:var(--purple);background:linear-gradient(120deg,color-mix(in srgb,var(--purple) 12%,transparent),transparent 55%),var(--surface-raised)}
-.sale-toast-conquista .sale-toast-icon{color:var(--purple)}
+.sale-toast-conquista{border-color:color-mix(in srgb,var(--purple) 55%,var(--border));background:linear-gradient(120deg,color-mix(in srgb,var(--purple) 14%,transparent),transparent 55%),var(--surface)}
+.sale-toast-conquista::before{background:var(--purple)}
 .sale-toast-conquista{animation:saleToastConquista .45s cubic-bezier(.2,.9,.3,1.2)}
 .sale-toast-conquista::after{content:"";position:absolute;inset:0;pointer-events:none;transform:translateX(-110%);
   background:linear-gradient(105deg,transparent 30%,rgba(var(--texto-rgb),.14) 48%,rgba(var(--ciano-rgb),.12) 52%,transparent 70%);
@@ -1293,10 +1293,11 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 @keyframes saleToastConquista{0%{opacity:0;transform:translateY(-6px) scale(.96)}100%{opacity:1;transform:none}}
 @keyframes vxPassada{to{transform:translateX(110%)}}
 @media(prefers-reduced-motion:reduce){.sale-toast-conquista{animation:none}.sale-toast-conquista::after{animation:none;display:none}}
-.sale-toast-title{flex:1;min-width:0;font-size:.75rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text-primary,var(--text))}
+.sale-toast-title{font-size:.95rem;font-weight:700;line-height:1.35;color:var(--text)}
 .sale-toast-close{flex-shrink:0;background:none;border:none;color:var(--text-secondary,var(--muted));cursor:pointer;padding:2px;border-radius:6px;line-height:1}
 .sale-toast-close:hover{color:var(--text-primary,var(--text));background:var(--surface-hover,var(--surface2))}
-.sale-toast-product{margin-top:8px;font-size:.9rem;font-weight:700;color:var(--text-primary,var(--text));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sale-toast-body{margin-top:3px;font-size:.86rem;line-height:1.45;color:var(--text-secondary,var(--muted));overflow-wrap:anywhere}
+.sale-toast-product{margin-top:3px;font-size:.86rem;font-weight:500;color:var(--text-secondary,var(--muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sale-toast-sub{margin-top:2px;font-size:.75rem;color:var(--text-secondary,var(--muted))}
 /* Micro menu do toast — pedido com 2+ produtos: um botão pequeno que expande
    a lista de itens (nome + quantidade) sem precisar abrir o pedido. Ver
@@ -1306,10 +1307,12 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 .sale-toast-itens{margin:6px 0 0;padding:6px 8px;list-style:none;background:var(--surface-hover,var(--surface2));border-radius:8px;display:flex;flex-direction:column;gap:3px}
 .sale-toast-itens li{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--text-secondary,var(--muted))}
 .sale-toast-itens li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sale-toast-value{margin-top:8px;font-size:1.15rem;font-weight:800;color:var(--text-primary,var(--text))}
-.sale-toast-finance{margin-top:3px;font-size:.8rem;color:var(--text-secondary,var(--muted));line-height:1.5}
+.sale-toast-value{margin-top:10px;font-size:1.35rem;font-weight:800;color:var(--text-primary,var(--text))}
+.sale-toast-finance{margin-top:2px;font-size:.8125rem;color:var(--text-secondary,var(--muted));line-height:1.5}
+.sale-toast-finance b{color:var(--text)}
 .sale-toast-updating{margin-top:6px;display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:700;color:var(--text-muted,var(--muted));background:var(--surface-hover,var(--surface2));border-radius:var(--radius-chip);padding:2px 8px}
-.sale-toast-actions{margin-top:11px;display:flex;gap:8px}
+.sale-toast-actions{margin-top:12px;display:flex;gap:8px}
+.sale-toast-mais{pointer-events:auto;font-size:.8125rem;color:var(--text-secondary,var(--muted));text-align:center;padding:2px 0}
 @keyframes saleToastIn{from{transform:translateX(16px);opacity:0}to{transform:translateX(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.sale-toast{animation:none}}
 @media(max-width:640px){
@@ -1341,6 +1344,8 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:linear-gradi
 /* Conquista: o único item com tratamento de celebração — brilho violeta discreto, sem animação na lista. */
 .notif-cat-conquista{background:linear-gradient(90deg,color-mix(in srgb,var(--purple) 9%,transparent),transparent 65%)}
 .notif-item-icon{flex-shrink:0;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;border-radius:9px;color:var(--cat,var(--info-2));background:color-mix(in srgb,var(--cat,var(--info-2)) 14%,transparent)}
+.aviso-selo{flex-shrink:0;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--cat,var(--info-2));background:color-mix(in srgb,var(--cat,var(--info-2)) 15%,transparent);border:1px solid color-mix(in srgb,var(--cat,var(--info-2)) 34%,transparent)}
+.aviso-teste{font-size:.75rem;font-weight:700;padding:1px 7px;border-radius:var(--radius-chip);margin-right:6px;background:var(--surface-hover);color:var(--text-secondary,var(--muted));border:1px solid var(--border)}
 .notif-day{padding:10px 16px 4px;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted,var(--muted));border-bottom:1px solid var(--border)}
 .notif-item-acao{color:var(--cat,var(--info));font-weight:700}
 .notif-item-title{font-size:.86rem;font-weight:700;color:var(--text-primary,var(--text))}
