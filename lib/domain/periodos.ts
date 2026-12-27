@@ -81,6 +81,7 @@ export function presetsDePeriodo(hoje: string): PresetDePeriodo[] {
   return [
     { chave: "mes", rotulo: "Mês atual", de: mes.de, ate: mes.ate },
     { chave: "mespas", rotulo: "Mês passado", de: passado.de, ate: passado.ate },
+    { chave: "5d", rotulo: "Últimos 5 dias", de: somarDias(hoje, -4), ate: hoje },
     { chave: "7d", rotulo: "Últimos 7 dias", de: somarDias(hoje, -6), ate: hoje },
     { chave: "30d", rotulo: "Últimos 30 dias", de: somarDias(hoje, -29), ate: hoje },
     { chave: "hoje", rotulo: "Hoje", de: hoje, ate: hoje },
