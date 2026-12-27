@@ -133,6 +133,7 @@ Sem isso, o Firestore continua rodando a regra antiga — inclusive em produçã
 - `estoque`, `estoque_movimentos` — produtos e livro de movimentações (entrada/saída/ajuste)
 - `custos`, `metas`, `metasHistorico` — custos operacionais e metas por mês
 - `anuncios_novos`, `anuncios_novos_imagens`, `anuncios_no_ar`, `ia_config` — aba Criar anúncio: rascunhos, imagens, conferência das descrições e a chave da OpenAI cifrada (só o servidor lê e grava)
+- `robo_config` — robô do dono: o que ele ensinou, as dúvidas da equipe e o frete por faixa de preço (só o servidor lê e grava)
 - `tarefas` — Kanban, compartilhado entre owner e colaborador
 - `notification_events` — trilha de eventos de notificação (venda, cancelamento, tarefa atribuída...), append-only
 - `auditLog` — trilha de auditoria de ações administrativas (custo, meta, acesso)

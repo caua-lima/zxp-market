@@ -437,6 +437,11 @@ service cloud.firestore {
     match /ia_config/{docId} {
       allow read, write: if false;
     }
+    // Robô do Cauã: o que ele ensinou, as dúvidas que esperam resposta e o frete
+    // por preço. Tem margem e recado do dono: só o servidor, e só pra Master.
+    match /robo_config/{docId} {
+      allow read, write: if false;
+    }
 
     // Envios AGENDADOS pro Full: unidades com destino marcado, que as agências
     // não podem mais anunciar. É plano, não estoque — não mexe no livro. Quem
@@ -971,6 +976,9 @@ service cloud.firestore {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /ia_config/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /robo_config/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /vendas_presenciais/{docId} {

@@ -40,6 +40,7 @@ export const BLOCOS_DO_TENANT = [
   "/anuncios_novos_imagens/{docId}",
   "/anuncios_no_ar/{docId}",
   "/ia_config/{docId}",
+  "/robo_config/{docId}",
   "/vendas_presenciais/{docId}",
   "/fin_contas/{docId}",
   "/fin_movimentos/{docId}",

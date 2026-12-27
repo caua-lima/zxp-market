@@ -260,6 +260,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "O dono cola a chave de novo; o contador do mês recomeça e a fatura certa continua no painel da OpenAI.",
   },
   {
+    colecao: "robo_config",
+    classe: "irrecuperavel",
+    conteudo: "O que o dono ensinou ao robô, as dúvidas da equipe com as respostas, e o frete de cada faixa de preço.",
+    perda: "O robô volta a saber só as regras escritas: tudo que o dono respondeu tem que ser ensinado de novo. O frete se refaz sozinho.",
+  },
+  {
     colecao: "senhas_cofre",
     classe: "efemero",
     conteudo: "Cópia cifrada das senhas de acesso, pro \"Ver senha\" da aba Acesso.",
@@ -422,6 +428,7 @@ export const ORDEM_DE_RESTAURACAO: readonly string[] = [
   "alertasDispensados",
   "rascunho",
   "anuncios_novos",
+  "robo_config",
   "usuarios",
   "auditLog",
 ];
