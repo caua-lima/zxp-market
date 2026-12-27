@@ -209,7 +209,7 @@ function VisaoGeral({ dados, onPagar }: { dados: Dados; onPagar: (o: Obrigacao) 
 function proximoAviso(o: Obrigacao, hoje: string): string | null {
   if (devidoDe(o) <= 0 || o.vencimento < hoje) return null;
   const dia = diasDoAviso(o.vencimento).find((d) => d >= hoje) ?? o.vencimento;
-  return dia === hoje ? "hoje" : dia.slice(0, 5) === hoje.slice(0, 5) ? `${dia.slice(8)}/${dia.slice(5, 7)}` : dataBR(dia);
+  return dia === hoje ? "hoje" : `em ${dia.slice(0, 5) === hoje.slice(0, 5) ? `${dia.slice(8)}/${dia.slice(5, 7)}` : dataBR(dia)}`;
 }
 
 const rolarAte = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
@@ -249,7 +249,7 @@ function ContasAPagar({ dados, destaque, onPagar, onMudou }: { dados: Dados; des
               {o.descricao}{o.parcela ? ` (${o.parcela.numero}/${o.parcela.de})` : ""}
               <span style={{ display: "block", fontSize: ".72rem", color: "var(--muted)" }}>
                 {o.categoria}{o.favorecido ? ` · ${o.favorecido}` : ""} · venc. {dataBR(o.vencimento)} · <b style={{ color: s.cor }}>{s.rotulo}</b>
-                {proximoAviso(o, dados.hoje) && <> · aviso em {proximoAviso(o, dados.hoje)}</>}
+                {proximoAviso(o, dados.hoje) && <> · aviso {proximoAviso(o, dados.hoje)}</>}
               </span>
             </span>
             <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
