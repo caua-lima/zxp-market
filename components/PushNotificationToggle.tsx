@@ -22,9 +22,16 @@ import {
 } from "@/lib/domain/diagnostico-push";
 import NotificationSettings from "@/components/NotificationSettings";
 import Modal from "@/components/Modal";
-import { IconeAparelho, IconeAparelhoBloqueado, IconeSino } from "@/components/IconesDoTopo";
+import {
+  IconeAjustes, IconeAparelho, IconeAparelhoBloqueado, IconeAtencao, IconeCerto, IconeDuvida, IconeErrado, IconeExame, IconeSeta, IconeSino,
+} from "@/components/IconesDoTopo";
+import { SeloDoAviso } from "@/components/IconeDoAviso";
+import { SimboloDaMarca } from "@/components/Marca";
+import s from "@/components/avisos.module.css";
 
-const CENARIOS: { id: string; label: string }[] = [
+/** `tipo` é o do aviso de verdade: dá o mesmo ícone e a mesma cor. */
+const CENARIOS: { id: string; label: string; tipo?: string; soDono?: boolean }[] = [
+  { id: "bill_due", label: "Boleto a vencer", soDono: true },
   { id: "sale_paid", label: "Venda padrão" },
   { id: "sale_high_value", label: "Venda de alto valor" },
   { id: "sale_low_margin", label: "Venda com margem baixa" },
@@ -32,7 +39,7 @@ const CENARIOS: { id: string; label: string }[] = [
   { id: "sale_cancelled", label: "Cancelamento" },
   { id: "return_completed", label: "Devolução concluída" },
   { id: "sales_summary", label: "Resumo agrupado" },
-  { id: "unavailable", label: "Dados financeiros indisponíveis" },
+  { id: "unavailable", label: "Venda ainda sem o lucro", tipo: "sale_paid" },
 ];
 
 type ResultadoTeste = {
@@ -52,12 +59,30 @@ type Observacao =
   | { estado: "recebido_sem_exibir"; erro: string }
   | { estado: "nao_observado" };
 
-const COR_DO_NIVEL: Record<SecaoDoDiagnostico["nivel"], string> = {
-  ok: "var(--green)",
-  atencao: "var(--warning)",
-  problema: "var(--red)",
-  desconhecido: "var(--muted)",
+/** Cor E ícone por nível: a cor nunca é o único sinal. */
+const NIVEL: Record<SecaoDoDiagnostico["nivel"], { classe: string; Icone: typeof IconeCerto; dito: string }> = {
+  ok: { classe: s.ok, Icone: IconeCerto, dito: "Certo: " },
+  atencao: { classe: s.atencao, Icone: IconeAtencao, dito: "Atenção: " },
+  problema: { classe: s.problema, Icone: IconeErrado, dito: "Problema: " },
+  desconhecido: { classe: s.neutro, Icone: IconeDuvida, dito: "Não sei: " },
 };
+const VEREDITO: Record<NonNullable<ResultadoTeste["resultado"]>, { nivel: SecaoDoDiagnostico["nivel"]; titulo: string }> = {
+  aceito: { nivel: "ok", titulo: "O servidor entregou ao Firebase" },
+  pendente: { nivel: "atencao", titulo: "O Firebase não aceitou ainda" },
+  suprimido: { nivel: "problema", titulo: "O servidor não enviou" },
+  sem_registro: { nivel: "problema", titulo: "Este aparelho não está registrado" },
+  falha: { nivel: "problema", titulo: "O envio falhou" },
+};
+
+function Caixa({ nivel, titulo, papel, children }: { nivel: SecaoDoDiagnostico["nivel"]; titulo?: string; papel?: "status" | "alert"; children: React.ReactNode }) {
+  const { classe, Icone, dito } = NIVEL[nivel];
+  return (
+    <div className={`${s.caixa} ${classe}`} role={papel}>
+      {titulo && <b><Icone tamanho={16} /><span><span className="sr-only">{dito}</span>{titulo}</span></b>}
+      {children}
+    </div>
+  );
+}
 
 /**
  * Botão pra ligar/desligar notificação de venda NESTE dispositivo, mais um
@@ -222,14 +247,15 @@ export function PushNotificationToggle() {
       : "Ativa notificação neste dispositivo toda vez que sair uma venda nova.";
 
   // Cor da bolinha: verde = ativo, vermelho = bloqueado, cinza = ainda não ativado.
-  const corBolinha = status === "on" ? "var(--green)" : status === "denied" ? "var(--red)" : "var(--muted)";
-
-  const veredito = resultado?.resultado;
-  const corDoVeredito = veredito === "aceito" ? "var(--green)" : veredito === "pendente" ? "var(--warning)" : "var(--red)";
+  const cor = { "--cor": status === "on" ? "var(--success)" : status === "denied" ? "var(--danger)" : "var(--muted)" } as React.CSSProperties;
+  const situacao = status === "on" ? "Ligadas neste aparelho" : status === "denied" ? "Bloqueadas neste aparelho" : "Desligadas neste aparelho";
+  const veredito = VEREDITO[resultado?.resultado ?? "falha"];
+  const fecharResultado = () => { setResultado(null); setObservacao(null); };
+  const fecharDiagnostico = () => { setDiagnostico(null); setAdmin(null); };
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <div style={{ position: "relative" }}>
+    <div className={s.botoes}>
+      <div className={s.ancora}>
         <button
           type="button"
           className="btn btn-ghost btn-xs"
@@ -240,42 +266,30 @@ export function PushNotificationToggle() {
         >
           {busy ? "…" : (
             <>
-              <span style={{ position: "relative", display: "inline-flex" }}>
+              <span className={s.aparelho}>
                 {icone}
                 {/* Indicador sempre visível — sobrevive ao rótulo de texto
                     sumindo no celular (.push-label, ver globals.css). */}
-                <span
-                  aria-hidden
-                  style={{
-                    position: "absolute", bottom: -2, right: -2, width: 7, height: 7,
-                    borderRadius: "50%", background: corBolinha, border: "1.5px solid var(--surface)",
-                  }}
-                />
+                <span aria-hidden className={s.bolinha} style={cor} />
               </span>
               <span className="push-label">{texto}</span>
             </>
           )}
         </button>
-        {error && (
-          <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 6, fontSize: ".75rem", color: "var(--red-text)", width: 220, textAlign: "right", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, padding: "6px 8px", zIndex: 20 }}>
-            {error}
-          </div>
-        )}
+        {error && <div className={s.erroDoBotao} role="alert">{error}</div>}
       </div>
 
-      <div style={{ position: "relative" }}>
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs"
-          onClick={() => setMenuAberto(true)}
-          disabled={!!enviando}
-          title="Testar notificação e configurações"
-          aria-label="Mais ações de notificação"
-          aria-expanded={menuAberto}
-        >
-          {enviando ? "…" : "⋯"}
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn btn-ghost btn-xs"
+        onClick={() => setMenuAberto(true)}
+        disabled={!!enviando}
+        title="Testar notificação e configurações"
+        aria-label="Mais ações de notificação"
+        aria-expanded={menuAberto}
+      >
+        {enviando ? "…" : "⋯"}
+      </button>
 
       {/* Modal em vez de dropdown ancorado no botão: no celular, a barra de
           ações do topo tem overflow-x:auto (pra poder rolar quando não cabe
@@ -286,64 +300,52 @@ export function PushNotificationToggle() {
           escapa desse corte. */}
       {menuAberto && (
         <Modal open onClose={() => setMenuAberto(false)}>
-          <div className="modal-title">Notificações</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
-            {/* iOS: o web push só existe no app instalado E pede um gesto na hora de ativar (WebKit). */}
-            {precisaDeOrientacaoIOS() && (
-              <div role="note" style={{ fontSize: ".8rem", lineHeight: 1.5, padding: "10px 12px", borderRadius: 8, background: "var(--surface-raised,var(--surface2))", borderLeft: "3px solid var(--warning)" }}>
-                <b>iPhone/iPad:</b> as notificações só funcionam com o app na Tela de Início. Toque em Compartilhar →
-                <i> Adicionar à Tela de Início</i>, abra o app por lá e toque no ícone do celular, no topo — o iOS só permite ativar
-                notificações a partir de um toque seu dentro do app instalado (iOS 16.4 ou superior).
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => testarCenario("sale_paid")}
-              disabled={!!enviando}
-              className="btn btn-warning"
-              style={{ justifyContent: "flex-start" }}
-            >
-              {enviando === "sale_paid" ? "Enviando…" : <><IconeSino tamanho={15} /> Testar agora</>}
-            </button>
-            <div style={{ fontSize: ".78rem", color: "var(--muted)", lineHeight: 1.4 }}>
-              O teste vai só pra ESTE aparelho, aparece marcado como TESTE e não entra na Central do time.
-              {status !== "on" && " Este aparelho ainda não está ativo — o teste roda mesmo assim e diz o motivo se não chegar."}
+          <div className={s.topo}>
+            <SimboloDaMarca largura={52} />
+            <div>
+              <div className="modal-title">Notificações</div>
+              <div className={s.situacao} style={cor}><i aria-hidden />{situacao}</div>
             </div>
+          </div>
+          {/* iOS: o web push só existe no app instalado E pede um gesto na hora de ativar (WebKit). */}
+          {precisaDeOrientacaoIOS() && (
+            <div role="note" className={`${s.caixa} ${s.atencao}`}>
+              <b><IconeAtencao tamanho={16} />iPhone e iPad</b>
+              As notificações só funcionam com o app na Tela de Início. Toque em Compartilhar →
+              <i> Adicionar à Tela de Início</i>, abra o app por lá e toque no ícone do celular, no topo — o iOS só permite ativar
+              notificações a partir de um toque seu dentro do app instalado (iOS 16.4 ou superior).
+            </div>
+          )}
+          <button type="button" onClick={() => testarCenario("sale_paid")} disabled={!!enviando} className={`btn btn-primary ${s.testar}`}>
+            {enviando === "sale_paid" ? "Enviando…" : <><IconeSino tamanho={17} /> Testar neste aparelho</>}
+          </button>
+          <p className={s.nota}>
+            Só este aparelho recebe, marcado como TESTE. Não entra na Central do time.
+            {status !== "on" && " Aqui as notificações ainda não estão ligadas: o teste roda mesmo assim e diz o motivo se não chegar."}
+          </p>
 
-            <div style={{ fontSize: ".75rem", fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--muted)", marginTop: 8 }}>
-              Ver como fica cada tipo de aviso
-            </div>
-            {CENARIOS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => testarCenario(c.id)}
-                disabled={!!enviando}
-                className="btn btn-ghost"
-                style={{ justifyContent: "flex-start" }}
-              >
+          <div className={s.secao}>Ajustes</div>
+          <div className={s.ferramentas}>
+            <button type="button" onClick={() => { setMenuAberto(false); setSettingsOpen(true); }} className={s.linha}>
+              <IconeAjustes tamanho={20} />
+              <span>Configurações<small>Quais avisos você recebe e o horário silencioso</small></span>
+              <IconeSeta tamanho={16} className={s.seta} />
+            </button>
+            <button type="button" onClick={rodarDiagnostico} disabled={diagnosticando} className={s.linha}>
+              <IconeExame tamanho={20} />
+              <span>{diagnosticando ? "Verificando…" : "Diagnosticar notificações"}<small>Não chegou? Mostra onde o aviso parou</small></span>
+              <IconeSeta tamanho={16} className={s.seta} />
+            </button>
+          </div>
+
+          <div className={s.secao}>Ver como fica cada tipo de aviso</div>
+          <div className={s.modelos}>
+            {CENARIOS.filter((c) => !c.soDono || isOwner).map((c) => (
+              <button key={c.id} type="button" onClick={() => testarCenario(c.id)} disabled={!!enviando} className={s.modelo}>
+                <SeloDoAviso type={c.tipo ?? c.id} />
                 {enviando === c.id ? "Enviando…" : c.label}
               </button>
             ))}
-
-            <hr className="config-sep" style={{ margin: "4px 0" }} />
-            <button
-              type="button"
-              onClick={rodarDiagnostico}
-              disabled={diagnosticando}
-              className="btn btn-ghost"
-              style={{ justifyContent: "flex-start" }}
-            >
-              {diagnosticando ? "Verificando…" : "🩺 Diagnosticar notificações"}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMenuAberto(false); setSettingsOpen(true); }}
-              className="btn btn-ghost"
-              style={{ justifyContent: "flex-start" }}
-            >
-              ⚙ Configurações
-            </button>
           </div>
           <div className="modal-btns">
             <button type="button" className="btn btn-ghost" onClick={() => setMenuAberto(false)}>Fechar</button>
@@ -356,105 +358,74 @@ export function PushNotificationToggle() {
           da tela ou ficava atrás de outro elemento — resultado do teste
           parecia "não aparece nada" mesmo quando o servidor respondeu certo. */}
       {resultado && (
-        <Modal open onClose={() => { setResultado(null); setObservacao(null); }}>
-          <div className="modal-title">{resultado.ok ? "Resultado do teste" : "Falha no teste"}</div>
+        <Modal open onClose={fecharResultado}>
+          <div className={s.topo}>
+            <SimboloDaMarca largura={52} />
+            <div>
+              <div className="modal-title">{resultado.ok ? "Resultado do teste" : "Falha no teste"}</div>
+              {resultado.horario && <div className={s.situacao}>Enviado às {new Date(resultado.horario).toLocaleTimeString("pt-BR")}</div>}
+            </div>
+          </div>
           {resultado.ok ? (
-            <div style={{ fontSize: ".88rem", lineHeight: 1.6 }}>
-              <div style={{ marginBottom: 10 }}>
-                <div style={{ fontWeight: 700 }}>{resultado.title}</div>
-                <div style={{ color: "var(--muted)" }}>{resultado.body}</div>
+            <>
+              <div className={s.amostra}>
+                <SeloDoAviso type={CENARIOS.find((c) => c.id === resultado.scenario)?.tipo ?? resultado.scenario} />
+                <span><b>{resultado.title}</b>{resultado.body}</span>
               </div>
-
-              <div style={{ padding: "10px 12px", borderRadius: 8, marginBottom: 10, border: `1px solid ${corDoVeredito}`, borderLeftWidth: 3 }}>
-                <div style={{ fontWeight: 700, color: corDoVeredito }}>
-                  {veredito === "aceito" ? "O servidor entregou ao Firebase"
-                    : veredito === "pendente" ? "O Firebase não aceitou ainda"
-                    : veredito === "suprimido" ? "O servidor não enviou"
-                    : veredito === "sem_registro" ? "Este aparelho não está registrado"
-                    : "O envio falhou"}
-                </div>
-                <div style={{ marginTop: 4 }}>{resultado.explicacao}</div>
-              </div>
+              <Caixa nivel={veredito.nivel} titulo={veredito.titulo}>{resultado.explicacao}</Caixa>
 
               {/* O que ESTE APARELHO viu. É a única prova de que chegou — o servidor só sabe que o Firebase aceitou. */}
-              {observacao?.estado === "aguardando" && (
-                <div role="status" style={{ color: "var(--muted)", fontSize: ".84rem" }}>Aguardando este aparelho confirmar o recebimento…</div>
-              )}
+              {observacao?.estado === "aguardando" && <Caixa nivel="desconhecido" papel="status">Aguardando este aparelho confirmar o recebimento…</Caixa>}
               {observacao?.estado === "exibido" && (
-                <div role="status" style={{ color: "var(--green)", fontSize: ".84rem", fontWeight: 600 }}>
-                  ✓ O Service Worker deste aparelho recebeu e exibiu a notificação às {new Date(observacao.em).toLocaleTimeString("pt-BR")}.
-                </div>
+                <Caixa nivel="ok" titulo="Este aparelho recebeu e exibiu" papel="status">Às {new Date(observacao.em).toLocaleTimeString("pt-BR")}.</Caixa>
               )}
               {observacao?.estado === "recebido_sem_exibir" && (
-                <div role="alert" style={{ color: "var(--red-text)", fontSize: ".84rem" }}>
-                  O aparelho recebeu, mas o sistema não deixou exibir ({observacao.erro}). Confira a permissão de notificações do app nas configurações do sistema.
-                </div>
+                <Caixa nivel="problema" titulo="O aparelho recebeu, mas o sistema não deixou exibir" papel="alert">
+                  Confira a permissão de notificações do app nas configurações do sistema ({observacao.erro}).
+                </Caixa>
               )}
               {observacao?.estado === "nao_observado" && (
-                <div role="status" style={{ color: "var(--warning)", fontSize: ".84rem" }}>
-                  O Firebase aceitou, mas este aparelho não registrou o recebimento em 12 s. Pode ter demorado (rede, economia de bateria) ou
-                  o Service Worker está antigo — rode 🩺 Diagnosticar antes de qualquer outra coisa.
-                </div>
+                <Caixa nivel="atencao" titulo="Este aparelho não confirmou em 12 segundos" papel="status">
+                  O Firebase aceitou. Pode ter demorado (rede, economia de bateria) ou o Service Worker está antigo: rode
+                  &quot;Diagnosticar notificações&quot; antes de qualquer outra coisa.
+                </Caixa>
               )}
-
-              {resultado.horario && <div style={{ color: "var(--muted)", fontSize: ".8rem", marginTop: 8 }}>{new Date(resultado.horario).toLocaleTimeString("pt-BR")}</div>}
-            </div>
+            </>
           ) : (
-            <div style={{ fontSize: ".88rem", color: "var(--red-text)", lineHeight: 1.6 }}>Falha ao enviar: {resultado.error}</div>
+            <Caixa nivel="problema" titulo="Não consegui enviar">{resultado.error}</Caixa>
           )}
           <div className="modal-btns">
-            <button type="button" className="btn btn-ghost" onClick={() => { setResultado(null); setObservacao(null); }}>Fechar</button>
+            <button type="button" className="btn btn-ghost" onClick={fecharResultado}>Fechar</button>
           </div>
         </Modal>
       )}
 
       {diagnostico && (
-        <Modal open onClose={() => { setDiagnostico(null); setAdmin(null); }}>
-          <div className="modal-title">Diagnóstico das notificações</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
-            {diagnostico.secoes.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  padding: "10px 12px", borderRadius: 8, fontSize: ".84rem", lineHeight: 1.55,
-                  background: "var(--surface-raised,var(--surface2))",
-                  borderLeft: `3px solid ${COR_DO_NIVEL[s.nivel]}`,
-                }}
-              >
-                <div style={{ fontWeight: 700, marginBottom: 2 }}>
-                  {s.nivel === "ok" ? "✓ " : s.nivel === "problema" ? "✕ " : s.nivel === "atencao" ? "⚠ " : "? "}{s.titulo}
-                </div>
-                {s.linhas.map((l, i) => <div key={i}>{l}</div>)}
-              </div>
-            ))}
+        <Modal open onClose={fecharDiagnostico}>
+          <div className={s.topo}>
+            <SimboloDaMarca largura={52} />
+            <div className="modal-title">Diagnóstico das notificações</div>
           </div>
+          {diagnostico.secoes.map((x) => (
+            <Caixa key={x.id} nivel={x.nivel} titulo={x.titulo}>{x.linhas.map((l, i) => <div key={i}>{l}</div>)}</Caixa>
+          ))}
 
           {isOwner && (
-            <div style={{ marginTop: 12 }}>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={rodarDiagnosticoDoSistema} disabled={admin?.carregando}>
-                {admin?.carregando ? "Consultando…" : "Diagnóstico do sistema (webhook do ML, cron, time) — administrador"}
+            <div className={s.ferramentas}>
+              <button type="button" className={s.linha} onClick={rodarDiagnosticoDoSistema} disabled={admin?.carregando}>
+                <IconeExame tamanho={20} />
+                <span>{admin?.carregando ? "Consultando…" : "Diagnóstico do sistema"}<small>Mercado Livre, rotinas do dia, avisos de boleto e o time. Só você vê.</small></span>
               </button>
-              {admin?.dados && (
-                <pre style={{ marginTop: 8, maxHeight: 220, overflow: "auto", fontSize: ".75rem", background: "var(--surface)", padding: 10, borderRadius: 8, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                  {JSON.stringify(admin.dados, null, 2)}
-                </pre>
-              )}
+              {admin?.dados && <pre className={s.bruto}>{JSON.stringify(admin.dados, null, 2)}</pre>}
             </div>
           )}
 
-          <details style={{ marginTop: 12 }}>
-            <summary style={{ cursor: "pointer", color: "var(--muted)", fontSize: ".82rem" }}>
-              Dados completos (pra copiar num relato)
-            </summary>
-            <pre style={{
-              marginTop: 8, maxHeight: 260, overflow: "auto", fontSize: ".75rem",
-              background: "var(--surface)", padding: 10, borderRadius: 8, whiteSpace: "pre-wrap", wordBreak: "break-word",
-            }}>
-              {JSON.stringify(diagnostico.bruto, null, 2)}
-            </pre>
+          <details className={s.dados}>
+            <summary>Dados completos (pra copiar num relato)</summary>
+            <pre>{JSON.stringify(diagnostico.bruto, null, 2)}</pre>
           </details>
           <div className="modal-btns">
-            <button type="button" className="btn btn-ghost" onClick={() => { setDiagnostico(null); setAdmin(null); }}>Fechar</button>
+            <button type="button" className="btn btn-ghost" onClick={fecharDiagnostico}>Fechar</button>
           </div>
         </Modal>
       )}

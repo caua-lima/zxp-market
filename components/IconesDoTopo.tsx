@@ -62,3 +62,17 @@ export function IconeReconectar({ tamanho = 16, className }: Props) {
     </svg>
   );
 }
+
+const traco = (d: string) => function Icone({ tamanho = 16, className }: Props) {
+  return <svg {...base(tamanho, className)}><path d={d} /></svg>;
+};
+
+/** Situações, no lugar de ✓ / ✕ / ? em texto. */
+export const IconeCerto = traco("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.3l2.7 2.7L16 9.5");
+export const IconeErrado = traco("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6");
+export const IconeDuvida = traco("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01");
+export const IconeSeta = traco("M9 6l6 6-6 6");
+/** Ajustes: as chaves deslizantes. */
+export const IconeAjustes = traco("M4 7h9M19 7h1M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4 17h2M12 17h8M9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z");
+/** Diagnóstico: o traço do exame. */
+export const IconeExame = traco("M3 12.5h4l2.5-7 4.5 13 2.5-6H21");
