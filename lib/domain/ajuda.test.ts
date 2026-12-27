@@ -23,6 +23,14 @@ describe("buscarTopicos — acha a resposta certa", () => {
     expect(buscarTopicos("o faturamento não bate com o mercado livre")[0].id).toBe("faturamento-nao-bate");
   });
 
+  it("aviso de boleto e devolução que o ML pagou", () => {
+    for (const q of ["quando avisa que o boleto vai vencer?", "lembrete de conta a pagar", "esqueci de pagar um boleto"]) expect(buscarTopicos(q)[0]?.id, q).toBe("aviso-de-boleto");
+    for (const q of ["o que é coberto pelo ML?", "o ML pagou a devolução", "devolução sem custo"]) expect(buscarTopicos(q)[0]?.id, q).toBe("devolucao-ml-pagou");
+    // As de antes continuam no lugar.
+    expect(buscarTopicos("não chega notificação no celular")[0].id).toBe("notificacoes");
+    expect(buscarTopicos("quando a devolução volta pro estoque?")[0].id).toBe("devolucao-volta-estoque");
+  });
+
   it("devolve no máximo 3 — não despeja a base inteira", () => {
     expect(buscarTopicos("custo").length).toBeLessThanOrEqual(3);
   });

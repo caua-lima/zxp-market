@@ -176,7 +176,21 @@ export const TOPICOS: Topico[] = [
       "No topo do app tem o sino e o botão de ativar notificações. Aceite a permissão que o navegador pedir.\n\n"
       + "No iPhone só funciona se o app estiver instalado na tela de início (Compartilhar › Adicionar à Tela de Início) — "
       + "é limitação do iOS, que não manda push pra site aberto no Safari.\n\n"
-      + "Dá pra escolher quais avisos receber no menu de preferências do sino.",
+      + "Pra escolher quais avisos receber, abra os três pontos ao lado do sino › Configurações. No mesmo menu dá pra mandar "
+      + "um aviso de teste e ver o que está faltando em Diagnosticar notificações.",
+  },
+  {
+    id: "aviso-de-boleto",
+    pergunta: "Quando chega o aviso de boleto?",
+    aba: "financeiro",
+    relacionados: ["notificacoes"],
+    termos: ["boleto", "vencimento", "vence", "vencer", "conta a pagar", "contas a pagar", "lembrete", "esqueci de pagar", "parcela", "fornecedor"],
+    resposta:
+      "Duas vezes, a partir das 7h: 3 dias antes do vencimento e no dia. O aviso diz o nome da conta, o valor e a data, e tocar nele abre o Financeiro.\n\n"
+      + "Vale pra toda conta em aberto em Financeiro › Contas a pagar, inclusive as que se repetem todo mês. Ao lado de cada uma aparece o dia do próximo aviso. "
+      + "Conta que não está lançada lá não avisa: é o que o Dash não tem como saber.\n\n"
+      + "Lançou faltando menos de 3 dias? O aviso sai no mesmo dia. Marcou como paga? Para de avisar.\n\n"
+      + "Ele fica sempre ligado e chega mesmo no horário silencioso. Só o dono recebe. No celular, as notificações precisam estar ativadas naquele aparelho.",
   },
   {
     id: "conectar-ml",
@@ -307,7 +321,20 @@ export const TOPICOS: Topico[] = [
       "Devolução concluída sai do faturamento líquido e do lucro — o produto voltou, a venda não aconteceu.\n\n"
       + "Cancelamento é diferente: o estoque nem saiu. Os dois aparecem separados no Dashboard justamente porque exigem ações diferentes.\n\n"
       + "O “Faturamento bruto” inclui os dois de propósito, pra você enxergar o tamanho da perda.",
-    relacionados: ["faturamento-nao-bate", "devolucao-volta-estoque"],
+    relacionados: ["devolucao-ml-pagou", "devolucao-volta-estoque"],
+  },
+  {
+    id: "devolucao-ml-pagou",
+    pergunta: "O que é “o ML pagou por você” nas devoluções?",
+    aba: "devolucoes",
+    termos: ["ml pagou", "mercado livre pagou", "coberto", "coberta", "cobriu", "cobertura", "compra garantida", "sem custo", "custo da devolucao", "prejuizo da devolucao"],
+    resposta:
+      "É a reclamação em que o Mercado Livre devolveu o dinheiro ao comprador do bolso dele. O valor da venda continuou com você, mesmo sem o produto voltar: "
+      + "pra você é como uma venda normal, e o caso aparece como “sem custo”.\n\n"
+      + "Só vira custo o que saiu de você: o frete e a tarifa que o ML cobrou e não devolveu, o produto que você perdeu sem receber por ele e o reembolso parcial tirado da sua venda. "
+      + "Se nada disso aconteceu, o custo é zero.\n\n"
+      + "O caso continua na lista mesmo sem custo, porque reclamação ainda pesa na reputação.",
+    relacionados: ["devolucao", "devolucao-volta-estoque"],
   },
   {
     id: "devolucao-volta-estoque",
