@@ -1,0 +1,416 @@
+/**
+ * AS DECISÕES DE ADS DO ROBÔ, com as regras que o dono ditou em 27/12/2026.
+ *
+ * O robô existe para a operação ser tocada do jeito dele quando ele não está. Por
+ * isso quem decide é esta conta, e não a IA: a IA só entende a pergunta e explica.
+ * A mesma campanha com os mesmos números dá sempre a mesma resposta, e cada regra
+ * tem teste.
+ *
+ * O NÚMERO QUE MANDA é a margem da venda DIRETA da publicidade nos últimos 5 dias
+ * ("é isso que é analisado"). A margem do anúncio inteiro fica de fora de propósito:
+ * ela esconde a campanha que não se paga.
+ *
+ * Puro: sem banco, sem rede, sem relógio. Quem junta os dados é lib/robo/ads.ts.
+ */
+import { fmtBRL } from "../calc";
+import { somarDias } from "../periodos";
+
+export type RegrasAds = {
+  /** Quantos dias entram na análise, contando hoje. */
+  dias: number;
+  /** Margem direta até aqui (inclusive) sobe o ROAS. */
+  margemRuim: number;
+  /** Abaixo daqui, com lucro, a subida é maior. */
+  margemApertada: number;
+  /** Margem direta acima daqui dá para soltar. */
+  margemBoa: number;
+  /** Quanto o ROAS objetivo sobe em cada faixa. */
+  subida: { prejuizo: number; apertada: number; ruim: number };
+  /** Quanto o ROAS objetivo desce quando dá para soltar. */
+  descida: number;
+  /** Dias sem mexer de novo depois de mudar o ROAS (e a verba, quando é ela que muda). */
+  espera: number;
+  /** Fração da verba do dia a partir da qual cortar a verba faz efeito. */
+  pertoDoLimite: number;
+  /** Fração da verba do dia a partir da qual é a verba que segura a campanha. */
+  bateNoLimite: number;
+  /** Quanto a verba do dia sobe ou desce, em reais. */
+  passoDaVerba: number;
+  verbaMinima: number;
+  /** Até quantos dias de vida o produto é novo. */
+  diasDeProdutoNovo: number;
+  /** Menos cliques que isto na janela: quase não aparece. */
+  poucosCliques: number;
+  /** Estoque do canal, em dias de venda, que manda pausar. */
+  estoqueParaPausar: number;
+  /** Estoque do canal, em dias de venda, que deixa vender mais. */
+  estoqueParaSoltar: number;
+  /** O ROAS objetivo mais alto que o robô manda pôr sozinho. */
+  roasMaximo: number;
+};
+
+export const REGRAS_ADS: RegrasAds = {
+  dias: 5,
+  margemRuim: 6,
+  margemApertada: 3,
+  margemBoa: 10,
+  subida: { prejuizo: 1.5, apertada: 1, ruim: 0.5 },
+  descida: 0.5,
+  espera: 5,
+  pertoDoLimite: 0.7,
+  bateNoLimite: 0.9,
+  passoDaVerba: 10,
+  verbaMinima: 10,
+  diasDeProdutoNovo: 60,
+  poucosCliques: 10,
+  estoqueParaPausar: 5,
+  estoqueParaSoltar: 15,
+  roasMaximo: 35,
+};
+
+/** Uma mudança de verdade na campanha, no dia de Brasília. */
+export type Mexida = { dia: string; de: number | null; para: number | null };
+
+export type EstoqueDaCampanha = {
+  /** Unidades no canal da campanha (Full ou agências). */
+  unidades: number;
+  /** Dias de venda que isso dá. null = não vendeu, então não dá para medir. */
+  dias: number | null;
+  /** O que já está a caminho desse canal. */
+  chegando: { dia: string; unidades: number } | null;
+};
+
+export type CampanhaDoRobo = {
+  id: string;
+  nome: string;
+  status: "ativa" | "pausada" | "desconhecida";
+  canal: "full" | "agencias" | null;
+  /** Anúncios dentro da campanha, como o painel conta. null = o ML não disse. */
+  anuncios: number | null;
+  verba: number;
+  roasAlvo: number;
+  gasto: number;
+  cliques: number;
+  impressoes: number;
+  receitaDireta: number;
+  vendasDiretas: number;
+  lucroDireto: number | null;
+  /** Margem da venda direta depois do Ads, em %. null = sem venda direta ou sem custo. */
+  margemDireta: number | null;
+  /** Margem do produto antes do Ads, em %. */
+  margemAntesAds: number | null;
+  /** Quanto uma venda deixa antes do Ads, em reais. */
+  lucroDeUmaVenda: number | null;
+  /** O produto não tem custo cadastrado: não há lucro a afirmar. */
+  semCusto: boolean;
+  /** O ML ainda não contou as vendas de ontem. */
+  faltaOntem: boolean;
+  mudouRoas: Mexida | null;
+  mudouVerba: Mexida | null;
+  /** Dias desde que o produto começou a ser vendido. null = não sei. */
+  diasDoProduto: number | null;
+  /** null = não consegui ler. */
+  estoque: EstoqueDaCampanha | null;
+};
+
+export type AcaoAds = "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba" | "pausar" | "esperar" | "deixar" | "conferir" | "falar";
+/** Como a lista se organiza: o que fazer agora, o que esperar, o que não tocar e o que é do dono. */
+export type GrupoDaDecisao = "mexer" | "esperar" | "deixar" | "conferir";
+
+export type DecisaoAds = {
+  id: string;
+  nome: string;
+  acao: AcaoAds;
+  grupo: GrupoDaDecisao;
+  /** A ordem, pronta para fazer: "Suba o ROAS objetivo de 17,9 para 18,4". */
+  titulo: string;
+  /** O motivo, com os números desta campanha. */
+  porque: string;
+  /** A regra do dono que decidiu. */
+  regra: string;
+  de: number | null;
+  para: number | null;
+  /** Dia em que dá para olhar esta campanha de novo. */
+  olharDeNovo: string | null;
+  avisos: string[];
+};
+
+const DIA_MS = 86_400_000;
+export const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / DIA_MS);
+
+export const roasBR = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+export const pctBR = (v: number) => `${(Math.round(v * 10) / 10 || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace("-", "−")}%`;
+export const verbaBR = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+const vendas = (n: number) => (n === 1 ? "1 venda" : `${n} vendas`);
+const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
+const falta = (n: number) => (n === 1 ? "Falta 1 dia" : `Faltam ${n} dias`);
+
+/** A margem como a tela mostra (uma casa): a regra não pode discordar do número que a pessoa lê. */
+export const margemVisivel = (m: number) => Math.round(m * 10) / 10 || 0;
+
+/** Quanto subir o ROAS para esta margem. Zero = não é caso de subir. */
+export function passoDaSubida(margem: number, r: RegrasAds = REGRAS_ADS): number {
+  const m = margemVisivel(margem);
+  if (m < 0) return r.subida.prejuizo;
+  if (m < r.margemApertada) return r.subida.apertada;
+  return m <= r.margemRuim ? r.subida.ruim : 0;
+}
+
+/** Quanto da verba do dia ela gasta, em fração. `diasPassados` conta o pedaço de hoje. */
+export function usoDaVerba(c: Pick<CampanhaDoRobo, "gasto" | "verba">, diasPassados: number): number | null {
+  return c.verba > 0 && diasPassados > 0 ? c.gasto / diasPassados / c.verba : null;
+}
+
+export type Momento = {
+  /** O dia de hoje em Brasília. */
+  hoje: string;
+  /** Quanto da janela já passou, em dias: 4,5 ao meio-dia do quinto dia. */
+  diasPassados: number;
+};
+
+/** O pedaço do dia que já passou não pode ser zero: à meia-noite a conta por dia explodiria. */
+export function momentoDe(hoje: string, hora: number, r: RegrasAds = REGRAS_ADS): Momento {
+  return { hoje, diasPassados: r.dias - 1 + Math.min(Math.max(hora / 24, 0.05), 1) };
+}
+
+export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS): DecisaoAds {
+  const avisos: string[] = [];
+  const saida = (d: Omit<DecisaoAds, "id" | "nome" | "avisos" | "de" | "para" | "olharDeNovo"> & Partial<Pick<DecisaoAds, "de" | "para" | "olharDeNovo">>): DecisaoAds =>
+    ({ id: c.id, nome: c.nome, de: null, para: null, olharDeNovo: null, avisos, ...d });
+
+  const janela = `nos últimos ${r.dias} dias`;
+  const desde = (x: Mexida | null) => (x ? diasEntre(x.dia, m.hoje) : null);
+  const diasDoRoas = desde(c.mudouRoas), diasDaVerba = desde(c.mudouVerba);
+  const roasRecente = diasDoRoas != null && diasDoRoas < r.espera;
+  const verbaRecente = diasDaVerba != null && diasDaVerba < r.espera;
+  const uso = usoDaVerba(c, m.diasPassados);
+  const porDia = m.diasPassados > 0 ? c.gasto / m.diasPassados : 0;
+  const proximaOlhada = somarDias(m.hoje, r.espera);
+
+  // ── Sem o que decidir ────────────────────────────────────────────────────
+  if (c.status === "pausada") {
+    return saida({
+      acao: "falar", grupo: "conferir", titulo: "Está pausada",
+      porque: "Campanha pausada não gasta e não vende pelo Ads. O robô não sabe por que ela foi pausada.",
+      regra: "Só ative de novo depois de falar com o Cauã.",
+    });
+  }
+  if (c.anuncios === 0) {
+    return saida({
+      acao: "conferir", grupo: "conferir", titulo: "Está sem nenhum anúncio dentro",
+      porque: "Sem anúncio dentro, a campanha não aparece para ninguém. O motivo mais comum é o produto ter ficado sem estoque.",
+      regra: "Veja o estoque deste produto. Se tem estoque e o anúncio saiu da campanha, fale com o Cauã.",
+    });
+  }
+
+  // ── Estoque acabando: o único motivo para pausar ─────────────────────────
+  const e = c.estoque;
+  if (e && e.unidades <= 0) {
+    return saida({
+      acao: "conferir", grupo: "conferir", titulo: "O estoque deste canal acabou",
+      porque: `Não tem unidade ${c.canal === "full" ? "no Full" : "nas agências"}. O Mercado Livre para o anúncio sozinho, então a campanha não gasta.`,
+      regra: "Não mexa na campanha. Quando o estoque voltar, ela volta junto.",
+    });
+  }
+  if (e && e.dias != null && e.dias < r.estoqueParaPausar) {
+    const acaba = somarDias(m.hoje, Math.max(Math.floor(e.dias), 0));
+    if (e.chegando && e.chegando.dia <= acaba) {
+      avisos.push(`O estoque dá para ${dias(Math.floor(e.dias))}, mas chegam ${e.chegando.unidades} un em ${diaCurto(e.chegando.dia)}.`);
+    } else {
+      return saida({
+        acao: "pausar", grupo: "mexer", titulo: "Pause esta campanha",
+        porque: `O estoque ${c.canal === "full" ? "do Full" : "das agências"} dá para ${dias(Math.floor(e.dias))} (${e.unidades} un) e ${e.chegando ? `a reposição só chega em ${diaCurto(e.chegando.dia)}` : "não vi nada a caminho"}. Vendendo pelo Ads, ele acaba antes.`,
+        regra: `Só se pausa por estoque: menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Se você sabe de uma compra que chega a tempo, não pause.`,
+      });
+    }
+  }
+
+  if (c.semCusto) {
+    return saida({
+      acao: "conferir", grupo: "conferir", titulo: "Falta o custo do produto",
+      porque: "Sem o custo cadastrado no Estoque não dá para saber a margem desta campanha.",
+      regra: "Cadastre o custo antes de mexer. Se não souber qual é, fale com o Cauã.",
+    });
+  }
+
+  // ── A leitura dos 5 dias ─────────────────────────────────────────────────
+  const semVenda = c.receitaDireta <= 0;
+  const margem = c.margemDireta;
+  const lucro = c.lucroDireto;
+  const leitura = semVenda
+    ? `Gastou ${fmtBRL(c.gasto)} e não vendeu nada pelo clique ${janela}`
+    : `A venda do clique deu ${margem != null ? `${pctBR(margem)} de margem` : "margem desconhecida"} ${janela} (${vendas(c.vendasDiretas)}, ${fmtBRL(c.receitaDireta)}, gasto de ${fmtBRL(c.gasto)}${lucro != null ? `, ${lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(lucro))}` : ""})`;
+
+  if (c.margemAntesAds != null && c.margemAntesAds <= 0 && !semVenda) {
+    avisos.push("Este produto já dá prejuízo antes do Ads. O problema é preço ou custo, e subir o ROAS não resolve sozinho: avise o Cauã.");
+  }
+
+  // Quanto subir. Sem venda, só quando o gasto passa do que uma venda deixaria.
+  let passo = 0;
+  if (semVenda) {
+    if (c.gasto > 0 && c.lucroDeUmaVenda == null) {
+      return saida({
+        acao: "falar", grupo: "conferir", titulo: "Gastou e não vendeu, e falta a conta do produto",
+        porque: `${leitura}. O produto também não vendeu por fora nos últimos 30 dias, então não dá para saber quanto uma venda deixaria.`,
+        regra: "Fora da regra: fale com o Cauã.",
+      });
+    }
+    if (c.lucroDeUmaVenda != null && c.gasto > Math.max(c.lucroDeUmaVenda, 0)) passo = r.subida.prejuizo;
+  } else if (margem != null) {
+    passo = passoDaSubida(margem, r);
+  } else {
+    return saida({
+      acao: "falar", grupo: "conferir", titulo: "Não consegui calcular a margem",
+      porque: `${leitura}. Falta a margem do produto para fechar a conta.`,
+      regra: "Fora da regra: fale com o Cauã.",
+    });
+  }
+
+  // ── Está ruim ────────────────────────────────────────────────────────────
+  if (passo > 0) {
+    if (c.faltaOntem) {
+      return saida({
+        acao: "esperar", grupo: "esperar", titulo: "Espere as vendas de ontem entrarem",
+        porque: `${leitura}. Só que o Mercado Livre ainda não contou as vendas de ontem: o gasto já está na conta e a venda não.`,
+        regra: "Olhe de novo mais tarde, hoje mesmo, antes de mexer.", olharDeNovo: m.hoje,
+      });
+    }
+    if (roasRecente) {
+      const libera = somarDias(c.mudouRoas!.dia, r.espera);
+      const mudou = `O ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}${c.mudouRoas!.de != null && c.mudouRoas!.para != null ? ` (de ${roasBR(c.mudouRoas!.de)} para ${roasBR(c.mudouRoas!.para)})` : ""}`;
+      const podeCortar = uso != null && uso >= r.pertoDoLimite && !verbaRecente && c.verba > r.verbaMinima;
+      if (podeCortar) {
+        const nova = Math.max(c.verba - r.passoDaVerba, r.verbaMinima);
+        return saida({
+          acao: "cortar_verba", grupo: "mexer", titulo: `Baixe a verba do dia de ${verbaBR(c.verba)} para ${verbaBR(nova)}`,
+          porque: `${leitura}. ${mudou}, então ainda não é hora de mexer nele de novo, e ela gasta ${fmtBRL(porDia)} por dia, perto do limite.`,
+          regra: `ROAS mudado há menos de ${r.espera} dias, margem de ${r.margemRuim}% ou menos e gasto perto do limite: corta a verba em vez de mexer no ROAS.`,
+          de: c.verba, para: nova, olharDeNovo: libera,
+        });
+      }
+      return saida({
+        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+        porque: `${leitura}. ${mudou}. ${falta(diasEntre(m.hoje, libera))} para os ${r.dias} dias serem todos com o ROAS novo.`,
+        regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
+      });
+    }
+    const alvo = Math.round((c.roasAlvo + passo) * 100) / 100;
+    if (c.roasAlvo > 0 && alvo > r.roasMaximo) {
+      return saida({
+        acao: "falar", grupo: "conferir", titulo: `O ROAS já está em ${roasBR(c.roasAlvo)}`,
+        porque: `${leitura}. A regra manda subir, mas ela já está no ROAS mais alto que a loja usa.`,
+        regra: "Fora da regra: fale com o Cauã.",
+      });
+    }
+    const faixa = semVenda ? `gasto acima do que 1 venda deixa (${fmtBRL(Math.max(c.lucroDeUmaVenda ?? 0, 0))})`
+      : margemVisivel(margem!) < 0 ? "dando prejuízo" : margemVisivel(margem!) < r.margemApertada ? `margem de 0% a ${r.margemApertada}%` : `margem de ${r.margemApertada}% a ${r.margemRuim}%`;
+    return saida({
+      acao: "subir_roas", grupo: "mexer",
+      titulo: c.roasAlvo > 0 ? `Suba o ROAS objetivo de ${roasBR(c.roasAlvo)} para ${roasBR(alvo)}` : `Suba o ROAS objetivo em ${roasBR(passo)}`,
+      porque: `${leitura}.`,
+      regra: `${faixa[0].toUpperCase()}${faixa.slice(1)}: sobe ${roasBR(passo)}. Depois espera ${r.espera} dias.`,
+      de: c.roasAlvo > 0 ? c.roasAlvo : null, para: c.roasAlvo > 0 ? alvo : null, olharDeNovo: proximaOlhada,
+    });
+  }
+
+  // ── Sem venda, mas gastando pouco ────────────────────────────────────────
+  if (semVenda) {
+    const novo = c.diasDoProduto != null && c.diasDoProduto <= r.diasDeProdutoNovo;
+    const quaseNaoAparece = c.cliques < r.poucosCliques;
+    if (quaseNaoAparece && novo && !roasRecente && c.roasAlvo > r.descida) {
+      const alvo = Math.round((c.roasAlvo - r.descida) * 100) / 100;
+      return saida({
+        acao: "baixar_roas", grupo: "mexer", titulo: `Baixe o ROAS objetivo de ${roasBR(c.roasAlvo)} para ${roasBR(alvo)}`,
+        porque: `Quase não aparece: ${c.cliques === 1 ? "1 clique" : `${c.cliques} cliques`} e ${fmtBRL(c.gasto)} ${janela}. O produto é novo (${dias(c.diasDoProduto!)}) e precisa aparecer para começar a vender.`,
+        regra: `Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa o ROAS. Produto antigo: deixa.`,
+        de: c.roasAlvo, para: alvo, olharDeNovo: proximaOlhada,
+      });
+    }
+    if (roasRecente && novo && quaseNaoAparece) {
+      const libera = somarDias(c.mudouRoas!.dia, r.espera);
+      return saida({
+        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+        porque: `Quase não aparece, mas o ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}.`,
+        regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
+      });
+    }
+    return saida({
+      acao: "deixar", grupo: "deixar", titulo: "Não mexa",
+      porque: c.gasto > 0
+        ? `${leitura}, mas o gasto ainda não passou do que 1 venda deixa${c.lucroDeUmaVenda != null ? ` (${fmtBRL(c.lucroDeUmaVenda)})` : ""}.`
+        : `Não gastou nada ${janela}.`,
+      regra: "Sem venda, só sobe o ROAS quando o gasto passa do lucro de 1 venda do produto.",
+    });
+  }
+
+  // ── No meio: só acompanha ────────────────────────────────────────────────
+  const visivel = margemVisivel(margem!);
+  if (visivel <= r.margemBoa) {
+    return saida({
+      acao: "deixar", grupo: "deixar", titulo: "Não mexa",
+      porque: `${leitura}.`, regra: `Entre ${r.margemRuim}% e ${r.margemBoa}% não mexe. Só acompanha.`,
+    });
+  }
+
+  // ── Está boa: dá para vender mais, se tiver estoque ──────────────────────
+  const freio = !e ? "Não consegui ler o estoque agora"
+    : e.dias != null && e.dias < r.estoqueParaSoltar ? `O estoque dá para ${dias(Math.floor(e.dias))}, e vender mais rápido acaba com ele antes da reposição` : null;
+  if (freio) {
+    return saida({
+      acao: "deixar", grupo: "deixar", titulo: "Não mexa",
+      porque: `${leitura}. Daria para soltar um pouco. ${freio}.`,
+      regra: `Acima de ${r.margemBoa}% só solta com pelo menos ${r.estoqueParaSoltar} dias de estoque.`,
+    });
+  }
+  if (uso != null && uso >= r.bateNoLimite) {
+    if (verbaRecente || roasRecente) {
+      const libera = somarDias((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia, r.espera);
+      return saida({
+        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+        porque: `${leitura}. Ela foi mexida em ${diaCurto((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia)}.`,
+        regra: `Depois de mexer, espera ${r.espera} dias para mexer de novo.`, olharDeNovo: libera,
+      });
+    }
+    return saida({
+      acao: "subir_verba", grupo: "mexer", titulo: `Aumente a verba do dia de ${verbaBR(c.verba)} para ${verbaBR(c.verba + r.passoDaVerba)}`,
+      porque: `${leitura}. Ela gasta ${fmtBRL(porDia)} por dia, no limite da verba: é a verba que está segurando.`,
+      regra: `Margem acima de ${r.margemBoa}% e batendo no limite do dia: aumenta a verba.`,
+      de: c.verba, para: c.verba + r.passoDaVerba, olharDeNovo: proximaOlhada,
+    });
+  }
+  if (roasRecente) {
+    const libera = somarDias(c.mudouRoas!.dia, r.espera);
+    return saida({
+      acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+      porque: `${leitura}. Está boa, mas o ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}.`,
+      regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
+    });
+  }
+  if (c.roasAlvo <= r.descida) {
+    return saida({ acao: "deixar", grupo: "deixar", titulo: "Não mexa", porque: `${leitura}. Não consegui ler o ROAS objetivo dela.`, regra: "Sem o ROAS de hoje não dá para dizer o novo." });
+  }
+  const alvo = Math.round((c.roasAlvo - r.descida) * 100) / 100;
+  return saida({
+    acao: "baixar_roas", grupo: "mexer", titulo: `Baixe o ROAS objetivo de ${roasBR(c.roasAlvo)} para ${roasBR(alvo)}`,
+    porque: `${leitura}. Está boa e não bate no limite da verba${uso != null ? ` (gasta ${fmtBRL(porDia)} de ${verbaBR(c.verba)} por dia)` : ""}: dá para soltar um pouco e vender mais.`,
+    regra: `Margem acima de ${r.margemBoa}% e com estoque: baixa ${roasBR(r.descida)}. Se a margem cair para ${r.margemRuim}% ou menos, volta.`,
+    de: c.roasAlvo, para: alvo, olharDeNovo: proximaOlhada,
+  });
+}
+
+const ORDEM_DA_ACAO: Record<AcaoAds, number> = { pausar: 0, subir_roas: 1, cortar_verba: 2, baixar_roas: 3, subir_verba: 4, conferir: 5, falar: 6, esperar: 7, deixar: 8 };
+
+export type AnaliseDeAds = {
+  decisoes: DecisaoAds[];
+  porGrupo: Record<GrupoDaDecisao, DecisaoAds[]>;
+};
+
+/** Todas as campanhas decididas: o que mexer primeiro em cima, e dentro disso o maior gasto. */
+export function analisarAds(campanhas: readonly CampanhaDoRobo[], m: Momento, r: RegrasAds = REGRAS_ADS): AnaliseDeAds {
+  const gasto = new Map(campanhas.map((c) => [c.id, c.gasto]));
+  const decisoes = campanhas.map((c) => decidir(c, m, r))
+    .sort((a, b) => ORDEM_DA_ACAO[a.acao] - ORDEM_DA_ACAO[b.acao] || (gasto.get(b.id) ?? 0) - (gasto.get(a.id) ?? 0));
+  const de = (g: GrupoDaDecisao) => decisoes.filter((d) => d.grupo === g);
+  return { decisoes, porGrupo: { mexer: de("mexer"), esperar: de("esperar"), deixar: de("deixar"), conferir: de("conferir") } };
+}

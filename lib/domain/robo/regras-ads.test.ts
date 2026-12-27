@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, REGRAS_ADS, usoDaVerba, type CampanhaDoRobo } from "./regras-ads";
+
+/** Números inventados: o repositório é público e não guarda dado de venda da loja. */
+const HOJE = "2026-03-20";
+const agora = momentoDe(HOJE, 12);
+const c = (x: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
+  id: "1", nome: "Caneca - Full", status: "ativa", canal: "full", anuncios: 1, verba: 30, roasAlvo: 15, gasto: 20, cliques: 60, impressoes: 5000,
+  receitaDireta: 200, vendasDiretas: 5, lucroDireto: 8, margemDireta: 4, margemAntesAds: 14, lucroDeUmaVenda: 5, semCusto: false, faltaOntem: false,
+  mudouRoas: null, mudouVerba: null, diasDoProduto: 300, estoque: { unidades: 100, dias: 40, chegando: null }, ...x,
+});
+const mudou = (dia: string, de: number | null = 14, para: number | null = 15) => ({ dia, de, para });
+
+describe("margem da venda direta em 6% ou menos sobe o ROAS", () => {
+  it("o tamanho da subida segue o tamanho do prejuízo", () => {
+    expect(passoDaSubida(-0.1)).toBe(1.5);
+    expect(passoDaSubida(-40)).toBe(1.5);
+    expect(passoDaSubida(0)).toBe(1);
+    expect(passoDaSubida(2.9)).toBe(1);
+    expect(passoDaSubida(3)).toBe(0.5);
+    expect(passoDaSubida(6)).toBe(0.5);
+    expect(passoDaSubida(6.1)).toBe(0);
+  });
+
+  it("decide pelo número que a tela mostra, com uma casa", () => {
+    // 6,04% aparece como 6,0% na tela: "6% ou menos" tem que valer.
+    expect(passoDaSubida(6.04)).toBe(0.5);
+    expect(passoDaSubida(6.05)).toBe(0);
+    // −0,04% aparece como 0,0%, e não como prejuízo.
+    expect(margemVisivel(-0.04)).toBe(0);
+    expect(Object.is(margemVisivel(-0.04), -0)).toBe(false);
+    expect(passoDaSubida(-0.04)).toBe(1);
+  });
+
+  it("a ordem já vem com o número de agora e o novo", () => {
+    const d = decidir(c(), agora);
+    expect(d).toMatchObject({ acao: "subir_roas", grupo: "mexer", de: 15, para: 15.5, olharDeNovo: "2026-03-25" });
+    expect(d.titulo).toBe("Suba o ROAS objetivo de 15,0 para 15,5");
+    expect(d.porque).toContain("4,0% de margem");
+    expect(d.porque).toContain("lucro de R$ 8,00");
+    expect(decidir(c({ margemDireta: -12, lucroDireto: -24 }), agora)).toMatchObject({ acao: "subir_roas", para: 16.5 });
+    expect(decidir(c({ margemDireta: -12, lucroDireto: -24 }), agora).porque).toContain("prejuízo de R$ 24,00");
+  });
+
+  it("sem saber o ROAS de hoje, diz só quanto subir", () => {
+    const d = decidir(c({ roasAlvo: 0, margemDireta: 1 }), agora);
+    expect(d).toMatchObject({ acao: "subir_roas", de: null, para: null, titulo: "Suba o ROAS objetivo em 1,0" });
+  });
+
+  it("já no ROAS mais alto da loja, manda falar com o dono", () => {
+    expect(decidir(c({ roasAlvo: REGRAS_ADS.roasMaximo }), agora)).toMatchObject({ acao: "falar", grupo: "conferir" });
+    expect(decidir(c({ roasAlvo: 34.5 }), agora)).toMatchObject({ acao: "subir_roas", para: 35 });
+  });
+
+  it("produto que dá prejuízo antes do Ads sobe o ROAS, mas avisa que o problema é outro", () => {
+    const d = decidir(c({ margemAntesAds: -3, margemDireta: -13 }), agora);
+    expect(d.acao).toBe("subir_roas");
+    expect(d.avisos.join(" ")).toContain("preço ou custo");
+  });
+});
+
+describe("depois de mudar o ROAS, espera 5 dias", () => {
+  it("espera, com a data em que libera", () => {
+    const d = decidir(c({ mudouRoas: mudou("2026-03-17") }), agora);
+    expect(d).toMatchObject({ acao: "esperar", grupo: "esperar", olharDeNovo: "2026-03-22", titulo: "Espere até 22/03" });
+    expect(d.porque).toContain("Faltam 2 dias");
+    expect(d.porque).toContain("de 14,0 para 15,0");
+    expect(decidir(c({ mudouRoas: mudou("2026-03-16") }), agora).porque).toContain("Falta 1 dia ");
+  });
+
+  it("no quinto dia já libera", () => {
+    expect(decidir(c({ mudouRoas: mudou("2026-03-15") }), agora).acao).toBe("subir_roas");
+    expect(decidir(c({ mudouRoas: mudou(HOJE) }), agora).acao).toBe("esperar");
+  });
+
+  it("ruim, recém-mudado e gastando perto do limite: corta a verba em vez de mexer no ROAS", () => {
+    // 100 em 4,5 dias = 22 por dia, de uma verba de 30.
+    const x = c({ mudouRoas: mudou("2026-03-17"), gasto: 100, margemDireta: 2 });
+    expect(decidir(x, agora)).toMatchObject({ acao: "cortar_verba", de: 30, para: 20, olharDeNovo: "2026-03-22", titulo: "Baixe a verba do dia de R$ 30 para R$ 20" });
+    // Longe do limite, cortar não muda nada.
+    expect(decidir({ ...x, gasto: 80 }, agora).acao).toBe("esperar");
+    // Verba cortada há pouco não se corta de novo, e nunca abaixo do mínimo.
+    expect(decidir({ ...x, mudouVerba: mudou("2026-03-18", 40, 30) }, agora).acao).toBe("esperar");
+    expect(decidir({ ...x, verba: 10, gasto: 45 }, agora).acao).toBe("esperar");
+    expect(decidir({ ...x, verba: 15, gasto: 60 }, agora)).toMatchObject({ acao: "cortar_verba", para: 10 });
+  });
+
+  it("verba mexida não segura o ROAS", () => {
+    expect(decidir(c({ mudouVerba: mudou("2026-03-19", 40, 30) }), agora).acao).toBe("subir_roas");
+  });
+});
+
+describe("entre 6% e 10% não mexe", () => {
+  it.each([6.1, 8, 10, 10.04])("%s%% fica como está", (margemDireta) => {
+    expect(decidir(c({ margemDireta }), agora)).toMatchObject({ acao: "deixar", grupo: "deixar", titulo: "Não mexa" });
+  });
+});
+
+describe("acima de 10% dá para soltar, se tiver estoque", () => {
+  const boa = c({ margemDireta: 14, lucroDireto: 28 });
+
+  it("não bate no limite da verba: baixa o ROAS 0,5", () => {
+    expect(decidir(boa, agora)).toMatchObject({ acao: "baixar_roas", de: 15, para: 14.5 });
+  });
+
+  it("bate no limite da verba: aumenta a verba", () => {
+    expect(decidir({ ...boa, gasto: 130 }, agora)).toMatchObject({ acao: "subir_verba", de: 30, para: 40 });
+    expect(decidir({ ...boa, gasto: 130, mudouVerba: mudou("2026-03-18", 20, 30) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+  });
+
+  it("estoque curto, ou estoque que não deu para ler, segura", () => {
+    expect(decidir({ ...boa, estoque: { unidades: 30, dias: 12, chegando: null } }, agora)).toMatchObject({ acao: "deixar" });
+    expect(decidir({ ...boa, estoque: null }, agora).porque).toContain("Não consegui ler o estoque");
+    expect(decidir({ ...boa, estoque: { unidades: 30, dias: null, chegando: null } }, agora).acao).toBe("baixar_roas");
+  });
+
+  it("recém-mudada espera", () => {
+    expect(decidir({ ...boa, mudouRoas: mudou("2026-03-18") }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+  });
+});
+
+describe("gastou e não vendeu pelo clique", () => {
+  const sem = c({ receitaDireta: 0, vendasDiretas: 0, margemDireta: null, lucroDireto: -5, lucroDeUmaVenda: 5 });
+
+  it("só sobe quando o gasto passa do que 1 venda deixa", () => {
+    expect(decidir({ ...sem, gasto: 5 }, agora)).toMatchObject({ acao: "deixar" });
+    expect(decidir({ ...sem, gasto: 5.01 }, agora)).toMatchObject({ acao: "subir_roas", para: 16.5 });
+    expect(decidir({ ...sem, gasto: 5.01 }, agora).regra).toContain("R$ 5,00");
+  });
+
+  it("produto que não deixa nada por venda sobe com qualquer gasto", () => {
+    expect(decidir({ ...sem, gasto: 1, lucroDeUmaVenda: -2 }, agora).acao).toBe("subir_roas");
+  });
+
+  it("sem saber quanto uma venda deixa, não chuta", () => {
+    expect(decidir({ ...sem, gasto: 1, lucroDeUmaVenda: null }, agora)).toMatchObject({ acao: "falar", grupo: "conferir" });
+    expect(decidir({ ...sem, gasto: 0, lucroDeUmaVenda: null }, agora).acao).toBe("deixar");
+  });
+
+  it("quase não aparece: produto novo baixa o ROAS, produto antigo fica", () => {
+    const quieta = { ...sem, gasto: 1, cliques: 7 };
+    expect(decidir({ ...quieta, diasDoProduto: 60 }, agora)).toMatchObject({ acao: "baixar_roas", para: 14.5 });
+    expect(decidir({ ...quieta, diasDoProduto: 61 }, agora).acao).toBe("deixar");
+    expect(decidir({ ...quieta, diasDoProduto: null }, agora).acao).toBe("deixar");
+    expect(decidir({ ...quieta, diasDoProduto: 20, cliques: 40 }, agora).acao).toBe("deixar");
+    expect(decidir({ ...quieta, diasDoProduto: 20, mudouRoas: mudou("2026-03-18") }, agora).acao).toBe("esperar");
+  });
+});
+
+describe("pausar só por estoque acabando", () => {
+  it("menos de 5 dias e nada a caminho", () => {
+    const d = decidir(c({ estoque: { unidades: 12, dias: 4.8, chegando: null } }), agora);
+    expect(d).toMatchObject({ acao: "pausar", grupo: "mexer" });
+    expect(d.porque).toContain("dá para 4 dias (12 un)");
+    expect(decidir(c({ estoque: { unidades: 12, dias: 5, chegando: null } }), agora).acao).toBe("subir_roas");
+  });
+
+  it("chegando a tempo não pausa, e avisa; chegando tarde pausa", () => {
+    const aTempo = decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-24", unidades: 80 } } }), agora);
+    expect(aTempo.acao).toBe("subir_roas");
+    expect(aTempo.avisos.join(" ")).toContain("80 un em 24/03");
+    expect(decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-25", unidades: 80 } } }), agora)).toMatchObject({ acao: "pausar" });
+  });
+
+  it("resultado ruim nunca pausa", () => {
+    for (const margemDireta of [-500, -60, -1]) expect(decidir(c({ margemDireta }), agora).acao).toBe("subir_roas");
+  });
+
+  it("estoque zerado: o ML já parou, ninguém mexe", () => {
+    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir" });
+  });
+});
+
+describe("quando não dá para decidir, diz por quê", () => {
+  it("vendas de ontem ainda não entraram: não aperta em cima de número incompleto", () => {
+    expect(decidir(c({ faltaOntem: true }), agora)).toMatchObject({ acao: "esperar", olharDeNovo: HOJE });
+    // Boa mesmo sem ontem só pode melhorar.
+    expect(decidir(c({ faltaOntem: true, margemDireta: 14 }), agora).acao).toBe("baixar_roas");
+  });
+
+  it("pausada, sem anúncio e sem custo", () => {
+    expect(decidir(c({ status: "pausada" }), agora)).toMatchObject({ acao: "falar", grupo: "conferir" });
+    expect(decidir(c({ anuncios: 0 }), agora)).toMatchObject({ acao: "conferir" });
+    expect(decidir(c({ semCusto: true, margemDireta: null }), agora).titulo).toContain("custo");
+    expect(decidir(c({ margemDireta: null }), agora).acao).toBe("falar");
+  });
+});
+
+describe("a conta por dia e a lista", () => {
+  it("o pedaço de hoje conta, e a meia-noite não explode a conta", () => {
+    expect(momentoDe(HOJE, 12).diasPassados).toBe(4.5);
+    expect(momentoDe(HOJE, 0).diasPassados).toBeCloseTo(4.05);
+    expect(usoDaVerba({ gasto: 90, verba: 40 }, 4.5)).toBe(0.5);
+    expect(usoDaVerba({ gasto: 90, verba: 0 }, 4.5)).toBeNull();
+  });
+
+  it("primeiro o que mexer, e dentro disso quem gasta mais", () => {
+    const a = analisarAds([
+      c({ id: "ok", margemDireta: 8, gasto: 500 }), c({ id: "pouco", gasto: 10 }), c({ id: "muito", gasto: 60 }),
+      c({ id: "espera", mudouRoas: mudou("2026-03-18") }), c({ id: "pausa", gasto: 1, estoque: { unidades: 2, dias: 1, chegando: null } }), c({ id: "vazia", anuncios: 0 }),
+    ], agora);
+    expect(a.decisoes.map((d) => d.id)).toEqual(["pausa", "muito", "pouco", "vazia", "espera", "ok"]);
+    expect(a.porGrupo.mexer).toHaveLength(3);
+    expect(a.porGrupo.conferir.map((d) => d.id)).toEqual(["vazia"]);
+  });
+});
