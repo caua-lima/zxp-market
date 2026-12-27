@@ -91,11 +91,13 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
     return token ? estoqueAoVivo(token, mlbs) : null;
   }).catch(() => null);
 
+  const adsPromessa = interna<{ error?: string; details?: string; items?: ItemDoAds[]; semGasto?: AnuncioParado[]; campanhasResumo?: ResumoDaCampanha[]; consolidacao?: { pendente?: boolean } | null }>(`/api/ml/ads?from=${de}&to=${hoje}${forcar ? "&forcar=1" : ""}`);
   const [ads, previsao, snapProdutos, historico, snapEnvios, estoque] = await Promise.all([
-    interna<{ error?: string; details?: string; items?: ItemDoAds[]; semGasto?: AnuncioParado[]; campanhasResumo?: ResumoDaCampanha[]; consolidacao?: { pendente?: boolean } | null }>(`/api/ml/ads?from=${de}&to=${hoje}${forcar ? "&forcar=1" : ""}`),
+    adsPromessa,
     interna<{ error?: string; dias?: number; vendas?: Record<string, number>; vendasPorMlb?: Record<string, number>; financeiro?: VendasDoMes["financeiro"] }>("/api/ml/estoque-forecast?dias=30"),
     produtosPromessa,
-    db.collection("ads_alteracoes").where("createdAt", ">=", agora - DIAS_DE_HISTORICO * 86_400_000).get(),
+    // Depois do Ads: é a leitura dele que registra a mudança que a pessoa acabou de fazer no ML.
+    adsPromessa.then(() => db.collection("ads_alteracoes").where("createdAt", ">=", agora - DIAS_DE_HISTORICO * 86_400_000).get()),
     db.collection(COLECAO_ENVIOS_ML).get().catch(() => null),
     estoquePromessa,
   ]);
