@@ -9,7 +9,7 @@ import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import { resumoDaAnalise } from "@/lib/domain/robo/responder";
 import { conhecimento, type CampanhaCitada } from "@/lib/domain/robo/saber";
 import { AbaDasDuvidas, AbaDoQueSei, FichaDeSaber, FormularioDeLicao, type Licao } from "./Aprender";
-import { Ficha, FichasDePromocao, ListaDeFichas } from "./Fichas";
+import { Ficha, FichasDePromocao, junto, ListaDeFichas } from "./Fichas";
 import IconeDoRobo from "./IconeDoRobo";
 import { aoPedirORobo, lerAds, useLeituraDoAds, type AbaDoRobo } from "./leitura";
 import { pensar, type Contexto, type RespostaDoRobo } from "./pensar";
@@ -26,6 +26,8 @@ type Fala = { de: "voce"; texto: string } | { de: "robo"; r: RespostaDoRobo; per
 
 const COMECO_ADS = ["Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
 const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
+/** As abas ficam presas no alto da conversa. */
+const ALTURA_DAS_ABAS = 62;
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const citar = (d: DecisaoAds): CampanhaCitada => ({ id: d.id, nome: d.nome });
 /** O que o robô disse, em texto, para o dono ver junto da pergunta. */
@@ -40,7 +42,7 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
   const { ads, pronta, lendo, erro } = useLeituraDoAds(), { duvidas, ensino, erro: semSaber } = useSaber();
-  const fim = useRef<HTMLDivElement>(null), noAds = ctx.aba === "ads", esperando = duvidas.filter((d) => d.situacao === "aberta").length;
+  const fim = useRef<HTMLDivElement>(null), ultima = useRef<HTMLDivElement>(null), noAds = ctx.aba === "ads", esperando = duvidas.filter((d) => d.situacao === "aberta").length;
 
   useEffect(() => aoPedirORobo((qual) => { setAba(qual); setAberto(true); if (qual === "duvidas") void lerSaber(true); }), []);
   // App aberto pelo toque no aviso: já entra nas dúvidas, e o parâmetro sai do endereço.
@@ -55,6 +57,12 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
   // Aberto na aba Ads, ele já chega com a lista: é a primeira coisa que se pergunta.
   useEffect(() => { if (aberto) void (noAds ? lerAds() : lerSaber()); }, [aberto, noAds]);
   const descer = useCallback(() => requestAnimationFrame(() => fim.current?.scrollIntoView({ behavior: "smooth", block: "end" })), []);
+
+  /** Resposta pronta: a pergunta vai para o alto, e a leitura começa pelo começo. O fim só interessa a quem está escrevendo. */
+  const mostrarResposta = useCallback(() => requestAnimationFrame(() => {
+    const p = ultima.current, corpo = p?.parentElement;
+    if (p && corpo) corpo.scrollTo({ top: p.offsetTop - corpo.offsetTop - ALTURA_DAS_ABAS, behavior: "smooth" });
+  }), []);
 
   const perguntar = useCallback(async (pergunta: string) => {
     const q = pergunta.trim();
@@ -71,8 +79,8 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
     const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
-    descer();
-  }, [ocupado, falas, ctx.aba, ctx.metas, ctx.produtos, descer]);
+    mostrarResposta();
+  }, [ocupado, falas, ctx.aba, ctx.metas, ctx.produtos, descer, mostrarResposta]);
 
   async function mandarParaODono(pergunta: string, r: RespostaDoRobo) {
     setMandando(true);
@@ -115,11 +123,11 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
       ) : falas.length === 0 && <div className={s.fala}>{`Oi, ${nome}. Pergunte como se fosse para o Cauã. Por exemplo:`}</div>}
       {falas.length === 0 && <Perguntas {...botoes} de={sugestoes} />}
 
-      {falas.map((f, i) => f.de === "voce" ? <div key={i} className={s.voce}>{f.texto}</div>
+      {falas.map((f, i) => f.de === "voce" ? <div key={i} ref={i >= falas.length - 2 ? ultima : undefined} className={s.voce}>{f.texto}</div>
         : "pensando" in f ? <div key={i} className={s.fala}><span className={s.pensando}>{lendo ? "Lendo o Ads no Mercado Livre…" : f.pensando}</span></div>
           : (
             <div key={i} className={s.bloco}>
-              {f.r.texto && <div className={s.fala}>{f.r.texto}{f.r.daIA && <span className={s.assinatura}>Escrito pela IA, com as regras do Cauã e os números do Dash.</span>}</div>}
+              {f.r.texto && <div className={s.fala}>{junto(f.r.texto)}{f.r.daIA && <span className={s.assinatura}>Escrito pela IA, com as regras do Cauã e os números do Dash.</span>}</div>}
               {f.r.nota && <span className={s.regra}>{f.r.nota}</span>}
               {f.r.saberes && f.r.perguntarAoDono && f.r.saberes.map((x) => <FichaDeSaber key={x.id} x={x} />)}
               {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}

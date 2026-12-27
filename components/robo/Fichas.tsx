@@ -7,14 +7,17 @@ import type { FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { pctBR, type GrupoDaDecisao } from "@/lib/domain/robo/regras-ads";
 import s from "./robo.module.css";
 
+/** O "R$" não fica sozinho no fim da linha. */
+export const junto = (t: string) => t.replace(/R\$ /g, "R$\u00a0");
+
 /** A resposta sobre uma campanha, promoção ou produto: a ordem em destaque, o motivo com os números e a regra que decidiu. */
 export function Ficha({ d, acoes }: { d: FichaDoRobo; acoes?: ReactNode }) {
   return (
     <div className={s.ficha} data-grupo={d.grupo}>
       <span className={s.nome}>{d.nome}</span>
-      <span className={s.ordem}>{d.titulo}</span>
-      <span className={s.porque}>{d.porque}</span>
-      {d.avisos.map((a) => <span key={a} className={s.aviso}>{a}</span>)}
+      <span className={s.ordem}>{junto(d.titulo)}</span>
+      <span className={s.porque}>{junto(d.porque)}</span>
+      {d.avisos.map((a) => <span key={a} className={s.aviso}>{junto(a)}</span>)}
       {d.regra && <span className={s.regra}>Regra: {d.regra}</span>}
       {acoes && <div className={s.acoes}>{acoes}</div>}
     </div>
