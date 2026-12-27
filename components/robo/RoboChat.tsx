@@ -35,7 +35,7 @@ function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: b
   return <div className={s.perguntas}>{de.map((q) => <button key={q} type="button" className={`btn btn-ghost btn-xs ${s.pergunta}`} disabled={ocupado} onClick={() => aoTocar(q)}>{q}</button>)}</div>;
 }
 
-export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa"> & { nome: string }) {
+export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes"> & { nome: string }) {
   const [aberto, setAberto] = useState(false), [aba, setAba] = useState<AbaDoRobo>("conversa"), [falas, setFalas] = useState<Fala[]>([]), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false);
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
@@ -61,13 +61,14 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
     if (!q || ocupado) return;
     setOcupado(true); setTexto(""); setLicao(null); setFeito("");
     // "Por quê?" e "e se eu não mexer?" só fazem sentido com o que veio antes.
-    const conversa = falas.flatMap((f) => (f.de === "robo" && "r" in f ? [{ pergunta: f.pergunta, resposta: emTexto(f.r) }] : [])).slice(-3);
+    const respondidas = falas.flatMap((f) => (f.de === "robo" && "r" in f ? [f] : [])), antes = respondidas.at(-1)?.r.e ?? null;
+    const conversa = respondidas.slice(-3).map((f) => ({ pergunta: f.pergunta, resposta: emTexto(f.r) }));
     setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: "Pensando…" }]);
     descer();
     const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
     await lerSaber();
     const { saber, ia } = saberAgora();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, conversa }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
     descer();

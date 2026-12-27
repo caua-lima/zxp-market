@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { analisarAds, momentoDe, REGRAS_ADS, type CampanhaDoRobo } from "@/lib/domain/robo/regras-ads";
+import type { LeituraPronta } from "@/lib/domain/robo/responder";
+
+/** Quem responde o quê: a regra na hora, a IA só no que a regra não entendeu, e o "não sei" quando nenhuma das duas sabe. */
+const rede = vi.fn(), lerAds = vi.fn();
+vi.mock("@/lib/api/authed-fetch", () => ({ authedFetch: (...a: unknown[]) => rede(...a) }));
+vi.mock("./leitura", () => ({ lerAds: () => lerAds() }));
+vi.mock("@/lib/domain/periodos", async (o) => ({ ...(await o<typeof import("@/lib/domain/periodos")>()), hojeNaOperacao: () => "2026-03-20" }));
+const { pensar } = await import("./pensar");
+
+const c = (id: string, nome: string, x: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
+  id, nome, produtos: [nome.split(" - ")[0]], status: "ativa", canal: "full", anuncios: 1, verba: 30, roasAlvo: 15, gasto: 20, cliques: 60, impressoes: 5000, receitaDireta: 200, vendasDiretas: 5, lucroDireto: 8, margemDireta: 4,
+  margemAntesAds: 14, lucroDeUmaVenda: 5, semCusto: false, faltaOntem: false, mudouRoas: null, mudouVerba: null, diasDoProduto: 300, estoque: { unidades: 100, dias: 40, chegando: null }, ...x,
+});
+const CAMPANHAS = [c("1", "Caneca Grande - Full"), c("2", "Tigela - Full", { margemDireta: 8, lucroDireto: 16 })];
+const LEITURA: LeituraPronta = { campanhas: CAMPANHAS, analise: analisarAds(CAMPANHAS, momentoDe("2026-03-20", 12)), regras: REGRAS_ADS, hoje: "2026-03-20", de: "2026-03-16", ate: "2026-03-20" };
+const base = { aba: "ads", metas: { liquida: 10, bruta: 15 }, produtos: ["Caneca Grande", "Tigela", "Garfo"], saber: [], ia: true, conversa: [], antes: null };
+const daIA = (r: object, status = 200) => new Response(JSON.stringify(status === 200 ? { r } : r), { status });
+const pediuIA = () => rede.mock.calls.filter(([u]) => u === "/api/robo/conversa").map(([, i]) => JSON.parse((i as { body: string }).body) as Record<string, unknown>);
+beforeEach(() => { rede.mockReset(); lerAds.mockReset().mockResolvedValue(LEITURA); });
+
+describe("pensar", () => {
+  it("o que tem regra sai na hora, sem gastar com IA", async () => {
+    expect((await pensar("posso subir o roas da caneca grande?", base)).texto).toBe("Pode. Suba o ROAS objetivo de 15,0 para 15,5.");
+    expect((await pensar("quando eu pauso?", base)).texto).toMatch(/^Só por estoque/);
+    expect((await pensar("4% de margem, o que eu faço?", base)).texto).toBe("No Ads: com 4,0% de margem na venda direta dos últimos 5 dias, suba o ROAS objetivo 0,5 e espere 5 dias. Me diga a campanha que eu confiro o resto.\n\nNuma promoção: não entre. O mínimo é 10%.");
+    expect((await pensar("obrigada!", base)).perguntarAoDono).toBeUndefined();
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("fora da aba Ads, só lê o Mercado Livre quando a pergunta é de campanha", async () => {
+    expect((await pensar("o que eu faço com a tigela?", { ...base, aba: "dashboard" })).decisoes?.map((d) => d.id)).toEqual(["2"]);
+    lerAds.mockClear();
+    await pensar("quando eu entro numa promoção?", { ...base, aba: "dashboard" });
+    await pensar("posso trocar a foto da tigela?", { ...base, aba: "dashboard", ia: false });
+    expect(lerAds).not.toHaveBeenCalled();
+  });
+  it("palavra que a regra não conhece: a IA lê, e quem responde é a regra", async () => {
+    rede.mockResolvedValue(daIA({ tipo: "encaminhar", e: { assunto: "campanha", alvos: ["2"], acao: "subir_verba", jaFez: false, certeza: true } }));
+    const r = await pensar("boto mais grana na tigela?", base);
+    expect(r).toMatchObject({ texto: expect.stringMatching(/^Não aumente a verba\./), e: { assunto: "campanha", alvos: ["2"] } });
+    const [p] = pediuIA();
+    expect(p).toMatchObject({ pergunta: "boto mais grana na tigela?", aba: "ads", ads: { campanhas: [{ id: "1", acao: "subir_roas" }, { id: "2", acao: "deixar" }] } });
+  });
+  it("texto da IA vem assinado e com a ficha da campanha; a próxima pergunta continua dela", async () => {
+    rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "A Tigela deixou 8,0%.", campanhas: ["2"] }));
+    const r = await pensar("por que a tigela está melhor que o concorrente?", base);
+    expect(r).toMatchObject({ texto: "A Tigela deixou 8,0%.", daIA: true, decisoes: [{ id: "2" }] });
+    expect((await pensar("posso pausar?", { ...base, antes: r.e! })).texto).toMatch(/^Não pause\./);
+  });
+  it("a IA descobre que é de Ads: lê os números e pergunta de novo", async () => {
+    rede.mockResolvedValueOnce(daIA({ tipo: "falta_ads" })).mockResolvedValueOnce(daIA({ tipo: "encaminhar", e: { assunto: "lista", recorte: "mexer", dia: null } }));
+    const r = await pensar("tem pepino pra resolver?", { ...base, aba: "dashboard" });
+    expect(r.decisoes?.map((d) => d.id)).toEqual(["1"]);
+    expect(pediuIA().map((p) => p.ads === null)).toEqual([true, false]);
+  });
+  it("sem IA, não arrisca: campanha vem sem sim nem não, e o resto é do dono", async () => {
+    const off = { ...base, ia: false };
+    expect(await pensar("dobro a verba da tigela?", off)).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda/), perguntarAoDono: true, decisoes: [{ id: "2" }] });
+    expect(await pensar("quem embala a tigela na sexta?", off)).toMatchObject({ texto: expect.stringMatching(/^Isso eu ainda não sei/), perguntarAoDono: true });
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("a IA falhou ou o limite do mês acabou: responde sem ela e diz por quê", async () => {
+    rede.mockResolvedValue(daIA({ error: "limite_do_mes", details: "A conversa livre parou." }, 409));
+    expect(await pensar("dobro a verba da tigela?", base)).toMatchObject({ nota: "A conversa livre parou.", perguntarAoDono: true });
+    rede.mockRejectedValue(new Error("sem internet"));
+    expect((await pensar("dobro a verba da tigela?", base)).nota).toBeUndefined();
+  });
+  it("a IA não sabe: vai para o dono, com o que ele já respondeu de parecido", async () => {
+    rede.mockResolvedValue(daIA({ tipo: "nao_sei" }));
+    const saber = [{ id: "s", pergunta: "Posso mandar a caneca pintada para o cliente?", resposta: "Só branca.", por: "Cauã", em: 1 }];
+    expect(await pensar("posso mandar a tigela pintada para o cliente?", { ...base, saber })).toMatchObject({ perguntarAoDono: true, saberes: [{ id: "s" }], texto: expect.stringContaining("veja se serve") });
+    // E a mesma pergunta que ele já respondeu nem chega na IA.
+    rede.mockClear();
+    expect((await pensar("Posso mandar a caneca pintada para o cliente?", { ...base, saber })).texto).toMatch(/^Só branca\./);
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("pergunta pela metade: a IA usa a conversa; sem conversa, pede a pergunta inteira", async () => {
+    expect((await pensar("por quê?", base)).texto).toMatch(/^Escreva a pergunta inteira/);
+    expect(rede).not.toHaveBeenCalled();
+    rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "Porque a margem deixou 8,0%.", campanhas: ["2"] }));
+    const conversa = [{ pergunta: "posso subir a verba da tigela?", resposta: "Não aumente a verba." }];
+    expect((await pensar("por quê?", { ...base, conversa })).daIA).toBe(true);
+    expect(pediuIA()[0].conversa).toEqual(conversa);
+  });
+});
