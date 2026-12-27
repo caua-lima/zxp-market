@@ -4,6 +4,7 @@
  * Mercado Livre é lib/robo/promocoes.ts, e o robô só recomenda.
  */
 import { fmtBRL } from "../calc";
+import type { FichaDoRobo } from "./ficha";
 import { diaCurto, margemVisivel, pctBR } from "./regras-ads";
 
 export const MARGEM_DA_PROMOCAO = 10;
@@ -31,7 +32,16 @@ export type PromocaoLida = {
 };
 
 export type CustosNoPreco = { comissao: number; frete: number | null; /** O frete veio de pedido de verdade perto deste preço. */ freteReal: boolean; custo: number; impostoPct: number };
-export type ContaDaPromocao = { preco: number; recebe: number; lucro: number; margem: number; /** Falso: o frete é estimado. */ certa: boolean };
+export type ContaDaPromocao = {
+  preco: number;
+  recebe: number;
+  lucro: number;
+  margem: number;
+  /** Falso: o frete é estimado. */
+  certa: boolean;
+  /** Para mostrar a conta. A tarifa já vem com a ajuda do ML descontada. */
+  partes: { tarifa: number; envio: number; custo: number; imposto: number };
+};
 
 export type AnuncioNaPromocao = {
   mlb: string;
@@ -42,6 +52,8 @@ export type AnuncioNaPromocao = {
   /** O menor preço que deixa 10%, sem ajuda do ML. null = nenhum preço chega lá, ou falta custo. */
   menorPreco: number | null;
   semCusto: boolean;
+  /** O ML não respondeu as promoções dele. */
+  semLeitura?: boolean;
   promocoes: (PromocaoLida & { conta: ContaDaPromocao | null })[];
   /** O preço que a pessoa perguntou. */
   perguntado: ContaDaPromocao | null;
@@ -49,8 +61,9 @@ export type AnuncioNaPromocao = {
   promocaoPerguntada?: string;
 };
 
-/** O formato da ficha que a tela mostra, igual ao das campanhas. */
-export type FichaDePromocao = { id: string; nome: string; titulo: string; porque: string; regra: string; avisos: string[]; grupo: "mexer" | "esperar" | "deixar" | "conferir" };
+/** A ficha do anúncio e as contas que a pessoa pode abrir. */
+export type FichaDePromocao = FichaDoRobo & { contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null }[] };
+export type Veredicto = "pode" | "nao" | "limite";
 
 const NOMES: Record<string, string> = {
   DEAL: "Campanha do Mercado Livre", MARKETPLACE_CAMPAIGN: "Campanha com ajuda do Mercado Livre", DOD: "Oferta do dia", LIGHTNING: "Oferta relâmpago", PRICE_DISCOUNT: "Desconto próprio", PRE_NEGOTIATED: "Desconto combinado",
@@ -82,12 +95,27 @@ export function lerPromocoes(bruto: unknown): PromocaoLida[] {
 export function contaNoPreco(preco: number, c: CustosNoPreco, ajudaDoML = 0): ContaDaPromocao | null {
   if (!(preco > 0) || !(c.custo > 0) || c.frete == null) return null;
   // A ajuda do ML vira desconto na tarifa, e não passa dela.
-  const recebe = preco - Math.max(c.comissao - ajudaDoML, 0) - c.frete, lucro = recebe - c.custo - preco * (c.impostoPct / 100);
-  return { preco, recebe: centavos(recebe), lucro: centavos(lucro), margem: (lucro / preco) * 100, certa: c.freteReal };
+  const tarifa = Math.max(c.comissao - ajudaDoML, 0), imposto = preco * (c.impostoPct / 100), recebe = preco - tarifa - c.frete, lucro = recebe - c.custo - imposto;
+  return { preco, recebe: centavos(recebe), lucro: centavos(lucro), margem: (lucro / preco) * 100, certa: c.freteReal, partes: { tarifa: centavos(tarifa), envio: c.frete, custo: centavos(c.custo), imposto: centavos(imposto) } };
+}
+
+/**
+ * O menor preço que deixa a margem pedida, de 10 em 10 centavos. Desce a partir do mais
+ * alto e para na primeira falha: o frete muda por faixa de preço, então um preço menor
+ * "que dá certo" abaixo de um que não dá seria armadilha.
+ */
+export function menorPrecoQueDeixa(minima: number, de: number, custosEm: (preco: number) => CustosNoPreco): number | null {
+  let achado: number | null = null;
+  for (let decimos = Math.ceil(de * 10); decimos > 0; decimos--) {
+    const preco = decimos / 10, c = contaNoPreco(preco, custosEm(preco));
+    if (!c || margemVisivel(c.margem) < minima) break;
+    achado = preco;
+  }
+  return achado;
 }
 
 /** "pode", "nao" ou "limite" (perto demais dos 10% com frete estimado). */
-export function veredictoDaMargem(c: ContaDaPromocao, minima = MARGEM_DA_PROMOCAO): "pode" | "nao" | "limite" {
+export function veredictoDaMargem(c: ContaDaPromocao, minima = MARGEM_DA_PROMOCAO): Veredicto {
   const m = margemVisivel(c.margem);
   if (!c.certa && Math.abs(m - minima) < FOLGA_DO_ESTIMADO) return "limite";
   return m >= minima ? "pode" : "nao";
@@ -147,14 +175,26 @@ function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
 
 const ORDEM = { mexer: 0, conferir: 1, esperar: 2, deixar: 3 };
 
+/** Todas as contas do anúncio, da que deixa mais para a que deixa menos. */
+function contasDe(a: AnuncioNaPromocao): FichaDePromocao["contas"] {
+  const linha = (nome: string, situacao: SituacaoDaPromocao | "perguntada", conta: ContaDaPromocao | null) => ({ nome, situacao, conta, veredicto: conta && veredictoDaMargem(conta) });
+  return [
+    ...(a.perguntado ? [linha(a.promocaoPerguntada ?? "O preço que você perguntou", "perguntada", a.perguntado)] : []),
+    ...a.promocoes.filter((p) => !(a.promocaoPerguntada && p.nome === a.promocaoPerguntada && p.conta?.preco === a.perguntado?.preco))
+      .map((p) => linha(p.nome, p.situacao, p.conta)).sort((x, y) => (y.conta?.lucro ?? -Infinity) - (x.conta?.lucro ?? -Infinity)),
+  ];
+}
+
 export function decidirPromocoes(anuncios: readonly AnuncioNaPromocao[]): FichaDePromocao[] {
   const fichas = anuncios.map((a): FichaDePromocao => {
-    if (a.semCusto) return { id: a.mlb, nome: a.nome, grupo: "conferir", titulo: "Falta o custo do produto", porque: "Sem o custo cadastrado no Estoque não dá para saber a margem de nenhuma promoção.", regra: "Cadastre o custo antes de entrar. Se não souber qual é, fale com o Cauã.", avisos: [] };
-    return a.perguntado ? doPreco(a, a.perguntado) : doAnuncio(a);
+    const fora = (titulo: string, porque: string, regra: string): FichaDePromocao => ({ id: a.mlb, nome: a.nome, grupo: "conferir", titulo, porque, regra, avisos: [] });
+    if (a.semCusto) return fora("Falta o custo do produto", "Sem o custo cadastrado no Estoque não dá para saber a margem de nenhuma promoção.", "Cadastre o custo antes de entrar. Se não souber qual é, fale com o Cauã.");
+    if (a.semLeitura && !a.perguntado) return fora("O Mercado Livre não respondeu as promoções dele", "Pergunte de novo em um minuto.", "");
+    return { ...(a.perguntado ? doPreco(a, a.perguntado) : doAnuncio(a)), contas: contasDe(a) };
   });
-  // Dois anúncios do mesmo produto com a mesma resposta: uma ficha basta.
-  const vistas = new Set<string>();
-  return fichas.filter((f) => { const k = `${f.nome}|${f.titulo}|${f.porque}`; return vistas.has(k) ? false : (vistas.add(k), true); }).sort((x, y) => ORDEM[x.grupo] - ORDEM[y.grupo]);
+  // Dois anúncios do mesmo produto com a mesma resposta: uma ficha basta. Com respostas diferentes, o número diz qual é qual.
+  const vistas = new Set<string>(), unicas = fichas.filter((f) => { const k = `${f.nome}|${f.titulo}|${f.porque}`; return vistas.has(k) ? false : (vistas.add(k), true); });
+  return unicas.map((f) => (unicas.filter((x) => x.nome === f.nome).length > 1 ? { ...f, nome: `${f.nome} (anúncio #${f.id.replace(/^MLB/, "")})` } : f)).sort((x, y) => ORDEM[x.grupo] - ORDEM[y.grupo]);
 }
 
 export function textoDasPromocoes(fichas: readonly FichaDePromocao[], preco: number | null): string {

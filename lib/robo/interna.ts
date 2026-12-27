@@ -8,3 +8,9 @@ export function chamarODash(req: Request) {
     return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null;
   };
 }
+
+/** Os códigos de anúncio de um produto do Estoque, sempre com o "MLB". */
+export function mlbsDe(p: FirebaseFirestore.DocumentData): string[] {
+  const lista: string[] = Array.isArray(p.mlbs) && p.mlbs.length ? p.mlbs.map(String) : p.mlb ? [String(p.mlb)] : [];
+  return lista.map((m) => m.trim().toUpperCase()).filter(Boolean).map((m) => (m.startsWith("MLB") ? m : `MLB${m}`));
+}

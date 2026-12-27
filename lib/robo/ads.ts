@@ -11,7 +11,7 @@ import { log } from "@/lib/log";
 import { COLECAO_ENVIOS_ML, DOC_DA_SYNC } from "@/lib/ml/envios-full-sync";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { anuncioDaLinha, urlDeItens, type LinhaDoLote } from "@/lib/ml/itens-em-lote";
-import { chamarODash } from "./interna";
+import { chamarODash, mlbsDe } from "./interna";
 
 /**
  * O que o robô lê para decidir o Ads: os últimos 5 dias, sempre, qualquer que seja o
@@ -130,11 +130,6 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
   cache.set(chave, pronta);
   for (const [k, v] of cache) if (agora - v.lidoEm > TTL) cache.delete(k);
   return { ok: true, ads: pronta };
-}
-
-function mlbsDe(p: FirebaseFirestore.DocumentData): string[] {
-  const lista: string[] = Array.isArray(p.mlbs) && p.mlbs.length ? p.mlbs.map(String) : p.mlb ? [String(p.mlb)] : [];
-  return lista.map((m) => m.trim().toUpperCase()).filter(Boolean).map((m) => (m.startsWith("MLB") ? m : `MLB${m}`));
 }
 
 /** 14h30 → 14,5. */

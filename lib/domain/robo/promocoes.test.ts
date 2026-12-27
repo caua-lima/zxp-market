@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { contaNoPreco, decidirPromocoes, lerPromocoes, textoDasPromocoes, veredictoDaMargem, type AnuncioNaPromocao, type CustosNoPreco, type PromocaoLida } from "./promocoes";
+import { contaNoPreco, decidirPromocoes, lerPromocoes, menorPrecoQueDeixa, textoDasPromocoes, veredictoDaMargem, type AnuncioNaPromocao, type CustosNoPreco, type PromocaoLida } from "./promocoes";
 
 /** Números inventados. */
 const custos = (x: Partial<CustosNoPreco> = {}): CustosNoPreco => ({ comissao: 2.8, frete: 2.5, freteReal: true, custo: 10, impostoPct: 4, ...x });
 const promo = (x: Partial<PromocaoLida> = {}): PromocaoLida => ({ id: "P1", tipo: "DEAL", nome: "Ofertas de março", situacao: "oferecida", preco: 20, maximo: null, minimo: null, ajudaDoML: 0, inicio: "", fim: "2026-03-31", ...x });
-const conta = (margem: number, preco = 20, certa = true) => ({ preco, recebe: preco * 0.7, lucro: Math.round(preco * margem) / 100, margem, certa });
+const conta = (margem: number, preco = 20, certa = true) => ({ preco, recebe: preco * 0.7, lucro: Math.round(preco * margem) / 100, margem, certa, partes: { tarifa: 2.8, envio: 2.5, custo: 10, imposto: 0.8 } });
 const anuncio = (x: Partial<AnuncioNaPromocao> = {}): AnuncioNaPromocao => ({ mlb: "MLB1", nome: "Caneca - Full", canal: "full", precoAtual: 22, hoje: conta(20, 22), menorPreco: 18.5, semCusto: false, promocoes: [], perguntado: null, ...x });
 const uma = (x: Partial<AnuncioNaPromocao>) => decidirPromocoes([anuncio(x)])[0];
 
 describe("a conta da promoção", () => {
   it("preço menos tarifa, frete, custo e imposto", () => {
-    expect(contaNoPreco(20, custos())).toEqual({ preco: 20, recebe: 14.7, lucro: 3.9, margem: expect.closeTo(19.5, 5), certa: true });
+    expect(contaNoPreco(20, custos())).toEqual({ preco: 20, recebe: 14.7, lucro: 3.9, margem: expect.closeTo(19.5, 5), certa: true, partes: { tarifa: 2.8, envio: 2.5, custo: 10, imposto: 0.8 } });
   });
   it("a ajuda do Mercado Livre diminui a tarifa, e só até zerar", () => {
     expect(contaNoPreco(20, custos(), 1)!.recebe).toBe(15.7);
@@ -19,6 +19,14 @@ describe("a conta da promoção", () => {
   it("sem custo ou sem frete, não inventa", () => {
     expect(contaNoPreco(20, custos({ custo: 0 }))).toBeNull();
     expect(contaNoPreco(20, custos({ frete: null }))).toBeNull();
+  });
+  it("o menor preço que deixa 10%, sem cair na faixa em que o frete sobe", () => {
+    // Tarifa de 14%, imposto de 4%: preço × 0,72 = custo + frete.
+    const em = (frete: (p: number) => number) => (preco: number) => custos({ comissao: preco * 0.14, frete: frete(preco) });
+    expect(menorPrecoQueDeixa(10, 40, em(() => 2.5))).toBe(17.4);
+    // A R$ 15 o frete barato faria dar 10%, mas de R$ 15,10 a R$ 18 não dá: vale o de cima.
+    expect(menorPrecoQueDeixa(10, 40, em((p) => (p <= 15 ? 0.5 : 3)))).toBe(18.1);
+    expect(menorPrecoQueDeixa(10, 12, em(() => 2.5))).toBeNull();
   });
   it("vale o número com uma casa, e estimativa perto dos 10% não vira certeza", () => {
     expect(veredictoDaMargem(conta(9.96))).toBe("pode");
@@ -78,6 +86,20 @@ describe("entrar ou não", () => {
     expect(f.avisos[0]).toContain("Fale com o Cauã");
   });
   it("sem custo", () => expect(uma({ semCusto: true }).titulo).toBe("Falta o custo do produto"));
+  it("sem resposta do ML não diz que não tem promoção", () => {
+    expect(uma({ semLeitura: true })).toMatchObject({ grupo: "conferir", titulo: "O Mercado Livre não respondeu as promoções dele" });
+    expect(uma({ semLeitura: true, perguntado: conta(12) })).toMatchObject({ grupo: "mexer" });
+  });
+  it("mostra a conta de cada promoção, da que deixa mais para a que deixa menos", () => {
+    const f = uma({ perguntado: conta(12, 20), promocaoPerguntada: "B", promocoes: [{ ...promo({ nome: "A" }), conta: conta(4, 19) }, { ...promo({ nome: "B" }), conta: conta(12, 20) }, { ...promo({ nome: "C" }), conta: conta(15, 21) }] });
+    expect(f.contas!.map((c) => [c.nome, c.situacao, c.veredicto])).toEqual([["B", "perguntada", "pode"], ["C", "oferecida", "pode"], ["A", "oferecida", "nao"]]);
+  });
+  it("dois anúncios do mesmo produto: junta se a resposta é igual, e numera se não é", () => {
+    const igual = decidirPromocoes([anuncio({ mlb: "MLB1", perguntado: conta(12) }), anuncio({ mlb: "MLB2", perguntado: conta(12) })]);
+    expect(igual.map((f) => f.nome)).toEqual(["Caneca - Full"]);
+    const diferente = decidirPromocoes([anuncio({ mlb: "MLB1", perguntado: conta(12) }), anuncio({ mlb: "MLB2", perguntado: conta(3) })]);
+    expect(diferente.map((f) => f.nome)).toEqual(["Caneca - Full (anúncio #1)", "Caneca - Full (anúncio #2)"]);
+  });
 });
 
 describe("a frase de cima", () => {
