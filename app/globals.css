@@ -1763,9 +1763,11 @@ summary{min-height:28px}
 }
 /* O rodapé do formulário (Salvar/Cancelar) acompanha a rolagem do modal: com o teclado aberto e o
    formulário mais alto que a área visível, o botão continua ao alcance do dedo. */
-.modal-box .modal-btns{position:sticky;bottom:-28px;background:var(--surface);padding-top:12px;margin-top:8px;z-index:1}
+/* O respiro de baixo é do rodapé (não do modal): fixo, o botão encostava na borda e o que rolava
+   aparecia por baixo dele. */
+.modal-box .modal-btns{position:sticky;bottom:-28px;background:var(--surface);padding:12px 0 20px;margin:8px 0 -28px;z-index:1}
 @media(max-width:720px){
-  .modal-box .modal-btns{bottom:-20px}
+  .modal-box .modal-btns{bottom:-20px;margin-bottom:-20px;padding-bottom:16px}
   .modal-box{max-height:85vh;max-height:min(85dvh,calc(var(--vv-altura,100dvh) - 16px))}
 }
 
