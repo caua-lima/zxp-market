@@ -5,7 +5,7 @@ import type { LeituraPronta } from "@/lib/domain/robo/responder";
 /** Quem responde o quê: a regra na hora, a IA só no que a regra não entendeu, e o "não sei" quando nenhuma das duas sabe. */
 const rede = vi.fn(), lerAds = vi.fn();
 vi.mock("@/lib/api/authed-fetch", () => ({ authedFetch: (...a: unknown[]) => rede(...a) }));
-vi.mock("./leitura", () => ({ lerAds: () => lerAds() }));
+vi.mock("./leitura", () => ({ lerAds: (forcar?: boolean) => lerAds(forcar) }));
 vi.mock("@/lib/domain/periodos", async (o) => ({ ...(await o<typeof import("@/lib/domain/periodos")>()), hojeNaOperacao: () => "2026-03-20" }));
 const { pensar } = await import("./pensar");
 
@@ -24,6 +24,7 @@ describe("pensar", () => {
   it("o que tem regra sai na hora, sem gastar com IA", async () => {
     expect((await pensar("posso subir o roas da caneca grande?", base)).texto).toBe("Pode. Suba o ROAS objetivo de 15,0 para 15,5.");
     expect((await pensar("quando eu pauso?", base)).texto).toMatch(/^Só por estoque/);
+    expect((await pensar("boto mais grana na tigela?", base)).texto).toMatch(/^Não aumente a verba\./);
     expect((await pensar("4% de margem, o que eu faço?", base)).texto).toBe("No Ads: com 4,0% de margem na venda direta dos últimos 5 dias, suba o ROAS objetivo 0,5 e espere 5 dias. Me diga a campanha que eu confiro o resto.\n\nNuma promoção: não entre. O mínimo é 10%.");
     expect((await pensar("obrigada!", base)).perguntarAoDono).toBeUndefined();
     expect(rede).not.toHaveBeenCalled();
@@ -37,10 +38,10 @@ describe("pensar", () => {
   });
   it("palavra que a regra não conhece: a IA lê, e quem responde é a regra", async () => {
     rede.mockResolvedValue(daIA({ tipo: "encaminhar", e: { assunto: "campanha", alvos: ["2"], acao: "subir_verba", jaFez: false, certeza: true } }));
-    const r = await pensar("boto mais grana na tigela?", base);
+    const r = await pensar("dou um gás na tigela?", base);
     expect(r).toMatchObject({ texto: expect.stringMatching(/^Não aumente a verba\./), e: { assunto: "campanha", alvos: ["2"] } });
     const [p] = pediuIA();
-    expect(p).toMatchObject({ pergunta: "boto mais grana na tigela?", aba: "ads", ads: { campanhas: [{ id: "1", acao: "subir_roas" }, { id: "2", acao: "deixar" }] } });
+    expect(p).toMatchObject({ pergunta: "dou um gás na tigela?", aba: "ads", ads: { campanhas: [{ id: "1", acao: "subir_roas" }, { id: "2", acao: "deixar" }] } });
   });
   it("texto da IA vem assinado e com a ficha da campanha; a próxima pergunta continua dela", async () => {
     rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "A Tigela deixou 8,0%.", campanhas: ["2"] }));
@@ -58,6 +59,28 @@ describe("pensar", () => {
     const off = { ...base, ia: false };
     expect(await pensar("dobro a verba da tigela?", off)).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda/), perguntarAoDono: true, decisoes: [{ id: "2" }] });
     expect(await pensar("quem embala a tigela na sexta?", off)).toMatchObject({ texto: expect.stringMatching(/^Isso eu ainda não sei/), perguntarAoDono: true });
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("uma palavra desconhecida fora de campanha: responde avisando que não entendeu tudo", async () => {
+    const r = await pensar("quando eu pauso no feriado?", { ...base, ia: false });
+    expect(r).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda\. O que eu sei sobre isso:\n\nSó por estoque/), perguntarAoDono: true });
+    expect((await pensar("quando eu pauso?", { ...base, ia: false })).texto).toMatch(/^Só por estoque/);
+  });
+  it("não sabe, mas a campanha citada fica a um toque", async () => {
+    expect((await pensar("quem embala a tigela na sexta?", { ...base, ia: false })).seguintes).toEqual(["O que eu faço com Tigela - Full?"]);
+    expect((await pensar("quem embala o garfo na sexta?", { ...base, ia: false })).seguintes).toBeUndefined();
+  });
+  it("terminou de mexer: lê o Mercado Livre de novo, porque a leitura de antes está velha", async () => {
+    await pensar("o que eu faço hoje?", base);
+    expect(lerAds).toHaveBeenLastCalledWith(false);
+    await pensar("terminei, e agora?", base);
+    expect(lerAds).toHaveBeenLastCalledWith(true);
+  });
+  it("não concordou: para tudo e chama o dono; sem conversa, pergunta de qual resposta", async () => {
+    const conversa = [{ pergunta: "posso subir a verba da tigela?", resposta: "Não aumente a verba." }];
+    expect(await pensar("isso tá errado", { ...base, conversa })).toMatchObject({ texto: expect.stringMatching(/^Então não mexa ainda/), perguntarAoDono: true, e: { assunto: "conversa", qual: "errou" } });
+    expect((await pensar("isso tá errado", { ...base, conversa, ensino: true })).texto).toMatch(/^Então me ensine/);
+    expect(await pensar("isso tá errado", base)).toMatchObject({ texto: expect.stringMatching(/^Qual resposta está errada\?/) });
     expect(rede).not.toHaveBeenCalled();
   });
   it("a IA falhou ou o limite do mês acabou: responde sem ela e diz por quê", async () => {

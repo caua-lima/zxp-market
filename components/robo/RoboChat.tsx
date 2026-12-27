@@ -22,7 +22,10 @@ import s from "./robo.module.css";
  * Quem decide é a regra (lib/domain/robo): a tela só pergunta, mostra a ficha e o motivo.
  * O que não tem regra vai para o dono, e a resposta dele passa a ser do robô.
  */
-type Fala = { de: "voce"; texto: string } | { de: "robo"; r: RespostaDoRobo; pergunta: string } | { de: "robo"; pensando: string };
+type Respondida = { de: "robo"; r: RespostaDoRobo; pergunta: string };
+type Fala = { de: "voce"; texto: string } | Respondida | { de: "robo"; pensando: string };
+const respondidasDe = (falas: readonly Fala[]): Respondida[] => falas.flatMap((f) => (f.de === "robo" && "r" in f ? [f] : []));
+const discordou = (r: RespostaDoRobo) => r.e?.assunto === "conversa" && r.e.qual === "errou";
 
 const COMECO_ADS = ["Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
 const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
@@ -37,7 +40,7 @@ function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: b
   return <div className={s.perguntas}>{de.map((q) => <button key={q} type="button" className={`btn btn-ghost btn-xs ${s.pergunta}`} disabled={ocupado} onClick={() => aoTocar(q)}>{q}</button>)}</div>;
 }
 
-export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes"> & { nome: string }) {
+export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes" | "ensino"> & { nome: string }) {
   const [aberto, setAberto] = useState(false), [aba, setAba] = useState<AbaDoRobo>("conversa"), [falas, setFalas] = useState<Fala[]>([]), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false);
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
@@ -69,29 +72,33 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
     if (!q || ocupado) return;
     setOcupado(true); setTexto(""); setLicao(null); setFeito("");
     // "Por quê?" e "e se eu não mexer?" só fazem sentido com o que veio antes.
-    const respondidas = falas.flatMap((f) => (f.de === "robo" && "r" in f ? [f] : [])), antes = respondidas.at(-1)?.r.e ?? null;
+    const respondidas = respondidasDe(falas), antes = respondidas.at(-1)?.r.e ?? null;
     const conversa = respondidas.slice(-3).map((f) => ({ pergunta: f.pergunta, resposta: emTexto(f.r) }));
     setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: "Pensando…" }]);
     descer();
     const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
     await lerSaber();
-    const { saber, ia } = saberAgora();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const { saber, ia, ensino } = saberAgora();
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, ensino, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
     mostrarResposta();
   }, [ocupado, falas, ctx.aba, ctx.metas, ctx.produtos, descer, mostrarResposta]);
 
-  async function mandarParaODono(pergunta: string, r: RespostaDoRobo) {
+  /** De qual resposta os botões falam: "isso está errado" é sobre a de antes. */
+  const emQuestao = (f: Respondida): Respondida => (discordou(f.r) ? respondidasDe(falas).filter((x) => !discordou(x.r)).at(-1) ?? f : f);
+  async function mandarParaODono(f: Respondida) {
+    const { pergunta, r } = emQuestao(f), reclamou = discordou(f.r) ? `\n\nQuem perguntou não concordou: "${f.pergunta}"` : "";
     setMandando(true);
     const campanha = r.decisoes?.length === 1 ? { campanha: citar(r.decisoes[0]) } : {};
-    const x = await mandar<{ nova: boolean; avisado: boolean }>("duvidas", { acao: "perguntar", pergunta, aba: ctx.aba, ...campanha, ...(r.perguntarAoDono && !r.decisoes?.length ? {} : { oQueEuDisse: emTexto(r) }) });
+    const x = await mandar<{ nova: boolean; avisado: boolean }>("duvidas", { acao: "perguntar", pergunta, aba: ctx.aba, ...campanha, ...(r.perguntarAoDono && !r.decisoes?.length && !reclamou ? {} : { oQueEuDisse: `${emTexto(r).slice(0, 600)}${reclamou}` }) });
     setMandando(false);
     setFeito(!x.ok ? x.texto : !x.j.nova ? "Essa pergunta já está com o Cauã. A resposta aparece em Dúvidas." : x.j.avisado ? "Mandei para o Cauã. Quando ele responder, você recebe um aviso." : "Guardei a pergunta, mas o aviso no celular dele falhou. Avise ele por fora.");
     descer();
   }
   /** Corrigir o robô: numa campanha vira recado; no resto, a resposta certa para aquela pergunta. */
-  function abrirCorrecao(pergunta: string, r: RespostaDoRobo) {
+  function abrirCorrecao(f: Respondida) {
+    const { pergunta, r } = emQuestao(f);
     const guardado = r.saberes?.length === 1 && !r.perguntarAoDono ? r.saberes[0] : null;
     setFeito("");
     setLicao(guardado ? { tipo: "resposta", id: guardado.id, pergunta: guardado.pergunta, resposta: guardado.resposta, ate: guardado.ate }
@@ -144,8 +151,8 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
               {f.r.seguintes && i === falas.length - 1 && <Perguntas {...botoes} de={f.r.seguintes} />}
               {i === falas.length - 1 && !licao && !feito && (
                 <div className={s.perguntas}>
-                  {ensino ? <button type="button" className={`btn btn-xs ${f.r.perguntarAoDono ? "btn-primary" : "btn-ghost"}`} onClick={() => abrirCorrecao(f.pergunta, f.r)}>{f.r.perguntarAoDono ? "Ensinar a resposta" : "Corrigir esta resposta"}</button>
-                    : <button type="button" className={`btn btn-xs ${f.r.perguntarAoDono ? "btn-primary" : "btn-ghost"}`} disabled={mandando} onClick={() => void mandarParaODono(f.pergunta, f.r)}>{mandando ? "Mandando…" : "Perguntar para o Cauã"}</button>}
+                  {ensino ? <button type="button" className={`btn btn-xs ${f.r.perguntarAoDono ? "btn-primary" : "btn-ghost"}`} onClick={() => abrirCorrecao(f)}>{f.r.perguntarAoDono ? "Ensinar a resposta" : "Corrigir esta resposta"}</button>
+                    : <button type="button" className={`btn btn-xs ${f.r.perguntarAoDono ? "btn-primary" : "btn-ghost"}`} disabled={mandando} onClick={() => void mandarParaODono(f)}>{mandando ? "Mandando…" : "Perguntar para o Cauã"}</button>}
                 </div>
               )}
             </div>

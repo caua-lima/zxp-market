@@ -27,7 +27,7 @@ export type RespostaDoRobo = Resposta & {
   e?: Entendimento;
 };
 /** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. `ia`: a conversa livre está ligada. `antes`: a pergunta anterior. */
-export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[]; antes: Entendimento | null };
+export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[]; antes: Entendimento | null; /** Quem pergunta é quem ensina o robô. */ ensino?: boolean };
 
 const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em um minuto.";
 /** Palavras que só fazem sentido com as campanhas na mão: aí vale ler o Ads antes de entender. */
@@ -57,7 +57,8 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   let e: Entendimento = ler([]);
   let leitura: LeituraPronta | null = null;
   if (precisaDoAds(e, pergunta, ctx)) {
-    leitura = await lerAds();
+    // "Terminei, e agora?": a leitura de antes ainda não tem o que ela acabou de mudar.
+    leitura = await lerAds(e.assunto === "lista" && e.reler === true);
     if (leitura) e = ler(leitura.campanhas);
   }
 
@@ -76,7 +77,9 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   // Sem a IA, com muita palavra desconhecida o assunto que a regra achou pode ser outro: melhor dizer que não sabe.
   const firme: Entendimento = soltas >= 2 && e.assunto !== "campanha" ? { assunto: "outro" } : e;
   const resposta = await responder(firme, pergunta, ctx, leitura, dizer);
-  return { ...resposta, e: firme, ...(soltas && !resposta.topicos ? { perguntarAoDono: true } : {}), ...(nota ? { nota } : {}) };
+  // A campanha já avisa na frase dela. Nas outras, a palavra que ele não conhece podia mudar tudo.
+  const meia = soltas > 0 && !["campanha", "outro", "incompleta"].includes(firme.assunto) && resposta.texto !== "";
+  return { ...resposta, ...(meia ? { texto: `Não entendi a pergunta toda. O que eu sei sobre isso:\n\n${resposta.texto}` } : {}), e: firme, ...(soltas && !resposta.topicos ? { perguntarAoDono: true } : {}), ...(nota ? { nota } : {}) };
 }
 
 async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<RespostaDoRobo> {
@@ -89,19 +92,34 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
     case "margem_do_dia": return margem(e, ctx, dizer);
     case "promocao": return promocao(e, dizer);
     case "faixa": return { texto: `No Ads: ${oQueFazerComMargem(e.margem)[0].toLowerCase()}${oQueFazerComMargem(e.margem).slice(1)} Me diga a campanha que eu confiro o resto.\n\nNuma promoção: ${margemVisivel(e.margem) >= ctx.metas.liquida ? "pode entrar" : "não entre"}. O mínimo é ${ctx.metas.liquida}%.` };
-    case "conversa": return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
+    case "conversa": if (e.qual === "errou") return naoConcorda(ctx);
+      return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
     case "incompleta": return { texto: "Escreva a pergunta inteira, com o nome da campanha ou do produto. Por exemplo: por que não posso subir a verba do Menta Limão?" };
     default: {
       const topicos = ajudaParaORobo(pergunta, ctx.aba);
-      return topicos.length ? { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos } : naoSei(pergunta, ctx);
+      return topicos.length ? { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos } : naoSei(pergunta, ctx, leitura);
     }
   }
 }
 
-/** Não sabe: mostra o que o dono já respondeu de parecido, sem afirmar que serve. */
-function naoSei(pergunta: string, ctx: Contexto): RespostaDoRobo {
+/** "Isso está errado": para tudo e põe o dono na conversa. A tela manda junto a resposta de que ela discordou. */
+function naoConcorda(ctx: Contexto): RespostaDoRobo {
+  if (!ctx.conversa.length) return { texto: "Qual resposta está errada? Escreva a pergunta com o nome da campanha ou do produto." };
+  return { texto: ctx.ensino ? "Então me ensine a certa, no botão aqui embaixo." : "Então não mexa ainda. Toque aqui embaixo e eu mando a resposta para o Cauã conferir.", perguntarAoDono: true };
+}
+
+/**
+ * Não sabe: mostra o que o dono já respondeu de parecido, sem afirmar que serve. E, se ela
+ * citou uma campanha, deixa a um toque a pergunta que ele sabe responder.
+ */
+function naoSei(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null): RespostaDoRobo {
   const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
-  return iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais, perguntarAoDono: true } : { texto: NAO_SEI, perguntarAoDono: true };
+  const citadas = leitura ? acharCampanhas(pergunta, leitura.campanhas) : [];
+  const seguintes = citadas.length > 0 && citadas.length <= 2 ? citadas.map((id) => `O que eu faço com ${leitura!.campanhas.find((c) => c.id === id)!.nome}?`) : [];
+  return {
+    ...(iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais } : { texto: NAO_SEI }),
+    perguntarAoDono: true, ...(seguintes.length ? { seguintes } : {}),
+  };
 }
 
 async function perguntarAIA(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<{ resposta: RespostaDoRobo } | { nota: string }> {
@@ -114,7 +132,7 @@ async function perguntarAIA(pergunta: string, ctx: Contexto, leitura: LeituraPro
   const ia = j.r;
 
   switch (ia.tipo) {
-    case "nao_sei": return { resposta: { ...naoSei(pergunta, ctx), e: { assunto: "outro" } } };
+    case "nao_sei": return { resposta: { ...naoSei(pergunta, ctx, leitura), e: { assunto: "outro" } } };
     case "ajuda": { const t = ajudaParaORobo(pergunta, ctx.aba).find((x) => x.id === ia.id); return t ? { resposta: { texto: "", topicos: [t] } } : { nota: "" }; }
     case "falta_ads": {
       const lida = leitura ?? await lerAds();
