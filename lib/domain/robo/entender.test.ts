@@ -118,13 +118,22 @@ describe("o assunto", () => {
     expect(ler("por que a margem da caneca preta caiu ontem?", "pedidos")).toEqual({ assunto: "margem_do_dia", dia: "2026-03-19", produto: "caneca preta" });
   });
   it("promoção, com e sem preço", () => {
-    expect(ler("posso entrar na promoção da caneca preta a R$ 45,90?")).toEqual({ assunto: "promocao", preco: 45.9, produto: "caneca preta" });
-    expect(ler("qual o menor preço da tigela?", "custos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela" });
-    expect(ler("posso baixar o preço da tigela?", "pedidos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela" });
-    expect(ler("posso vender a tigela por 30 reais?", "pedidos")).toEqual({ assunto: "promocao", preco: 30, produto: "tigela" });
+    expect(ler("posso entrar na promoção da caneca preta a R$ 45,90?")).toEqual({ assunto: "promocao", preco: 45.9, produto: "caneca preta", canal: null, todos: false });
+    expect(ler("qual o menor preço da tigela?", "custos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: null, todos: false });
+    expect(ler("posso baixar o preço da tigela?", "pedidos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: null, todos: false });
+    expect(ler("posso vender a tigela por 30 reais?", "pedidos")).toEqual({ assunto: "promocao", preco: 30, produto: "tigela", canal: null, todos: false });
+  });
+  it("promoção de um canal só, e a lista de todos os anúncios", () => {
+    expect(ler("qual promoção eu entro na tigela full?")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: "full", todos: false });
+    for (const p of ["quais promoções eu entro?", "tem promoção boa hoje?", "promoções", "o que eu faço nas promoções?", "olha as ofertas"]) expect([p, ler(p, "dashboard")]).toEqual([p, { assunto: "promocao", preco: null, produto: "", canal: null, todos: true }]);
+    expect(ler("posso entrar a R$ 19,90?", "dashboard")).toEqual({ assunto: "promocao", preco: 19.9, produto: "", canal: null, todos: false });
+  });
+  it("cupom e desconto por quantidade não têm regra: não responde outra coisa no lugar", () => {
+    for (const p of ["posso criar um cupom de 10%?", "faço desconto por quantidade na tigela?", "leve 2 pague 1 na caneca preta?"]) expect([p, ler(p, "dashboard")]).toEqual([p, { assunto: "outro" }]);
+    expect(ler("o cupom entra na conta da promoção?", "dashboard")).toEqual({ assunto: "regra", id: "promocao" });
   });
   it("produto fora do Ads também vale para promoção", () => {
-    expect(ler("dá para pôr o garfo na oferta relâmpago por R$ 19,90?")).toEqual({ assunto: "promocao", preco: 19.9, produto: "garfo" });
+    expect(ler("dá para pôr o garfo na oferta relâmpago por R$ 19,90?")).toEqual({ assunto: "promocao", preco: 19.9, produto: "garfo", canal: null, todos: false });
   });
   it("estoque continua sendo estoque", () => {
     expect(ler("quanto tem de estoque da tigela?", "estoque")).toEqual({ assunto: "estoque" });

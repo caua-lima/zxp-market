@@ -22,7 +22,8 @@ export type Entendimento =
   | { assunto: "regra"; id: string }
   | { assunto: "saber"; id: string }
   | { assunto: "margem_do_dia"; dia: string; produto: string }
-  | { assunto: "promocao"; preco: number | null; produto: string }
+  /** `todos`: quer a lista de todos os anúncios. */
+  | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean }
   | { assunto: "estoque" }
   | { assunto: "outro" };
 
@@ -169,8 +170,12 @@ export function entender(pergunta: string, ctx: {
 
   // Promoção: a palavra, ou um preço junto de "posso", "margem", "vender por".
   if (/\b(promoc\w*|ofertas?|relampago|cupons?|cupom|descontos?)\b/.test(t) || (!falaDeAds && (/\b(menor|minimo|qual) preco\b|\bpreco (minimo|menor|para|pra)\b/.test(t) || (doProduto && RE_DESCE.test(t) && /\bpreco\b/.test(t)) || (preco != null && /\b(posso|vender|vendo|margem|sobra|preco|entrar|entro)\b/.test(t))))) {
-    if (preco == null && !alvos.length && !doProduto) return { assunto: "regra", id: "promocao" };
-    return { assunto: "promocao", preco, produto: doProduto };
+    // Criar cupom e desconto por quantidade não têm regra escrita: é com o dono.
+    if (/\bcupo(m|ns)\b/.test(t) && !/\b(conta|margem|entra)\b/.test(t) || /\b(leve|quantidade|atacado)\b/.test(t)) return { assunto: "outro" };
+    const full = /\bfull\b/.test(t), ag = /\bagencias?\b/.test(t), canal = full === ag ? null : full ? "full" : "agencias";
+    const todos = !doProduto && preco == null && !/\b(quando|regra|cupom|cupons|pode ter|como funciona)\b/.test(t) && (/\b(quais|qual|tem|alguma|algum|tod[ao]s?|lista\w*|mostr\w*|ver|vejo|olh\w*|analis\w*|hoje|agora|disponive\w*|novas?|boas?|valem?|faco|fazer|devo)\b/.test(t) || t.split(" ").length <= 2);
+    if (preco == null && !doProduto && !todos) return { assunto: "regra", id: "promocao" };
+    return { assunto: "promocao", preco, produto: doProduto, canal, todos };
   }
 
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".
