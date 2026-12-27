@@ -78,6 +78,8 @@ export type EstoqueDaCampanha = {
   dias: number | null;
   /** O que já está a caminho desse canal. */
   chegando: { dia: string; unidades: number } | null;
+  /** Campanha com mais de um produto: o que está mais perto de acabar. */
+  curto?: { nome: string; unidades: number; dias: number | null };
 };
 
 export type CampanhaDoRobo = {
@@ -226,6 +228,10 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
     }
   }
 
+  if (e?.curto && (e.curto.unidades <= 0 || (e.curto.dias != null && e.curto.dias < r.estoqueParaPausar))) {
+    avisos.push(`${e.curto.nome} ${e.curto.unidades <= 0 ? "está sem estoque" : `só tem estoque para ${dias(Math.floor(e.curto.dias!))}`}, e os outros produtos desta campanha não. Não pause a campanha inteira por ele: fale com o Cauã.`);
+  }
+
   if (c.semCusto) {
     return saida({
       acao: "conferir", grupo: "conferir", titulo: "Falta o custo do produto",
@@ -354,8 +360,9 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   }
 
   // ── Está boa: dá para vender mais, se tiver estoque ──────────────────────
+  const menor = e?.curto ? e.curto.dias : e?.dias;
   const freio = !e ? "Não consegui ler o estoque agora"
-    : e.dias != null && e.dias < r.estoqueParaSoltar ? `O estoque dá para ${dias(Math.floor(e.dias))}, e vender mais rápido acaba com ele antes da reposição` : null;
+    : menor != null && menor < r.estoqueParaSoltar ? `O estoque${e.curto ? ` de ${e.curto.nome}` : ""} dá para ${dias(Math.floor(menor))}, e vender mais rápido acaba com ele antes da reposição` : null;
   if (freio) {
     return saida({
       acao: "deixar", grupo: "deixar", titulo: "Não mexa",
