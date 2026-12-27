@@ -18,7 +18,7 @@
  *    histórico de alterações (ads_alteracoes), com o antes e o depois.
  */
 
-import type { AdsAlteracaoTipo } from "./types";
+import type { AdsAlteracao, AdsAlteracaoTipo } from "./types";
 
 export const DIAS_DE_APRENDIZADO = 7;
 const DIA_MS = 86_400_000;
@@ -49,6 +49,30 @@ export function aprendizadoDaCampanha(alteradaEm: number | null | undefined, ago
     diasRestantes: Math.max(1, Math.ceil((estabilizaEm - agora) / DIA_MS)),
     diasDesde: Math.max(0, Math.floor((agora - alteradaEm) / DIA_MS)),
   };
+}
+
+/**
+ * A MADRUGADA DO ML (medido em 23 a 27/12/2026). Perto das 3h o ML regrava algumas
+ * campanhas sem mudar nada: o `last_updated` anda e a configuração é a mesma. O painel do
+ * ML não reinicia o aprendizado por isso, e o Dash reiniciava, todo dia, na mesma campanha.
+ * Mudança de verdade nessa hora aparece como mudança de campo e continua valendo.
+ */
+export function toqueDaMadrugada(ms: number): boolean {
+  const hora = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(ms));
+  return hora >= 2 && hora < 5;
+}
+
+/** Registro que o Dash gravou por causa da madrugada, antes de saber disso: não é alteração. */
+export const ehToqueDaMadrugada = (e: Pick<AdsAlteracao, "id" | "origem" | "createdAt">): boolean =>
+  e.origem === "automatico" && /_(config|inicio)$/.test(e.id) && toqueDaMadrugada(e.createdAt);
+
+/**
+ * Quando a campanha mudou DE VERDADE. A data do ML vale, menos quando ela é o toque da
+ * madrugada: aí vale o último registro de mudança desta campanha (0 = nenhum conhecido).
+ */
+export function mudancaDeVerdade(atualizadaEm: number | null | undefined, campaignId: string, historico: readonly Pick<AdsAlteracao, "id" | "origem" | "createdAt" | "campaignId">[]): number {
+  if (!atualizadaEm || !toqueDaMadrugada(atualizadaEm)) return atualizadaEm ?? 0;
+  return historico.reduce((m, e) => (String(e.campaignId) === campaignId && !ehToqueDaMadrugada(e) ? Math.max(m, e.createdAt) : m), 0);
 }
 
 /** "2026-12-20T20:35:01.000Z" → ms; qualquer coisa que não seja data → 0. */
@@ -111,7 +135,7 @@ export function resumoDaConfiguracao(c: FotoCampanha): string {
  * - Mudou `last_updated` ou algum campo lido: um registro por campo que mudou.
  *   Mudou a data e nenhum campo que o Dash lê (anúncio entrou/saiu, por
  *   exemplo): um registro "Outro" dizendo isso — a campanha voltou a
- *   aprender do mesmo jeito.
+ *   aprender do mesmo jeito. Menos de madrugada: ver toqueDaMadrugada.
  * - O momento é o `last_updated` do ML quando ele avançou; senão, agora.
  *
  * Campanha que sumiu da lista mantém a foto (o ML às vezes devolve a lista
@@ -132,7 +156,7 @@ export function detectarAlteracoes(
     foto[id] = atual;
 
     if (!antes) {
-      if (aprendizadoDaCampanha(atual.atualizadaEm, agora)) {
+      if (aprendizadoDaCampanha(atual.atualizadaEm, agora) && !toqueDaMadrugada(atual.atualizadaEm)) {
         alteracoes.push({
           campaignId: id, campaignName: atual.nome, tipo: "outro", campo: "inicio",
           valorNovo: resumoDaConfiguracao(atual),
@@ -164,7 +188,7 @@ export function detectarAlteracoes(
       mudancas.push({ ...base, tipo: "outro", campo: "nome", valorAnterior: `nome "${antes.nome}"`, valorNovo: `nome "${atual.nome}"`, nota: "Nome da campanha alterado no Mercado Livre." });
     }
 
-    if (mudancas.length === 0 && dataAvancou) {
+    if (mudancas.length === 0 && dataAvancou && !toqueDaMadrugada(atual.atualizadaEm)) {
       mudancas.push({
         ...base, tipo: "outro", campo: "config", valorNovo: resumoDaConfiguracao(atual),
         nota: "Campanha alterada no Mercado Livre sem mudar orçamento, ROAS, status ou estratégia (anúncio que entrou ou saiu, por exemplo). Ela volta a aprender do mesmo jeito.",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aprendizadoDaCampanha, detectarAlteracoes, idDaAlteracao, lerDataDoMl, type CampanhaAgora, type FotoCampanha } from "./ads-aprendizado";
+import { aprendizadoDaCampanha, detectarAlteracoes, ehToqueDaMadrugada, idDaAlteracao, lerDataDoMl, mudancaDeVerdade, toqueDaMadrugada, type CampanhaAgora, type FotoCampanha } from "./ads-aprendizado";
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -100,5 +100,44 @@ describe("registro automático do que mudou", () => {
     expect(new Set(ids).size).toBe(2);
     const outra = detectarAlteracoes({ "8399150": foto() }, [agoraC({ atualizadaEm: agora - H, estrategia: "INCREASE", nome: "Bobina Full" })], agora + 5_000);
     expect(outra.alteracoes.map(idDaAlteracao)).toEqual(ids);
+  });
+});
+
+describe("a madrugada do ML não é alteração", () => {
+  // 03:26 em Brasília.
+  const madrugada = Date.parse("2026-12-23T06:26:00.000Z");
+  const h = (campo: string, createdAt: number, campaignId = "8399150") => ({ id: `adsauto_${campaignId}_${createdAt}_${campo}`, origem: "automatico" as const, createdAt, campaignId });
+
+  it("a janela é de 2h às 5h de Brasília", () => {
+    expect(toqueDaMadrugada(madrugada)).toBe(true);
+    expect(toqueDaMadrugada(Date.parse("2026-12-23T04:59:00.000Z"))).toBe(false);
+    expect(toqueDaMadrugada(Date.parse("2026-12-23T08:00:00.000Z"))).toBe(false);
+  });
+
+  it("a data andou de madrugada sem nada mudar: nenhum registro, e a foto acompanha a data", () => {
+    const r = detectarAlteracoes({ "8399150": foto() }, [agoraC({ atualizadaEm: madrugada })], agora);
+    expect(r.alteracoes).toEqual([]);
+    expect(r.foto["8399150"].atualizadaEm).toBe(madrugada);
+    expect(detectarAlteracoes({}, [agoraC({ atualizadaEm: madrugada })], agora).alteracoes).toEqual([]);
+  });
+
+  it("mudou um campo de madrugada: continua valendo", () => {
+    expect(detectarAlteracoes({ "8399150": foto() }, [agoraC({ atualizadaEm: madrugada, roas: 14 })], agora).alteracoes).toHaveLength(1);
+  });
+
+  it("o selo conta da última mudança de verdade", () => {
+    const deVerdade = agora - 4 * D;
+    const historico = [h("config", madrugada), h("roas", deVerdade), h("roas", agora - 9 * D), h("roas", agora - H, "outra")];
+    expect(mudancaDeVerdade(madrugada, "8399150", historico)).toBe(deVerdade);
+    expect(mudancaDeVerdade(agora - 2 * D, "8399150", historico)).toBe(agora - 2 * D);
+    expect(mudancaDeVerdade(madrugada, "8399150", [])).toBe(0);
+    expect(mudancaDeVerdade(undefined, "8399150", historico)).toBe(0);
+  });
+
+  it("registro antigo da madrugada some da lista; o feito à mão, nunca", () => {
+    expect(ehToqueDaMadrugada(h("config", madrugada))).toBe(true);
+    expect(ehToqueDaMadrugada(h("inicio", madrugada))).toBe(true);
+    expect(ehToqueDaMadrugada(h("orcamento", madrugada))).toBe(false);
+    expect(ehToqueDaMadrugada({ id: "x_config", createdAt: madrugada })).toBe(false);
   });
 });

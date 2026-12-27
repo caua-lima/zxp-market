@@ -12,7 +12,7 @@ import { formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import type { AdsAlteracao, Product } from "@/lib/domain/types";
 import { watchAdsAlteracoes } from "@/lib/firebase/data";
 import AdsChangelogPanel from "@/components/tabs/ads/AdsChangelogPanel";
-import { aprendizadoDaCampanha, type Aprendizado } from "@/lib/domain/ads-aprendizado";
+import { aprendizadoDaCampanha, ehToqueDaMadrugada, mudancaDeVerdade, type Aprendizado } from "@/lib/domain/ads-aprendizado";
 import AdsModeDescription from "@/components/tabs/ads/AdsModeDescription";
 import AdsOverview, { type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
 import { visaoDaContaToda } from "@/lib/domain/ads-conta-toda";
@@ -205,7 +205,7 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
   const [drawerItemId, setDrawerItemId] = useState<string | null>(null);
   const [changelogCampanhaInicial, setChangelogCampanhaInicial] = useState<string | undefined>(undefined);
   const [changelog, setChangelog] = useState<AdsAlteracao[]>([]);
-  useEffect(() => watchAdsAlteracoes(setChangelog), []);
+  useEffect(() => watchAdsAlteracoes((lista) => setChangelog(lista.filter((e) => !ehToqueDaMadrugada(e)))), []);
 
   /** Campanhas alteradas há menos de 7 dias no ML (lib/domain/ads-aprendizado.ts), contadas da hora da leitura. */
   const aprendizadoPorCampanha = useMemo(() => {
@@ -213,11 +213,11 @@ export default function AdsTab({ metaMargem = 10, products = [] }: { metaMargem?
     const agora = atualizadoEm ? atualizadoEm.getTime() : 0;
     if (!agora) return m;
     for (const c of campanhasResumo) {
-      const a = aprendizadoDaCampanha(c.atualizadaEm, agora);
+      const a = aprendizadoDaCampanha(mudancaDeVerdade(c.atualizadaEm, String(c.id), changelog), agora);
       if (a) m.set(String(c.id), a);
     }
     return m;
-  }, [campanhasResumo, atualizadoEm]);
+  }, [campanhasResumo, atualizadoEm, changelog]);
 
   const load = useCallback(async (forcar = false) => {
     setLoading(true); setErro(null); setDiag(null);
