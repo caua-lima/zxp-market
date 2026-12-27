@@ -82,9 +82,14 @@ export type EstoqueDaCampanha = {
   curto?: { nome: string; unidades: number; dias: number | null };
 };
 
+/** Um pedido do dono para uma campanha só. Enquanto vale, ninguém mexe nela. */
+export type Recado = { texto: string; /** Último dia em que vale. null = até ele tirar. */ ate: string | null };
+
 export type CampanhaDoRobo = {
   id: string;
   nome: string;
+  /** Os produtos dentro dela, pelo nome do Estoque: é assim que a pessoa pergunta. */
+  produtos: string[];
   status: "ativa" | "pausada" | "desconhecida";
   canal: "full" | "agencias" | null;
   /** Anúncios dentro da campanha, como o painel conta. null = o ML não disse. */
@@ -113,6 +118,7 @@ export type CampanhaDoRobo = {
   diasDoProduto: number | null;
   /** null = não consegui ler. */
   estoque: EstoqueDaCampanha | null;
+  recado?: Recado | null;
 };
 
 export type AcaoAds = "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba" | "pausar" | "esperar" | "deixar" | "conferir" | "falar";
@@ -189,6 +195,15 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   const uso = usoDaVerba(c, m.diasPassados);
   const porDia = m.diasPassados > 0 ? c.gasto / m.diasPassados : 0;
   const proximaOlhada = somarDias(m.hoje, r.espera);
+
+  // ── O dono falou desta campanha: vale mais que a regra ───────────────────
+  if (c.recado && (c.recado.ate == null || c.recado.ate >= m.hoje)) {
+    return saida({
+      acao: "deixar", grupo: "deixar", titulo: c.recado.ate ? `Não mexa até ${diaCurto(c.recado.ate)}` : "Não mexa",
+      porque: `Recado do Cauã: "${c.recado.texto}"`,
+      regra: "Recado do Cauã para esta campanha vale mais que a regra geral.", olharDeNovo: c.recado.ate ? somarDias(c.recado.ate, 1) : null,
+    });
+  }
 
   // ── Sem o que decidir ────────────────────────────────────────────────────
   if (c.status === "pausada") {

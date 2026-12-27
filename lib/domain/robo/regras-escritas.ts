@@ -1,0 +1,94 @@
+/**
+ * As regras do dono em palavras: o que o robô responde quando a pergunta é sobre a regra
+ * ("quando eu subo o ROAS?"), o que aparece em "O que eu sei" e o que vai para a IA.
+ *
+ * O texto sai dos MESMOS números que decidem (regras-ads.ts): mudar a regra muda a
+ * explicação junto, e as duas nunca discordam.
+ */
+import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
+
+export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "geral";
+export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[] };
+export type MetasDoRobo = { liquida: number; bruta: number };
+
+const pc = (fracao: number) => `${Math.round(fracao * 100)}%`;
+
+export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[] {
+  return [
+    {
+      id: "o-que-olhar", assunto: "ads", pergunta: "Que número eu olho no Ads?",
+      termos: ["que numero", "qual numero", "o que olhar", "qual margem", "margem direta", "venda direta", "como analisar", "como analiso", "olho primeiro", "margem do anuncio inteiro", "analisar"],
+      resposta: `A margem da venda direta da publicidade nos últimos ${r.dias} dias, contando hoje. Venda direta é a de quem clicou no anúncio e comprou aquele produto.\n\nA margem do anúncio inteiro não entra na decisão: ela esconde a campanha que não se paga.`,
+    },
+    {
+      id: "subir-roas", assunto: "ads", pergunta: "Quando eu subo o ROAS, e quanto?",
+      termos: ["quando subir roas", "quando subo roas", "quanto subir", "quanto subo", "subir o roas", "aumentar o roas", "margem ruim", "margem baixa", "quando aumento o roas", "de quanto em quanto"],
+      resposta: `Quando a margem da venda direta dos últimos ${r.dias} dias está em ${r.margemRuim}% ou menos:\n\n• de ${r.margemApertada}% a ${r.margemRuim}%: sobe ${roasBR(r.subida.ruim)}\n• de 0% até ${r.margemApertada}%: sobe ${roasBR(r.subida.apertada)}\n• dando prejuízo: sobe ${roasBR(r.subida.prejuizo)}\n\nDepois de subir, espera ${r.espera} dias.`,
+    },
+    {
+      id: "nao-mexer", assunto: "ads", pergunta: "Quando eu não mexo na campanha?",
+      termos: ["quando nao mexer", "quando nao mexo", "nao mexer", "deixar como esta", "margem boa", "so acompanhar", "acompanhar"],
+      resposta: `Quando a margem da venda direta está acima de ${r.margemRuim}% e até ${r.margemBoa}%. Só acompanha e olha de novo na próxima análise.`,
+    },
+    {
+      id: "baixar-roas", assunto: "ads", pergunta: "Quando eu baixo o ROAS?",
+      termos: ["quando baixar roas", "quando baixo roas", "baixar o roas", "diminuir o roas", "reduzir o roas", "soltar", "vender mais", "escalar"],
+      resposta: `Em dois casos:\n\n• Margem da venda direta acima de ${r.margemBoa}%, com pelo menos ${r.estoqueParaSoltar} dias de estoque e sem bater no limite da verba: baixa ${roasBR(r.descida)} para vender mais. Se a margem cair para ${r.margemRuim}% ou menos, volta.\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa ${roasBR(r.descida)}.`,
+    },
+    {
+      id: "subir-verba", assunto: "ads", pergunta: "Quando eu aumento a verba?",
+      termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento"],
+      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta.`,
+    },
+    {
+      id: "cortar-verba", assunto: "ads", pergunta: "Quando eu corto a verba?",
+      termos: ["quando cortar verba", "quando corto a verba", "cortar a verba", "baixar a verba", "diminuir a verba", "reduzir a verba", "baixar orcamento", "diminuir orcamento"],
+      resposta: `Quando as três coisas acontecem juntas:\n\n• o ROAS foi mudado há menos de ${r.espera} dias\n• a margem da venda direta está em ${r.margemRuim}% ou menos\n• ela gasta perto do limite do dia (${pc(r.pertoDoLimite)} da verba ou mais)\n\nAí baixa ${verbaBR(r.passoDaVerba)} por dia em vez de mexer no ROAS de novo. Se o ROAS não foi mudado há pouco, o certo é subir o ROAS.`,
+    },
+    {
+      id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
+      termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "aprendendo", "aprendizado", "de novo"],
+      resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção é o corte de verba: com margem ruim e gasto perto do limite, dá para cortar a verba antes disso.`,
+    },
+    {
+      id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
+      termos: ["nao vendeu", "nao vende", "sem venda", "nenhuma venda", "gastou e nao", "zero venda", "so gasta", "nao vendeu nada"],
+      resposta: `Compara o gasto dos ${r.dias} dias com o que 1 venda desse produto deixa antes do Ads.\n\n• O gasto passou disso: sobe o ROAS em ${roasBR(r.subida.prejuizo)}.\n• Ainda não passou: espera, uma venda ainda paga o que foi gasto.`,
+    },
+    {
+      id: "nao-aparece", assunto: "ads", pergunta: "A campanha quase não aparece. O que eu faço?",
+      termos: ["nao aparece", "quase nao aparece", "sem clique", "poucos cliques", "nao gasta", "sem impressao", "parada", "nao roda", "produto novo"],
+      resposta: `Depende da idade do produto. Quase não aparece é ter menos de ${r.poucosCliques} cliques em ${r.dias} dias.\n\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias: baixa o ROAS em ${roasBR(r.descida)}, porque ele precisa aparecer para começar a vender.\n• Produto antigo: deixa como está.`,
+    },
+    {
+      id: "pausar", assunto: "ads", pergunta: "Quando eu pauso uma campanha?",
+      termos: ["quando pausar", "quando pauso", "pausar", "desligar", "parar campanha", "tirar do ar", "desativar"],
+      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
+    },
+    {
+      id: "vendas-de-ontem", assunto: "ads", pergunta: "As vendas de ontem ainda não entraram. Posso mexer?",
+      termos: ["vendas de ontem", "ontem nao entrou", "ainda nao entrou", "faltando ontem", "sem as vendas de ontem", "consolidar"],
+      resposta: "Se a margem está ruim, ainda não. O gasto de ontem já está na conta e a venda não, então ela parece pior do que é. Olhe de novo mais tarde, no mesmo dia.",
+    },
+    {
+      id: "reativar", assunto: "ads", pergunta: "Posso ativar uma campanha pausada?",
+      termos: ["ativar", "reativar", "despausar", "ligar de novo", "voltar campanha", "pausada", "campanha pausada"],
+      resposta: "Só depois de falar com o Cauã. Se ela foi pausada, teve um motivo.",
+    },
+    {
+      id: "promocao", assunto: "promocao", pergunta: "Quando eu entro numa promoção?",
+      termos: ["entrar promocao", "entrar na promocao", "quando entrar", "quando entro", "promocao", "promocoes", "oferta", "oferta relampago", "aceitar promocao", "participar", "cupom", "desconto"],
+      resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra.\n\nCupom fica fora dessa conta.`,
+    },
+    {
+      id: "metas-de-margem", assunto: "margem", pergunta: "Qual margem é boa?",
+      termos: ["qual margem", "margem boa", "meta de margem", "margem minima", "margem bruta", "margem liquida", "diferenca margem", "margem ideal"],
+      resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.`,
+    },
+    {
+      id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
+      termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "posso fazer"],
+      resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.",
+    },
+  ];
+}

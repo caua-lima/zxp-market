@@ -5,7 +5,7 @@ import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, REGRAS_A
 const HOJE = "2026-03-20";
 const agora = momentoDe(HOJE, 12);
 const c = (x: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
-  id: "1", nome: "Caneca - Full", status: "ativa", canal: "full", anuncios: 1, verba: 30, roasAlvo: 15, gasto: 20, cliques: 60, impressoes: 5000,
+  id: "1", nome: "Caneca - Full", produtos: ["Caneca"], status: "ativa", canal: "full", anuncios: 1, verba: 30, roasAlvo: 15, gasto: 20, cliques: 60, impressoes: 5000,
   receitaDireta: 200, vendasDiretas: 5, lucroDireto: 8, margemDireta: 4, margemAntesAds: 14, lucroDeUmaVenda: 5, semCusto: false, faltaOntem: false,
   mudouRoas: null, mudouVerba: null, diasDoProduto: 300, estoque: { unidades: 100, dias: 40, chegando: null }, ...x,
 });
@@ -202,5 +202,20 @@ describe("a conta por dia e a lista", () => {
     expect(a.decisoes.map((d) => d.id)).toEqual(["pausa", "muito", "pouco", "vazia", "espera", "ok"]);
     expect(a.porGrupo.mexer).toHaveLength(3);
     expect(a.porGrupo.conferir.map((d) => d.id)).toEqual(["vazia"]);
+  });
+});
+
+describe("recado do dono para uma campanha", () => {
+  it("vale mais que a regra enquanto estiver no prazo", () => {
+    const recado = { texto: "Estou queimando este estoque", ate: "2026-03-25" };
+    const d = decidir(c({ margemDireta: -12, recado }), agora);
+    expect(d).toMatchObject({ acao: "deixar", grupo: "deixar", titulo: "Não mexa até 25/03", olharDeNovo: "2026-03-26" });
+    expect(d.porque).toContain("Estou queimando este estoque");
+    expect(decidir(c({ margemDireta: -12, recado: { ...recado, ate: HOJE } }), agora).acao).toBe("deixar");
+    expect(decidir(c({ margemDireta: -12, recado: { ...recado, ate: "2026-03-19" } }), agora).acao).toBe("subir_roas");
+  });
+
+  it("sem data, vale até ele tirar, mesmo com o estoque acabando", () => {
+    expect(decidir(c({ recado: { texto: "Deixe acabar", ate: null }, estoque: { unidades: 3, dias: 1, chegando: null } }), agora)).toMatchObject({ acao: "deixar", titulo: "Não mexa" });
   });
 });

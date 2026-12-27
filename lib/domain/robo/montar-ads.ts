@@ -120,7 +120,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
     const antes = conta?.margemAntesAds;
 
     return {
-      id, nome: c.name.trim(), status: statusDe(c.status), canal: maisFolgado?.canal ?? canalPeloNome(c.name), anuncios: c.anunciosCadastrados ?? null,
+      id, nome: c.name.trim(), produtos: [...new Set(mlbs.map((m) => produtoPorMlb.get(m)).filter((p) => p != null).map(nomeDoGrupo))], status: statusDe(c.status), canal: maisFolgado?.canal ?? canalPeloNome(c.name), anuncios: c.anunciosCadastrados ?? null,
       verba: c.dailyBudget || conta?.dailyBudget || 0, roasAlvo: c.roasTarget || conta?.roasTarget || 0,
       gasto: conta?.cost ?? 0, cliques: conta?.clicks ?? 0, impressoes: conta?.prints ?? 0,
       receitaDireta: conta?.receita ?? 0, vendasDiretas: conta?.unidades ?? 0, lucroDireto: conta?.lucroAposAds ?? null, margemDireta: conta?.margem ?? null,

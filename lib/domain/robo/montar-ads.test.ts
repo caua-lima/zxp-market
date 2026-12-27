@@ -28,7 +28,7 @@ describe("a ficha da campanha", () => {
   it("a margem é a da venda direta, a mesma conta da tela", () => {
     const [c] = montarCampanhas(dados());
     // 200 de venda direta × 15% − 20 de gasto = 10 de lucro, 5% de margem.
-    expect(c).toMatchObject({ id: "10", nome: "Caneca - Full", status: "ativa", canal: "full", gasto: 20, cliques: 52, receitaDireta: 200, vendasDiretas: 5, verba: 30, roasAlvo: 15, semCusto: false });
+    expect(c).toMatchObject({ id: "10", nome: "Caneca - Full", produtos: ["Caneca"], status: "ativa", canal: "full", gasto: 20, cliques: 52, receitaDireta: 200, vendasDiretas: 5, verba: 30, roasAlvo: 15, semCusto: false });
     expect(c.lucroDireto).toBeCloseTo(10);
     expect(c.margemDireta).toBeCloseTo(5);
     expect(c.margemAntesAds).toBeCloseTo(15);
