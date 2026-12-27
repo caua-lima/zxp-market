@@ -42,15 +42,17 @@ export async function GET(req: Request) {
   const ate = DATA.test(url.searchParams.get("ate") ?? "") ? url.searchParams.get("ate")! : hoje;
   const db = getAdminDb();
 
-  const [contas, movimentos, obrigacoes, recorrencias] = await Promise.all([
+  const [contas, movimentos, obrigacoes, recorrencias, aparelhos] = await Promise.all([
     db.collection("fin_contas").get(),
     // Todos os movimentos (o saldo precisa deles desde a abertura); a tela filtra o período.
     db.collection("fin_movimentos").get(),
     db.collection("fin_obrigacoes").get(),
     db.collection("fin_recorrencias").get(),
+    // Quantos aparelhos desta pessoa recebem o aviso de vencimento. Contagem: uma leitura.
+    db.collection("pushTokens").where("email", "==", gate.email).count().get().then((c) => c.data().count, () => null),
   ]);
   return NextResponse.json({
-    de, ate, hoje,
+    de, ate, hoje, aparelhos,
     contas: contas.docs.map((d) => d.data() as Conta),
     movimentos: movimentos.docs.map((d) => d.data() as Movimento),
     // Abertas de qualquer data (conta antiga não some por estar fora do filtro) + as do período.

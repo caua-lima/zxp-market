@@ -239,6 +239,8 @@ function AppShell() {
   const filtroDoAtendimento = inicial.filtros.includes("mensagens") ? "mensagens" : inicial.filtros.includes("perguntas") ? "perguntas" : null;
   /** Anúncio aberto na aba Criar anúncio (?item=&tipo=anuncio): o Voltar fecha e o link leva pro mesmo. */
   const [openAnuncio, setOpenAnuncio] = useState<string | null>(() => (inicial.tipoDoItem === "anuncio" ? inicial.item : null));
+  /** Conta a pagar que o aviso de vencimento abriu (?item=&tipo=conta). */
+  const [openConta, setOpenConta] = useState<string | null>(() => (inicial.tipoDoItem === "conta" ? inicial.item : null));
   /**
    * Sobe a cada navegação DELIBERADA (clique numa notificação, Voltar, Avançar).
    * É o que separa "chegou dado novo" de "a pessoa pediu isto de novo" para o
@@ -262,13 +264,15 @@ function AppShell() {
       ? { ...CONTEXTO_VAZIO, aba: tab, item: openAtendimento?.id ?? null, tipoDoItem: openAtendimento?.tipo ?? null }
       : tab === "criar-anuncio"
       ? { ...CONTEXTO_VAZIO, aba: tab, item: openAnuncio, tipoDoItem: openAnuncio ? "anuncio" : null }
+      : tab === "financeiro"
+      ? { ...CONTEXTO_VAZIO, aba: tab, item: openConta, tipoDoItem: openConta ? "conta" : null }
       : {
         ...CONTEXTO_VAZIO,
         aba: tab,
         item: openOrderId ?? openTaskId ?? null,
         tipoDoItem: openOrderId ? "pedido" : openTaskId ? "tarefa" : null,
       }
-  ), [tab, openOrderId, openTaskId, openAtendimento, openAnuncio]);
+  ), [tab, openOrderId, openTaskId, openAtendimento, openAnuncio, openConta]);
 
   /**
    * O que a barra de endereços mostrava na última sincronização.
@@ -313,6 +317,7 @@ function AppShell() {
       setOpenTaskId(c.tipoDoItem === "tarefa" ? c.item ?? undefined : undefined);
       setOpenAtendimento(itemDoAtendimento(c));
       setOpenAnuncio(c.tipoDoItem === "anuncio" ? c.item : null);
+      setOpenConta(c.tipoDoItem === "conta" ? c.item : null);
       setNavKey((n) => n + 1);
     }
     window.addEventListener("popstate", aoVoltar);
@@ -358,6 +363,7 @@ function AppShell() {
     const atendimento = itemDoAtendimento(c);
     if (atendimento) { navigateToAtendimento(atendimento); return; }
     if (c.tipoDoItem === "anuncio" && c.item) setOpenAnuncio(c.item);
+    if (c.tipoDoItem === "conta" && c.item) setOpenConta(c.item);
     if (c.aba) setTab(c.aba as Tab);
   }
 
@@ -758,7 +764,7 @@ function AppShell() {
                 {activeTab === "full" && <FullTab products={data.products} />}
                 {activeTab === "dre" && <DreTab />}
                 {activeTab === "devolucoes" && <DevolucoesTab />}
-                {activeTab === "financeiro" && <FinanceiroTab />}
+                {activeTab === "financeiro" && <FinanceiroTab key={openConta ?? "financeiro"} contaAberta={openConta} />}
                 {activeTab === "etiquetas" && <EtiquetasHub />}
                 {activeTab === "tarefas" && <TarefasTab openTaskId={openTaskId} chaveDeNavegacao={navKey} />}
                 {activeTab === "acesso" && isOwner && <AccessControlTab uid={user.uid} data={data} />}

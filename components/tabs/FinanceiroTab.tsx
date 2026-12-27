@@ -5,6 +5,7 @@ import { authedFetch } from "@/lib/api/authed-fetch";
 import TelaHeader from "@/components/TelaHeader";
 import Modal from "@/components/Modal";
 import { formatarBRL, paraCentavos } from "@/lib/financeiro/dinheiro";
+import { DIAS_ANTES, diasDoAviso, HORA_DA_MANHA } from "@/lib/financeiro/lembretes";
 import {
   celulaCsv, devidoDe, posicaoDaConta, resultadoDoPeriodo, situacaoDe,
   type Conta, type Movimento, type Natureza, type Obrigacao, type Recorrencia, type SituacaoObrigacao,
@@ -19,7 +20,7 @@ import {
  * tela diz "movimentação", nunca "saldo".
  */
 
-type Dados = { contas: Conta[]; movimentos: Movimento[]; obrigacoes: Obrigacao[]; recorrencias: Recorrencia[]; hoje: string };
+type Dados = { contas: Conta[]; movimentos: Movimento[]; obrigacoes: Obrigacao[]; recorrencias: Recorrencia[]; hoje: string; aparelhos: number | null };
 type Visao = "geral" | "pagar" | "movimentos" | "contas";
 
 const NATUREZA_ROTULO: Record<Natureza, string> = {
@@ -50,12 +51,12 @@ async function chamar(corpo: Record<string, unknown>): Promise<{ ok: boolean; er
 
 const CAMPO: React.CSSProperties = { background: "var(--surface2)", border: "1px solid var(--border)", borderRadius: 8, padding: "9px 12px", color: "var(--text)", fontSize: ".9rem", width: "100%" };
 
-export default function FinanceiroTab() {
+export default function FinanceiroTab({ contaAberta = null }: { /** Conta que o aviso de vencimento abriu. */ contaAberta?: string | null }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [falha, setFalha] = useState<string | null>(null);
   const [atualizadoEm, setAtualizadoEm] = useState<number | null>(null);
-  const [visao, setVisao] = useState<Visao>("geral");
+  const [visao, setVisao] = useState<Visao>(contaAberta ? "pagar" : "geral");
   const [modal, setModal] = useState<null | "lancar" | "transferir" | "obrigacao" | "recorrencia" | "conta" | { baixar: Obrigacao }>(null);
 
   const carregar = useCallback(async () => {
@@ -123,7 +124,7 @@ export default function FinanceiroTab() {
           )}
 
           {visao === "geral" && <VisaoGeral dados={dados} onPagar={(o) => setModal({ baixar: o })} />}
-          {visao === "pagar" && <ContasAPagar dados={dados} onPagar={(o) => setModal({ baixar: o })} onMudou={carregar} />}
+          {visao === "pagar" && <ContasAPagar dados={dados} destaque={contaAberta} onPagar={(o) => setModal({ baixar: o })} onMudou={carregar} />}
           {visao === "movimentos" && <Movimentacoes dados={dados} onMudou={carregar} />}
           {visao === "contas" && <ListaDeContas dados={dados} onNova={() => setModal("conta")} />}
         </>
@@ -204,9 +205,18 @@ function VisaoGeral({ dados, onPagar }: { dados: Dados; onPagar: (o: Obrigacao) 
   );
 }
 
+/** O próximo dia em que o celular avisa desta conta, ou null se já passou ou está paga. */
+function proximoAviso(o: Obrigacao, hoje: string): string | null {
+  if (devidoDe(o) <= 0 || o.vencimento < hoje) return null;
+  const dia = diasDoAviso(o.vencimento).find((d) => d >= hoje) ?? o.vencimento;
+  return dia === hoje ? "hoje" : dia.slice(0, 5) === hoje.slice(0, 5) ? `${dia.slice(8)}/${dia.slice(5, 7)}` : dataBR(dia);
+}
+
+const rolarAte = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
+
 // ── Contas a pagar ───────────────────────────────────────────────────────
 
-function ContasAPagar({ dados, onPagar, onMudou }: { dados: Dados; onPagar: (o: Obrigacao) => void; onMudou: () => void }) {
+function ContasAPagar({ dados, destaque, onPagar, onMudou }: { dados: Dados; destaque: string | null; onPagar: (o: Obrigacao) => void; onMudou: () => void }) {
   const [mostrar, setMostrar] = useState<"abertas" | "todas">("abertas");
   const lista = dados.obrigacoes
     .filter((o) => mostrar === "todas" || devidoDe(o) > 0)
@@ -225,15 +235,21 @@ function ContasAPagar({ dados, onPagar, onMudou }: { dados: Dados; onPagar: (o: 
           <button type="button" className={`seg-btn ${mostrar === "todas" ? "active" : ""}`} onClick={() => setMostrar("todas")}>Todas</button>
         </div>
       </div>
+      <p style={{ margin: "0 0 10px", fontSize: ".85rem", color: dados.aparelhos === 0 ? "var(--yellow)" : "var(--muted)" }}>
+        {dados.aparelhos === 0
+          ? "Nenhum aparelho seu recebe avisos. Abra o Dash no celular e toque em “Ativar notificações”: sem isso o aviso de vencimento não chega."
+          : `O Dash avisa ${DIAS_ANTES} dias antes e no dia do vencimento, a partir das ${HORA_DA_MANHA}h${dados.aparelhos ? `, ${dados.aparelhos === 1 ? "no seu aparelho" : `nos seus ${dados.aparelhos} aparelhos`}` : ""}. Registrou o pagamento, o aviso para.`}
+      </p>
       {lista.length === 0 && <div style={{ color: "var(--muted)", fontSize: ".85rem" }}>Nada {mostrar === "abertas" ? "em aberto" : "cadastrado"}.</div>}
       {lista.map((o) => {
         const s = SITUACAO[situacaoDe(o, dados.hoje)];
         return (
-          <div key={o.id} className="cost-row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div key={o.id} ref={o.id === destaque ? rolarAte : undefined} className="cost-row" style={{ flexWrap: "wrap", gap: 8, ...(o.id === destaque ? { background: "var(--brand-soft)", outline: "1px solid var(--brand)", borderRadius: 10, padding: 12 } : {}) }}>
             <span className="c-lbl" style={{ minWidth: 200 }}>
               {o.descricao}{o.parcela ? ` (${o.parcela.numero}/${o.parcela.de})` : ""}
               <span style={{ display: "block", fontSize: ".72rem", color: "var(--muted)" }}>
                 {o.categoria}{o.favorecido ? ` · ${o.favorecido}` : ""} · venc. {dataBR(o.vencimento)} · <b style={{ color: s.cor }}>{s.rotulo}</b>
+                {proximoAviso(o, dados.hoje) && <> · aviso em {proximoAviso(o, dados.hoje)}</>}
               </span>
             </span>
             <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
