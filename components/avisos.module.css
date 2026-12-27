@@ -33,7 +33,7 @@
 /* Resultado de teste, camada do diagnóstico, aviso do iPhone: mesma caixa, a cor vem do nível. */
 .caixa{padding:11px 14px;border-radius:var(--radius-control);font-size:.86rem;line-height:1.55;background:var(--surface-raised,var(--surface2));border:1px solid color-mix(in srgb,var(--cor,var(--border)) 45%,var(--border));margin-bottom:8px}
 .caixa > b:first-child{display:flex;align-items:center;gap:8px;margin-bottom:2px}
-.caixa > b:first-child svg{color:var(--cor);flex-shrink:0}
+.caixa > b:first-child svg{color:var(--cor,var(--text-secondary));flex-shrink:0}
 .naCentral{margin:10px 16px 0}
 .ok{--cor:var(--success)}
 .atencao{--cor:var(--warning)}

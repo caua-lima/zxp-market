@@ -18,7 +18,7 @@
 
 /* ── Gráfico ── */
 .grafico{--alto:240px;position:relative;padding-left:68px}
-.eixo,.grade{position:absolute;top:10px;height:var(--alto)}
+.eixo,.grade{position:absolute;top:10px;height:var(--alto,240px)}
 .eixo{left:0;width:60px}
 .eixo span{position:absolute;right:0;transform:translateY(50%);font-size:.75rem;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .eixo i{font-style:normal}
@@ -29,7 +29,7 @@
 .coluna{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;padding:10px 0 8px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer;transition:background var(--transition-fast)}
 .coluna[aria-pressed="true"]{background:rgba(var(--brand-rgb),.09)}
 .coluna:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.trilho{position:relative;width:100%;height:var(--alto)}
+.trilho{position:relative;width:100%;height:var(--alto,240px)}
 .barra,.projecao,.plano{position:absolute;bottom:0;left:50%;width:min(24px,62%);transform:translateX(-50%);border-radius:4px 4px 0 0;transition:height .35s var(--ease-saida)}
 .barra{background:var(--brand)}
 .coluna[data-situacao="bateu"] .barra{background:var(--green)}
