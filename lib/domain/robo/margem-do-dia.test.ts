@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { explicarMargem, textoDaMargem, tituloDoEfeito, type LadoDaMargem, type LinhaDaMargem } from "./margem-do-dia";
+
+/** Números inventados. `l` fecha a conta: lucro = venda − custo − envio − imposto − taxa − ads. */
+const l = (nome: string, retorno: number, x: Partial<LinhaDaMargem> = {}): LinhaDaMargem => {
+  const b = { custo: retorno * 0.5, envio: retorno * 0.1, imposto: retorno * 0.04, taxa: retorno * 0.14, ads: retorno * 0.05, qty: retorno / 20, ...x };
+  return { nome, retorno, ...b, lucro: retorno - b.custo - b.envio - b.imposto - b.taxa - b.ads };
+};
+const lado = (linhas: LinhaDaMargem[], pedidos = 40, semFrete = 0): LadoDaMargem => ({ linhas, pedidos, semFrete });
+const semana = lado([l("Caneca", 5000), l("Prato", 3000), l("Copo", 2000, { custo: 600 })], 400);
+const diaDe = (linhas: LinhaDaMargem[], n = 40) => explicarMargem("2026-03-20", true, lado(linhas, n), semana);
+const somaDos = (m: ReturnType<typeof diaDe>) => m.produtos.reduce((s, p) => s + p.pontos, 0);
+
+describe("o efeito dos produtos soma a diferença da margem", () => {
+  it("com produto que sumiu, produto novo e Ads sem venda", () => {
+    const m = diaDe([l("Caneca", 600, { ads: 90 }), l("Prato", 200), l("Pires", 100), l("Bule", 0, { custo: 0, ads: 12, qty: 0 })]);
+    expect(somaDos(m)).toBeCloseTo(m.margem! - m.antes!, 8);
+    expect(m.produtos.find((p) => p.nome === "Bule")).toMatchObject({ causa: "so_ads", porque: "Gastou R$ 12,00 de Ads e não vendeu." });
+    expect(m.produtos.find((p) => p.nome === "Copo")).toMatchObject({ causa: "vendeu_menos" });
+    expect(m.produtos.find((p) => p.nome === "Pires")).toMatchObject({ causa: "novo" });
+  });
+  it("vários anúncios do mesmo produto viram um", () => {
+    const m = diaDe([l("Caneca", 300), l("Caneca", 200), l("Prato", 300), l("Copo", 200, { custo: 60 })]);
+    expect(m.produtos.filter((p) => p.nome === "Caneca")).toHaveLength(1);
+    expect(m.diferenca).toBe(0);
+    expect(m.baixaram).toEqual([]);
+  });
+});
+
+describe("a causa dentro do produto", () => {
+  const com = (caneca: LinhaDaMargem) => diaDe([caneca, l("Prato", 300), l("Copo", 200, { custo: 60 })]).produtos.find((p) => p.nome === "Caneca")!;
+  it("Ads", () => {
+    const p = com(l("Caneca", 500, { ads: 75 }));
+    expect(p.causa).toBe("ads");
+    expect(p.porque).toBe("O Ads levou 15,0% da venda dele, contra 5,0% na semana. A margem dele foi de 17,0% para 7,0%.");
+    expect(tituloDoEfeito(p)).toBe("Tirou 5,0 pontos da margem do dia");
+  });
+  it("vendeu mais barato, com o mesmo custo por unidade", () => {
+    // 25 unidades a R$ 16 em vez de R$ 20, custo de R$ 10 cada.
+    const p = com(l("Caneca", 400, { custo: 250, qty: 25 }));
+    expect(p.causa).toBe("preco");
+    expect(p.porque).toContain("Vendeu a R$ 16,00 em média, contra R$ 20,00 na semana.");
+  });
+  it("custo por unidade maior", () => {
+    expect(com(l("Caneca", 500, { custo: 325 }))).toMatchObject({ causa: "custo" });
+  });
+  it("envio e taxa", () => {
+    expect(com(l("Caneca", 500, { envio: 100 }))).toMatchObject({ causa: "envio" });
+    expect(com(l("Caneca", 500, { taxa: 120 }))).toMatchObject({ causa: "taxa" });
+  });
+  it("a margem dele não mudou, mas vendeu demais o que deixa pouco", () => {
+    const m = diaDe([l("Caneca", 100), l("Prato", 900), l("Copo", 0, { custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 0, qty: 0 })]);
+    expect(m.produtos.find((p) => p.nome === "Copo")).toMatchObject({ causa: "vendeu_menos" });
+    expect(m.produtos.find((p) => p.nome === "Copo")!.pontos).toBeLessThan(0);
+  });
+});
+
+describe("a resposta em palavras", () => {
+  it("caiu", () => {
+    const t = textoDaMargem(diaDe([l("Caneca", 500, { ads: 75 }), l("Prato", 300), l("Copo", 200, { custo: 60 })]), 10);
+    expect(t).toBe("Caiu 5,0 pontos. A margem de hoje, até agora, está em 16,0%, contra 21,0% nos 7 dias antes. São R$ 160,00 de lucro em R$ 1.000,00 de venda. Está acima da meta de 10%. O Ads levou 10,0% da venda, contra 5,0% na semana.");
+  });
+  it("não caiu: diz logo no começo", () => {
+    expect(textoDaMargem(diaDe([l("Copo", 1000, { custo: 300 })]), 10)).toMatch(/^Não caiu: subiu/);
+  });
+  it("prejuízo sem sinal trocado", () => {
+    expect(textoDaMargem(diaDe([l("Caneca", 100, { ads: 40 })]), 10)).toContain("São R$ 18,00 de prejuízo em R$ 100,00 de venda. A meta é 10%.");
+  });
+  it("poucos pedidos e frete faltando avisam", () => {
+    const t = textoDaMargem(explicarMargem("2026-03-19", false, lado([l("Caneca", 100)], 4, 1), semana), 10);
+    expect(t).toContain("A margem de 19/03 foi de");
+    expect(t).toContain("Foram só 4 pedidos");
+    expect(t).toContain("Falta o frete de 1 pedido,");
+  });
+  it("sem venda", () => {
+    expect(textoDaMargem(explicarMargem("2026-03-20", true, lado([], 0), semana), 10)).toBe("Ainda não teve venda hoje, então não tem margem para olhar.");
+  });
+});

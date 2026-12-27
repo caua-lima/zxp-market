@@ -1,0 +1,129 @@
+/**
+ * Por que a margem do dia caiu (ou subiu), e em qual produto. Puro: quem lê é lib/robo/margem.ts.
+ *
+ * A margem é a do bloco "Vendas do Dia" do Dashboard: lucro depois do Ads ÷ venda, sem os
+ * custos do mês. A comparação é com os 7 dias antes, porque um dia só oscila demais.
+ *
+ * O efeito de cada produto soma exatamente a diferença. Ele puxa para baixo quando deixa
+ * menos do que a média da semana, ou quando era um dos bons e vendeu menos:
+ *
+ *   efeito = (lucro − venda × margem da semana) ÷ venda do dia
+ *          − (lucro da semana − venda da semana × margem da semana) ÷ venda da semana
+ */
+import { fmtBRL } from "../calc";
+import { diaCurto, margemVisivel, pctBR } from "./regras-ads";
+
+export type LinhaDaMargem = { nome: string; retorno: number; custo: number; envio: number; imposto: number; taxa: number; ads: number; lucro: number; qty: number };
+export type LadoDaMargem = { linhas: readonly LinhaDaMargem[]; pedidos: number; /** Pedidos sem o frete confirmado: a margem real é menor. */ semFrete: number };
+export type Causa = "so_ads" | "ads" | "preco" | "custo" | "envio" | "taxa" | "vendeu_mais" | "vendeu_menos" | "novo" | "melhorou";
+export type EfeitoDoProduto = {
+  nome: string;
+  /** Pontos de margem que ele tirou (negativo) ou deu ao dia. */
+  pontos: number;
+  retorno: number;
+  lucro: number;
+  ads: number;
+  margem: number | null;
+  margemAntes: number | null;
+  causa: Causa;
+  porque: string;
+};
+export type MargemDoDia = {
+  dia: string;
+  hoje: boolean;
+  retorno: number;
+  lucro: number;
+  pedidos: number;
+  semFrete: number;
+  margem: number | null;
+  /** Dos 7 dias antes. */
+  antes: number | null;
+  diferenca: number | null;
+  /** Quanto da venda o Ads levou, em %. */
+  ads: { dia: number | null; antes: number | null };
+  baixaram: EfeitoDoProduto[];
+  subiram: EfeitoDoProduto[];
+  produtos: EfeitoDoProduto[];
+};
+
+/** Menos que isto, em pontos de margem, é ruído. */
+const MINIMO_QUE_CONTA = 0.15;
+const zero = (nome: string): LinhaDaMargem => ({ nome, retorno: 0, custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 0, lucro: 0, qty: 0 });
+
+/** Um produto pode ter vários anúncios: aqui ele é um só. */
+function porProduto(linhas: readonly LinhaDaMargem[]): Map<string, LinhaDaMargem> {
+  const m = new Map<string, LinhaDaMargem>();
+  for (const l of linhas) {
+    const a = m.get(l.nome) ?? zero(l.nome);
+    m.set(l.nome, { nome: l.nome, retorno: a.retorno + l.retorno, custo: a.custo + l.custo, envio: a.envio + l.envio, imposto: a.imposto + l.imposto, taxa: a.taxa + l.taxa, ads: a.ads + l.ads, lucro: a.lucro + l.lucro, qty: a.qty + l.qty });
+  }
+  return m;
+}
+const soma = (linhas: readonly LinhaDaMargem[]) => linhas.reduce((s, l) => ({ retorno: s.retorno + l.retorno, lucro: s.lucro + l.lucro, ads: s.ads + l.ads }), { retorno: 0, lucro: 0, ads: 0 });
+const pct = (parte: number, todo: number) => (todo > 0 ? (parte / todo) * 100 : null);
+
+/** A causa principal dentro do produto: o que mais cresceu como fatia da venda dele. */
+function explicar(d: LinhaDaMargem, a: LinhaDaMargem, totalDia: number, totalAntes: number, pontos: number): { causa: Causa; porque: string } {
+  if (d.retorno <= 0 && d.ads > 0) return { causa: "so_ads", porque: `Gastou ${fmtBRL(d.ads)} de Ads e não vendeu.` };
+  const md = pct(d.lucro, d.retorno), ma = pct(a.lucro, a.retorno), fatiaDia = pct(d.retorno, totalDia) ?? 0, fatiaAntes = pct(a.retorno, totalAntes) ?? 0;
+  if (d.retorno <= 0) return { causa: "vendeu_menos", porque: `Não vendeu, e na semana deixava ${pctBR(ma ?? 0)} de margem com ${pctBR(fatiaAntes)} da venda.` };
+  if (a.retorno <= 0) return { causa: "novo", porque: `Não vendeu nos 7 dias antes. Agora deixa ${pctBR(md!)} de margem.` };
+  const mudou = md! - ma!;
+  if (pontos < 0 ? mudou > -1 : mudou < 1) {
+    return fatiaDia >= fatiaAntes
+      ? { causa: "vendeu_mais", porque: `Vendeu mais que o normal: ${pctBR(fatiaDia)} da venda, contra ${pctBR(fatiaAntes)} na semana. Ele deixa ${pctBR(md!)} de margem.` }
+      : { causa: "vendeu_menos", porque: `Vendeu menos que o normal: ${pctBR(fatiaDia)} da venda, contra ${pctBR(fatiaAntes)} na semana. Ele deixa ${pctBR(md!)} de margem.` };
+  }
+  if (pontos >= 0) return { causa: "melhorou", porque: `A margem dele foi de ${pctBR(ma!)} para ${pctBR(md!)}.` };
+
+  const precoDia = d.qty > 0 ? d.retorno / d.qty : 0, precoAntes = a.qty > 0 ? a.retorno / a.qty : 0, custoDia = d.qty > 0 ? d.custo / d.qty : 0, custoAntes = a.qty > 0 ? a.custo / a.qty : 0;
+  const fatia = (x: number, l: LinhaDaMargem) => (x / l.retorno) * 100;
+  const custoSubiu = custoAntes > 0 && custoDia > custoAntes * 1.02;
+  const opcoes: { causa: Causa; peso: number; porque: string }[] = [
+    { causa: "ads", peso: fatia(d.ads, d) - fatia(a.ads, a), porque: `O Ads levou ${pctBR(fatia(d.ads, d))} da venda dele, contra ${pctBR(fatia(a.ads, a))} na semana.` },
+    { causa: "envio", peso: fatia(d.envio, d) - fatia(a.envio, a), porque: `O envio pesou ${pctBR(fatia(d.envio, d))} da venda, contra ${pctBR(fatia(a.envio, a))} na semana.` },
+    { causa: "taxa", peso: fatia(d.taxa, d) - fatia(a.taxa, a), porque: `As taxas do Mercado Livre pesaram ${pctBR(fatia(d.taxa, d))} da venda, contra ${pctBR(fatia(a.taxa, a))} na semana.` },
+    custoSubiu
+      ? { causa: "custo", peso: fatia(d.custo, d) - fatia(a.custo, a), porque: `O custo por unidade foi de ${fmtBRL(custoAntes)} para ${fmtBRL(custoDia)}.` }
+      : { causa: "preco", peso: fatia(d.custo, d) - fatia(a.custo, a), porque: `Vendeu a ${fmtBRL(precoDia)} em média, contra ${fmtBRL(precoAntes)} na semana.` },
+  ];
+  const maior = opcoes.sort((x, y) => y.peso - x.peso)[0];
+  return { causa: maior.causa, porque: `${maior.porque} A margem dele foi de ${pctBR(ma!)} para ${pctBR(md!)}.` };
+}
+
+export function explicarMargem(dia: string, ehHoje: boolean, d: LadoDaMargem, a: LadoDaMargem): MargemDoDia {
+  const doDia = porProduto(d.linhas), daSemana = porProduto(a.linhas), td = soma(d.linhas), ta = soma(a.linhas);
+  const margem = pct(td.lucro, td.retorno), antes = pct(ta.lucro, ta.retorno), base = (antes ?? 0) / 100;
+  const produtos = margem == null || antes == null ? [] : [...new Set([...doDia.keys(), ...daSemana.keys()])].map((nome): EfeitoDoProduto => {
+    const x = doDia.get(nome) ?? zero(nome), y = daSemana.get(nome) ?? zero(nome);
+    const pontos = ((x.lucro - x.retorno * base) / td.retorno - (y.lucro - y.retorno * base) / ta.retorno) * 100;
+    return { nome, pontos, retorno: x.retorno, lucro: x.lucro, ads: x.ads, margem: pct(x.lucro, x.retorno), margemAntes: pct(y.lucro, y.retorno), ...explicar(x, y, td.retorno, ta.retorno, pontos) };
+  }).sort((x, y) => x.pontos - y.pontos);
+  return {
+    dia, hoje: ehHoje, retorno: td.retorno, lucro: td.lucro, pedidos: d.pedidos, semFrete: d.semFrete, margem, antes,
+    diferenca: margem != null && antes != null ? margemVisivel(margem) - margemVisivel(antes) : null,
+    ads: { dia: pct(td.ads, td.retorno), antes: pct(ta.ads, ta.retorno) },
+    baixaram: produtos.filter((p) => p.pontos <= -MINIMO_QUE_CONTA), subiram: produtos.filter((p) => p.pontos >= MINIMO_QUE_CONTA).reverse(), produtos,
+  };
+}
+
+const pontosBR = (n: number) => `${Math.abs(n).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${Math.abs(n) < 2 ? "ponto" : "pontos"}`;
+export const tituloDoEfeito = (p: EfeitoDoProduto) => `${p.pontos < 0 ? "Tirou" : "Somou"} ${pontosBR(p.pontos)} da margem do dia`.replace(/^(Somou .*) da margem/, "$1 na margem");
+
+/** A resposta em palavras: caiu ou não, quanto, e quem puxou. */
+export function textoDaMargem(m: MargemDoDia, metaLiquida: number): string {
+  const quando = m.hoje ? "A margem de hoje, até agora," : `A margem de ${diaCurto(m.dia)}`;
+  if (m.margem == null) return m.hoje ? "Ainda não teve venda hoje, então não tem margem para olhar." : `Não teve venda em ${diaCurto(m.dia)}.`;
+  const partes: string[] = [];
+  const v = margemVisivel(m.margem), estado = `${quando} ${m.hoje ? "está" : "foi"}${m.hoje ? " em" : " de"} ${pctBR(m.margem)}`;
+  if (m.diferenca == null || m.antes == null) partes.push(`${estado}.`);
+  else if (m.diferenca <= -0.1) partes.push(`Caiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
+  else if (m.diferenca >= 0.1) partes.push(`Não caiu: subiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
+  else partes.push(`Ficou igual. ${estado}, a mesma dos 7 dias antes.`);
+  partes.push(`São ${fmtBRL(m.lucro)} de ${m.lucro < 0 ? "prejuízo" : "lucro"} em ${fmtBRL(m.retorno)} de venda.`.replace("R$ -", "R$ ").replace("-R$", "R$"));
+  partes.push(v >= metaLiquida ? `Está acima da meta de ${metaLiquida}%.` : `A meta é ${metaLiquida}%.`);
+  if (m.ads.dia != null && m.ads.antes != null && m.ads.dia - m.ads.antes >= 1) partes.push(`O Ads levou ${pctBR(m.ads.dia)} da venda, contra ${pctBR(m.ads.antes)} na semana.`);
+  if (m.pedidos < 10) partes.push(`Foram só ${m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`}: uma venda a mais muda bastante a conta.`);
+  if (m.semFrete > 0) partes.push(`Falta o frete de ${m.semFrete === 1 ? "1 pedido" : `${m.semFrete} pedidos`}, então a margem real é um pouco menor.`);
+  return partes.join(" ");
+}

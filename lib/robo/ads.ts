@@ -11,6 +11,7 @@ import { log } from "@/lib/log";
 import { COLECAO_ENVIOS_ML, DOC_DA_SYNC } from "@/lib/ml/envios-full-sync";
 import { fetchML } from "@/lib/ml/fetch-ml";
 import { anuncioDaLinha, urlDeItens, type LinhaDoLote } from "@/lib/ml/itens-em-lote";
+import { chamarODash } from "./interna";
 
 /**
  * O que o robô lê para decidir o Ads: os últimos 5 dias, sempre, qualquer que seja o
@@ -79,11 +80,7 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
   if (guardado && !forcar && agora - guardado.lidoEm < TTL) return { ok: true, ads: guardado };
 
   const de = somarDias(hoje, -(regras.dias - 1)), db = getAdminDb();
-  const headers = { authorization: req.headers.get("authorization") ?? "" };
-  const interna = async <T,>(caminho: string): Promise<T | null> => {
-    const r = await fetch(new URL(caminho, req.url), { headers, cache: "no-store" }).catch(() => null);
-    return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null;
-  };
+  const interna = chamarODash(req);
 
   const produtosPromessa = db.collection("estoque").get();
   const estoquePromessa = Promise.all([produtosPromessa, getMlAccessToken().catch(() => null)]).then(([snap, token]) => {
