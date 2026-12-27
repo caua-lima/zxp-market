@@ -10,8 +10,9 @@ import {
 import type { SalePushPayload } from "@/lib/domain/notifications";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
+import { origemDoApp } from "@/lib/origem-do-app";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * Retrato diário dos anúncios e da reputação, e os avisos do que MUDOU.
@@ -46,7 +47,7 @@ function num(v: unknown): number | null {
 
 async function handler(req: Request) {
   try {
-    const origem = new URL(req.url).origin;
+    const origem = origemDoApp(req);
     const auth = req.headers.get("authorization");
     // A empresa vai junto: a rota chamada roda no contexto dela (segundo cliente).
     const headers: Record<string, string> = { ...(auth ? { Authorization: auth } : {}), ...cabecalhoDaEmpresaAtual() };

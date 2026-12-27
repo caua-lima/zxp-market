@@ -8,8 +8,9 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import type { SalePushPayload } from "@/lib/domain/notifications";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
+import { origemDoApp } from "@/lib/origem-do-app";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * Resumo do dia, enviado por push no fim do expediente.
@@ -31,7 +32,7 @@ function brDayISO(): string {
 
 async function handler(req: Request) {
   try {
-    const origem = new URL(req.url).origin;
+    const origem = origemDoApp(req);
     const hoje = brDayISO();
     // Repassa a credencial de quem chamou: as rotas internas exigem acesso, e
     // o cron da Vercel manda o Bearer do CRON_SECRET.

@@ -6,6 +6,7 @@ import { varrerInbox } from "@/lib/ml/webhook-inbox";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
 import { porEmpresa } from "@/lib/empresas";
+import { origemDoApp } from "@/lib/origem-do-app";
 import { avaliarMarcosSeDevido } from "@/lib/marcos-gatilho";
 import { reconciliarResumosDeRajada } from "@/lib/notification-rajada";
 import { dependenciasReais } from "@/lib/notification-outbox";
@@ -72,7 +73,7 @@ async function tratar(req: Request) {
   // sem tempo, a anotação fica e a próxima chamada pega.
   let marcos: Awaited<ReturnType<typeof avaliarMarcosSeDevido>> | null = null;
   if (resta() >= 30_000) {
-    marcos = await avaliarMarcosSeDevido(new URL(req.url).origin, req.headers.get("authorization")).catch((err) => {
+    marcos = await avaliarMarcosSeDevido(origemDoApp(req), req.headers.get("authorization")).catch((err) => {
       log.error("worker", { mensagem: "avaliacao de marcos falhou", erro: err });
       return null;
     });

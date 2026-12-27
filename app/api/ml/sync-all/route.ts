@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { etapaFalhou, resumir } from "@/lib/domain/sync-resultado";
 import { getMlAccessToken } from "../token";
 import { requireAccess } from "@/lib/api-auth";
+import { origemDoApp } from "@/lib/origem-do-app";
 import { dispararMarcos } from "@/lib/marcos-gatilho";
 import { marcarPrimeiraSincronizacao } from "@/lib/ml/primeira-sincronizacao";
 import {
@@ -42,7 +43,6 @@ export async function POST(req: Request) {
     }
 
     const range = rangeFromRequest(req);
-
     /**
      * Cada etapa devolve se COMPLETOU, não só quantos registros gravou.
      *
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
      * sincronizacao, que e o que mantem o painel correto.
      */
     const marcos = await dispararMarcos(
-      new URL(req.url).origin,
+      origemDoApp(req),
       req.headers.get("authorization"),
     ).catch(() => null);
 

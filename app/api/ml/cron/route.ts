@@ -10,6 +10,7 @@ import { verificarDevolucoes } from "@/lib/devolucoes-run";
 import { verificarEstoqueBaixo } from "@/lib/estoque-alerta-run";
 import { podarWebhookLog } from "@/lib/webhook-log-prune";
 import { registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
+import { origemDoApp } from "@/lib/origem-do-app";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { podarInbox, varrerInbox } from "@/lib/ml/webhook-inbox";
 import { verificarEntradaNoFull } from "@/lib/ml/entrada-full";
@@ -19,7 +20,9 @@ import { tenantAtual } from "@/lib/firebase/contexto-tenant";
 import { configDeCobranca } from "@/lib/billing/provedor";
 import { reconciliarEmpresa } from "@/lib/billing/sincronizar";
 
-export const maxDuration = 60;
+// Eram 60 s, e com o movimento de dezembro a rodada passava disso: a Vercel cortava no
+// meio e o que vinha depois do sync (lembrete, estoque, backup) não rodava (25 e 26/12/2026).
+export const maxDuration = 300;
 
 /**
  * ⚠ AGENDAMENTO: o plano Hobby da Vercel só aceita cron DIÁRIO. Qualquer
@@ -196,7 +199,7 @@ async function getDaEmpresa(req: Request) {
      * origem de quase todo numero errado nesta base.
      */
     const marcos = await (async () => {
-      const origem = new URL(req.url).origin;
+      const origem = origemDoApp(req);
       return dispararMarcos(origem, req.headers.get("authorization"));
     })();
 

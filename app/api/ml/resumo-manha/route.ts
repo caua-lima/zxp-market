@@ -7,8 +7,9 @@ import { lerNivelMercadoLider } from "@/lib/marcos-run";
 import { notificarMarco } from "@/lib/ml/notificar-venda";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
+import { origemDoApp } from "@/lib/origem-do-app";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * O aviso das 7h — a média de faturamento do mês, sobre dias fechados.
@@ -32,7 +33,7 @@ async function getDaEmpresa(req: Request) {
 
   const hoje = hojeBR();
   const mes = hoje.slice(0, 7);
-  const origem = new URL(req.url).origin;
+  const origem = origemDoApp(req);
   const auth = req.headers.get("authorization");
 
   let serie: { dia: string; valor: number }[] = [];
