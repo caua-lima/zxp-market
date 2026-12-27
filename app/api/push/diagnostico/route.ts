@@ -32,14 +32,16 @@ export async function GET(req: Request) {
   const [aparelhos, leitura, entregas] = await Promise.all([
     db.collection("pushTokens").where("email", "==", gate.email).get(),
     lerPreferenciasPorEmail(gate.email),
-    db.collection(COLECAO_ENTREGAS).where("email", "==", gate.email).limit(50).get(),
+    // Pela data, e a pessoa filtrada aqui: `where(email)` sem ordem devolvia as 50
+    // primeiras pelo id, que são as vendas mais ANTIGAS, com o nome de "últimos envios".
+    db.collection(COLECAO_ENTREGAS).orderBy("criadoEm", "desc").limit(60).get(),
   ]);
 
   const meuRegistro = DEVICE_ID.test(deviceId) ? idDoRegistro(gate.email, deviceId) : null;
 
   const ultimos = entregas.docs
     .map((d) => d.data())
-    .sort((a, b) => Number(b.criadoEm ?? 0) - Number(a.criadoEm ?? 0))
+    .filter((e) => String(e.email ?? "").toLowerCase() === gate.email.toLowerCase())
     .slice(0, 10)
     .map((e) => ({
       status: e.status as StatusEntrega,
