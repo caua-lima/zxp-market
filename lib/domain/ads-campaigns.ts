@@ -509,7 +509,9 @@ export function agregarPorCampanha(
       const fatorCusto = usarReal && c.cost > 0 ? real.cost / c.cost : 1;
       const lucroAposAds = viaMargem
         ? receita * margemProdutos - cost
-        : c.temDireto ? c.lucroAntesAds - c.custoDosQueContaram * fatorCusto : null;
+        : c.temDireto ? c.lucroAntesAds - c.custoDosQueContaram * fatorCusto
+          // Gastou e não vendeu pelo clique: o prejuízo é o gasto. Não depende da margem.
+          : modo === "pub" && receita <= 0 && cost > 0 ? -cost : null;
 
       /**
        * ─── ATRIBUICAO INCERTA MOSTRA O NUMERO, COM AVISO ─────────────────

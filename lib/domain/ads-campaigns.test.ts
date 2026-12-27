@@ -296,10 +296,17 @@ describe("motivo quando nao ha lucro a mostrar", () => {
     expect(c.motivoSemLucro).toBeNull();
   });
 
-  it("sem venda atribuida, o motivo diz isso", () => {
+  it("gastou e nao vendeu pelo clique: o prejuizo e o gasto, com ou sem margem conhecida", () => {
     const [c] = agregarPorCampanha(
       [{ ...base, diretoDisponivel: false, directSales: 0, totalSales: 0 }], "pub",
     );
+    expect(c.lucroAposAds).toBe(-5);
+    expect(c.margem).toBeNull();
+    expect(c.motivoSemMargem).toMatch(/O prejuizo e o proprio investido/);
+  });
+
+  it("sem gasto e sem venda, nao ha lucro nem prejuizo a mostrar", () => {
+    const [c] = agregarPorCampanha([{ ...base, cost: 0, diretoDisponivel: false, directSales: 0, totalSales: 0 }], "pub");
     expect(c.lucroAposAds).toBeNull();
     expect(c.motivoSemLucro).toMatch(/Nenhuma venda atribuida/);
   });
