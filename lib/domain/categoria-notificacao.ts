@@ -17,7 +17,7 @@ export function categoriaVisual(type: NotificationEventType | string): Categoria
     case "sale_low_margin": case "order_same_day": case "bill_due": return "alerta";
     case "stock_low": case "full_agenda": case "full_entrada": return "estoque";
     case "task_assigned": case "task_due": case "listing_ready": return "tarefa";
-    case "question_new": case "message_new": return "atendimento";
+    case "question_new": case "message_new": case "robot_question": case "robot_answer": return "atendimento";
     default: return "sistema";
   }
 }
@@ -36,6 +36,8 @@ export function rotuloDaAcaoDoAviso(type: NotificationEventType | string, o: { o
   if (o.orderId) return categoriaVisual(type) === "perda" ? "Revisar pedido" : "Ver pedido";
   if (type === "task_assigned" || type === "task_due") return "Abrir tarefa";
   if (type === "listing_ready") return "Abrir anúncio";
+  if (type === "robot_question") return "Responder";
+  if (type === "robot_answer") return "Ver a resposta";
   if (type === "bill_due") return "Ver a conta";
   if (type === "stock_low") return "Ver estoque";
   if (type === "full_agenda" || type === "full_entrada") return "Ver Full";

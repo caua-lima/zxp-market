@@ -43,6 +43,10 @@ export type NotificationEventType =
   | "listing_ready"
   /** Conta a pagar vencendo: 3 dias antes e no dia (lib/financeiro/lembretes.ts). Direcionado só ao dono. */
   | "bill_due"
+  /** Alguém fez ao robô uma pergunta que ele não sabe. Direcionado a quem ensina o robô (lib/robo/saber.ts). */
+  | "robot_question"
+  /** O dono respondeu a pergunta. Direcionado só a quem perguntou. */
+  | "robot_answer"
   /** Push de teste: conteúdo sintético, só do próprio aparelho, com selo TESTE. Nunca é um aviso operacional. */
   | "test"
   | "system";
@@ -389,5 +393,7 @@ export const NOTIFICATION_TYPE_META: Record<
   order_same_day: { label: "Pedido caiu pra hoje", severity: "warning", group: "alertas" },
   bill_due: { label: "Conta a pagar", severity: "warning", group: "alertas" },
   listing_ready: { label: "Anúncio pronto pra publicar", severity: "info", group: "alertas" },
+  robot_question: { label: "Dúvida para você responder", severity: "info", group: "alertas" },
+  robot_answer: { label: "Resposta da sua dúvida", severity: "info", group: "alertas" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

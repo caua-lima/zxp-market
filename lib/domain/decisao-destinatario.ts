@@ -66,6 +66,9 @@ export const TIPOS_DA_EXPEDICAO: ReadonlySet<NotificationEventType> = new Set<No
 /** Conta a pagar da loja: só o dono (`ver_financeiro_privado`), checado também na hora do envio. */
 export const TIPOS_DO_FINANCEIRO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["bill_due"]);
 
+/** Dúvidas do robô: ele fala de margem e só atende Master (`administrar`), checado também na hora do envio. */
+export const TIPOS_DO_ROBO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["robot_question", "robot_answer"]);
+
 /**
  * Onde este push está numa rajada de vendas (ver lib/domain/janela-de-vendas):
  *  - `individual_agrupada`: o aviso avulso de uma venda que caiu na rajada —
@@ -109,6 +112,10 @@ export function decidirDestinatario(p: {
     return { acao: "suprimir", motivo: "fora_do_papel" };
   }
   if (TIPOS_DO_FINANCEIRO.has(p.type) && !podeCapacidade(p.acesso.papel, p.acesso.permissoesEdicao, "ver_financeiro_privado")) {
+    return { acao: "suprimir", motivo: "fora_do_papel" };
+  }
+
+  if (TIPOS_DO_ROBO.has(p.type) && !podeCapacidade(p.acesso.papel, p.acesso.permissoesEdicao, "administrar")) {
     return { acao: "suprimir", motivo: "fora_do_papel" };
   }
 

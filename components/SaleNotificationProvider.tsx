@@ -39,6 +39,8 @@ const DURACAO_MS: Partial<Record<string, number>> = {
   return_opened: 12000,
   task_assigned: 10000,
   listing_ready: 10000,
+  robot_question: 15000,
+  robot_answer: 15000,
   task_due: 12000,
   bill_due: 15000,
 };

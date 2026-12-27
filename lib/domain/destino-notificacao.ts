@@ -36,6 +36,10 @@ export function destinoDoAviso(
       const id = ref.contaId?.trim() ?? "";
       return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/?tab=financeiro&item=${encodeURIComponent(id)}&tipo=conta` : "/?tab=financeiro";
     }
+    case "robot_question":
+    case "robot_answer":
+      // O robô abre por cima da tela em que a pessoa está, já nas dúvidas.
+      return DESTINO_DO_ROBO;
     case "full_agenda":
     case "full_agenda_status":
     case "full_entrada":
@@ -57,6 +61,10 @@ export function destinoDoAviso(
       return "/";
   }
 }
+
+/** O robô aberto nas dúvidas. Com o app aberto, a aba não muda. `tipo` é um parâmetro que o Service Worker já aceita. */
+export const DESTINO_DO_ROBO = "/?tab=dashboard&tipo=robo";
+export const TIPO_DO_ROBO = "robo";
 
 /**
  * A pergunta ou a conversa aberta na aba Atendimento.

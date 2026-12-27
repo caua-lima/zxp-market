@@ -141,6 +141,9 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   listing_ready: "task_assigned",
   // Pedido explícito do dono: sem toggle que o esconda.
   bill_due: null,
+  // Alguém parado esperando a resposta, e a resposta que ela pediu: sem toggle, mas respeitam o horário silencioso.
+  robot_question: null,
+  robot_answer: null,
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda
