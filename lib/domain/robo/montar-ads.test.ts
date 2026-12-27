@@ -48,7 +48,7 @@ describe("estoque do canal da campanha", () => {
       itens: [item({ itemId: "MLB1", campaignId: "10" }), item({ itemId: "MLB2", campaignId: "11" })],
       campanhas: [{ id: "10", name: "Caneca - Full", status: "active" }, { id: "11", name: "Caneca - Agências", status: "active" }],
     }));
-    expect(cs[0].estoque).toEqual({ unidades: 60, dias: 30, chegando: null });
+    expect(cs[0].estoque).toEqual({ unidades: 60, dias: 30, chegando: null, emCasa: 9 });
     expect(cs[1].estoque).toEqual({ unidades: 9, dias: 3, chegando: null });
     expect(decidir(cs[1], momentoDe(HOJE, 12)).acao).toBe("pausar");
   });

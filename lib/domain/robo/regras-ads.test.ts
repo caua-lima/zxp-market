@@ -166,6 +166,14 @@ describe("pausar só por estoque acabando", () => {
     for (const margemDireta of [-500, -60, -1]) expect(decidir(c({ margemDireta }), agora).acao).toBe("subir_roas");
   });
 
+  it("nunca diz 0 dias, e lembra do que tem em casa", () => {
+    const d = decidir(c({ estoque: { unidades: 3, dias: 0.4, chegando: null, emCasa: 40 } }), agora);
+    expect(d.porque).toContain("dá para menos de 1 dia (3 un) e não vi nada a caminho");
+    expect(d.avisos).toEqual(["Tem 40 un em casa para mandar ao Full. Avise o Cauã."]);
+    // Já tem envio marcado: não precisa lembrar.
+    expect(decidir(c({ estoque: { unidades: 3, dias: 0.4, chegando: { dia: "2026-03-28", unidades: 40 }, emCasa: 40 } }), agora).avisos).toEqual([]);
+  });
+
   it("estoque zerado: o ML já parou, ninguém mexe", () => {
     expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir" });
   });

@@ -91,7 +91,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
     const chega = canal !== "full" ? null : d.envios
       .map((e) => ({ dia: e.dia, unidades: e.itens.reduce((s, i) => s + (mlbsDoGrupo.has(mlbDe(i.mlb)) ? i.unidades : 0), 0) }))
       .filter((e) => e.unidades > 0).sort((a, b) => a.dia.localeCompare(b.dia))[0] ?? null;
-    return canal === "full" ? { canal, unidades: r.full, dias: r.diasDeCoberturaFull, chegando: chega } : { canal, unidades: r.agencias, dias: r.diasDeCoberturaAgencias, chegando: null };
+    return canal === "full" ? { canal, unidades: r.full, dias: r.diasDeCoberturaFull, chegando: chega, ...(r.agencias > 0 ? { emCasa: r.agencias } : {}) } : { canal, unidades: r.agencias, dias: r.diasDeCoberturaAgencias, chegando: null };
   }
 
   function idadeDe(mlb: string): number | null {
@@ -133,7 +133,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       mudouRoas: mexidas.roas, mudouVerba: mexidas.verba,
       diasDoProduto: idades.length ? Math.max(...idades) : null,
       estoque: maisFolgado && maisCurto ? {
-        unidades: maisFolgado.unidades, dias: maisFolgado.dias, chegando: maisFolgado.chegando,
+        unidades: maisFolgado.unidades, dias: maisFolgado.dias, chegando: maisFolgado.chegando, ...(maisFolgado.emCasa ? { emCasa: maisFolgado.emCasa } : {}),
         ...(maisCurto !== maisFolgado && folga(maisCurto) < Infinity ? { curto: { nome: nomeDe(maisCurto), unidades: maisCurto.unidades, dias: maisCurto.unidades <= 0 ? 0 : maisCurto.dias } } : {}),
       } : null,
     };
