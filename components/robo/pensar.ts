@@ -6,7 +6,7 @@ import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { acharCampanhas, entender, type Entendimento, type SaberConhecido } from "@/lib/domain/robo/entender";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
-import type { FichaDePromocao } from "@/lib/domain/robo/promocoes";
+import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
 import { NAO_SEI, responderCampanha, responderLista, type Resposta } from "@/lib/domain/robo/responder";
@@ -78,7 +78,12 @@ async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer
   dizer(e.todos ? "Lendo as promoções de todos os anúncios. Leva uns 20 segundos…" : "Lendo as promoções no Mercado Livre…");
   const v = new URLSearchParams({ ...(e.produto ? { q: e.produto } : {}), ...(e.canal ? { canal: e.canal } : {}), ...(e.preco != null ? { preco: String(e.preco) } : {}) });
   const r = await pedir<{ texto: string; fichas: FichaDePromocao[] }>(`/api/robo/promocoes?${v}`);
-  return r.ok ? { texto: r.j.texto, promocoes: r.j.fichas } : { texto: r.texto };
+  if (!r.ok) return { texto: r.texto };
+  if (!r.j.fichas.some((f) => f.grupo === "mexer")) return { texto: r.j.texto, promocoes: r.j.fichas };
+  // Antes de dizer "pode entrar", o estoque: a leitura é a mesma do Ads, que costuma já estar na mão.
+  dizer("Conferindo o estoque…");
+  const ads = await lerAds(), fichas = ads ? segurarPorEstoque(r.j.fichas, ads.campanhas, ads.hoje) : r.j.fichas;
+  return { texto: textoDasPromocoes(fichas, e.preco), promocoes: fichas };
 }
 
 async function estoque(pergunta: string): Promise<RespostaDoRobo> {

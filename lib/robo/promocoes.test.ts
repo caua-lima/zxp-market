@@ -3,15 +3,16 @@ import { decidirPromocoes } from "@/lib/domain/robo/promocoes";
 import { bancoDeMemoria } from "@/lib/test/banco-de-memoria";
 
 /** Números e produtos inventados. */
-const pedido = (mlb: string, preco: number, frete: number, i: number) => [`${mlb}-${i}`, { status: "paid", shipping_id: `${mlb}-${i}`, shipping_cost: frete, date_created: "2026-03-10T10:00:00.000-03:00", items: [{ item_id: mlb, quantity: 1, unit_price: preco }] }] as const;
+const pedido = (mlb: string, preco: number, frete: number, i: number) => [`${mlb}-${i}`, { status: "paid", pack_id: `p-${mlb}-${i}`, shipping_id: `${mlb}-${i}`, shipping_cost: frete, date_created: "2026-03-10T10:00:00.000-03:00", items: [{ item_id: mlb, quantity: 1, unit_price: preco }] }] as const;
 const banco = bancoDeMemoria({
   estoque: {
     a: { name: "Caneca Azul", canal: "full", mlbs: ["MLB1", "MLB2"], custoMedio: 10, imposto: "4", ativo: true },
     b: { name: "Caneca Azul Agências", canal: "agencias", mlb: "3", custoMedio: 10, imposto: "4", ativo: true },
     c: { name: "Prato Fundo", mlbs: ["MLB4"], custo: "", imposto: "4", ativo: true },
+    e: { name: "Jarra Agências", canal: "agencias", mlbs: ["MLB5", "MLB6"], custoMedio: 45, imposto: "4", ativo: true },
     d: { name: "Caneca Azul antiga", mlbs: ["MLB9"], custoMedio: 1, ativo: false },
   },
-  ml_orders: Object.fromEntries([1, 2, 3].flatMap((i) => [pedido("MLB1", 20, 2.5, i), pedido("MLB3", 20, 6, i)])),
+  ml_orders: Object.fromEntries([1, 2, 3].flatMap((i) => [pedido("MLB1", 20, 2.5, i), pedido("MLB3", 20, 6, i), pedido("MLB5", 90, 16, i), pedido("MLB6", 76, 9, i)])),
 });
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => banco.db }));
 const token = vi.fn(async () => "T" as string | null);
@@ -23,10 +24,12 @@ const ITENS: Record<string, object> = {
   MLB2: { price: 22, status: "paused", category_id: "C", listing_type_id: "gold_special", shipping: { logistic_type: "fulfillment" } },
   MLB3: { price: 22, status: "active", category_id: "C", listing_type_id: "gold_special", shipping: { logistic_type: "xd_drop_off" } },
   MLB4: { price: 30, status: "active", category_id: "C", listing_type_id: "gold_special", shipping: { logistic_type: "fulfillment" } },
+  MLB5: { price: 90, status: "active", category_id: "C", listing_type_id: "gold_special", shipping: { logistic_type: "xd_drop_off" } },
+  MLB6: { price: 76, status: "active", category_id: "C", listing_type_id: "gold_special", shipping: { logistic_type: "xd_drop_off" } },
 };
 const PROMOCOES: Record<string, unknown> = {
   MLB1: [{ id: "P-1", type: "SMART", name: "Ofertas de março", status: "candidate", price: 19.9, original_price: 22, meli_percentage: 5 }, { type: "PRICE_DISCOUNT", status: "started", price: 21, original_price: 22 }],
-  MLB3: [{ id: "P-2", type: "DEAL", name: "Semana da casa", status: "candidate", price: 18, original_price: 22 }], MLB4: [],
+  MLB3: [{ id: "P-2", type: "DEAL", name: "Semana da casa", status: "candidate", price: 18, original_price: 22 }], MLB4: [], MLB5: [], MLB6: [],
 };
 const urls: string[] = [], fetchML = vi.fn();
 vi.mock("@/lib/ml/fetch-ml", () => ({ fetchML: (...a: unknown[]) => fetchML(...a) }));
@@ -57,7 +60,9 @@ describe("as promoções de um produto", () => {
     expect(ag).toMatchObject({ mlb: "MLB3", nome: "Caneca Azul Agências" });
     // Fora da faixa dos pedidos (R$ 20) o frete vem da tabela do ML e é estimativa.
     expect(ag.promocoes[0].conta).toMatchObject({ preco: 18, certa: false });
-    expect(ag.menorPreco).toBeCloseTo(22.3, 5);
+    expect(ag.valem).toEqual([{ de: 22.3, ate: null }]);
+    // A de R$ 19 para cima vale; abaixo de R$ 19 o envio da tabela (R$ 7) come a margem.
+    expect(full.valem).toEqual([{ de: 19, ate: null }]);
   });
   it("um canal só", async () => { expect((await ler("caneca azul", { canal: "agencias" })).map((a) => a.mlb)).toEqual(["MLB3"]); });
   it("preço igual ao de uma oferta leva a ajuda do ML junto", async () => {
@@ -67,13 +72,19 @@ describe("as promoções de um produto", () => {
     expect(outro.promocaoPerguntada).toBeUndefined();
     expect(outro.perguntado!.recebe).toBe(14.27);
   });
+  it("na faixa em que ele nunca vendeu, vale a venda do anúncio irmão, que vai na mesma caixa", async () => {
+    const irmaos = await ler("jarra", { preco: 90 });
+    expect(irmaos.map((a) => [a.mlb, a.perguntado!.partes.envio, a.perguntado!.certa])).toEqual([["MLB5", 16, true], ["MLB6", 16, true]]);
+    // Abaixo de R$ 79 o envio cai de R$ 16 para R$ 9: os dois lados da virada valem.
+    expect(irmaos[0].valem).toEqual([{ de: 84.7, ate: null }, { de: 75, ate: 78.9 }]);
+  });
   it("sem custo cadastrado não inventa margem", async () => {
     const f = decidirPromocoes(await ler("prato fundo"));
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ grupo: "conferir", titulo: "Falta o custo do produto" });
   });
   it("todos os anúncios, e de novo sem perguntar o que não muda", async () => {
-    expect((await ler("")).map((a) => a.mlb)).toEqual(["MLB1", "MLB3", "MLB4"]);
+    expect((await ler("")).map((a) => a.mlb)).toEqual(["MLB1", "MLB3", "MLB4", "MLB5", "MLB6"]);
     const antes = urls.length;
     await ler("");
     expect(urls.slice(antes)).toEqual(["/items/bulk"]);

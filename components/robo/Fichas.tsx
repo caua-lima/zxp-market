@@ -55,12 +55,12 @@ function Contas({ contas }: { contas: NonNullable<FichaDePromocao["contas"]> }) 
           {c.conta ? <>
             {linha("Preço", fmtBRL(c.conta.preco))}
             {linha("Tarifa do ML", `− ${fmtBRL(c.conta.partes.tarifa)}`)}
-            {linha(c.conta.certa ? "Envio" : "Envio (estimado)", `− ${fmtBRL(c.conta.partes.envio)}`)}
+            {linha(c.conta.certa ? "Envio (das suas vendas)" : "Envio (tabela do ML)", `− ${fmtBRL(c.conta.partes.envio)}`)}
             {linha("Você recebe", fmtBRL(c.conta.recebe), true)}
             {linha("Custo do produto", `− ${fmtBRL(c.conta.partes.custo)}`)}
             {linha("Imposto", `− ${fmtBRL(c.conta.partes.imposto)}`)}
             {linha(c.conta.lucro < 0 ? "Você perde" : "Sobra", `${fmtBRL(Math.abs(c.conta.lucro))} (${pctBR(c.conta.margem)})`, true)}
-          </> : <span className={s.regra}>Quem escolhe o preço é a loja.</span>}
+          </> : <span className={s.regra}>{c.aberta ? "Quem escolhe o preço é a loja." : "Não deu para fazer a conta agora."}</span>}
         </div>
       ))}
     </details>

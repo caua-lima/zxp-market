@@ -5,7 +5,7 @@
  */
 import { fmtBRL } from "../calc";
 import type { FichaDoRobo } from "./ficha";
-import { diaCurto, margemVisivel, pctBR } from "./regras-ads";
+import { acabandoSemReposicao, diaCurto, margemVisivel, pctBR, type CampanhaDoRobo } from "./regras-ads";
 
 export const MARGEM_DA_PROMOCAO = 10;
 /** Perto demais dos 10% para afirmar quando o frete é estimado. */
@@ -43,15 +43,22 @@ export type ContaDaPromocao = {
   partes: { tarifa: number; envio: number; custo: number; imposto: number };
 };
 
+/** Uma faixa de preços. `ate` null = daí para cima. */
+export type FaixaDePreco = { de: number; ate: number | null };
+
 export type AnuncioNaPromocao = {
   mlb: string;
   nome: string;
+  /** O nome do produto no Estoque, sem o canal: liga com a campanha de Ads dele. */
+  produto: string;
   canal: "full" | "agencias" | null;
   precoAtual: number;
   hoje: ContaDaPromocao | null;
-  /** O menor preço que deixa 10%, sem ajuda do ML. null = nenhum preço chega lá, ou falta custo. */
-  menorPreco: number | null;
+  /** Os preços que deixam 10%, sem ajuda do ML, do mais alto para o mais baixo. Vazio = nenhum chega lá, ou não deu para calcular. */
+  valem: FaixaDePreco[];
   semCusto: boolean;
+  /** O dono está vendendo barato de propósito, e por quê ("queima de preço e estoque"). */
+  queima?: string;
   /** O ML não respondeu as promoções dele. */
   semLeitura?: boolean;
   promocoes: (PromocaoLida & { conta: ContaDaPromocao | null })[];
@@ -62,7 +69,7 @@ export type AnuncioNaPromocao = {
 };
 
 /** A ficha do anúncio e as contas que a pessoa pode abrir. */
-export type FichaDePromocao = FichaDoRobo & { contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null }[] };
+export type FichaDePromocao = FichaDoRobo & { produto: string; canal: AnuncioNaPromocao["canal"]; contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null; /** Sem conta: a loja escolhe o preço (e não falha de leitura). */ aberta?: boolean }[] };
 export type Veredicto = "pode" | "nao" | "limite";
 
 const NOMES: Record<string, string> = {
@@ -100,18 +107,20 @@ export function contaNoPreco(preco: number, c: CustosNoPreco, ajudaDoML = 0): Co
 }
 
 /**
- * O menor preço que deixa a margem pedida, de 10 em 10 centavos. Desce a partir do mais
- * alto e para na primeira falha: o frete muda por faixa de preço, então um preço menor
- * "que dá certo" abaixo de um que não dá seria armadilha.
+ * Os preços que deixam a margem pedida, de 10 em 10 centavos, do mais alto para o mais
+ * baixo. Quase sempre é um pedaço só ("de R$ 18,50 para cima"), mas o envio pula na virada
+ * de faixa: às vezes R$ 80 não dá e R$ 78,90 dá, e dizer só um dos dois seria errado.
  */
-export function menorPrecoQueDeixa(minima: number, de: number, custosEm: (preco: number) => CustosNoPreco): number | null {
-  let achado: number | null = null;
-  for (let decimos = Math.ceil(de * 10); decimos > 0; decimos--) {
-    const preco = decimos / 10, c = contaNoPreco(preco, custosEm(preco));
-    if (!c || margemVisivel(c.margem) < minima) break;
-    achado = preco;
+export function faixasQueDeixam(minima: number, piso: number, topo: number, custosEm: (preco: number) => CustosNoPreco | null): FaixaDePreco[] {
+  const faixas: FaixaDePreco[] = [], comeco = Math.ceil(topo * 10);
+  let aberta: FaixaDePreco | null = null;
+  for (let decimos = comeco; decimos / 10 > piso; decimos--) {
+    const preco = decimos / 10, custos = custosEm(preco), c = custos && contaNoPreco(preco, custos);
+    if (!c || margemVisivel(c.margem) < minima) { aberta = null; continue; }
+    if (aberta) aberta.de = preco;
+    else faixas.push((aberta = { de: preco, ate: decimos === comeco ? null : preco }));
   }
-  return achado;
+  return faixas;
 }
 
 /** "pode", "nao" ou "limite" (perto demais dos 10% com frete estimado). */
@@ -123,16 +132,26 @@ export function veredictoDaMargem(c: ContaDaPromocao, minima = MARGEM_DA_PROMOCA
 
 const sobra = (c: ContaDaPromocao) => `${c.lucro < 0 ? `você perde ${fmtBRL(-c.lucro)}` : c.lucro >= 1 && c.lucro < 2 ? `sobra ${fmtBRL(c.lucro)}` : `sobram ${fmtBRL(c.lucro)}`} por venda, ${pctBR(c.margem)} de margem`;
 const recebendo = (c: ContaDaPromocao) => `A ${fmtBRL(c.preco)} você recebe ${fmtBRL(c.recebe)} e ${sobra(c)}.`;
+/** " O menor preço que deixa 10% é R$ 18,50.", ou os dois pedaços quando o envio muda no meio. */
+function quaisValem(f: readonly FaixaDePreco[]): string {
+  if (!f.length) return "";
+  const [alta, baixa] = f;
+  if (!baixa && alta.ate == null) return ` O menor preço que deixa ${MARGEM_DA_PROMOCAO}% é ${fmtBRL(alta.de)}.`;
+  const texto = (x: FaixaDePreco) => (x.ate == null ? `de ${fmtBRL(x.de)} para cima` : `de ${fmtBRL(x.de)} a ${fmtBRL(x.ate)}`);
+  return ` Deixam ${MARGEM_DA_PROMOCAO}% os preços ${texto(alta)}${baixa ? `, ou ${texto(baixa)}, em que o envio é mais barato` : ""}.`;
+}
 const REGRA = `Só entra em promoção que deixa pelo menos ${MARGEM_DA_PROMOCAO}%. Cupom fica fora da conta.`;
 const CONFERIR = "Confira a marca da extensão nessa promoção, na aba de promoções do Mercado Livre, antes de entrar: lá aparece a margem exata.";
 const ate = (p: PromocaoLida) => (p.fim ? ` até ${diaCurto(p.fim)}` : "");
 
+const daFicha = (a: AnuncioNaPromocao) => ({ id: a.mlb, nome: a.nome, produto: a.produto, canal: a.canal, regra: REGRA, avisos: [] as string[] });
+
 /** A pessoa disse o preço: entra ou não entra. */
 function doPreco(a: AnuncioNaPromocao, c: ContaDaPromocao): FichaDePromocao {
-  const v = veredictoDaMargem(c), base = { id: a.mlb, nome: a.nome, regra: REGRA, avisos: [] as string[] }, em = a.promocaoPerguntada ? `É a "${a.promocaoPerguntada}". ` : "";
-  const minimo = a.menorPreco != null ? ` O menor preço que deixa ${MARGEM_DA_PROMOCAO}% é ${fmtBRL(a.menorPreco)}.` : " Com o custo de hoje, nenhum preço chega lá.";
-  if (v === "limite") return { ...base, grupo: "conferir", titulo: `No limite: ${pctBR(c.margem)}`, porque: `${em}${recebendo(c)} O frete aqui é estimado, porque não teve venda perto deste preço.`, avisos: [CONFERIR] };
-  return v === "pode" ? { ...base, grupo: "mexer", titulo: `Pode entrar a ${fmtBRL(c.preco)}`, porque: `${em}${recebendo(c)}` } : { ...base, grupo: "deixar", titulo: `Não entre a ${fmtBRL(c.preco)}`, porque: `${em}${recebendo(c)}${minimo}` };
+  const v = veredictoDaMargem(c), base = daFicha(a), em = a.promocaoPerguntada ? `É a "${a.promocaoPerguntada}". ` : "";
+  if (v === "limite") return { ...base, grupo: "conferir", titulo: `No limite: ${pctBR(c.margem)}`, porque: `${em}${recebendo(c)} O envio aqui é o da tabela do Mercado Livre, porque ainda não teve venda nesta faixa de preço.`, avisos: [CONFERIR] };
+  if (v === "pode") return { ...base, grupo: "mexer", titulo: `Pode entrar a ${fmtBRL(c.preco)}`, porque: `${em}${recebendo(c)}` };
+  return { ...base, grupo: "deixar", titulo: `Não entre a ${fmtBRL(c.preco)}`, porque: `${em}${recebendo(c)}${quaisValem(a.valem)}`, avisos: a.queima ? [`Este produto está em ${a.queima}: se a ideia é vender barato, quem decide é o Cauã.`] : [] };
 }
 
 type ComConta = PromocaoLida & { conta: ContaDaPromocao };
@@ -140,12 +159,17 @@ const temConta = (p: AnuncioNaPromocao["promocoes"][number]): p is ComConta => p
 
 /** Sem preço: olha o que está ativo e o que o ML oferece, e diz o que fazer. */
 function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
-  const base = { id: a.mlb, nome: a.nome, regra: REGRA, avisos: [] as string[] };
+  const base = daFicha(a);
   const ativas = a.promocoes.filter((p) => p.situacao === "ativa").filter(temConta).sort((x, y) => x.conta.preco - y.conta.preco), ativa = ativas[0];
   const ofertas = a.promocoes.filter((p) => p.situacao === "oferecida").filter(temConta).sort((x, y) => y.conta.lucro - x.conta.lucro);
   const boas = ofertas.filter((p) => veredictoDaMargem(p.conta) === "pode"), melhor = boas[0];
   // As que deixam a loja escolher o preço: servem se o ML aceita um preço que deixe 10%.
-  const abertas = a.promocoes.filter((p) => p.situacao === "oferecida" && p.preco == null && a.menorPreco != null && (p.maximo == null || p.maximo >= a.menorPreco));
+  const abertas = a.promocoes.filter((p) => p.situacao === "oferecida" && p.preco == null).flatMap((p) => {
+    const f = a.valem.map((x) => ({ de: Math.max(x.de, p.minimo ?? 0), ate: Math.min(x.ate ?? Infinity, p.maximo ?? Infinity) })).find((x) => x.de <= x.ate);
+    return f ? [{ nome: p.nome, ...f }] : [];
+  });
+  // Tem preço e não deu para fazer a conta: dizer "não vale" seria chute.
+  const semConta = a.promocoes.filter((p) => p.preco != null && !p.conta && p.situacao !== "programada");
 
   if (ativa && veredictoDaMargem(ativa.conta) !== "nao") {
     const troca = boas.find((p) => p.conta.lucro - ativa.conta.lucro >= 0.05 && Math.abs(p.conta.preco - ativa.conta.preco) / ativa.conta.preco <= PRECO_PARECIDO);
@@ -154,22 +178,24 @@ function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
     }
     return { ...base, grupo: "deixar", titulo: "Já está numa promoção boa", porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}` };
   }
+  if (ativa && a.queima) return { ...base, grupo: "deixar", titulo: `Está abaixo de ${MARGEM_DA_PROMOCAO}% de propósito`, porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}`, regra: `Este produto está em ${a.queima}, por decisão do Cauã. Deixe como está.` };
   if (ativa) {
     return {
-      ...base, grupo: "conferir", titulo: `A promoção ativa deixa menos de ${MARGEM_DA_PROMOCAO}%`,
-      porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}${a.menorPreco != null ? ` Para voltar aos ${MARGEM_DA_PROMOCAO}%, o preço tem que ser ${fmtBRL(a.menorPreco)} ou mais.` : ""}`,
+      ...base, grupo: "conferir", titulo: `A promoção ativa deixa menos de ${MARGEM_DA_PROMOCAO}%`, porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}${quaisValem(a.valem)}`,
       avisos: ["Fale com o Cauã antes de sair dela: ele pode estar queimando este estoque."],
     };
   }
+  if (semConta.length && !melhor) return { ...base, grupo: "conferir", titulo: "Não consegui fazer a conta", porque: `O Mercado Livre não informou a tarifa ou o envio de "${semConta[0].nome}" agora. Pergunte de novo em um minuto.`, regra: "" };
   if (melhor) {
     return { ...base, grupo: "mexer", titulo: `Pode entrar em "${melhor.nome}"`, porque: `${recebendo(melhor.conta)}${melhor.ajudaDoML ? ` O Mercado Livre paga ${fmtBRL(melhor.ajudaDoML)} do desconto.` : ""}${boas.length > 1 ? ` Das ${ofertas.length} ofertas, é a que deixa mais.` : ""}` };
   }
   if (abertas.length) {
-    return { ...base, grupo: "mexer", titulo: `Pode entrar com ${fmtBRL(a.menorPreco!)} ou mais`, porque: `Em "${abertas[0].nome}" é a loja que escolhe o preço${abertas[0].maximo != null ? `, até ${fmtBRL(abertas[0].maximo)}` : ""}. Abaixo de ${fmtBRL(a.menorPreco!)} sobra menos de ${MARGEM_DA_PROMOCAO}%.` };
+    const [x] = abertas;
+    return { ...base, grupo: "mexer", titulo: `Pode entrar ${x.ate === Infinity ? `com ${fmtBRL(x.de)} ou mais` : `de ${fmtBRL(x.de)} a ${fmtBRL(x.ate)}`}`, porque: `Em "${x.nome}" é a loja que escolhe o preço.${quaisValem(a.valem)}` };
   }
   const duvida = ofertas.find((p) => veredictoDaMargem(p.conta) === "limite");
-  if (duvida) return { ...base, grupo: "conferir", titulo: `"${duvida.nome}" está no limite: ${pctBR(duvida.conta.margem)}`, porque: `${recebendo(duvida.conta)} O frete aqui é estimado.`, avisos: [CONFERIR] };
-  if (ofertas.length) return { ...base, grupo: "deixar", titulo: ofertas.length === 1 ? "Não entre na que o ML oferece" : `Não entre em nenhuma das ${ofertas.length} que o ML oferece`, porque: `A melhor é "${ofertas[0].nome}". ${recebendo(ofertas[0].conta)}${a.menorPreco != null ? ` O menor preço que deixa ${MARGEM_DA_PROMOCAO}% é ${fmtBRL(a.menorPreco)}.` : ""}` };
+  if (duvida) return { ...base, grupo: "conferir", titulo: `"${duvida.nome}" está no limite: ${pctBR(duvida.conta.margem)}`, porque: `${recebendo(duvida.conta)} O envio aqui é o da tabela do Mercado Livre, porque ainda não teve venda nesta faixa de preço.`, avisos: [CONFERIR] };
+  if (ofertas.length) return { ...base, grupo: "deixar", titulo: ofertas.length === 1 ? "Não entre na que o ML oferece" : `Não entre em nenhuma das ${ofertas.length} que o ML oferece`, porque: `A melhor é "${ofertas[0].nome}". ${recebendo(ofertas[0].conta)}${quaisValem(a.valem)}` };
   return { ...base, grupo: "deixar", titulo: "O ML não oferece promoção com preço para ele agora", porque: a.hoje ? `Hoje ele está a ${fmtBRL(a.precoAtual)}, e ${sobra(a.hoje)}.` : `Hoje ele está a ${fmtBRL(a.precoAtual)}.` };
 }
 
@@ -181,13 +207,13 @@ function contasDe(a: AnuncioNaPromocao): FichaDePromocao["contas"] {
   return [
     ...(a.perguntado ? [linha(a.promocaoPerguntada ?? "O preço que você perguntou", "perguntada", a.perguntado)] : []),
     ...a.promocoes.filter((p) => !(a.promocaoPerguntada && p.nome === a.promocaoPerguntada && p.conta?.preco === a.perguntado?.preco))
-      .map((p) => linha(p.nome, p.situacao, p.conta)).sort((x, y) => (y.conta?.lucro ?? -Infinity) - (x.conta?.lucro ?? -Infinity)),
+      .map((p) => ({ ...linha(p.nome, p.situacao, p.conta), ...(p.preco == null ? { aberta: true } : {}) })).sort((x, y) => (y.conta?.lucro ?? -Infinity) - (x.conta?.lucro ?? -Infinity)),
   ];
 }
 
 export function decidirPromocoes(anuncios: readonly AnuncioNaPromocao[]): FichaDePromocao[] {
   const fichas = anuncios.map((a): FichaDePromocao => {
-    const fora = (titulo: string, porque: string, regra: string): FichaDePromocao => ({ id: a.mlb, nome: a.nome, grupo: "conferir", titulo, porque, regra, avisos: [] });
+    const fora = (titulo: string, porque: string, regra: string): FichaDePromocao => ({ ...daFicha(a), grupo: "conferir", titulo, porque, regra });
     if (a.semCusto) return fora("Falta o custo do produto", "Sem o custo cadastrado no Estoque não dá para saber a margem de nenhuma promoção.", "Cadastre o custo antes de entrar. Se não souber qual é, fale com o Cauã.");
     if (a.semLeitura && !a.perguntado) return fora("O Mercado Livre não respondeu as promoções dele", "Pergunte de novo em um minuto.", "");
     return { ...(a.perguntado ? doPreco(a, a.perguntado) : doAnuncio(a)), contas: contasDe(a) };
@@ -195,6 +221,18 @@ export function decidirPromocoes(anuncios: readonly AnuncioNaPromocao[]): FichaD
   // Dois anúncios do mesmo produto com a mesma resposta: uma ficha basta. Com respostas diferentes, o número diz qual é qual.
   const vistas = new Set<string>(), unicas = fichas.filter((f) => { const k = `${f.nome}|${f.titulo}|${f.porque}`; return vistas.has(k) ? false : (vistas.add(k), true); });
   return unicas.map((f) => (unicas.filter((x) => x.nome === f.nome).length > 1 ? { ...f, nome: `${f.nome} (anúncio #${f.id.replace(/^MLB/, "")})` } : f)).sort((x, y) => ORDEM[x.grupo] - ORDEM[y.grupo]);
+}
+
+/**
+ * Promoção vende mais rápido. Com o estoque acabando e nada chegando a tempo, "pode
+ * entrar" vira conversa com o dono: a régua é a mesma que manda pausar o Ads.
+ */
+export function segurarPorEstoque(fichas: readonly FichaDePromocao[], campanhas: readonly CampanhaDoRobo[], hoje: string): FichaDePromocao[] {
+  return fichas.map((f) => {
+    const c = f.grupo === "mexer" ? campanhas.find((x) => x.canal === f.canal && x.estoque && x.produtos.length === 1 && x.produtos[0] === f.produto) : undefined;
+    const acabando = c?.estoque && acabandoSemReposicao(c.estoque, c.canal, hoje);
+    return acabando ? { ...f, grupo: "conferir" as const, titulo: "A conta fecha, mas o estoque está acabando", avisos: [...f.avisos, `${acabando} Promoção vende mais rápido: fale com o Cauã antes de entrar.`] } : f;
+  }).sort((x, y) => ORDEM[x.grupo] - ORDEM[y.grupo]);
 }
 
 export function textoDasPromocoes(fichas: readonly FichaDePromocao[], preco: number | null): string {

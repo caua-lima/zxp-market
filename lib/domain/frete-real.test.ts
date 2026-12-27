@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freteNoPreco, freteRealPorAnuncio, juntarPontos, pontosDeFrete, type PedidoParaFrete } from "./frete-real";
+import { faixaDoEnvio, freteNoPreco, freteRealPorAnuncio, pontosDeFrete, type PedidoParaFrete } from "./frete-real";
 
 const ped = (mlb: string, frete: number | null, extra: Partial<PedidoParaFrete> = {}, i = Math.random()): PedidoParaFrete => ({
   status: "paid", pack_id: null, shipping_id: `s${i}`, shipping_cost: frete,
@@ -20,13 +20,17 @@ describe("frete real por anúncio", () => {
     const base = [ped("MLB1", 9), ped("MLB1", 9), ped("MLB1", 9)];
     const sujos = [
       ped("MLB1", 1, { status: "cancelled" }),
-      ped("MLB1", 1, { pack_id: "123" }),
+      ped("MLB1", 1, { pack_id: "123" }), ped("MLB2", 1, { pack_id: "123" }),
       ped("MLB1", 1, { shipping_id: "dividido" }), ped("MLB2", 1, { shipping_id: "dividido" }),
       ped("MLB1", 1, { items: [{ item_id: "MLB1", quantity: 2 }] }),
       ped("MLB1", 1, { items: [{ item_id: "MLB1", quantity: 1 }, { item_id: "MLB3", quantity: 1 }] }),
       ped("MLB1", null),
     ];
     expect(freteRealPorAnuncio([...base, ...sujos]).MLB1).toEqual({ frete: 9, pedidos: 3 });
+  });
+
+  it("número de pacote com um pedido só dentro é venda limpa: no Full o ML põe em todas", () => {
+    expect(freteRealPorAnuncio([1, 2, 3].map((i) => ped("MLB1", 2.4, { pack_id: `p${i}` }))).MLB1).toEqual({ frete: 2.4, pedidos: 3 });
   });
 
   it("frete zero (comprador pagou tudo) é dado de verdade", () => {
@@ -44,21 +48,25 @@ describe("frete real por anúncio", () => {
 
 describe("frete para um preço de promoção", () => {
   const venda = (preco: number, frete: number) => ped("MLB1", frete, { items: [{ item_id: "MLB1", quantity: 1, unit_price: preco }] });
-  const pontos = pontosDeFrete([venda(19, 6.85), venda(19, 6.85), venda(19.5, 6.85), venda(14.45, 5.65), venda(14.9, 5.65)]).MLB1;
-  it("usa as vendas com preço parecido, porque o frete muda com o preço", () => {
-    expect(pontos).toContainEqual([19, 6.85, 2]);
-    expect(freteNoPreco(pontos, 19.2)).toEqual({ frete: 6.85, real: true });
-    expect(freteNoPreco(pontos, 14.5)).toEqual({ frete: 5.65, real: true });
+  it("junta as vendas do dia por preço e frete", () => {
+    expect(pontosDeFrete([venda(19, 6.85), venda(19, 6.85), venda(14.45, 5.65)]).MLB1).toEqual([[19, 6.85, 2], [14.45, 5.65, 1]]);
   });
-  it("junta os dias sem perder a contagem", () => {
-    expect(juntarPontos([[[19, 6.85, 2]], undefined, [[19, 6.85, 1], [14, 5.65, 1]]])).toEqual([[19, 6.85, 3], [14, 5.65, 1]]);
+  it("o envio é um só dentro da faixa e pula na virada", () => {
+    expect([18.9, 19, 28.99, 29, 78.97, 79, 250].map(faixaDoEnvio)).toEqual([0, 1, 1, 2, 3, 4, 8]);
+    const pontos: [number, number, number, string][] = [[76.6, 9.15, 9, "2026-03-10"], [89.9, 16.45, 2, "2026-03-12"]];
+    expect(freteNoPreco(pontos, 78.9)).toBe(9.15);
+    expect(freteNoPreco(pontos, 79)).toBe(16.45);
+    // Nunca vendeu nesta faixa: não chuta pelo preço mais próximo.
+    expect(freteNoPreco(pontos, 48)).toBeNull();
   });
-  it("longe das vendas, vale o preço mais próximo", () => {
-    expect(freteNoPreco([[19, 6.85, 30], [12, 5.65, 3]], 9)).toEqual({ frete: 5.65, real: false });
+  it("vale o envio de agora, e não o de quando o pacote media outra coisa", () => {
+    const pontos: [number, number, number, string][] = [[20.4, 3, 20, "2026-03-05"], [20.9, 1.8, 2, "2026-03-15"]];
+    expect(freteNoPreco(pontos, 20.9)).toBe(1.8);
+    // Uma venda diferente sozinha ainda não muda a conta.
+    expect(freteNoPreco([[20.4, 3, 20, "2026-03-05"], [20.9, 1.8, 1, "2026-03-15"]], 20.9)).toBe(3);
   });
-  it("sem venda perto, é estimativa; com menos de 3 vendas no total, não sabe", () => {
-    expect(freteNoPreco(pontos, 30)).toEqual({ frete: 6.85, real: false });
-    expect(freteNoPreco([[19, 6.85, 2]], 40)).toBeNull();
+  it("uma venda só não prova nada", () => {
+    expect(freteNoPreco([[20, 3, 1, "2026-03-05"]], 20)).toBeNull();
     expect(freteNoPreco([], 19)).toBeNull();
   });
 });

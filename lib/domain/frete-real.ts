@@ -41,20 +41,20 @@ function mediana(valores: number[]): number {
   return Math.round(x * 100) / 100;
 }
 
-/** Os pedidos "limpos" (um anúncio, uma unidade, fora de pacote, envio só dele) → MLB e frete. */
+/** Os pedidos "limpos" (um anúncio, uma unidade, sozinho no pacote e no envio) → MLB e frete. */
 function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; frete: number; preco: number }[] {
-  // Envio usado por mais de um pedido = compra dividida: o frete é de todos.
+  /**
+   * Envio ou pacote usado por mais de um pedido = compra dividida: o frete é de todos.
+   * Ter número de pacote não basta para sair: no Full o ML dá um até para a compra de um
+   * item só, e tirar todos deixava o Full inteiro sem frete medido (27/12/2026).
+   */
   const usos = new Map<string, number>();
-  for (const p of pedidos) {
-    const s = String(p.shipping_id ?? "").trim();
-    if (s) usos.set(s, (usos.get(s) ?? 0) + 1);
-  }
+  const chaves = (p: PedidoParaFrete) => [["s", p.shipping_id], ["p", p.pack_id]].flatMap(([tipo, v]) => { const id = String(v ?? "").trim(); return id ? [`${tipo}:${id}`] : []; });
+  for (const p of pedidos) for (const k of chaves(p)) usos.set(k, (usos.get(k) ?? 0) + 1);
   const out: { mlb: string; frete: number; preco: number }[] = [];
   for (const p of pedidos) {
     if (ehStatusNaoVenda(p.status)) continue;
-    if (p.pack_id) continue;
-    const envio = String(p.shipping_id ?? "").trim();
-    if (envio && (usos.get(envio) ?? 0) > 1) continue;
+    if (chaves(p).some((k) => (usos.get(k) ?? 0) > 1)) continue;
     if (p.shipping_cost == null || p.shipping_cost === "") continue;
     const frete = Number(p.shipping_cost);
     if (!Number.isFinite(frete) || frete < 0) continue;
@@ -101,8 +101,8 @@ export function freteRealPorAnuncio(
   return out;
 }
 
-/** Um preço em que já se vendeu, o frete pago nele e quantas vezes. */
-export type PontoDeFrete = [preco: number, frete: number, vezes: number];
+/** Um preço em que já se vendeu, o frete pago nele, quantas vezes e em que dia. */
+export type PontoDeFrete = [preco: number, frete: number, vezes: number, dia?: string];
 
 /** O frete pago em cada preço, por anúncio: numa promoção, o frete muda junto com o preço. */
 export function pontosDeFrete(pedidos: readonly PedidoParaFrete[]): Record<string, PontoDeFrete[]> {
@@ -117,24 +117,24 @@ export function pontosDeFrete(pedidos: readonly PedidoParaFrete[]): Record<strin
 }
 
 /**
- * O frete para vender a este preço. `real` quando saiu de pelo menos 2 vendas com preço
- * parecido (6%, ou R$ 1 no item barato); senão vem das 3 vendas de preço mais próximo, e
- * é estimativa.
+ * Onde o envio muda de valor. O Mercado Livre cobra por faixa de preço: dentro dela o
+ * envio de um anúncio não muda, e na virada ele pula (a R$ 78,90 é um, a R$ 79 é outro
+ * bem maior). Conferido nos pedidos de dezembro/2026.
  */
-export function freteNoPreco(pontos: readonly PontoDeFrete[], preco: number): { frete: number; real: boolean } | null {
-  const abrir = (l: readonly PontoDeFrete[]) => l.flatMap(([, f, n]) => Array.from({ length: n }, () => f));
-  const perto = abrir(pontos.filter(([p]) => Math.abs(p - preco) <= Math.max(preco * 0.06, 1)));
-  if (perto.length >= 2) return { frete: mediana(perto), real: true };
-  const proximos = abrir([...pontos].sort((a, b) => Math.abs(a[0] - preco) - Math.abs(b[0] - preco)));
-  return proximos.length >= 3 ? { frete: mediana(proximos.slice(0, 3)), real: false } : null;
-}
+export const FAIXAS_DO_ENVIO: readonly number[] = [19, 29, 49, 79, 100, 120, 150, 200];
+/** O número da faixa deste preço: 0 é a mais barata. */
+export const faixaDoEnvio = (preco: number) => FAIXAS_DO_ENVIO.filter((f) => preco >= f).length;
 
-/** Junta os pontos de vários dias (ou de vários anúncios do mesmo produto). */
-export function juntarPontos(listas: readonly (readonly PontoDeFrete[] | undefined)[]): PontoDeFrete[] {
-  const m = new Map<string, PontoDeFrete>();
-  for (const [preco, frete, n] of listas.flatMap((l) => l ?? [])) {
-    const k = `${preco}|${frete}`;
-    m.set(k, [preco, frete, (m.get(k)?.[2] ?? 0) + n]);
-  }
-  return [...m.values()];
+/** Quantas vendas olhar para trás: o ML às vezes mede o pacote de novo, e o envio antigo deixa de valer. */
+const VENDAS_RECENTES = 5;
+
+/**
+ * O frete para vender a este preço, pelas vendas mais recentes da mesma faixa: o último
+ * valor que se repetiu. null = não vendeu o bastante nessa faixa para afirmar.
+ */
+export function freteNoPreco(pontos: readonly PontoDeFrete[], preco: number): number | null {
+  const faixa = faixaDoEnvio(preco);
+  const ultimas = pontos.filter(([p]) => faixaDoEnvio(p) === faixa).sort((a, b) => (b[3] ?? "").localeCompare(a[3] ?? ""))
+    .flatMap(([, f, n]) => Array.from({ length: n }, () => f)).slice(0, VENDAS_RECENTES);
+  return ultimas.find((f) => ultimas.filter((x) => x === f).length >= 2) ?? null;
 }
