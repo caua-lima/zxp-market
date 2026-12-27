@@ -8,7 +8,7 @@
 import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
 
 export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "geral";
-export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[] };
+export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[]; /** Explica uma palavra: só responde "o que é…" e "qual a diferença…". */ definicao?: true };
 export type MetasDoRobo = { liquida: number; bruta: number };
 
 const pc = (fracao: number) => `${Math.round(fracao * 100)}%`;
@@ -17,7 +17,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
   return [
     {
       id: "o-que-olhar", assunto: "ads", pergunta: "Que número eu olho no Ads?",
-      termos: ["que numero", "qual numero", "o que olhar", "qual margem", "margem direta", "venda direta", "como analisar", "como analiso", "olho primeiro", "margem do anuncio inteiro", "analisar"],
+      termos: ["que numero", "qual numero", "o que olhar", "qual margem olho", "margem direta", "venda direta", "como analisar", "como analiso", "margem do anuncio inteiro", "analisar"],
       resposta: `A margem da venda direta da publicidade nos últimos ${r.dias} dias, contando hoje. Venda direta é a de quem clicou no anúncio e comprou aquele produto.\n\nA margem do anúncio inteiro não entra na decisão: ela esconde a campanha que não se paga.`,
     },
     {
@@ -47,12 +47,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
-      termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "aprendendo", "aprendizado", "de novo"],
+      termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "aprendendo", "aprendizado", "mexer de novo", "mexo de novo"],
       resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção é o corte de verba: com margem ruim e gasto perto do limite, dá para cortar a verba antes disso.`,
     },
     {
       id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
-      termos: ["nao vendeu", "nao vende", "sem venda", "nenhuma venda", "gastou e nao", "zero venda", "so gasta", "nao vendeu nada"],
+      termos: ["nao vendeu", "nao vende", "sem venda", "sem vender", "nenhuma venda", "gastou e nao", "zero venda", "so gasta", "nao vendeu nada"],
       resposta: `Compara o gasto dos ${r.dias} dias com o que 1 venda desse produto deixa antes do Ads.\n\n• O gasto passou disso: sobe o ROAS em ${roasBR(r.subida.prejuizo)}.\n• Ainda não passou: espera, uma venda ainda paga o que foi gasto.`,
     },
     {
@@ -67,7 +67,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "vendas-de-ontem", assunto: "ads", pergunta: "As vendas de ontem ainda não entraram. Posso mexer?",
-      termos: ["vendas de ontem", "ontem nao entrou", "ainda nao entrou", "faltando ontem", "sem as vendas de ontem", "consolidar"],
+      termos: ["ontem nao entrou", "ontem nao entraram", "ainda nao entrou", "ainda nao entraram", "faltando ontem", "faltam vendas ontem", "sem as vendas de ontem", "consolidar"],
       resposta: "Se a margem está ruim, ainda não. O gasto de ontem já está na conta e a venda não, então ela parece pior do que é. Olhe de novo mais tarde, no mesmo dia.",
     },
     {
@@ -82,17 +82,47 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     },
     {
       id: "metas-de-margem", assunto: "margem", pergunta: "Qual margem é boa?",
-      termos: ["qual margem", "margem boa", "meta de margem", "margem minima", "margem bruta", "margem liquida", "diferenca margem", "margem ideal"],
+      termos: ["qual margem boa", "margem boa", "meta de margem", "margem minima", "margem bruta", "margem liquida", "diferenca margem", "margem ideal"],
       resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.`,
     },
     {
+      id: "margem-do-mes", assunto: "margem", pergunta: "Onde eu vejo a margem do mês?",
+      termos: ["margem do mes", "lucro do mes", "resultado do mes", "margem da semana", "vendas do mes"],
+      resposta: "No Dashboard: escolha o período no alto da tela.\n\nEu explico um dia de cada vez. Pergunte de hoje, de ontem ou de uma data, como 12/03.",
+    },
+    {
+      id: "roas-ideal", assunto: "ads", pergunta: "Qual é o ROAS ideal?",
+      termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "qual roas", "melhor roas"],
+      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar`,
+    },
+    {
+      id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",
+      termos: ["roas", "roas objetivo"],
+      resposta: "É quanto a publicidade vendeu para cada R$ 1 gasto. ROAS 10 são R$ 10 de venda para cada R$ 1.\n\nO ROAS objetivo é o que a gente pede na campanha. Mais alto, ela aparece menos e gasta menos. Mais baixo, ela aparece mais e gasta mais.\n\nROAS alto não quer dizer lucro. Quem diz isso é a margem da venda direta.",
+    },
+    {
+      id: "acos-e-tacos", assunto: "ads", definicao: true, pergunta: "O que é ACOS e TACOS?",
+      termos: ["acos", "tacos"],
+      resposta: "ACOS é o gasto da publicidade dividido pela venda que veio dela. TACOS é o gasto dividido por toda a venda da loja. Nos dois, menor é melhor.\n\nPara decidir numa campanha, o que vale é a margem da venda direta.",
+    },
+    {
+      id: "roas-do-ml", assunto: "ads", definicao: true, pergunta: "Por que o ROAS daqui é diferente do Mercado Livre?",
+      termos: ["roas mercado livre", "roas ml", "roas painel", "venda indireta", "venda atribuida", "roas daqui"],
+      resposta: "O Mercado Livre soma a venda direta com a indireta, que é quando a pessoa clica num anúncio e compra outro produto da loja. Aqui só entra a venda direta, por isso o ROAS daqui é menor.",
+    },
+    {
+      id: "cliques-e-conversao", assunto: "ads", definicao: true, pergunta: "O que são CTR, CPC e conversão?",
+      termos: ["ctr", "cpc", "conversao", "impressao", "impressoes"],
+      resposta: "• Impressão: cada vez que o anúncio aparece.\n• CTR: de cada 100 vezes que ele aparece, quantas viram clique.\n• CPC: quanto custa cada clique.\n• Conversão: de cada 100 cliques, quantos viram venda.",
+    },
+    {
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
-      termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda com o que"],
+      termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
       resposta: "Três coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
     },
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
-      termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "posso fazer"],
+      termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "que posso fazer sozinha"],
       resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.",
     },
   ];

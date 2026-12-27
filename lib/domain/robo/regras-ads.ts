@@ -173,6 +173,14 @@ export function passoDaSubida(margem: number, r: RegrasAds = REGRAS_ADS): number
   return m <= r.margemRuim ? r.subida.ruim : 0;
 }
 
+/** O que a regra manda para uma margem solta, sem saber de qual campanha: "4%, o que eu faço?". */
+export function oQueFazerComMargem(margem: number, r: RegrasAds = REGRAS_ADS): string {
+  const passo = passoDaSubida(margem, r), m = pctBR(margem);
+  if (passo) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, suba o ROAS objetivo ${roasBR(passo)} e espere ${r.espera} dias.`;
+  if (margemVisivel(margem) <= r.margemBoa) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, não mexa. Só acompanhe.`;
+  return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, dá para baixar o ROAS objetivo ${roasBR(r.descida)}, se tiver pelo menos ${r.estoqueParaSoltar} dias de estoque. Se a campanha bate no limite do dia, aumente a verba ${verbaBR(r.passoDaVerba)} em vez disso.`;
+}
+
 /** Quanto da verba do dia ela gasta, em fração. `diasPassados` conta o pedaço de hoje. */
 export function usoDaVerba(c: Pick<CampanhaDoRobo, "gasto" | "verba">, diasPassados: number): number | null {
   return c.verba > 0 && diasPassados > 0 ? c.gasto / diasPassados / c.verba : null;
