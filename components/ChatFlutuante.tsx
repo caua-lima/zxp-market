@@ -21,7 +21,7 @@ export default function ChatFlutuante({
   /** Texto acessível do botão fechado. */
   rotuloBotao: string;
   /** Símbolo do botão fechado — curto, cabe num círculo de 48px. */
-  icone: string;
+  icone: ReactNode;
   corpo: ReactNode;
   rodape: ReactNode;
   /** Controle externo opcional; sem ele o componente cuida do próprio estado. */

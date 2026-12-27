@@ -1,0 +1,38 @@
+/* Robô do Dash. As cores da ficha dizem o grupo: mexer (azul), esperar (âmbar), não mexer (cinza), conferir (lilás). */
+.fala{align-self:flex-start;max-width:100%;padding:9px 12px;border-radius:12px;background:var(--surface2);color:var(--text);font-size:.85rem;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.voce{align-self:flex-end;max-width:85%;padding:9px 12px;border-radius:12px;background:var(--brand);color:var(--on-brand);font-weight:600;font-size:.85rem;line-height:1.45;overflow-wrap:anywhere}
+.bloco{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+.ficha{padding:10px 12px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--muted);display:flex;flex-direction:column;gap:5px;min-width:0}
+.ficha[data-grupo="mexer"]{border-left-color:var(--brand)}
+.ficha[data-grupo="esperar"]{border-left-color:var(--warning)}
+.ficha[data-grupo="conferir"]{border-left-color:var(--info)}
+.nome{font-size:.75rem;font-weight:700;color:var(--muted);overflow-wrap:anywhere}
+.ordem{font-size:.92rem;font-weight:700;color:var(--text);line-height:1.35}
+.porque{font-size:.8rem;line-height:1.5;color:var(--text)}
+.regra{font-size:.75rem;line-height:1.45;color:var(--muted)}
+.aviso{font-size:.78rem;line-height:1.45;color:var(--warning)}
+.acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+
+.grupo{border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.grupo>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;min-height:44px;cursor:pointer;font-size:.85rem;font-weight:700;color:var(--text);list-style:none}
+.grupo>summary::-webkit-details-marker{display:none}
+.grupo>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;flex-shrink:0;margin-top:-3px}
+.grupo[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.grupo>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.dentro{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
+.linhaCurta{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;line-height:1.4;color:var(--text)}
+
+.perguntas{display:flex;flex-wrap:wrap;gap:6px}
+.pergunta{min-height:36px;white-space:normal;text-align:left;line-height:1.35;font-size:.8rem}
+.lido{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.75rem;color:var(--muted)}
+.pensando{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}
+.pensando::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--brand);animation:gira .8s linear infinite;flex-shrink:0}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pensando::before{animation:none}}
+
+.rosto{position:relative;display:inline-grid;place-items:center;width:100%;height:100%}
+.contador{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:.68rem;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--surface)}
+
+.faixa{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:10px;background:var(--surface);font-size:.85rem;color:var(--text)}
+.faixa>span{flex:1 1 220px;line-height:1.45;min-width:0}
