@@ -147,6 +147,8 @@
   --font-display:var(--font-oswald),var(--font-jakarta),'Segoe UI',system-ui,sans-serif;
 }
 body{background:var(--bg);color:var(--text);font-family:var(--font-body);min-height:100vh;overflow-x:hidden}
+/* Campo de data e lista aberta são desenhados pelo navegador: sem isto, o calendário sai preto no fundo escuro. */
+input,select,textarea{color-scheme:dark}
 /* Sora só em títulos e números-KPI (faturamento, lucro, pedidos) — dá
    presença sem competir com o operacional, que fica todo em Inter. */
 h1,.font-display,.tab-title,.dash-greeting-title{font-family:var(--font-display);letter-spacing:.01em}
