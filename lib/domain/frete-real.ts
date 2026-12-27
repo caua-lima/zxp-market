@@ -24,7 +24,7 @@ export type PedidoParaFrete = {
   pack_id?: unknown;
   shipping_id?: unknown;
   shipping_cost?: unknown;
-  items?: { item_id?: unknown; quantity?: unknown }[] | null;
+  items?: { item_id?: unknown; quantity?: unknown; unit_price?: unknown }[] | null;
 };
 
 export type FreteReal = { frete: number; pedidos: number };
@@ -42,14 +42,14 @@ function mediana(valores: number[]): number {
 }
 
 /** Os pedidos "limpos" (um anúncio, uma unidade, fora de pacote, envio só dele) → MLB e frete. */
-function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; frete: number }[] {
+function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; frete: number; preco: number }[] {
   // Envio usado por mais de um pedido = compra dividida: o frete é de todos.
   const usos = new Map<string, number>();
   for (const p of pedidos) {
     const s = String(p.shipping_id ?? "").trim();
     if (s) usos.set(s, (usos.get(s) ?? 0) + 1);
   }
-  const out: { mlb: string; frete: number }[] = [];
+  const out: { mlb: string; frete: number; preco: number }[] = [];
   for (const p of pedidos) {
     if (ehStatusNaoVenda(p.status)) continue;
     if (p.pack_id) continue;
@@ -61,7 +61,7 @@ function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; fret
     const itens = Array.isArray(p.items) ? p.items : [];
     if (itens.length !== 1 || Number(itens[0]?.quantity ?? 1) !== 1) continue;
     const mlb = normMlb(itens[0]?.item_id);
-    if (mlb) out.push({ mlb, frete });
+    if (mlb) out.push({ mlb, frete, preco: Number(itens[0]?.unit_price) || 0 });
   }
   return out;
 }
@@ -99,4 +99,31 @@ export function freteRealPorAnuncio(
     for (const m of faltam) out[m] = r;
   }
   return out;
+}
+
+/** Um preço em que já se vendeu, o frete pago nele e quantas vezes. */
+export type PontoDeFrete = [preco: number, frete: number, vezes: number];
+
+/** O frete pago em cada preço, por anúncio: numa promoção, o frete muda junto com o preço. */
+export function pontosDeFrete(pedidos: readonly PedidoParaFrete[]): Record<string, PontoDeFrete[]> {
+  const m = new Map<string, Map<string, PontoDeFrete>>();
+  for (const { mlb, frete, preco } of pedidosLimpos(pedidos)) {
+    if (!(preco > 0)) continue;
+    const doAnuncio = m.get(mlb) ?? new Map<string, PontoDeFrete>(), k = `${preco}|${frete}`;
+    doAnuncio.set(k, [preco, frete, (doAnuncio.get(k)?.[2] ?? 0) + 1]);
+    m.set(mlb, doAnuncio);
+  }
+  return Object.fromEntries([...m].map(([mlb, v]) => [mlb, [...v.values()]]));
+}
+
+/**
+ * O frete para vender a este preço. `real` quando saiu de pelo menos 2 vendas com preço
+ * parecido (6%, ou R$ 1 no item barato); senão é a mediana de todas, e é estimativa.
+ */
+export function freteNoPreco(pontos: readonly PontoDeFrete[], preco: number): { frete: number; real: boolean } | null {
+  const abrir = (l: readonly PontoDeFrete[]) => l.flatMap(([, f, n]) => Array.from({ length: n }, () => f));
+  const perto = abrir(pontos.filter(([p]) => Math.abs(p - preco) <= Math.max(preco * 0.06, 1)));
+  if (perto.length >= 2) return { frete: mediana(perto), real: true };
+  const todos = abrir(pontos);
+  return todos.length >= 3 ? { frete: mediana(todos), real: false } : null;
 }

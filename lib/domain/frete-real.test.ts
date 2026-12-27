@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freteRealPorAnuncio, type PedidoParaFrete } from "./frete-real";
+import { freteNoPreco, freteRealPorAnuncio, pontosDeFrete, type PedidoParaFrete } from "./frete-real";
 
 const ped = (mlb: string, frete: number | null, extra: Partial<PedidoParaFrete> = {}, i = Math.random()): PedidoParaFrete => ({
   status: "paid", pack_id: null, shipping_id: `s${i}`, shipping_cost: frete,
@@ -39,5 +39,20 @@ describe("frete real por anúncio", () => {
     expect(r.MLB_A).toEqual({ frete: 9.15, pedidos: 3 });
     expect(r.MLB_B).toEqual({ frete: 9.15, pedidos: 4 });
     expect(r.MLB_C).toEqual({ frete: 9.15, pedidos: 4 });
+  });
+});
+
+describe("frete para um preço de promoção", () => {
+  const venda = (preco: number, frete: number) => ped("MLB1", frete, { items: [{ item_id: "MLB1", quantity: 1, unit_price: preco }] });
+  const pontos = pontosDeFrete([venda(19, 6.85), venda(19, 6.85), venda(19.5, 6.85), venda(14.45, 5.65), venda(14.9, 5.65)]).MLB1;
+  it("usa as vendas com preço parecido, porque o frete muda com o preço", () => {
+    expect(pontos).toContainEqual([19, 6.85, 2]);
+    expect(freteNoPreco(pontos, 19.2)).toEqual({ frete: 6.85, real: true });
+    expect(freteNoPreco(pontos, 14.5)).toEqual({ frete: 5.65, real: true });
+  });
+  it("sem venda perto, é estimativa; com menos de 3 vendas no total, não sabe", () => {
+    expect(freteNoPreco(pontos, 30)).toEqual({ frete: 6.85, real: false });
+    expect(freteNoPreco([[19, 6.85, 2]], 40)).toBeNull();
+    expect(freteNoPreco([], 19)).toBeNull();
   });
 });
