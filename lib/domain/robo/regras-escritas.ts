@@ -86,6 +86,11 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.`,
     },
     {
+      id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
+      termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda com o que"],
+      resposta: "Três coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+    },
+    {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
       termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "posso fazer"],
       resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.",

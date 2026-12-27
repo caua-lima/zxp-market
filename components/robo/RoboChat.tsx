@@ -35,7 +35,7 @@ function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: b
   return <div className={s.perguntas}>{de.map((q) => <button key={q} type="button" className={`btn btn-ghost btn-xs ${s.pergunta}`} disabled={ocupado} onClick={() => aoTocar(q)}>{q}</button>)}</div>;
 }
 
-export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber"> & { nome: string }) {
+export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa"> & { nome: string }) {
   const [aberto, setAberto] = useState(false), [aba, setAba] = useState<AbaDoRobo>("conversa"), [falas, setFalas] = useState<Fala[]>([]), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false);
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
@@ -60,15 +60,18 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber"> & { n
     const q = pergunta.trim();
     if (!q || ocupado) return;
     setOcupado(true); setTexto(""); setLicao(null); setFeito("");
+    // "Por quê?" e "e se eu não mexer?" só fazem sentido com o que veio antes.
+    const conversa = falas.flatMap((f) => (f.de === "robo" && "r" in f ? [{ pergunta: f.pergunta, resposta: emTexto(f.r) }] : [])).slice(-3);
     setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: "Pensando…" }]);
     descer();
     const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
     await lerSaber();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saberAgora().saber, hojeNaOperacao()) }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const { saber, ia } = saberAgora();
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, conversa }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
     descer();
-  }, [ocupado, ctx.aba, ctx.metas, ctx.produtos, descer]);
+  }, [ocupado, falas, ctx.aba, ctx.metas, ctx.produtos, descer]);
 
   async function mandarParaODono(pergunta: string, r: RespostaDoRobo) {
     setMandando(true);
@@ -115,7 +118,8 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber"> & { n
         : "pensando" in f ? <div key={i} className={s.fala}><span className={s.pensando}>{lendo ? "Lendo o Ads no Mercado Livre…" : f.pensando}</span></div>
           : (
             <div key={i} className={s.bloco}>
-              {f.r.texto && <div className={s.fala}>{f.r.texto}</div>}
+              {f.r.texto && <div className={s.fala}>{f.r.texto}{f.r.daIA && <span className={s.assinatura}>Escrito pela IA, com as regras do Cauã e os números do Dash.</span>}</div>}
+              {f.r.nota && <span className={s.regra}>{f.r.nota}</span>}
               {f.r.saberes && f.r.perguntarAoDono && f.r.saberes.map((x) => <FichaDeSaber key={x.id} x={x} />)}
               {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}
               {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.decisoes} abertos={f.r.lista} />}

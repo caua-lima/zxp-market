@@ -1,5 +1,6 @@
 /* Robô do Dash. As cores da ficha dizem o grupo: mexer (azul), esperar (âmbar), não mexer (cinza), conferir (lilás). */
 .fala{align-self:flex-start;max-width:100%;padding:9px 12px;border-radius:12px;background:var(--surface2);color:var(--text);font-size:.85rem;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.assinatura{display:block;margin-top:6px;font-size:.72rem;color:var(--muted)}
 .voce{align-self:flex-end;max-width:85%;padding:9px 12px;border-radius:12px;background:var(--brand);color:var(--on-brand);font-weight:600;font-size:.85rem;line-height:1.45;overflow-wrap:anywhere}
 .bloco{display:flex;flex-direction:column;gap:8px;min-width:0}
 

@@ -1,15 +1,17 @@
 "use client";
 
 import { authedFetch } from "@/lib/api/authed-fetch";
-import { buscarTopicos, type Topico } from "@/lib/domain/ajuda";
+import type { Topico } from "@/lib/domain/ajuda";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
-import { acharCampanhas, entender, parecidas, type Entendimento } from "@/lib/domain/robo/entender";
+import { ajudaParaORobo } from "@/lib/domain/robo/ajuda";
+import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
+import { acharCampanhas, entender, palavrasSoltas, parecidas, type Entendimento } from "@/lib/domain/robo/entender";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
-import { NAO_SEI, responderCampanha, responderLista, type Resposta } from "@/lib/domain/robo/responder";
+import { NAO_SEI, responderCampanha, responderLista, type LeituraPronta, type Resposta } from "@/lib/domain/robo/responder";
 import { diaDe, type Saber } from "@/lib/domain/robo/saber";
 import { lerAds } from "./leitura";
 
@@ -17,40 +19,95 @@ export type RespostaDoRobo = Resposta & {
   topicos?: Topico[]; fichas?: FichaDoRobo[]; promocoes?: FichaDePromocao[];
   /** Palavra do dono: a resposta dele, ou as parecidas que podem servir. */
   saberes?: Saber[];
+  /** O texto foi escrito pela IA (e conferido). A tela avisa. */
+  daIA?: boolean;
+  /** Algo que a pessoa precisa saber sobre esta resposta: a IA parou, por exemplo. */
+  nota?: string;
 };
-/** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. */
-export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[] };
+/** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. `ia`: a conversa livre está ligada. */
+export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[] };
 
 const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em um minuto.";
 /** Palavras que só fazem sentido com as campanhas na mão: aí vale ler o Ads antes de entender. */
 const PARECE_ADS = /\b(ads|campanha|campanhas|roas|verba|orçamento|orcamento|publicidade|clique|cliques|pauso|pausar|mexo|mexer)\b/i;
+type Dizer = (o: string) => void;
 
-/** A resposta para uma pergunta escrita, lendo só o que ela precisa. `dizer` conta o que está sendo lido. */
-export async function pensar(pergunta: string, ctx: Contexto, dizer: (o: string) => void = () => {}): Promise<RespostaDoRobo> {
+/**
+ * A resposta para uma pergunta escrita, lendo só o que ela precisa. `dizer` conta o que está sendo lido.
+ *
+ * A regra responde primeiro, na hora e de graça. A IA só entra quando a pergunta tem um
+ * porém que a regra não conhece, e mesmo assim quase sempre só para dizer do que se trata.
+ */
+export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () => {}): Promise<RespostaDoRobo> {
   const regras = regrasEscritas(REGRAS_ADS, ctx.metas);
-  const ler = (campanhas: Parameters<typeof entender>[1]["campanhas"]) => entender(pergunta, { hoje: hojeNaOperacao(), aba: ctx.aba, campanhas, produtos: ctx.produtos, regras, saber: ctx.saber });
+  const ler = (campanhas: LeituraPronta["campanhas"]) => entender(pergunta, { hoje: hojeNaOperacao(), aba: ctx.aba, campanhas, produtos: ctx.produtos, regras, saber: ctx.saber });
 
   let e: Entendimento = ler([]);
-  let leitura = null;
+  let leitura: LeituraPronta | null = null;
   // Sem as campanhas não dá para saber se o nome citado é uma delas.
-  if (e.assunto === "lista" || e.assunto === "campanha" || (e.assunto !== "saber" && e.assunto !== "promocao" && e.assunto !== "estoque" && (ctx.aba === "ads" || PARECE_ADS.test(pergunta) || e.assunto === "outro"))) {
-    leitura = ctx.aba === "ads" || PARECE_ADS.test(pergunta) || e.assunto === "lista" ? await lerAds() : null;
+  if (e.assunto === "lista" || e.assunto === "campanha" || (e.assunto !== "saber" && e.assunto !== "promocao" && e.assunto !== "estoque" && (ctx.aba === "ads" || PARECE_ADS.test(pergunta)))) {
+    leitura = await lerAds();
     if (leitura) e = ler(leitura.campanhas);
   }
 
+  const soltas = palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).length;
+  const comPorem = e.assunto === "outro" || (e.assunto === "campanha" && !e.certeza) || (e.assunto !== "saber" && soltas >= 2);
+  if (!comPorem) return responder(e, pergunta, ctx, leitura, dizer);
+
+  let nota = "";
+  if (ctx.ia) {
+    dizer("Pensando na sua pergunta…");
+    const r = await perguntarAIA(pergunta, ctx, leitura, dizer);
+    if ("resposta" in r) return r.resposta;
+    nota = r.nota;
+  }
+  // Sem a IA, a regra responde o que ela entendeu, mas oferece o dono: pode ter um porém que ela não viu.
+  const resposta = await responder(e, pergunta, ctx, leitura, dizer);
+  return { ...resposta, ...(resposta.topicos ? {} : { perguntarAoDono: true }), ...(nota ? { nota } : {}) };
+}
+
+async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<RespostaDoRobo> {
   switch (e.assunto) {
     case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
-    case "regra": return { texto: regras.find((r) => r.id === e.id)!.resposta };
+    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta };
     case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
     case "estoque": return estoque(pergunta);
     case "margem_do_dia": return margem(e, ctx, dizer);
     case "promocao": return promocao(e, dizer);
     default: {
-      const topicos = buscarTopicos(pergunta, ctx.aba);
-      if (topicos.length) return { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos };
-      const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
-      return iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais, perguntarAoDono: true } : { texto: NAO_SEI, perguntarAoDono: true };
+      const topicos = ajudaParaORobo(pergunta, ctx.aba);
+      return topicos.length ? { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos } : naoSei(pergunta, ctx);
+    }
+  }
+}
+
+/** Não sabe: mostra o que o dono já respondeu de parecido, sem afirmar que serve. */
+function naoSei(pergunta: string, ctx: Contexto): RespostaDoRobo {
+  const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
+  return iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais, perguntarAoDono: true } : { texto: NAO_SEI, perguntarAoDono: true };
+}
+
+async function perguntarAIA(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<{ resposta: RespostaDoRobo } | { nota: string }> {
+  const r = await authedFetch("/api/robo/conversa", {
+    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+    body: JSON.stringify({ pergunta, aba: ctx.aba, conversa: ctx.conversa, produtos: ctx.produtos, metas: ctx.metas, ads: leitura ? fatosDoAds(leitura) : null }),
+  }).catch(() => null);
+  const j = (await r?.json().catch(() => null)) as { r?: RespostaDaIA; details?: string } | null;
+  if (!r?.ok || !j?.r) return { nota: j?.details ?? "" };
+  const ia = j.r;
+
+  switch (ia.tipo) {
+    case "nao_sei": return { resposta: naoSei(pergunta, ctx) };
+    case "ajuda": { const t = ajudaParaORobo(pergunta, ctx.aba).find((x) => x.id === ia.id); return t ? { resposta: { texto: "", topicos: [t] } } : { nota: "" }; }
+    case "falta_ads": {
+      const lida = leitura ?? await lerAds();
+      return lida && !leitura ? perguntarAIA(pergunta, ctx, lida, dizer) : { resposta: { texto: SEM_LEITURA } };
+    }
+    case "encaminhar": return { resposta: await responder(ia.e, ia.produto ? `estoque de ${ia.produto}` : pergunta, ctx, leitura, dizer) };
+    default: {
+      const decisoes = ia.campanhas.flatMap((id) => leitura?.analise.decisoes.find((d) => d.id === id) ?? []);
+      return { resposta: { texto: ia.texto, daIA: true, ...(decisoes.length ? { decisoes } : {}) } };
     }
   }
 }
@@ -61,7 +118,7 @@ async function pedir<T>(caminho: string): Promise<{ ok: true; j: T } | { ok: fal
   return r?.ok && j ? { ok: true, j } : { ok: false, texto: j?.details ?? (r ? SEM_LEITURA : "Sem internet agora. Tente de novo.") };
 }
 
-async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ctx: Contexto, dizer: (o: string) => void): Promise<RespostaDoRobo> {
+async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
   dizer("Comparando com os 7 dias antes…");
   const r = await pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${e.dia}`);
   if (!r.ok) return { texto: r.texto };
@@ -80,7 +137,7 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
   };
 }
 
-async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer: (o: string) => void): Promise<RespostaDoRobo> {
+async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer: Dizer): Promise<RespostaDoRobo> {
   if (!e.produto && !e.todos) return { texto: "De qual produto? Escreva o nome junto com o preço. Por exemplo: posso vender o Menta Limão a R$ 19,90?" };
   dizer(e.todos ? "Lendo as promoções de todos os anúncios. Leva uns 20 segundos…" : "Lendo as promoções no Mercado Livre…");
   const v = new URLSearchParams({ ...(e.produto ? { q: e.produto } : {}), ...(e.canal ? { canal: e.canal } : {}), ...(e.preco != null ? { preco: String(e.preco) } : {}) });
