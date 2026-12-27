@@ -6,8 +6,8 @@
  */
 import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
-import type { AcaoPedida, Entendimento } from "./entender";
-import { diaCurto, margemVisivel, pctBR, roasBR, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type RegrasAds } from "./regras-ads";
+import type { AcaoPedida, Entendimento, ValorPedido } from "./entender";
+import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, verbaBR, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -64,42 +64,75 @@ function porQueNao(acao: Exclude<AcaoPedida, "mexer">, r: RegrasAds): string {
   }[acao];
 }
 
+const minuscula = (t: string) => `${t[0].toLowerCase()}${t.slice(1)}`;
+const FAZER: Record<Exclude<AcaoPedida, "mexer">, string> = { subir_roas: "subir o ROAS", baixar_roas: "baixar o ROAS", subir_verba: "aumentar a verba", cortar_verba: "cortar a verba", pausar: "pausar", ativar: "ativar" };
+
+/** Com um número na pergunta, é ele que diz se é para subir ou baixar. O mesmo de agora não é mudança. */
+function acaoComValor(acao: AcaoPedida | null, v: ValorPedido | undefined, c: CampanhaDoRobo): AcaoPedida | null {
+  const agora = v?.de === "roas" ? c.roasAlvo : c.verba;
+  if (!v || !(agora > 0) || Math.abs(v.n - agora) < 0.05) return acao;
+  return v.de === "roas" ? (v.n > agora ? "subir_roas" : "baixar_roas") : v.n > agora ? "subir_verba" : "cortar_verba";
+}
+
 /** O sim ou não para uma campanha. */
-export function veredito(acao: AcaoPedida | null, c: CampanhaDoRobo, d: DecisaoAds, r: RegrasAds): string {
+export function veredito(pedida: AcaoPedida | null, c: CampanhaDoRobo, d: DecisaoAds, r: RegrasAds, valor?: ValorPedido): string {
+  const acao = acaoComValor(pedida, valor, c);
   if (acao === "ativar") return c.status === "pausada" ? "Só depois de falar com o Cauã." : "Ela já está ativa.";
   if (d.acao === "falar") return "Fale com o Cauã antes.";
   if (acao == null || acao === "mexer") {
     return d.grupo === "mexer" ? (acao ? `Sim. ${d.titulo}.` : `${d.titulo}.`) : d.grupo === "esperar" ? `Ainda não. ${d.titulo}.` : d.grupo === "deixar" ? `${d.titulo}.` : `Confira antes: ${d.titulo[0].toLowerCase()}${d.titulo.slice(1)}.`;
   }
-  if (acao === d.acao) return `Pode. ${d.titulo}.`;
+  if (acao === d.acao) {
+    const numero = (v: number) => (valor?.de === "verba" ? verbaBR(v) : roasBR(v));
+    // "Pode" para 25 quando a regra manda 19,9 seria um sim errado.
+    return valor && d.para != null && Math.abs(valor.n - d.para) >= 0.05 ? `Pode, mas para ${numero(d.para)}, e não ${numero(valor.n)}. ${d.titulo}.` : `Pode. ${d.titulo}.`;
+  }
   if (d.grupo === "esperar") return `Ainda não. ${d.titulo}.`;
   const nao = { subir_roas: "Não suba o ROAS.", baixar_roas: "Não baixe o ROAS.", subir_verba: "Não aumente a verba.", cortar_verba: "Não corte a verba.", pausar: "Não pause." }[acao];
-  return `${nao} ${porQueNao(acao, r)}${d.grupo === "mexer" ? ` O certo agora é outra coisa: ${d.titulo[0].toLowerCase()}${d.titulo.slice(1)}.` : ""}`;
+  return `${nao} ${porQueNao(acao, r)}${d.grupo === "mexer" ? ` O certo agora é outra coisa: ${minuscula(d.titulo)}.` : ""}`;
+}
+
+/** "Quanto gastou?", "como está?": os números dos 5 dias, antes da decisão. */
+export function numerosDaCampanha(c: CampanhaDoRobo): string {
+  const l = lucroDaCampanha(c), semGasto = c.gasto <= 0 && c.receitaDireta <= 0;
+  const deu = semGasto ? "Não gastou nem vendeu." : `Gastou ${fmtBRL(c.gasto)} e trouxe ${n(c.vendasDiretas, "venda direta", "vendas diretas")}${c.receitaDireta > 0 ? `, somando ${fmtBRL(c.receitaDireta)}` : ""}. ${l == null ? "O lucro não fecha porque falta o custo do produto." : `Deu ${l < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(l))}${c.margemDireta != null ? `, margem de ${pctBR(c.margemDireta)}` : ""}.`}`;
+  return `${deu}${c.roasAlvo > 0 ? ` O ROAS objetivo é ${roasBR(c.roasAlvo)}` : ""}${c.verba > 0 ? `${c.roasAlvo > 0 ? " e a" : " A"} verba é ${verbaBR(c.verba)} por dia` : ""}${c.roasAlvo > 0 || c.verba > 0 ? "." : ""}`;
 }
 
 export function responderCampanha(e: Extract<Entendimento, { assunto: "campanha" }>, l: LeituraPronta): Resposta {
+  if (!e.alvos.length) return { texto: "Não achei campanha com esse produto. Colocar um produto no Ads é com o Cauã.", perguntarAoDono: true };
   const fichas = e.alvos.map((id) => ({ c: l.campanhas.find((c) => c.id === id), d: l.analise.decisoes.find((d) => d.id === id) })).filter((x): x is { c: CampanhaDoRobo; d: DecisaoAds } => Boolean(x.c && x.d));
   if (!fichas.length) return { texto: NAO_SEI, perguntarAoDono: true };
   const decisoes = fichas.map((f) => f.d);
 
+  // Sobrou palavra que ele não conhece: um "sim" aqui pode ser sim para outra coisa.
+  if (!e.certeza) return { texto: `Não entendi a pergunta toda, então não vou dizer sim nem não. O que a regra diz ${fichas.length === 1 ? "dessa campanha" : "dessas campanhas"} agora:`, decisoes, perguntarAoDono: true };
+
   if (e.jaFez) {
-    const visto = fichas.find(({ c }) => c.mudouRoas?.dia === l.hoje || c.mudouVerba?.dia === l.hoje);
-    const m = visto && (visto.c.mudouRoas?.dia === l.hoje ? visto.c.mudouRoas : visto.c.mudouVerba);
-    return {
-      texto: `${visto ? `Vi a mudança de hoje em ${visto.c.nome}${m?.de != null && m.para != null ? `: de ${roasBR(m.de)} para ${roasBR(m.para)}` : ""}.` : "Ainda não vi a mudança no Mercado Livre. Toque em Atualizar daqui a pouco."} Depois de mexer, espere ${l.regras.espera} dias e olhe de novo em ${diaCurto(somarDias(l.hoje, l.regras.espera))}.`,
-      decisoes,
-    };
+    // A última mudança dentro da espera: "subi ontem" também conta.
+    const vistas = fichas.flatMap(({ c, d }) => [{ m: c.mudouRoas, fala: roasBR }, { m: c.mudouVerba, fala: verbaBR }].flatMap(({ m, fala }) => (m && diasEntre(m.dia, l.hoje) < l.regras.espera ? [{ c, d, m, fala }] : []))).sort((a, b) => b.m.dia.localeCompare(a.m.dia)), v = vistas[0];
+    const vi = v ? `Vi a mudança de ${v.m.dia === l.hoje ? "hoje" : diaCurto(v.m.dia)} em ${v.c.nome}${v.m.de != null && v.m.para != null ? `: de ${v.fala(v.m.de)} para ${v.fala(v.m.para)}` : ""}.` : "Ainda não vi a mudança no Mercado Livre. Toque em Atualizar daqui a pouco.";
+    // A exceção (cortar a verba, estoque acabando) vale mesmo dentro da espera.
+    if (v?.d.grupo === "mexer") return { texto: `${vi} Mesmo assim, tem uma coisa para fazer agora: ${minuscula(v.d.titulo)}.`, decisoes };
+    return { texto: `${vi} Depois de mexer, espere ${l.regras.espera} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, l.regras.espera))}.`, decisoes };
   }
-  const linhas = fichas.map(({ c, d }) => ({ nome: c.nome, texto: veredito(e.acao, c, d, l.regras) }));
+  const linhas = fichas.map(({ c, d }) => ({ nome: c.nome, texto: e.numeros ? numerosDaCampanha(c) : veredito(e.acao, c, d, l.regras, e.valor) }));
   // Uma campanha só: a ficha embaixo já traz o nome dela.
-  const texto = linhas.length === 1 ? linhas[0].texto : linhas.map((x) => `${x.nome}: ${x.texto[0].toLowerCase()}${x.texto.slice(1)}`).join("\n");
-  return { texto, decisoes, ...(e.certeza ? {} : { perguntarAoDono: true }) };
+  const texto = linhas.length === 1 ? linhas[0].texto : linhas.map((x) => `${x.nome}: ${minuscula(x.texto)}`).join("\n");
+  return { texto: e.numeros ? `${janelaDe(l)[0].toUpperCase()}${janelaDe(l).slice(1)}:\n${texto}` : texto, decisoes };
 }
 
 export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l: LeituraPronta): Resposta {
   const g = l.analise.porGrupo, quando = janelaDe(l);
-  const outroDia = e.dia ? ` Eu olho sempre os ${l.regras.dias} dias juntos. Para ver só ${diaCurto(e.dia)}, escolha o dia no alto da aba Ads.` : "";
+  const outroDia = e.periodo ? ` Eu olho sempre os últimos ${l.regras.dias} dias. Para outro período, escolha as datas no alto da aba Ads.` : e.dia ? ` Eu olho sempre os ${l.regras.dias} dias juntos. Para ver só ${diaCurto(e.dia)}, escolha o dia no alto da aba Ads.` : "";
   const da = (ids: readonly CampanhaDoRobo[]) => ids.map((c) => l.analise.decisoes.find((d) => d.id === c.id)!).filter(Boolean);
+
+  if (e.acao) {
+    const antes = e.todas ? "Não faça igual em todas: cada campanha é decidida pela margem dela. " : "";
+    if (e.acao === "ativar") return { texto: `${antes}Ativar campanha pausada é só depois de falar com o Cauã.`, decisoes: da(l.campanhas.filter((c) => c.status === "pausada")) };
+    const delas = l.analise.decisoes.filter((d) => d.acao === e.acao);
+    return delas.length ? { texto: `${antes}${n(delas.length, "campanha", "campanhas")} para ${FAZER[e.acao]} agora.`, decisoes: delas } : { texto: `${antes}Nenhuma campanha para ${FAZER[e.acao]} agora. ${porQueNao(e.acao, l.regras)}` };
+  }
 
   if (e.recorte === "total") {
     const t = totaisDoAds(l.campanhas);
