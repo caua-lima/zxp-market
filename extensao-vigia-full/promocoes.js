@@ -62,8 +62,8 @@
  */
 (async () => {
   const M = await import(chrome.runtime.getURL("margem-promocao.js"));
-  const COR = { saudavel: "#00a650", atencao: "#b37400", prejuizo: "#f23d4f" };
-  const FUNDO = { saudavel: "#e6f7ed", atencao: "#fff4dc", prejuizo: "#feecee" };
+  const { APAGADA, C, COR_DA_MARGEM, DEGRADE, FONTE, chip, rgb } = await import(chrome.runtime.getURL("marca.js"));
+  const LOGO = chrome.runtime.getURL("icone.png");
   const NOSSO = ".zxp-margem, .zxp-op-tag, .zxp-margem-modal, .zxp-faixa";
   /**
    * CADA PROMOÇÃO é uma caixa — e a "Nova proposta para ganhar competitividade!"
@@ -485,7 +485,7 @@
   // ── Marca de margem: uma por caixa, reaproveitada ──
   const marcas = new WeakMap(); // caixa → { el, assinatura }
   const abertos = new Set(); // contas abertas com um clique na marca (anúncio + preço)
-  const BASE = "margin-top:6px;padding:3px 8px;border-radius:6px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;";
+  const BASE = "margin-top:6px;padding:3px 8px;border-radius:8px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;";
 
   function novaMarca() {
     const el = document.createElement("div");
@@ -513,8 +513,8 @@
     const { recebe: recebeCerto, ajuste } = M.recebeDeVerdade(promo, item);
     const c = { ...promo, recebe: recebeCerto, ajusteFrete: ajuste, freteReal: item ? item.freteReal : null };
     if (!item) {
-      el.textContent = "ZXP: anúncio sem cadastro no Estoque";
-      el.style.cssText = BASE + "cursor:help;background:#f0f0f0;color:#666;";
+      el.textContent = "VX · anúncio sem cadastro no Estoque";
+      el.style.cssText = BASE + "cursor:help;" + APAGADA;
       el.title = `${c.mlb || "MLB?"} não está ligado a nenhum produto do Estoque do Dash.`;
       return;
     }
@@ -522,14 +522,14 @@
     const r = M.margemDaPromocao({ recebe, precoFinal, custo: item.custo, impostoPct: item.impostoPct });
     if (!r) {
       const estranho = M.custoSuspeito(item.custo);
-      el.textContent = estranho ? `ZXP: custo ${M.reais(item.custo)} parece errado` : "ZXP: produto sem custo no Estoque";
-      el.style.cssText = BASE + "cursor:help;background:#f0f0f0;color:#666;";
+      el.textContent = estranho ? `VX · custo ${M.reais(item.custo)} parece errado` : "VX · produto sem custo no Estoque";
+      el.style.cssText = BASE + "cursor:help;" + APAGADA;
       el.title = `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`;
       return;
     }
     const meta = Number(dados.metaMargem) || 10;
     const st = M.statusDaMargem(r.margem, meta);
-    el.style.cssText = BASE + `background:${FUNDO[st]};color:${COR[st]};cursor:pointer;`;
+    el.style.cssText = BASE + `cursor:pointer;${chip(COR_DA_MARGEM[st])}`;
     const falta = M.repasseParaMeta(precoFinal, item.custo, item.impostoPct, meta);
     const chave = `${c.mlb}|${precoFinal}`;
     // Texto corrido ("− Custo R$ 13,00"): a coluna do ML é estreita, e rótulo e valor lado a lado eram cortados.
@@ -853,10 +853,10 @@
   // ── Botão flutuante: estado e "atualizar custos" ──
   const botao = document.createElement("button");
   botao.type = "button";
-  botao.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99999;padding:8px 12px;border-radius:20px;border:1px solid #ddd;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);font:600 12px system-ui,-apple-system,sans-serif;cursor:pointer;color:#333;";
+  botao.className = "zxp-botao";
   botao.addEventListener("click", () => {
     if (extensaoTrocada()) { location.reload(); return; }
-    botao.textContent = "ZXP · atualizando custos…";
+    botao.textContent = "Atualizando custos…";
     carregar(true);
     conferirPaginas({ forcar: true });
   });
@@ -865,7 +865,7 @@
   /**
    * O CARD DO TOPO — sempre visível (pedido do dono, 23/11/2026: "não aparece
    * nada lá em cima"). Vermelho com anúncio sem promoção, verde com margem
-   * maior, azul só com competitividade, branco sem nada. O rodapé diz o que foi
+   * maior, azul só com competitividade, sem cor quando não há nada. O rodapé diz o que foi
    * conferido e quando — é o que diferencia "está tudo certo" de "não vi".
    */
   const VERSAO = (() => { try { return chrome.runtime.getManifest().version; } catch { return ""; } })();
@@ -916,51 +916,52 @@
     if (card.className !== classe) card.className = classe;
     let html;
     if (cardMinimizado) {
-      html = [
+      const resumo = [
         sem.length ? `⚠ ${sem.length} sem promoção` : "",
         abaixo.length ? `▼ ${abaixo.length} abaixo de 10%` : "",
         margem.length ? `▲ ${margem.length} com margem maior` : "",
         comp.length ? `◆ ${plural(comp.length, "proposta", "propostas")} com 10%` : "",
-      ].filter(Boolean).join(" · ") || (!falta ? `ZXP ✓ ${plural(lidos(), "anúncio", "anúncios")}` : conferindo ? "ZXP · conferindo…" : "ZXP · falta conferir");
+      ].filter(Boolean).join(" · ") || (!falta ? `✓ ${plural(lidos(), "anúncio", "anúncios")}` : conferindo ? "Conferindo…" : "Falta conferir");
+      html = `<div class="zxp-mini"><img src="${LOGO}" alt="VAZXPRESS">${resumo}</div>`;
       card.title = "Clique pra abrir";
       card.style.cursor = "pointer";
     } else {
       card.style.cursor = "default";
       card.title = "";
-      const bloco = (titulo, linhas) => `<div class="zxp-bloco"><div class="zxp-tit">${titulo}</div>${linhas.map((l) => `<div class="zxp-sub">${l}</div>`).join("")}</div>`;
+      const bloco = (titulo, linhas, cor = "") => `<div class="zxp-bloco"><div class="zxp-tit${cor && ` zxp-tit-${cor}`}">${titulo}</div>${linhas.map((l) => `<div class="zxp-sub">${l}</div>`).join("")}</div>`;
       const onde = (o) => (o.linha || o.pagina == null ? "" : ` (página ${o.pagina})`);
       const blocos = [];
       if (sem.length) {
         blocos.push(bloco(`⚠ ${plural(sem.length, "anúncio", "anúncios")} SEM PROMOÇÃO ATIVA`, sem.slice(0, 3)
           .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${esc(dizer(o).acao)}`)
-          .concat(sem.length > 3 ? [`e mais ${sem.length - 3}`] : [])));
+          .concat(sem.length > 3 ? [`e mais ${sem.length - 3}`] : []), "alerta"));
       }
       if (abaixo.length) {
         blocos.push(bloco(`▼ ${plural(abaixo.length, "promoção ativa deixa", "promoções ativas deixam")} MENOS DE 10%`, abaixo.slice(0, 3)
           .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${o.r.abaixo.conta.lucro < 0 ? "prejuízo" : `deixa ${M.pct(o.r.abaixo.conta.margem)}`}. ${esc(dizer(o).acao)}`)
-          .concat(abaixo.length > 3 ? [`e mais ${abaixo.length - 3}`] : [])));
+          .concat(abaixo.length > 3 ? [`e mais ${abaixo.length - 3}`] : []), "alerta"));
       }
       if (margem.length) {
         const soma = margem.reduce((s, o) => s + o.ganho, 0);
-        blocos.push(bloco(`▲ ${plural(margem.length, "anúncio", "anúncios")} com promoção que paga mais`, [`+${M.reais(soma)} por venda somando todos · preço parecido, lucro maior`]));
+        blocos.push(bloco(`▲ ${plural(margem.length, "anúncio", "anúncios")} com promoção que paga mais`, [`+${M.reais(soma)} por venda somando todos · preço parecido, lucro maior`], "verde"));
       }
       if (comp.length) {
         blocos.push(bloco(`◆ ${plural(comp.length, "proposta", "propostas")} de competitividade que ainda ${comp.length === 1 ? "deixa" : "deixam"} 10%`, comp.slice(0, 3)
           .map((o) => `<b>${esc(nomeCurto(o.a))}</b>${onde(o)}: ${difPorVenda(o.r.proposta.perda)}, sobra ${M.pct(o.r.proposta.conta.margem)}`)
-          .concat(comp.length > 3 ? [`e mais ${comp.length - 3}`] : [])));
+          .concat(comp.length > 3 ? [`e mais ${comp.length - 3}`] : []), "azul"));
       }
       if (!blocos.length) {
         const ativos = lidos() - pausados - naoLidos.length - aConfirmar.length;
-        blocos.push(!lidos() ? bloco("ZXP · conferindo as promoções…", [])
-          : falta ? bloco(`ZXP · nada pra avisar em ${plural(ativos, "anúncio", "anúncios")} até aqui`, [])
-            : bloco(`ZXP ✓ ${ativos === 1 ? "o anúncio está" : `os ${ativos} anúncios estão`} com promoção ativa`, [`Todas deixam 10% ou mais${semConta ? ` (fora ${plural(semConta, "anúncio", "anúncios")} sem custo no Dash)` : ""}. Nenhuma outra oferta de preço parecido paga mais, e nenhuma proposta de competitividade deixa 10%.`]));
+        blocos.push(!lidos() ? bloco("Conferindo as promoções…", [])
+          : falta ? bloco(`Nada pra avisar em ${plural(ativos, "anúncio", "anúncios")} até aqui`, [])
+            : bloco(`✓ ${ativos === 1 ? "O anúncio está" : `Os ${ativos} anúncios estão`} com promoção ativa`, [`Todas deixam 10% ou mais${semConta ? ` (fora ${plural(semConta, "anúncio", "anúncios")} sem custo no Dash)` : ""}. Nenhuma outra oferta de preço parecido paga mais, e nenhuma proposta de competitividade deixa 10%.`], "verde"));
       }
       const desde = Math.min(...[...paginas.values()].map((g) => g.em));
       const rodape = falta
         ? `<div class="zxp-falta">${esc(falta.texto)}${falta.acao ? ` <button type="button" class="zxp-link" data-acao="${falta.acao}">${falta.botao}</button>` : ""}</div>`
         : `<div>Conferi os ${lidos()} anúncios${paginas.size > 1 ? ` (${paginas.size} páginas)` : ""} às ${hora(desde)}${pausados ? ` (${plural(pausados, "pausado", "pausados")})` : ""} · <button type="button" class="zxp-link" data-acao="reler">conferir de novo</button></div>`;
-      html = `<div class="zxp-topo"><div>${blocos.join("")}</div><button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
-        ${achados.length ? `<div class="zxp-acoes"><button type="button" class="zxp-btn zxp-btn-branco" data-acao="ir">Ir aos anúncios →</button><button type="button" class="zxp-btn zxp-btn-contorno" data-acao="lista">Ver lista</button></div>` : ""}
+      html = `<div class="zxp-topo"><div><div class="zxp-marca"><img src="${LOGO}" alt="">VAZXPRESS</div>${blocos.join("")}</div><button type="button" class="zxp-x" data-acao="min" title="Minimizar">–</button></div>
+        ${achados.length ? `<div class="zxp-acoes"><button type="button" class="zxp-btn zxp-btn-acao" data-acao="ir">Ir aos anúncios →</button><button type="button" class="zxp-btn zxp-btn-claro" data-acao="lista">Ver lista</button></div>` : ""}
         <div class="zxp-rodape">${rodape}<div>extensão ${VERSAO}</div></div>`;
     }
     // Reescrever igual apagava o botão debaixo do mouse no meio do clique.
@@ -969,53 +970,59 @@
 
   function atualizarBotao() {
     if (extensaoTrocada()) {
-      botao.textContent = "ZXP · extensão atualizada: clique pra recarregar a página ↻";
-      botao.style.color = "#b37400";
+      botao.textContent = "Extensão atualizada: clique pra recarregar a página ↻";
+      botao.style.color = C.atencao;
       botao.title = "A extensão ganhou uma versão nova. Recarregue a página pra usar.";
       return;
     }
-    if (!dados) { botao.textContent = "ZXP · carregando custos…"; desenharCard(); return; }
-    if (dados.erro) { botao.textContent = `ZXP · ${dados.erro}`; botao.style.color = "#f23d4f"; desenharCard(); return; }
+    if (!dados) { botao.textContent = "Carregando custos…"; desenharCard(); return; }
+    if (dados.erro) { botao.textContent = dados.erro; botao.style.color = C.erro; desenharCard(); return; }
     const em = hora(dados.em);
-    botao.style.color = erroAgora ? "#b37400" : "#333";
+    botao.style.color = erroAgora ? C.atencao : C.texto;
     botao.textContent = erroAgora
-      ? `ZXP · custos de ${em} (não atualizou: ${erroAgora}) ↻`
-      : `ZXP · margem com custos de ${em} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
+      ? `Custos de ${em} (não atualizou: ${erroAgora}) ↻`
+      : `Margem com custos de ${em} · meta ${M.pct(Number(dados.metaMargem) || 10)} ↻`;
     botao.title = "Clique pra buscar de novo os custos do Dash (depois de mudar custo ou imposto no Estoque) e reler as promoções da loja.";
     desenharCard();
   }
 
   const estilo = document.createElement("style");
   estilo.textContent = `
-    @keyframes zxpPisca { 0%,100% { box-shadow: 0 0 0 3px rgba(var(--zxp-rgb),.95), 0 0 14px rgba(var(--zxp-rgb),.55); background-color: rgba(var(--zxp-rgb),.10); }
+    @keyframes zxpPisca { 0%,100% { box-shadow: 0 0 0 3px rgba(var(--zxp-rgb),.95), 0 0 14px rgba(var(--zxp-rgb),.55); background-color: rgba(var(--zxp-rgb),.12); }
                           50%     { box-shadow: 0 0 0 3px rgba(var(--zxp-rgb),.25), 0 0 0 rgba(var(--zxp-rgb),0);   background-color: rgba(var(--zxp-rgb),.02); } }
-    [data-zxp-op] { --zxp-rgb: 0,166,80; animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
-    [data-zxp-op="comp"] { --zxp-rgb: 41,104,200; }
-    [data-zxp-atual] { outline: 3px dashed #00a650; outline-offset: 4px; }
-    [data-zxp-aviso] { box-shadow: inset 5px 0 0 #c2410c; }
-    .zxp-op-tag { margin-top:6px;padding:3px 8px;border-radius:6px;font:700 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;background:#00a650;color:#fff; }
-    .zxp-op-comp { background:#2968c8; } .zxp-op-nota { background:#f0f0f0;color:#555;font-weight:600; }
-    .zxp-faixa { order:-1;margin:12px 0 0;padding:9px 12px;border-radius:8px;border:1px solid #f3b391;background:#fff3ec;color:#5f2409;font:500 13px/1.5 system-ui,-apple-system,sans-serif; }
-    .zxp-faixa-tit { font-weight:700;color:#b93a08;letter-spacing:.01em; }
-    .zxp-link { border:0;background:transparent;padding:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer; }
-    .zxp-modal-fundo { position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100000;display:flex;align-items:center;justify-content:center; }
-    .zxp-modal { background:#fff;color:#333;border-radius:12px;max-width:600px;width:calc(100% - 32px);max-height:80vh;overflow:auto;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,-apple-system,sans-serif; }
-    .zxp-modal h2 { margin:0 0 4px;font-size:18px;font-weight:700;color:#333; }
-    .zxp-modal h3 { margin:16px 0 4px;font-size:15px;font-weight:700; } .zxp-modal h3.alerta { color:#b93a08; } .zxp-modal h3.verde { color:#008a43; } .zxp-modal h3.azul { color:#2968c8; }
-    .zxp-modal ul { padding-left:18px;margin:4px 0 0;list-style:disc; } .zxp-modal li { margin:8px 0; } .zxp-modal li .zxp-link { color:#2968c8; }
-    .zxp-btn { border:0;border-radius:8px;padding:9px 14px;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer; }
-    .zxp-btn-verde { background:#00a650;color:#fff; } .zxp-btn-claro { background:#f0f0f0;color:#333; }
-    .zxp-card { position:fixed;top:72px;right:16px;z-index:99999;max-width:400px;background:#fff;color:#333;border:1px solid #ddd;border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:500 13px/1.4 system-ui,-apple-system,sans-serif; }
-    .zxp-card-alerta { --zxp-cor:#b93a08;--zxp-luz:185,58,8; } .zxp-card-verde { --zxp-cor:#00873f;--zxp-luz:0,166,80; } .zxp-card-azul { --zxp-cor:#2968c8;--zxp-luz:41,104,200; }
-    .zxp-card-alerta, .zxp-card-verde, .zxp-card-azul { background:var(--zxp-cor);color:#fff;border-color:var(--zxp-cor);animation:zxpCard 1.1s ease-in-out infinite; }
-    @keyframes zxpCard { 0%,100% { box-shadow:0 0 0 4px rgba(var(--zxp-luz),.45),0 4px 16px rgba(0,0,0,.2); } 50% { box-shadow:0 0 0 0 rgba(var(--zxp-luz),0),0 4px 16px rgba(0,0,0,.2); } }
+    [data-zxp-op] { --zxp-rgb: ${rgb(C.sucesso)}; animation: zxpPisca 1.1s ease-in-out infinite; border-radius: 8px; }
+    [data-zxp-op="comp"] { --zxp-rgb: ${rgb(C.azul)}; }
+    [data-zxp-atual] { outline: 3px dashed ${C.azul}; outline-offset: 4px; }
+    [data-zxp-aviso] { box-shadow: inset 5px 0 0 ${C.erro}; }
+    .zxp-op-tag { margin-top:6px;padding:3px 9px;border-radius:8px;font:700 12px/1.4 ${FONTE};display:inline-block;${chip(C.sucesso)}border-color:${C.sucesso}; }
+    .zxp-op-comp { color:${C.ciano};border-color:${C.ciano}; } .zxp-op-nota { color:${C.texto2};border-color:${C.contorno};font-weight:600; }
+    .zxp-faixa { order:-1;margin:12px 0 0;padding:11px 14px;border-radius:10px;border:1px solid ${C.erro};background:${C.superficie};color:${C.texto};font:500 13px/1.5 ${FONTE}; }
+    .zxp-faixa-tit { font-weight:700;color:${C.erro};letter-spacing:.01em; }
+    .zxp-link { border:0;background:transparent;padding:0;color:${C.link};font:inherit;font-weight:700;text-decoration:underline;cursor:pointer; }
+    .zxp-marca { display:flex;align-items:center;gap:8px;margin-bottom:8px;font:700 12px ${FONTE};letter-spacing:.06em;color:${C.texto2}; }
+    .zxp-marca img { width:22px;height:22px;border-radius:6px;display:block; }
+    .zxp-modal-fundo { position:fixed;inset:0;background:rgba(${rgb(C.fundo)},.78);z-index:100000;display:flex;align-items:center;justify-content:center; }
+    .zxp-modal { background:${C.superficie};color:${C.texto};border:1px solid ${C.contorno};border-radius:20px;max-width:600px;width:calc(100% - 32px);max-height:80vh;overflow:auto;padding:22px 24px;box-shadow:0 12px 40px rgba(${rgb(C.fundo)},.62);font:14px/1.5 ${FONTE};color-scheme:dark; }
+    .zxp-modal h2 { margin:0 0 4px;font-size:18px;font-weight:700;color:${C.texto}; }
+    .zxp-modal h3 { margin:16px 0 4px;font-size:15px;font-weight:700; } .zxp-modal h3.alerta { color:${C.erro}; } .zxp-modal h3.verde { color:${C.sucesso}; } .zxp-modal h3.azul { color:${C.ciano}; }
+    .zxp-modal ul { padding-left:18px;margin:4px 0 0;list-style:disc; } .zxp-modal li { margin:8px 0; }
+    .zxp-btn { border:1px solid transparent;border-radius:10px;padding:9px 14px;font:700 13px ${FONTE};cursor:pointer; }
+    .zxp-btn:focus-visible, .zxp-link:focus-visible, .zxp-x:focus-visible { outline:2px solid ${C.ciano};outline-offset:2px; }
+    .zxp-btn-acao { background:${DEGRADE};color:${C.sobreAzul}; } .zxp-btn-claro { background:${C.elevada};color:${C.texto};border-color:${C.contorno}; } .zxp-btn:disabled { opacity:.5;cursor:default; }
+    .zxp-card { --zxp-cor:${C.contorno};--zxp-luz:${rgb(C.contorno)};position:fixed;top:72px;right:16px;z-index:99999;max-width:400px;background:${C.superficie};color:${C.texto};border:1px solid var(--zxp-cor);border-radius:16px;padding:12px 14px;box-shadow:0 8px 24px rgba(${rgb(C.fundo)},.4);font:500 13px/1.45 ${FONTE}; }
+    .zxp-card-alerta { --zxp-cor:${C.erro};--zxp-luz:${rgb(C.erro)}; } .zxp-card-verde { --zxp-cor:${C.sucesso};--zxp-luz:${rgb(C.sucesso)}; } .zxp-card-azul { --zxp-cor:${C.ciano};--zxp-luz:${rgb(C.ciano)}; }
+    .zxp-card-alerta, .zxp-card-verde, .zxp-card-azul { border-width:2px;animation:zxpCard 1.1s ease-in-out infinite; }
+    @keyframes zxpCard { 0%,100% { box-shadow:0 0 0 5px rgba(var(--zxp-luz),.6),0 8px 24px rgba(${rgb(C.fundo)},.4); } 50% { box-shadow:0 0 0 0 rgba(var(--zxp-luz),0),0 8px 24px rgba(${rgb(C.fundo)},.4); } }
     .zxp-topo { display:flex;justify-content:space-between;gap:10px;align-items:flex-start; }
-    .zxp-bloco + .zxp-bloco { margin-top:8px; } .zxp-tit { font-weight:700;font-size:14px; } .zxp-sub { margin-top:2px; }
-    .zxp-acoes { display:flex;gap:8px;margin-top:10px; }
-    .zxp-rodape { margin-top:8px;font-size:12px;opacity:.9; } .zxp-falta { font-weight:700; }
-    .zxp-x { border:0;background:transparent;color:inherit;font:700 16px system-ui;cursor:pointer;line-height:1;padding:0 2px; }
-    .zxp-btn-branco { background:#fff;color:var(--zxp-cor); } .zxp-btn-contorno { background:transparent;color:#fff;border:1px solid #fff; }
-    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:#fff;border:2px solid #333;border-radius:24px;padding:6px 8px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);font:600 13px system-ui,-apple-system,sans-serif;color:#333; }
+    .zxp-bloco + .zxp-bloco { margin-top:10px; } .zxp-tit { font-weight:700;font-size:14px; } .zxp-sub { margin-top:2px;color:${C.texto2}; } .zxp-sub b { color:${C.texto}; }
+    .zxp-tit-alerta { color:${C.erro}; } .zxp-tit-verde { color:${C.sucesso}; } .zxp-tit-azul { color:${C.ciano}; }
+    .zxp-mini { display:flex;align-items:center;gap:8px;font-weight:700; } .zxp-mini img { width:20px;height:20px;border-radius:6px;display:block; }
+    .zxp-card-alerta .zxp-mini, .zxp-card-verde .zxp-mini, .zxp-card-azul .zxp-mini { color:var(--zxp-cor); }
+    .zxp-acoes { display:flex;gap:8px;margin-top:12px; }
+    .zxp-rodape { margin-top:10px;padding-top:8px;border-top:1px solid ${C.linha};font-size:12px;color:${C.texto2}; } .zxp-falta { font-weight:700;color:${C.atencao}; }
+    .zxp-x { border:0;background:transparent;color:${C.texto2};font:700 16px system-ui;cursor:pointer;line-height:1;padding:0 2px; }
+    .zxp-botao { position:fixed;right:16px;bottom:16px;z-index:99999;padding:9px 14px 9px 38px;border-radius:20px;border:1px solid ${C.contorno};background:${C.superficie} url("${LOGO}") 12px center/18px no-repeat;box-shadow:0 4px 14px rgba(${rgb(C.fundo)},.35);font:600 12px ${FONTE};cursor:pointer;color:${C.texto}; }
+    .zxp-nav { position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;background:${C.superficie};border:2px solid ${C.azul};border-radius:24px;padding:7px 8px 7px 16px;display:flex;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(${rgb(C.fundo)},.45);font:600 13px ${FONTE};color:${C.texto}; }
     @media (prefers-reduced-motion: reduce) { [data-zxp-op], .zxp-card { animation:none !important; } [data-zxp-op] { box-shadow:0 0 0 3px rgba(var(--zxp-rgb),.9); } }
   `;
   document.documentElement.appendChild(estilo);
@@ -1031,6 +1038,7 @@
     const fundo = document.createElement("div");
     fundo.className = "zxp-modal-fundo";
     fundo.innerHTML = `<div class="zxp-modal" role="dialog" aria-label="Promoções pra olhar">
+      <div class="zxp-marca"><img src="${LOGO}" alt="">VAZXPRESS</div>
       <h2>Promoções pra olhar</h2>
       ${secao("semPromo", "alerta", "⚠ Sem promoção ativa", (o) => [dizer(o).acao, ...dizer(o).outras].map(esc).join("<br>"))}
       ${secao("abaixo", "alerta", "▼ Promoção ativa deixa menos de 10%", (o) => [dizer(o).resumo, dizer(o).acao, ...dizer(o).outras].map(esc).join("<br>"))}
@@ -1038,7 +1046,7 @@
       ${secao("comp", "azul", "◆ Proposta de competitividade que ainda deixa 10%", (o) => `${M.reais(o.r.ativa.precoFinal)} → ${M.reais(o.r.proposta.caixa.precoFinal)}: ${difPorVenda(o.r.proposta.perda)}, sobra ${M.pct(o.r.proposta.conta.margem)}${comeca(o.r.proposta)}`)}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button type="button" class="zxp-btn zxp-btn-claro" data-acao="fechar">Agora não</button>
-        <button type="button" class="zxp-btn zxp-btn-verde" data-acao="ir">Ir aos anúncios →</button>
+        <button type="button" class="zxp-btn zxp-btn-acao" data-acao="ir">Ir aos anúncios →</button>
       </div></div>`;
     fundo.addEventListener("click", (e) => {
       const acao = e.target?.dataset?.acao;
@@ -1195,15 +1203,15 @@
       html = `<span>✓ Você viu todos.</span>${botaoNav("sair", "claro", "Fechar")}`;
     } else if (indo && indo.saiu) {
       const restam = achados.length;
-      html = `<span>✓ Esse saiu da lista${restam ? ` · ${restam === 1 ? "resta" : "restam"} ${restam}` : ""}</span>${restam ? botaoNav("prox", "verde", seguir(achados[indo.i])) : ""}${botaoNav("sair", "claro", restam ? "✕" : "Fechar", 'title="Parar"')}`;
+      html = `<span>✓ Esse saiu da lista${restam ? ` · ${restam === 1 ? "resta" : "restam"} ${restam}` : ""}</span>${restam ? botaoNav("prox", "acao", seguir(achados[indo.i])) : ""}${botaoNav("sair", "claro", restam ? "✕" : "Fechar", 'title="Parar"')}`;
     } else if (indo) {
       const o = achados[indo.i];
-      const oque = o.tipo === "semPromo" ? '<span style="color:#b93a08">sem promoção</span>'
-        : o.tipo === "abaixo" ? `<span style="color:#b93a08">ativa deixa ${M.pct(o.r.abaixo.conta.margem)}</span>`
-        : o.tipo === "margem" ? `<span style="color:#008a43">+${M.reais(o.ganho)}</span>`
-          : `<span style="color:#2968c8">competitividade, sobra ${M.pct(o.r.proposta.conta.margem)}</span>`;
+      const oque = o.tipo === "semPromo" ? `<span style="color:${C.erro}">sem promoção</span>`
+        : o.tipo === "abaixo" ? `<span style="color:${C.erro}">ativa deixa ${M.pct(o.r.abaixo.conta.margem)}</span>`
+        : o.tipo === "margem" ? `<span style="color:${C.sucesso}">+${M.reais(o.ganho)}</span>`
+          : `<span style="color:${C.ciano}">competitividade, sobra ${M.pct(o.r.proposta.conta.margem)}</span>`;
       html = `<span>${indo.i + 1} de ${achados.length} · ${oque} · ${esc(nomeCurto(o.a))} ${numeroDo(o.a)}</span>
-        ${botaoNav("ant", "claro", "←", indo.i === 0 ? "disabled" : "")}${botaoNav("prox", "verde", seguir(achados[indo.i + 1]))}${botaoNav("sair", "claro", "✕", 'title="Parar"')}`;
+        ${botaoNav("ant", "claro", "←", indo.i === 0 ? "disabled" : "")}${botaoNav("prox", "acao", seguir(achados[indo.i + 1]))}${botaoNav("sair", "claro", "✕", 'title="Parar"')}`;
     } else if (htmlNav.startsWith("<span>✓ Você viu")) {
       return; // fica até fechar
     }
@@ -1332,16 +1340,16 @@
 
   function desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, fretePagina }) {
     el.className = "zxp-margem-modal";
-    el.style.cssText = "margin-top:6px;padding:4px 9px;border-radius:7px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
+    el.style.cssText = "margin-top:6px;padding:4px 9px;border-radius:8px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
     el.title = "";
     const r = item && preco > 0 && recebe != null ? M.margemDaPromocao({ recebe, precoFinal: preco, custo: item.custo, impostoPct: item.impostoPct }) : null;
-    if (!dados || dados.erro) { el.textContent = dados ? `ZXP · ${dados.erro}` : "ZXP · carregando custos…"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
-    if (!item) { el.textContent = "ZXP · anúncio sem cadastro no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
-    if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque"; el.style.cssText += "background:#f0f0f0;color:#666;"; return; }
+    if (!dados || dados.erro) { el.textContent = dados ? `VX · ${dados.erro}` : "VX · carregando custos…"; el.style.cssText += APAGADA; return; }
+    if (!item) { el.textContent = "VX · anúncio sem cadastro no Estoque"; el.style.cssText += APAGADA; return; }
+    if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `VX · custo ${M.reais(item.custo)} parece errado` : "VX · produto sem custo no Estoque"; el.style.cssText += APAGADA; return; }
     const meta = Number(dados.metaMargem) || 10;
     const st = M.statusDaMargem(r.margem, meta);
     el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajuste ? ` · frete real ${M.reais(item.freteReal)}` : ""}`;
-    el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};`;
+    el.style.cssText += chip(COR_DA_MARGEM[st]);
     el.title = [
       item.nome,
       ajuste ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePagina)} de envio; nas vendas reais o envio sai ${M.reais(item.freteReal)}.` : "",

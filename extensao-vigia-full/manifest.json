@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "ZXP — Vigia da agenda do Full",
-  "version": "2.14.0",
+  "name": "VAZXPRESS: Vigia do Full e promoções",
+  "version": "2.15.0",
   "description": "Vigia da agenda do Full, leitura da Gestão de envios Full e margem de cada promoção na página de promoções do ML e no resumo de custos ao modificar um anúncio — com o seu login do Mercado Livre neste Chrome e os custos do Dash.",
   "permissions": [
     "alarms",
@@ -20,13 +20,18 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Vigia da agenda do Full",
+    "default_title": "VAZXPRESS: Vigia do Full e promoções",
     "default_popup": "popup.html",
     "default_icon": {
+      "16": "icone-16.png",
+      "32": "icone-32.png",
       "128": "icone.png"
     }
   },
   "icons": {
+    "16": "icone-16.png",
+    "32": "icone-32.png",
+    "48": "icone-48.png",
     "128": "icone.png"
   },
   "content_scripts": [
@@ -54,7 +59,9 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "margem-promocao.js"
+        "margem-promocao.js",
+        "marca.js",
+        "icone.png"
       ],
       "matches": [
         "https://vendedores.mercadolivre.com.br/*",

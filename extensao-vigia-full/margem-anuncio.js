@@ -15,8 +15,7 @@
  */
 (async () => {
   const M = await import(chrome.runtime.getURL("margem-promocao.js"));
-  const COR = { saudavel: "#00a650", atencao: "#b37400", prejuizo: "#f23d4f" };
-  const FUNDO = { saudavel: "#e6f7ed", atencao: "#fff4dc", prejuizo: "#feecee" };
+  const { APAGADA, COR_DA_MARGEM, chip } = await import(chrome.runtime.getURL("marca.js"));
 
   let dados = null;
   async function carregar(forcar = false) {
@@ -111,20 +110,20 @@
 
     const el = document.createElement("div");
     el.className = "zxp-margem-anuncio";
-    el.style.cssText = "margin-top:8px;padding:6px 10px;border-radius:8px;font:600 13px/1.45 system-ui,-apple-system,sans-serif;cursor:help;";
-    const cinza = (texto, title) => { el.textContent = texto; el.title = title || ""; el.style.cssText += "background:#f0f0f0;color:#666;"; };
+    el.style.cssText = "margin-top:8px;padding:8px 12px;border-radius:10px;font:600 13px/1.45 system-ui,-apple-system,sans-serif;cursor:help;";
+    const cinza = (texto, title) => { el.textContent = texto; el.title = title || ""; el.style.cssText += APAGADA; };
 
-    if (!dados) cinza("ZXP · carregando custos do Dash…");
-    else if (dados.erro) cinza(`ZXP · ${dados.erro}`, "Clique pra tentar de novo.");
+    if (!dados) cinza("VX · carregando custos do Dash…");
+    else if (dados.erro) cinza(`VX · ${dados.erro}`, "Clique pra tentar de novo.");
     else {
       const item = mlb ? dados.itens[mlb] : null;
-      if (!item) cinza("ZXP · anúncio sem cadastro no Estoque", `${mlb || "MLB?"} não está ligado a nenhum produto do Estoque do Dash.`);
-      else if (!(r.preco > 0)) cinza("ZXP · não achei o preço nesta tela");
+      if (!item) cinza("VX · anúncio sem cadastro no Estoque", `${mlb || "MLB?"} não está ligado a nenhum produto do Estoque do Dash.`);
+      else if (!(r.preco > 0)) cinza("VX · não achei o preço nesta tela");
       else {
         const m = M.margemDaPromocao({ recebe: r.recebe, precoFinal: r.preco, custo: item.custo, impostoPct: item.impostoPct });
         if (!m) {
           const estranho = M.custoSuspeito(item.custo);
-          cinza(estranho ? `ZXP · custo ${M.reais(item.custo)} parece errado` : "ZXP · produto sem custo no Estoque",
+          cinza(estranho ? `VX · custo ${M.reais(item.custo)} parece errado` : "VX · produto sem custo no Estoque",
             `${item.nome}: ${estranho ? "o custo no Estoque do Dash está quase zero — corrija pra ver a margem." : "cadastre o custo no Estoque do Dash pra ver a margem."}`);
         }
         else {
@@ -133,8 +132,8 @@
           const atacado = r.faixa && !/^1\s+unidade$/i.test(r.faixa)
             ? `<div style="font-weight:700;font-size:11px;letter-spacing:.02em;text-transform:uppercase;opacity:.9">Atacado · ${r.faixa} · por unidade</div>` : "";
           el.innerHTML = atacado + `<div style="font-size:14px">Margem ${M.pct(m.margem)} · lucro ${M.reais(m.lucro)}</div>`
-            + `<div style="font-weight:500;font-size:11px;opacity:.85">custo ${M.reais(item.custo)} · imposto ${M.pct(item.impostoPct)} · meta ${M.pct(meta)} · ZXP</div>`;
-          el.style.cssText += `background:${FUNDO[st]};color:${COR[st]};`;
+            + `<div style="font-weight:500;font-size:11px;opacity:.85">custo ${M.reais(item.custo)} · imposto ${M.pct(item.impostoPct)} · meta ${M.pct(meta)} · VAZXPRESS</div>`;
+          el.style.cssText += chip(COR_DA_MARGEM[st]);
           const falta = M.repasseParaMeta(r.preco, item.custo, item.impostoPct, meta);
           el.title = [
             item.nome,
@@ -148,7 +147,7 @@
         }
       }
     }
-    el.addEventListener("click", () => { el.textContent = "ZXP · atualizando custos…"; carregar(true); });
+    el.addEventListener("click", () => { el.textContent = "VX · atualizando custos…"; carregar(true); });
     // Logo ABAIXO do cartão: ele tem altura fixa e overflow escondido, e por dentro a marca sumia.
     r.blocoRecebe.insertAdjacentElement("afterend", el);
   }

@@ -1,5 +1,6 @@
 import { caminhoDasDatasDaColeta, diaCurto, ESCOLHA_O_ENDERECO, estadoComLimite, lerRespostaDaColeta } from "./leitura.js";
 import { proximoHorario } from "./horario.js";
+import { C } from "./marca.js";
 import { arquivosDoManifesto, decidirRecarga, lerManifesto } from "./recarga.js";
 import {
   SITE, caminhoDaLista, caminhoDoDetalhe, enderecoDosEnvios, enxugarDetalhe, enxugarLinha,
@@ -82,7 +83,7 @@ async function config() {
 
 function notificar(id, titulo, corpo) {
   chrome.notifications.create(`vigia-${id}-${Date.now()}`, {
-    type: "basic", iconUrl: "icone.png", title: titulo, message: corpo, priority: 2, requireInteraction: true,
+    type: "basic", iconUrl: "icone.png", title: titulo, message: corpo, contextMessage: "VAZXPRESS", priority: 2, requireInteraction: true,
   });
 }
 
@@ -334,7 +335,8 @@ export async function conferir() {
   }
 
   chrome.action.setBadgeText({ text: algumaData ? "!" : "" });
-  chrome.action.setBadgeBackgroundColor({ color: algumaData ? "#36B37E" : "#15150f" });
+  chrome.action.setBadgeBackgroundColor({ color: algumaData ? C.sucesso : C.superficie });
+  chrome.action.setBadgeTextColor?.({ color: C.sobreAzul });
   const periodo = algumaData ? MINUTOS_COM_DATA : MINUTOS;
   await agendar(periodo);
   await chrome.storage.local.set({ estados, ultimo: { em: Date.now(), linhas, periodo } });

@@ -189,8 +189,8 @@ export default function EnviosFullML({ movimentos, products, podeEditar }: {
           {sync?.em
             ? `Última leitura há ${Math.round((idadeSync ?? 0) / 60000)} min — os números podem estar velhos. `
             : "A extensão ainda não leu os envios. "}
-          Precisa do Chrome aberto com o Mercado Livre logado e da extensão <b>Vigia da agenda do Full 2.6</b> (recarregue-a em
-          chrome://extensions e clique “Ler envios agora”).
+          Precisa do Chrome aberto com o Mercado Livre logado e da extensão <b>VAZXPRESS: Vigia do Full e promoções</b>
+          (abra a janelinha dela e clique em “Ler envios agora”).
         </div>
       )}
       {erro && <div className="note note-danger" style={{ marginBottom: 10 }}>Não consegui carregar os envios ({erro}).</div>}

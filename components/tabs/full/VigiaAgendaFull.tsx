@@ -98,7 +98,7 @@ function VigiaPeloChrome() {
             <li>No Chrome do PC, abra <b>chrome://extensions</b> e ligue o <b>Modo do desenvolvedor</b> (canto de cima, à direita).</li>
             <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <code>{PASTA_DA_EXTENSAO}</code>.</li>
             <li>Aqui, clique em <b>Gerar endereço da vigia</b> e em <b>Copiar</b>.</li>
-            <li>Clique no ícone da extensão (quebra-cabeça › <b>ZXP — Vigia da agenda do Full</b>), cole o endereço, <b>Salvar</b> e aceite a permissão.</li>
+            <li>Clique no ícone da extensão (quebra-cabeça › <b>VAZXPRESS: Vigia do Full e promoções</b>), cole o endereço, <b>Salvar</b> e aceite a permissão.</li>
             <li>Confira se está logado no Mercado Livre nesse Chrome. A extensão mostra o estado de cada envio.</li>
             <li><b>Pra vigiar envios (até 25):</b> na janelinha da extensão, digite os números separados por vírgula e clique em <b>Vigiar</b>. Ou abra a página de agendamento de cada um no ML nesse Chrome: a extensão pega sozinha. Eles aparecem aqui embaixo.</li>
           </ol>

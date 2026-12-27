@@ -4,28 +4,38 @@
 <meta charset="utf-8">
 <title>Vigia da agenda do Full</title>
 <style>
-  body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; background: #15150f; color: #f6f3e8; }
-  h1 { font-size: 15px; margin: 0 0 4px; color: #F4B942; }
-  p { margin: 0 0 10px; color: #b9b5a6; }
-  label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: #b9b5a6; margin-bottom: 4px; }
-  input { width: 100%; box-sizing: border-box; background: #2d2c22; border: 1px solid #3b392a; border-radius: 8px; color: #f6f3e8; padding: 8px 10px; font: inherit; }
-  .acoes { display: flex; gap: 8px; margin: 10px 0; }
-  button { border: 0; border-radius: 8px; padding: 8px 12px; font: inherit; font-weight: 700; cursor: pointer; }
-  .pri { background: #F4B942; color: #15150f; }
-  .sec { background: #2d2c22; color: #f6f3e8; border: 1px solid #3b392a; }
+  /* Paleta VAZXPRESS: os mesmos valores de marca.js e do Dash (conferido em lib/domain/marca-extensao.test.ts). */
+  :root { --fundo:#020412; --superficie:#0B1930; --elevada:#112440; --linha:#263D5C; --contorno:#56779D; --texto:#F7FBFF; --texto2:#BDCEE5; --azul:#0095F6; --ciano:#19CFFF; --sobre-azul:#00101F; --sucesso:#41DFB2; --erro:#FF8E9C; color-scheme: dark; }
+  body { width: 348px; margin: 0; padding: 16px; font: 13px/1.5 system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { display: flex; align-items: center; gap: 12px; margin: -16px -16px 14px; padding: 14px 16px; background: var(--superficie); border-bottom: 1px solid var(--linha); position: relative; }
+  header::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(115deg, var(--azul), var(--ciano)); }
+  header img { width: 40px; height: 40px; border-radius: 10px; display: block; }
+  header small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--texto2); }
+  h1 { font-size: 15px; margin: 0; }
+  p { margin: 0 0 12px; color: var(--texto2); }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--texto2); margin-bottom: 5px; }
+  input { width: 100%; box-sizing: border-box; background: var(--elevada); border: 1px solid var(--linha); border-radius: 10px; color: var(--texto); padding: 9px 11px; font: inherit; }
+  input::placeholder { color: #91A9C5; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
+  .acoes { display: flex; gap: 8px; margin: 10px 0 14px; }
+  button { border: 1px solid transparent; border-radius: 10px; padding: 9px 13px; font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  .pri { background: linear-gradient(115deg, var(--azul), var(--ciano)); color: var(--sobre-azul); }
+  .sec { background: var(--elevada); color: var(--texto); border-color: var(--linha); }
+  .sec:hover:not(:disabled) { border-color: var(--contorno); }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 6px 0; border-top: 1px solid #3b392a; display: flex; justify-content: space-between; gap: 8px; }
-  .datas { color: #36B37E; font-weight: 800; }
-  .login, .erro { color: #EC7B69; }
-  .mudo { color: #8f8c7d; font-size: 11px; }
-  .op { display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 12px; color: #f6f3e8; margin: 0 0 10px; cursor: pointer; }
-  .alarme { width: 100%; background: #EC7B69; color: #15150f; font-size: 15px; padding: 12px; margin-bottom: 12px; }
-  .op input { width: auto; margin: 0; accent-color: #F4B942; }
+  li { padding: 7px 0; border-top: 1px solid var(--linha); display: flex; justify-content: space-between; gap: 8px; }
+  .datas { color: var(--sucesso); font-weight: 800; }
+  .login, .erro { color: var(--erro); }
+  .mudo { color: var(--texto2); font-size: 12px; }
+  .op { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 400; color: var(--texto); margin: 0 0 10px; cursor: pointer; }
+  .alarme { width: 100%; background: var(--erro); color: var(--sobre-azul); font-size: 15px; padding: 13px; margin-bottom: 14px; }
+  .op input { width: auto; margin: 0; accent-color: var(--azul); }
 </style>
 </head>
 <body>
-  <button id="pararAlarme" class="alarme" hidden>⏰ PARAR O ALARME</button>
-  <h1>Vigia da agenda do Full</h1>
+  <header><img src="icone.png" alt=""><div><small>VAZXPRESS</small><h1>Vigia do Full e promoções</h1></div></header>
+  <button id="pararAlarme" class="alarme" hidden>PARAR O ALARME</button>
   <p>Confere de 30 em 30 segundos, com o seu login do ML neste Chrome. Funciona com o Chrome aberto.</p>
   <label for="endereco">Endereço da vigia (copie no app › aba Full)</label>
   <input id="endereco" type="url" placeholder="https://…/api/widget/vigias?t=…" autocomplete="off">
@@ -39,7 +49,7 @@
     <button id="vigiar" class="pri">Vigiar</button>
   </div>
   <label for="limite">Só avisar se abrir até o dia (opcional)</label>
-  <input id="limite" type="date" style="color-scheme:dark;margin-bottom:10px">
+  <input id="limite" type="date" style="margin-bottom:10px">
   <p class="mudo" style="margin-top:-4px">Com o dia preenchido, vaga depois dele não toca. Vazio: qualquer data toca. Ou abra a página de agendamento do envio no ML neste Chrome: ele entra sozinho.</p>
   <p class="mudo">O alarme só toca com data na <b>Coleta a domicílio</b>, nos endereços marcados abaixo. Veículo particular, transportadora e fornecedor não contam.</p>
   <label>Endereço da coleta (marque o seu)</label>
