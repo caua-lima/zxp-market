@@ -6,6 +6,7 @@ import { corMargem, num, STATUS_META, type LinhaAds, type Modo } from "./ads-typ
 import { rotuloCampanha } from "@/lib/domain/ads-campaigns";
 import { corDoRoas } from "@/lib/domain/ads-cores";
 import { larguraDaBarra, seloDaDecisao } from "@/lib/domain/ads-decisao";
+import { seloDoRobo } from "@/lib/domain/robo/selo";
 import {
   explicacaoInvestido, explicacaoLucro, explicacaoReceita, explicacaoRoas, explicacaoRoasObjetivo, explicacaoViaAds,
 } from "./ads-explicacoes";
@@ -152,8 +153,9 @@ export default function AdsTable({
             {linhasOrdenadas.map((l) => {
               const metaAbaixoDoIdeal = l.i.roasTarget > 0 && l.roasIdeal != null && l.i.roasTarget < l.roasIdeal;
               const bateuAMeta = l.i.roasTarget > 0 && l.roasMlAds != null && l.roasMlAds >= l.i.roasTarget;
-              const selo = seloDaDecisao(l.reco);
-              const porque = textoDecisao(l);
+              const doRobo = l.robo === undefined ? null : seloDoRobo(l.robo);
+              const selo = doRobo ?? seloDaDecisao(l.reco);
+              const porque = doRobo?.texto ?? textoDecisao(l);
               const titulo = l.i.title || l.i.itemId;
               return (
                 <tr key={l.i.itemId} className={s.linha} data-tom={selo.tom} onClick={() => onAbrirAnuncio(l.i.itemId)}>
@@ -231,7 +233,7 @@ export default function AdsTable({
                   <td data-label="Decisão" className={s.decisao}>
                     <div className={s.celula}>
                     <span className={s.selo} data-tom={selo.tom}>{selo.rotulo}</span>
-                    <span className={s.porque} title={porque}>{porque}</span>
+                    <span className={s.porque} title={l.robo ? `${l.robo.titulo}. ${l.robo.porque}` : porque}>{porque}</span>
                     </div>
                   </td>
 

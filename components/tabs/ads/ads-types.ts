@@ -3,6 +3,7 @@
 // AdsTable/AdDetailDrawer.
 
 import type { AdRecommendation } from "@/lib/domain/ads";
+import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 
 // Status da CAMPANHA (não do anúncio no catálogo) — é o que decide se o
 // investimento está de fato rodando agora.
@@ -98,6 +99,11 @@ export type LinhaAds = {
   roasMlAds: number | null;
   lucroAtual: number | null; margemAtual: number | null;
   reco: AdRecommendation;
+  /**
+   * Com o robô (Master), a decisão é a dele, e a `reco` antiga não aparece: duas réguas
+   * na mesma tela dariam duas ordens. null = o robô ainda não olhou este anúncio.
+   */
+  robo?: DecisaoAds | null;
 };
 
 export const num = (n: number, d = 0): string => n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });

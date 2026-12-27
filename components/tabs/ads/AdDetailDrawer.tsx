@@ -7,6 +7,8 @@ import { diasDesde, formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import { corAcos, corMargem, num, STATUS_META, type LinhaAds } from "./ads-types";
 import { corDoRoas } from "@/lib/domain/ads-cores";
 import { explicacoesDoAnuncio } from "./ads-explicacoes";
+import { Ficha } from "@/components/robo/Fichas";
+import { seloDoRobo } from "@/lib/domain/robo/selo";
 
 function linkAnuncio(itemId: string): string | null {
   return /^MLB\d+$/i.test(itemId) ? `https://produto.mercadolivre.com.br/${itemId.replace(/^MLB/, "MLB-")}` : null;
@@ -40,7 +42,7 @@ export default function AdDetailDrawer({
       `${l.i.title || l.i.itemId} (${l.i.itemId})`,
       `Investimento: ${fmtBRL(l.i.cost)} · Receita: ${fmtBRL(l.v)} · Lucro após Ads: ${l.lucroAtual != null ? fmtBRL(l.lucroAtual) : "—"}`,
       `ROAS: ${l.i.cost > 0 ? `${num(l.r, 2)}x` : "—"}${l.breakEven != null ? ` · Break-even: ${num(l.breakEven, 2)}x` : ""}`,
-      `Decisão: ${l.reco.label}`,
+      `Decisão: ${l.robo === undefined ? l.reco.label : l.robo?.titulo ?? seloDoRobo(null).texto}`,
     ].join("\n");
     navigator.clipboard?.writeText(texto).catch(() => {});
   }
@@ -134,9 +136,9 @@ export default function AdDetailDrawer({
         </Secao>
 
         {/* D. Diagnóstico */}
-        <Secao titulo="Diagnóstico">
-          <div style={{ fontSize: ".82rem", lineHeight: 1.5 }}>{l.reco.label}</div>
-          {l.reco.acao === "sem-dados" && (
+        <Secao titulo={l.robo === undefined ? "Diagnóstico" : "O que fazer nesta campanha"}>
+          {l.robo ? <Ficha d={l.robo} /> : <div style={{ fontSize: ".82rem", lineHeight: 1.5 }}>{l.robo === null ? seloDoRobo(null).texto : l.reco.label}</div>}
+          {l.robo === undefined && l.reco.acao === "sem-dados" && (
             <div style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 4 }}>
               {!l.i.diretoDisponivel ? "Sem venda vinculada no período." : l.i.clicks < 20 && l.un === 0 ? "Volume de cliques/vendas baixo demais pra confiar numa recomendação." : "Dado insuficiente pra concluir."}
             </div>
