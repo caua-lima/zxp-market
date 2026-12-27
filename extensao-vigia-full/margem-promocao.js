@@ -435,7 +435,7 @@ export function dadosDaPagina(bloco) {
  * real do anúncio quando a diferença é grande (ajusteDeFrete).
  *
  * @param {{ recebeML: number|null, fretePagina: number|null, precoFinal: number|null }} c
- * @param {{ fretes?: [number, number | null, number][] } | null} item  o anúncio no Estoque do Dash
+ * @param {ItemDoDash | null} item
  */
 export function recebeDeVerdade(c, item) {
   const freteReal = c ? freteNoDash(item, c.precoFinal) : null;
