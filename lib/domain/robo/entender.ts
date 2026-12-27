@@ -167,11 +167,16 @@ export const respostaGuardada = (pergunta: string, saber: readonly SaberConhecid
 export const parecidas = (pergunta: string, saber: readonly SaberConhecido[]): string[] =>
   saber.map((s) => ({ id: s.id, nota: semelhanca(pergunta, s.pergunta) })).filter((x) => x.nota >= 0.45).sort((a, b) => b.nota - a.nota).slice(0, 2).map((x) => x.id);
 
-export function entender(pergunta: string, ctx: {
-  hoje: string; aba?: string;
-  campanhas: readonly CampanhaConhecida[]; /** Nomes dos produtos do Estoque. */ produtos: readonly string[];
-  regras: readonly RegraEscrita[]; saber: readonly SaberConhecido[];
-}): Entendimento {
+type Conhecidos = { campanhas: readonly CampanhaConhecida[]; /** Nomes dos produtos do Estoque. */ produtos: readonly string[] };
+/** As palavras que formam os nomes de produto. */
+const nomesDe = (ctx: Conhecidos) => [...new Set([...ctx.produtos, ...ctx.campanhas.flatMap((c) => c.produtos)].flatMap(partes))].filter((p) => p.length >= 3);
+
+/** Palavras que não são do assunto nem nome de produto: sinal de que a pergunta é de outra coisa, ou tem um porém. */
+export function palavrasSoltas(pergunta: string, ctx: Conhecidos, nomes = nomesDe(ctx)): string[] {
+  return normalizar(pergunta).split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p) && !CONHECIDAS.has(p) && !/^\d+$/.test(p) && !nomes.some((n) => pareceMesmaPalavra(p, n)));
+}
+
+export function entender(pergunta: string, ctx: Conhecidos & { hoje: string; aba?: string; regras: readonly RegraEscrita[]; saber: readonly SaberConhecido[] }): Entendimento {
   const t = normalizar(pergunta);
   if (!t) return { assunto: "outro" };
 
@@ -180,12 +185,11 @@ export function entender(pergunta: string, ctx: {
 
   const alvos = acharCampanhas(pergunta, ctx.campanhas), acao = acaoPedida(pergunta);
   // Só conta como produto a palavra que existe no nome de algum: "puxou" e "numa" não são.
-  const nomes = [...new Set([...ctx.produtos, ...ctx.campanhas.flatMap((c) => c.produtos)].flatMap(partes))].filter((p) => p.length >= 3);
+  const nomes = nomesDe(ctx);
   const doProduto = palavrasDaPergunta(t).filter((p) => nomes.some((n) => pareceMesmaPalavra(p, n))).join(" ");
   const falaDeAds = /\b(ads|campanhas?|roas|verba|orcamento|publicidade|cliques?|anuncio pago|ultimos \d+ dias)\b/.test(t);
   const preco = precoNaPergunta(pergunta);
-  // Palavras que não são do assunto nem nome de produto: sinal de que a pergunta é outra.
-  const soltas = t.split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p) && !CONHECIDAS.has(p) && !/^\d+$/.test(p) && !nomes.some((n) => pareceMesmaPalavra(p, n)));
+  const soltas = palavrasSoltas(pergunta, ctx, nomes);
 
   // Promoção: a palavra, ou um preço junto de "posso", "margem", "vender por".
   if (/\b(promoc\w*|ofertas?|relampago|cupons?|cupom|descontos?)\b/.test(t) || (!falaDeAds && (/\b(menor|minimo|qual) preco\b|\bpreco (minimo|menor|para|pra)\b/.test(t) || (doProduto && RE_DESCE.test(t) && /\bpreco\b/.test(t)) || (preco != null && /\b(posso|vender|vendo|margem|sobra|preco|entrar|entro)\b/.test(t))))) {

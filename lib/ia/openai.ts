@@ -5,13 +5,14 @@ import { TAMANHO_DA_IMAGEM } from "@/lib/domain/anuncio/imagens";
 import { falhaDaIA as falha, lerBuscas, lerRespostaDaAPI, type FalhaDaIA as Falha } from "@/lib/domain/anuncio/resposta-ia";
 
 /**
- * As chamadas à OpenAI. Só o que o Criar anúncio usa: responder num formato fixo
- * olhando fotos ou pesquisando na internet, criar imagem a partir de foto e
- * testar a chave.
+ * As chamadas à OpenAI: responder num formato fixo olhando fotos ou pesquisando
+ * na internet, criar imagem a partir de foto e testar a chave.
  *
- * O que vai pra fora: foto do produto, texto do anúncio e dado confirmado.
- * Nunca custo, margem, venda nem quem está usando. `store: false` pede pra
- * OpenAI não guardar o pedido.
+ * O que vai pra fora no Criar anúncio: foto do produto, texto do anúncio e dado
+ * confirmado. Nunca custo, margem nem venda.
+ * No robô (lib/robo/conversar.ts) vão também os números de Ads e margem de que a
+ * pergunta precisa, como o dono decidiu em 27/12/2026.
+ * Quem está usando não vai em nenhum. `store: false` pede pra OpenAI não guardar.
  */
 
 const API = "https://api.openai.com/v1";

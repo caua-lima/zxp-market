@@ -19,10 +19,11 @@ const PRECO_IMAGEM = { texto: 5, imagem: 8, saida: 30 } as const;
 const PRECO_BUSCA = 0.01;
 const MILHAO = 1_000_000;
 
-export type Tarefa = "ler_fotos" | "escrever" | "imagem" | "conferir_imagem" | "pesquisar";
+/** `conversar` é o robô do dono (lib/robo/conversar.ts); as outras são do Criar anúncio. */
+export type Tarefa = "ler_fotos" | "escrever" | "imagem" | "conferir_imagem" | "pesquisar" | "conversar";
 
 /** Usada antes de chamar (cabe no limite?) e quando a resposta não diz o uso. */
-export const ESTIMATIVA_USD: Record<Tarefa, number> = { ler_fotos: 0.05, escrever: 0.07, imagem: 0.06, conferir_imagem: 0.012, pesquisar: 0.15 };
+export const ESTIMATIVA_USD: Record<Tarefa, number> = { ler_fotos: 0.05, escrever: 0.07, imagem: 0.06, conferir_imagem: 0.012, pesquisar: 0.15, conversar: 0.03 };
 
 export const LIMITE_PADRAO_USD = 10;
 export const LIMITE_MAXIMO_USD = 500;
