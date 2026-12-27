@@ -9,6 +9,7 @@ import type { SalePushPayload } from "@/lib/domain/notifications";
 import { cabecalhoDaEmpresaAtual } from "@/lib/empresas";
 import { porEmpresa } from "@/lib/empresas";
 import { origemDoApp } from "@/lib/origem-do-app";
+import { comCarimbo } from "@/lib/cron-heartbeat";
 
 export const maxDuration = 300;
 
@@ -153,5 +154,5 @@ async function postDaEmpresa(req: Request) {
 }
 
 // Uma vez por empresa quando é o agendador no modo empresa (segundo cliente) — ver lib/empresas.ts.
-export const GET = porEmpresa(getDaEmpresa);
+export const GET = porEmpresa(comCarimbo("resumo_diario", getDaEmpresa));
 export const POST = porEmpresa(postDaEmpresa);

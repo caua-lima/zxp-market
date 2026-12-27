@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { lerUltimaExecucaoDoCron } from "@/lib/cron-heartbeat";
+import { lerUltimaExecucaoDoCron, ROTINAS } from "@/lib/cron-heartbeat";
+import { origemDoApp } from "@/lib/origem-do-app";
 import { requireAccess } from "@/lib/api-auth";
 
 export const maxDuration = 30;
@@ -123,6 +124,23 @@ export async function GET(req: Request) {
     ultimoResumo: ultimoWorker?.resumo ?? null,
   };
 
+  /**
+   * As quatro rotinas diárias, uma a uma, e o endereço por onde elas chamam o app.
+   * O endereço já esteve trancado com login da Vercel: a rotina rodava, recebia a
+   * página de login e não mandava nada (lib/origem-do-app.ts).
+   */
+  const nomes = Object.keys(ROTINAS) as (keyof typeof ROTINAS)[];
+  const [execucoes, contas, endereco] = await Promise.all([
+    Promise.all(nomes.map((n) => lerUltimaExecucaoDoCron(`rotina_${n}`))),
+    db.collection("cron_estado").doc("avisos_de_contas").get().then((d) => d.data() ?? null, () => null),
+    fetch(`${origemDoApp(req)}/api/versao`, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8_000) }).then((r) => r.status, () => 0),
+  ]);
+  const rotinas = {
+    enderecoInterno: endereco === 200 ? "responde" : `NÃO responde (HTTP ${endereco})`,
+    avisoDeContas: contas ? { passada: contas.passada, em: new Date(Number(contas.em)).toISOString(), contas: contas.contas, novos: contas.novos } : null,
+    ...Object.fromEntries(nomes.map((n, i) => [n, execucoes[i] ? { rotina: ROTINAS[n], estado: execucoes[i]!.estado, em: new Date(execucoes[i]!.em).toISOString(), ...execucoes[i]!.resumo } : { rotina: ROTINAS[n], estado: "ainda sem registro" }])),
+  };
+
   // ── 3. Existe aparelho registrado? ──
   const tokensSnap = await db.collection("pushTokens").get();
   const porEmail = new Map<string, number>();
@@ -206,6 +224,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     diagnostico,
+    rotinas,
     webhook: {
       chamadasRegistradas: chamadas.length,
       ultimas24h: ultimas24h.length,

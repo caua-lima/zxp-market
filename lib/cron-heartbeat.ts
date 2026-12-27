@@ -1,5 +1,6 @@
 import { log } from "@/lib/log";
 import "server-only";
+import { isCronRequest } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 
 /**
@@ -61,6 +62,24 @@ export async function registrarExecucaoDoCron(
   } catch (err) {
     log.error("cron", { mensagem: "nao consegui registrar a execucao", erro: err });
   }
+}
+
+/** Nome de cada rotina agendada no vercel.json, e a hora dela em São Paulo. */
+export const ROTINAS = { diario: "sincronização (6h)", resumo_manha: "aviso da manhã (7h)", snapshot: "retrato dos anúncios (8h)", resumo_diario: "resumo do dia (20h)" } as const;
+
+/**
+ * Carimba o COMEÇO e o fim. Só com o carimbo do fim, "a Vercel cortou no meio" e
+ * "nunca foi chamada" davam no mesmo sintoma; agora a cortada fica em "rodando".
+ */
+export function comCarimbo(rotina: keyof typeof ROTINAS, fn: (req: Request) => Promise<Response>): (req: Request) => Promise<Response> {
+  return async (req) => {
+    if (!isCronRequest(req)) return fn(req);
+    await registrarExecucaoDoCron({}, `rotina_${rotina}`, { estado: "rodando" });
+    const r = await fn(req), corpo = (await r.clone().json().catch(() => null)) as { erro?: unknown; error?: unknown } | null;
+    const falha = r.status >= 400 ? `HTTP ${r.status}` : String(corpo?.erro ?? corpo?.error ?? "");
+    await registrarExecucaoDoCron(falha ? { falha: falha.slice(0, 120) } : {}, `rotina_${rotina}`, { sucesso: !falha, estado: falha ? "falha" : "ok" });
+    return r;
+  };
 }
 
 export async function lerUltimaExecucaoDoCron(executor: string = DOC): Promise<ExecucaoDoCron | null> {

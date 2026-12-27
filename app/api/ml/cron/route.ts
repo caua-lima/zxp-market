@@ -9,7 +9,7 @@ import { dispararMarcos } from "@/lib/marcos-gatilho";
 import { verificarDevolucoes } from "@/lib/devolucoes-run";
 import { verificarEstoqueBaixo } from "@/lib/estoque-alerta-run";
 import { podarWebhookLog } from "@/lib/webhook-log-prune";
-import { registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
+import { comCarimbo, registrarExecucaoDoCron } from "@/lib/cron-heartbeat";
 import { origemDoApp } from "@/lib/origem-do-app";
 import { varrerEntregasPendentes } from "@/lib/notification-dispatch";
 import { podarInbox, varrerInbox } from "@/lib/ml/webhook-inbox";
@@ -304,4 +304,4 @@ async function getDaEmpresa(req: Request) {
 
 // Uma vez por empresa quando é o agendador no modo empresa (segundo cliente) — ver lib/empresas.ts.
 // Inclui as bloqueadas: é aqui que a assinatura delas é reconciliada (e desbloqueada, se pagou).
-export const GET = porEmpresa(getDaEmpresa, { incluirBloqueadas: true });
+export const GET = porEmpresa(comCarimbo("diario", getDaEmpresa), { incluirBloqueadas: true });
