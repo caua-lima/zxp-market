@@ -316,3 +316,23 @@ Pedido de **agência** pago **depois das 8h** (início da separação, com as et
 - **De onde sai:** o webhook do pedido (`lib/ml/webhook-inbox.ts`) e o sync, como rede de segurança. Sai um aviso por pedido (`order_same_day:{orderId}`), e o push vale até o prazo de despacho.
 - **ML:** só leitura (GET do envio e do SLA).
 - **Para desligar o toggle:** é preciso publicar o `firestore.rules`. Com o toggle ligado, que é o padrão, funciona sem publicar.
+
+## Conta a pagar vencendo (`bill_due`)
+
+Aviso **3 dias antes** e **no dia** do vencimento de cada conta em aberto do Financeiro. É o aviso que não pode falhar calado: esquecer o boleto vira multa.
+
+- **Regra:** `lib/financeiro/lembretes.ts` (pura). O momento é uma faixa, não um dia exato: se nada rodou no terceiro dia antes, sai no segundo ou na véspera; se nada rodou no dia, sai em até 3 dias dizendo que venceu. Conta paga ou cancelada fica de fora.
+- **Horário:** a partir das 7h de São Paulo, com uma segunda passada às 17h para a conta lançada depois da primeira. Antes das 7h não toca, porque o aviso atravessa o horário silencioso.
+- **Quem dispara:** sete gatilhos, de propósito: os quatro crons diários, o worker, o sync do painel aberto e cada webhook do ML. O primeiro depois das 7h manda; os outros leem `cron_estado/avisos_de_contas` (uma leitura; nenhuma na mesma instância) e saem. A passada só é marcada como feita **depois** de dar certo.
+- **Sem repetição:** a chave é `bill_due:{conta}:{vencimento}:{antes|dia}`. Mudar o vencimento avisa de novo.
+- **Quem recebe:** só quem vê o Financeiro (`ver_financeiro_privado`). É direcionado: cai no feed pessoal, nunca na coleção do time.
+- **Não tem chave de desligar.** Nas Configurações aparece como "Sempre ligado".
+- **Contas que se repetem:** as do mês são geradas na própria passada; não depende de alguém abrir o Financeiro.
+- **Conferir:** `⋯ › Diagnosticar notificações › Diagnóstico do sistema` mostra a última passada (`avisoDeContas`). O teste "Boleto a vencer" do mesmo menu manda um aviso de exemplo só para o aparelho de quem clicou.
+
+## Rotinas diárias que chamam outra rota
+
+Os crons de 7h, 8h e 20h chamam rotas do próprio app. O endereço tem de sair de `origemDoApp()`. O endereço da build (`VERCEL_URL`) fica atrás do login da Vercel (Deployment Protection) e responde com a página de login: a rotina termina sem erro e nada é enviado. Foi o que deixou o resumo da manhã, o fechamento do dia e o snapshot parados em dezembro/2026.
+
+- Cada rotina grava o carimbo com `comCarimbo()` em `cron_estado`. O diagnóstico do sistema mostra a última vez que cada uma rodou, se deu certo, e se o endereço interno responde.
+- **Não desligue a Deployment Protection para consertar isto.** O endereço público não passa por ela.

@@ -21,6 +21,10 @@ VX não pode ser atribuído a terceiros.
   O VX aparece só para a operação (modo raiz ou a empresa `vazxpress`); empresa desconhecida fica com o neutro.
 - **Favicon `.ico`:** gerado por `node scripts/gerar-favicon.mjs` a partir do mesmo desenho, com a marca da
   instalação. O `scripts/gen-favicon.mjs` é legado e não deve ser usado.
+- **Extensão do Chrome** (`extensao-vigia-full/`): os quatro PNGs saem de `node scripts/gerar-icone-extensao.mjs`, do
+  mesmo `svgAppIconVx()`. As cores das telas dela ficam em `extensao-vigia-full/marca.js`, com os valores de
+  `app/globals.css`. `lib/domain/marca-extensao.test.ts` falha se um dos dois sair do lugar. Mudou qualquer arquivo dela?
+  Suba a `version` do `manifest.json`: é o que faz a extensão instalada se recarregar sozinha.
 - **Variante sazonal** (`VARIANTE_DA_MARCA`, por exemplo natal): escolha local e explícita no código. Só a arte
   sazonal muda; os ícones instalados nunca recebem a variante.
 - **Cores do app instalado:** `theme_color` e `background_color` dos dois manifests e o `themeColor` do
