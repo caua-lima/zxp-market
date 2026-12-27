@@ -123,6 +123,8 @@ export type CampanhaDoRobo = {
   /** null = não consegui ler. */
   estoque: EstoqueDaCampanha | null;
   recado?: Recado | null;
+  /** O que o dono já respondeu sobre ela, sem mudar a decisão. */
+  notas?: string[];
 };
 
 export type AcaoAds = "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba" | "pausar" | "esperar" | "deixar" | "conferir" | "falar";
@@ -196,7 +198,7 @@ export function acabandoSemReposicao(e: EstoqueDaCampanha, canal: CampanhaDoRobo
 }
 
 export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS): DecisaoAds {
-  const avisos: string[] = [];
+  const avisos: string[] = [...(c.notas ?? [])];
   const saida = (d: Omit<DecisaoAds, "id" | "nome" | "avisos" | "de" | "para" | "olharDeNovo"> & Partial<Pick<DecisaoAds, "de" | "para" | "olharDeNovo">>): DecisaoAds =>
     ({ id: c.id, nome: c.nome, de: null, para: null, olharDeNovo: null, avisos, ...d });
 
