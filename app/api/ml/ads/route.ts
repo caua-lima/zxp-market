@@ -267,6 +267,12 @@ export async function GET(req: Request) {
     const anunciosCadastrados = contarAnunciosPorCampanha(
       ads.map((a) => ({ campaignId: a.campaignId, status: a.status })),
     );
+    /**
+     * Em que campanha está cada anúncio que não gastou: a tela não lista, mas o robô precisa
+     * saber que produto está numa campanha parada (lib/domain/robo/montar-ads.ts).
+     */
+    const semGasto = ads.filter((a) => !(a.cost > 0) && a.campaignId && /^(active|paused)$/i.test(a.status))
+      .map((a) => ({ itemId: a.itemId, title: a.title, campaignId: a.campaignId, clicks: a.clicks, prints: a.prints }));
     ads = ads.filter((a) => a.cost > 0);
     const semGastoNoPeriodo = totalAntesDoFiltro - ads.length;
 
@@ -490,6 +496,10 @@ export async function GET(req: Request) {
          * do `diretoDisponivel`.
          */
         margemAntesAds: diretoDisponivel ? margemItem : null,
+        /** Quanto uma venda deixa antes do Ads, em reais: do anúncio, senão do produto. */
+        lucroPorVenda: !custoDisponivel ? null
+          : v.unidades > 0 ? lucroAntesAds / v.unidades
+            : vProd && !vProd.semCusto && vProd.unidades > 0 ? lucroAntesAdsProd / vProd.unidades : null,
         // Configuração da campanha do anúncio (0/"" quando não achamos a campanha).
         dailyBudget: c?.dailyBudget ?? 0,
         roasTarget: c?.roasTarget ?? 0,
@@ -554,6 +564,7 @@ export async function GET(req: Request) {
     const corpo = {
       items, from, to,
       semGastoNoPeriodo, // quantos anúncios ficaram de fora por não ter investido
+      semGasto,
       cfgAmostra: { campanha: cfg.amostraCampanha, campanhaOrfa: cfg.amostraCampanhaOrfa },
       cfgDiag: cfg.tentativas,
       campanhasEncontradas: cfg.campanhasEncontradas,
