@@ -188,6 +188,13 @@ export function momentoDe(hoje: string, hora: number, r: RegrasAds = REGRAS_ADS)
   return { hoje, diasPassados: r.dias - 1 + Math.min(Math.max(hora / 24, 0.05), 1) };
 }
 
+/** "o Full dá para 3 dias (5 un) e não vi nada a caminho", quando o estoque acaba antes de a reposição chegar. */
+export function acabandoSemReposicao(e: EstoqueDaCampanha, canal: CampanhaDoRobo["canal"], hoje: string, r: RegrasAds = REGRAS_ADS): string | null {
+  if (e.unidades <= 0 || e.dias == null || e.dias >= r.estoqueParaPausar) return null;
+  if (e.chegando && e.chegando.dia <= somarDias(hoje, Math.max(Math.floor(e.dias), 0))) return null;
+  return `O estoque ${canal === "full" ? "do Full" : "das agências"} dá para ${duracao(e.dias)} (${e.unidades} un) e ${e.chegando ? `a reposição só chega em ${diaCurto(e.chegando.dia)}` : "não vi nada a caminho"}.`;
+}
+
 export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS): DecisaoAds {
   const avisos: string[] = [];
   const saida = (d: Omit<DecisaoAds, "id" | "nome" | "avisos" | "de" | "para" | "olharDeNovo"> & Partial<Pick<DecisaoAds, "de" | "para" | "olharDeNovo">>): DecisaoAds =>
@@ -236,19 +243,15 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
       regra: "Não mexa na campanha. Quando o estoque voltar, ela volta junto.",
     });
   }
-  if (e && e.dias != null && e.dias < r.estoqueParaPausar) {
-    const acaba = somarDias(m.hoje, Math.max(Math.floor(e.dias), 0));
-    if (e.chegando && e.chegando.dia <= acaba) {
-      avisos.push(`O estoque dá para ${duracao(e.dias)}, mas chegam ${e.chegando.unidades} un em ${diaCurto(e.chegando.dia)}.`);
-    } else {
-      if (c.canal === "full" && !e.chegando && e.emCasa) avisos.push(`Tem ${e.emCasa} un em casa para mandar ao Full. Avise o Cauã.`);
-      return saida({
-        acao: "pausar", grupo: "mexer", titulo: "Pause esta campanha",
-        porque: `O estoque ${c.canal === "full" ? "do Full" : "das agências"} dá para ${duracao(e.dias)} (${e.unidades} un) e ${e.chegando ? `a reposição só chega em ${diaCurto(e.chegando.dia)}` : "não vi nada a caminho"}. Vendendo pelo Ads, ele acaba antes.`,
-        regra: `Só se pausa por estoque: menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Se você sabe de uma compra que chega a tempo, não pause.`,
-      });
-    }
+  const acabando = e && acabandoSemReposicao(e, c.canal, m.hoje, r);
+  if (e && acabando) {
+    if (c.canal === "full" && !e.chegando && e.emCasa) avisos.push(`Tem ${e.emCasa} un em casa para mandar ao Full. Avise o Cauã.`);
+    return saida({
+      acao: "pausar", grupo: "mexer", titulo: "Pause esta campanha", porque: `${acabando} Vendendo pelo Ads, ele acaba antes.`,
+      regra: `Só se pausa por estoque: menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Se você sabe de uma compra que chega a tempo, não pause.`,
+    });
   }
+  if (e?.chegando && e.dias != null && e.dias < r.estoqueParaPausar) avisos.push(`O estoque dá para ${duracao(e.dias)}, mas chegam ${e.chegando.unidades} un em ${diaCurto(e.chegando.dia)}.`);
 
   if (e?.curto && (e.curto.unidades <= 0 || (e.curto.dias != null && e.curto.dias < r.estoqueParaPausar))) {
     avisos.push(`${e.curto.nome} ${e.curto.unidades <= 0 ? "está sem estoque" : `só tem estoque para ${duracao(e.curto.dias!)}`}, e os outros produtos desta campanha não. Não pause a campanha inteira por ele: fale com o Cauã.`);

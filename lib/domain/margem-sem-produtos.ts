@@ -69,6 +69,9 @@ export function ehProdutoTirado(titulo: string, termos: readonly string[]): bool
   });
 }
 
+/** O recorte em que este produto está neste dia ("2026-12-27"), se estiver em algum. */
+export const recorteDoProduto = (titulo: string, dia: string): RecorteDaMargem | null => recortesDoMes(dia).find((r) => ehProdutoTirado(titulo, r.termos)) ?? null;
+
 type Anuncio = { title: string; retorno: number; lucro: number };
 
 export type MargemSemProdutos = {
