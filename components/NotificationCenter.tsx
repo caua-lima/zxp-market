@@ -3,6 +3,7 @@
 import Drawer from "@/components/Drawer";
 import { IconeAtencao, IconeSino } from "@/components/IconesDoTopo";
 import { IconeDoAviso } from "@/components/IconeDoAviso";
+import s from "@/components/avisos.module.css";
 import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { useAccess } from "@/components/tabs/AccessGuard";
@@ -289,12 +290,12 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
             </div>
 
             {(emErro || situacao === "parcial") && (
-              <div role="alert" style={{ margin: "10px 16px 0", padding: "10px 12px", borderRadius: 8, fontSize: ".82rem", lineHeight: 1.5, background: "var(--surface2)", borderLeft: "3px solid var(--red)" }}>
+              <div role="alert" className={`${s.caixa} ${s.problema} ${s.naCentral}`}>
                 {emErro
                   ? `Não consegui carregar os avisos (${[time.erro, pessoal.erro].filter(Boolean)[0]}).`
                   : `Parte dos avisos não carregou (${[time.erro, pessoal.erro].filter(Boolean)[0]}) — o que aparece abaixo pode estar incompleto.`}
-                <div style={{ marginTop: 6 }}>
-                  <button type="button" className="btn btn-warning btn-xs" onClick={tentarDeNovo}>Tentar de novo</button>
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-primary btn-xs" onClick={tentarDeNovo}>Tentar de novo</button>
                 </div>
               </div>
             )}
@@ -306,7 +307,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
             )}
 
             {feedback && (
-              <div role="alert" style={{ margin: "10px 16px 0", padding: "8px 12px", borderRadius: 8, fontSize: ".82rem", background: "var(--surface2)", borderLeft: "3px solid var(--warning)" }}>
+              <div role="alert" className={`${s.caixa} ${s.atencao} ${s.naCentral}`}>
                 {feedback.texto}{" "}
                 {feedback.refazer && <button type="button" className="btn btn-ghost btn-xs" onClick={() => { const f = feedback.refazer; setFeedback(null); f?.(); }}>Tentar de novo</button>}
               </div>
@@ -322,7 +323,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (deepLink: stri
 
             <div className="drawer-body">
               {situacao === "carregando" ? (
-                <div className="empty-state" role="status"><span className="empty-ico">⏳</span>Carregando as notificações…</div>
+                <div className="empty-state" role="status"><span className="empty-ico"><IconeSino tamanho={34} /></span>Carregando as notificações…</div>
               ) : emErro && itens.length === 0 ? (
                 // Sem lista: NÃO desenha "nenhuma notificação" — seria a mesma mentira do "Tudo em dia".
                 <div className="empty-state"><span className="empty-ico"><IconeAtencao tamanho={34} /></span>Não foi possível carregar.</div>

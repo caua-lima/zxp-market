@@ -34,7 +34,7 @@ export type ResultadoDoTeste = {
 
 const PASSOS_APOS_ACEITE =
   "Se mesmo assim nada aparecer na barra, a causa está no aparelho: permissão do sistema, "
-  + "Service Worker antigo ou economia de bateria — o botão 🩺 verifica cada um. Reinstalar o app não deve ser o primeiro passo.";
+  + "Service Worker antigo ou economia de bateria — \"Diagnosticar notificações\" verifica cada um. Reinstalar o app não deve ser o primeiro passo.";
 
 /**
  * O veredito do teste. Se `alvoEspecifico` (o aparelho que pediu foi identificado),

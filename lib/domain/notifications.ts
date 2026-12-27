@@ -181,7 +181,7 @@ export type SaleFinanceInput = {
 /**
  * Prioridade da classificação: primeiro os que exigem ATENÇÃO de verdade
  * (prejuízo, depois margem baixa), só então a celebração de alto valor — uma
- * venda de R$ 500 com prejuízo NÃO deve virar "Venda de alto valor 🚀", isso
+ * venda de R$ 500 com prejuízo NÃO deve virar "Venda de alto valor", isso
  * esconderia o problema atrás de uma comemoração. Dado indisponível vem
  * antes de tudo: sem número, não dá pra classificar por valor/margem.
  */
@@ -243,7 +243,7 @@ function nomeDoPedido(input: SaleContentInput): string {
 
 /** Os dois títulos "padrão" de venda saudável. Personalizar por limiar de alto valor troca um pelo outro (ver personalizacao-push). */
 export const TITULO_VENDA_PADRAO = "Nova venda confirmada";
-export const TITULO_ALTO_VALOR = "Venda de alto valor 🚀";
+export const TITULO_ALTO_VALOR = "Venda de alto valor";
 
 export function buildSaleContent(input: SaleContentInput): SaleContent {
   const produto = nomeDoPedido(input);

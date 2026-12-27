@@ -312,7 +312,7 @@ describe("tarefas e testes: o texto não vira 'Pedido' e o teste não parece ven
   });
 
   it("o teste sem financeiro vira um TESTE explícito — nunca um aviso de venda", () => {
-    const r = redigirPush({ ...tarefa(), type: "test", title: "TESTE · Venda de alto valor 🚀", body: "R$ 480,00 · Produto de teste" }, "sem_financeiro");
+    const r = redigirPush({ ...tarefa(), type: "test", title: "TESTE · Venda de alto valor", body: "R$ 480,00 · Produto de teste" }, "sem_financeiro");
     expect(r.title).toBe("TESTE de notificação");
     expect(r.body).toBe("Conteúdo sintético — nenhuma venda real");
     expect(r.type).toBe("test");

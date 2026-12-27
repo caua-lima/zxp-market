@@ -184,7 +184,7 @@ app fechado, abre já no destino com `?ev=<eventId>`. O clique grava `clicadoEm`
 recibo da entrega (`POST /api/push/clique`) — separado de "aceito pelo FCM" e de
 "lido na Central".
 
-**Diagnóstico em camadas (🩺 no ⋯ da Central).** Aparelho (permissão, Service
+**Diagnóstico em camadas ("Diagnosticar notificações", no ⋯ do topo).** Aparelho (permissão, Service
 Worker e versão, token), vínculo (instalação ↔ pessoa), conta (registros e
 preferências), outros aparelhos, servidor/Firebase (`/api/push/diagnostico`) e o
 que o aparelho de fato recebeu e exibiu (registro de 10 itens no Cache API do
@@ -220,8 +220,8 @@ Em ordem — cada linha tem uma causa e uma correção diferentes:
 4. **Destinos `retry_scheduled`/`permanent_failure`** → FCM instável ou token
    morto. `ultimoErro.codigo` diz qual.
 5. **`accepted` mas nada na tela** → é o aparelho: permissão, Service Worker
-   antigo, economia de bateria, PWA sem gesto de ativação (iOS). O botão 🩺
-   verifica o que só o aparelho sabe.
+   antigo, economia de bateria, PWA sem gesto de ativação (iOS). "Diagnosticar
+   notificações" verifica o que só o aparelho sabe.
 
 ## Testes
 

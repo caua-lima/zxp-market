@@ -155,7 +155,7 @@ function textoSemFinanceiro(
     case "sync_warning":
       return { title: "Aviso de sincronização", body: "Confira a central de avisos" };
     case "milestone":
-      return { title: "Marco batido 🏆", body: "A loja bateu mais uma meta" };
+      return { title: "Marco batido", body: "A loja bateu mais uma meta" };
     case "question_new":
       return { title: "Nova pergunta de comprador", body: alvo === "Pedido" ? "Abra o atendimento para responder" : alvo };
     case "message_new":
