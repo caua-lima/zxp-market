@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acaoPedida, acharCampanhas, diaNaPergunta, entender, precoNaPergunta, respostaGuardada } from "./entender";
+import { acaoPedida, acharCampanhas, diaNaPergunta, entender, mesmaPergunta, parecidas, precoNaPergunta, respostaGuardada } from "./entender";
 import { REGRAS_ADS } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
 
@@ -144,5 +144,32 @@ describe("o assunto", () => {
   });
   it("fora do que ele sabe, não inventa", () => {
     for (const p of ["qual a capital da França?", "oi", "como eu cadastro um fornecedor?"]) expect(ler(p, "dashboard")).toEqual({ assunto: "outro" });
+  });
+});
+
+describe("a pergunta que ele já respondeu", () => {
+  it("é a mesma com outras palavras em volta e com erro de digitação", () => {
+    for (const [a, b] of [
+      ["Posso mandar a caneca grande para o Full?", "Oi, eu posso mandar a caneca grande pro full"],
+      ["Quando chega o pedido da fábrica?", "quando chega o pedidoo da fabrica"],
+      ["Posso vender a tigela a R$ 19,90?", "pode vender a tigela a 19,90?"],
+    ]) expect(mesmaPergunta(a, b), a).toBe(true);
+  });
+  it("trocar produto, preço, canal, o não ou o quando é outra pergunta", () => {
+    for (const [a, b] of [
+      ["Posso mandar a caneca grande para o Full na sexta?", "Posso mandar a caneca preta para o Full na sexta?"],
+      ["Posso vender a tigela a R$ 19,90?", "Posso vender a tigela a R$ 29,90?"],
+      ["Posso mandar a tigela para o Full?", "Posso mandar a tigela para as agências?"],
+      ["Posso trocar a foto do anúncio?", "Posso não trocar a foto do anúncio?"],
+      ["Quando mando a tigela para o Full?", "Como mando a tigela para o Full?"],
+      ["Posso subir o preço do kit de natal?", "Posso baixar o preço do kit de natal?"],
+    ]) expect(mesmaPergunta(a, b), a).toBe(false);
+    expect(mesmaPergunta("", "")).toBe(false);
+  });
+  it("a parecida aparece como parecida, nunca como resposta", () => {
+    const saber = [{ id: "a", pergunta: "Posso mandar a caneca grande para o Full na sexta?" }, { id: "b", pergunta: "Quem embala os pedidos?" }];
+    expect(respostaGuardada("posso mandar a caneca preta para o full na sexta?", saber)).toBeNull();
+    expect(parecidas("posso mandar a caneca preta para o full na sexta?", saber)).toEqual(["a"]);
+    expect(parecidas("que horas a loja abre?", saber)).toEqual([]);
   });
 });

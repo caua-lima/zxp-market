@@ -142,11 +142,30 @@ export function semelhanca(a: string, b: string): number {
   return comuns / (x.length + y.length - comuns);
 }
 
-/** O dono já respondeu isto? Só com a pergunta quase igual. */
-export function respostaGuardada(pergunta: string, saber: readonly SaberConhecido[]): string | null {
-  const melhor = saber.map((s) => ({ id: s.id, nota: semelhanca(pergunta, s.pergunta) })).sort((a, b) => b.nota - a.nota)[0];
-  return melhor && melhor.nota >= 0.7 ? melhor.id : null;
+/** Enfeite de pergunta: tirar ou trocar não muda o que ela quer saber. */
+const ENFEITE = new Set(["pode", "podemos", "devo", "deveria", "preciso", "precisa", "queria", "gostaria", "sera", "vou", "vamos", "entao", "caua", "robo", "bom", "boa", "dia", "tarde", "favor", "saber", "ola", "pro", "pros", "pras", "pelo", "pela", "num", "numa", "reais"]);
+const INTERROGA: readonly [string, RegExp][] = [["quando", /\bquando\b/], ["quanto", /\bquant[oa]s?\b/], ["onde", /\bonde\b/], ["quem", /\bquem\b/], ["porque", /\bpor ?que\b/], ["como", /\bcomo\b/]];
+
+/**
+ * A mesma pergunta, com outras palavras em volta? Aqui errar é responder com certeza uma
+ * coisa que o dono não disse. Então têm que bater TODAS as palavras que importam, os
+ * números ("a R$ 19,90" não é "a R$ 29,90"), o "não" e o "quando/quanto/como".
+ */
+export function mesmaPergunta(a: string, b: string): boolean {
+  const x = normalizar(a), y = normalizar(b);
+  const numeros = (s: string) => (s.match(/\d+/g) ?? []).join(" "), nega = (t: string) => /\b(nao|nunca|sem)\b/.test(t), interroga = (t: string) => INTERROGA.filter(([, re]) => re.test(t)).map(([k]) => k).join(" ");
+  const palavras = (t: string) => t.split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p) && !ENFEITE.has(p) && !/^\d+$/.test(p) && !/^(quando|quant[oa]s?|onde|quem|porque|como|nao|nunca)$/.test(p));
+  const px = palavras(x), py = palavras(y);
+  return px.length > 0 && numeros(x) === numeros(y) && nega(x) === nega(y) && interroga(x) === interroga(y)
+    && px.every((p) => py.some((q) => pareceMesmaPalavra(p, q))) && py.every((q) => px.some((p) => pareceMesmaPalavra(p, q)));
 }
+
+/** O dono já respondeu isto? Só quando é a mesma pergunta. */
+export const respostaGuardada = (pergunta: string, saber: readonly SaberConhecido[]): string | null => saber.find((s) => mesmaPergunta(pergunta, s.pergunta))?.id ?? null;
+
+/** O que ele já respondeu de parecido, para mostrar sem afirmar que serve. */
+export const parecidas = (pergunta: string, saber: readonly SaberConhecido[]): string[] =>
+  saber.map((s) => ({ id: s.id, nota: semelhanca(pergunta, s.pergunta) })).filter((x) => x.nota >= 0.45).sort((a, b) => b.nota - a.nota).slice(0, 2).map((x) => x.id);
 
 export function entender(pergunta: string, ctx: {
   hoje: string; aba?: string;
