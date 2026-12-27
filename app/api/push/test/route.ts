@@ -14,15 +14,16 @@ import {
   classifySale,
   type SalePushPayload,
 } from "@/lib/domain/notifications";
+import { DIAS_ANTES, relogioDeSaoPaulo, somarDias, textoDoAviso } from "@/lib/financeiro/lembretes";
 import type { StatusEntrega } from "@/lib/domain/entrega-destino";
 
 export type TestScenario =
   | "sale_paid" | "sale_high_value" | "sale_low_margin" | "sale_negative_margin"
-  | "sale_cancelled" | "return_completed" | "sales_summary" | "unavailable";
+  | "sale_cancelled" | "return_completed" | "sales_summary" | "unavailable" | "bill_due";
 
 const SCENARIOS: TestScenario[] = [
   "sale_paid", "sale_high_value", "sale_low_margin", "sale_negative_margin",
-  "sale_cancelled", "return_completed", "sales_summary", "unavailable",
+  "sale_cancelled", "return_completed", "sales_summary", "unavailable", "bill_due",
 ];
 
 const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -52,6 +53,13 @@ function montarConteudo(scenario: TestScenario): { title: string; body: string }
       return buildReturnCompletedContent(produto, 1);
     case "sales_summary":
       return buildGroupedSalesContent(5, 486.2, 2);
+    case "bill_due": {
+      const vencimento = somarDias(relogioDeSaoPaulo(Date.now()).dia, DIAS_ANTES);
+      return textoDoAviso({ momento: "antes", dias: DIAS_ANTES, conta: {
+        id: "teste", descricao: "Boleto de teste", favorecido: "", categoria: "Teste", competencia: vencimento.slice(0, 7), vencimento,
+        centavos: 12_345, natureza: "despesa", baixas: [],
+      } });
+    }
     case "unavailable":
       return buildSaleContent({ type: "sale_paid", productName: produto, itemCount: 1, grossAmount: 139.8, estimatedProfit: null, estimatedMargin: null, metaMargem: null });
     case "sale_paid":
