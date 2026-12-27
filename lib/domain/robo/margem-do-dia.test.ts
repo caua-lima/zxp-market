@@ -58,18 +58,18 @@ describe("a causa dentro do produto", () => {
 describe("a resposta em palavras", () => {
   it("caiu", () => {
     const t = textoDaMargem(diaDe([l("Caneca", 500, { ads: 75 }), l("Prato", 300), l("Copo", 200, { custo: 60 })]), 10);
-    expect(t).toBe("Caiu 5,0 pontos. A margem de hoje, até agora, está em 16,0%, contra 21,0% nos 7 dias antes. São R$ 160,00 de lucro em R$ 1.000,00 de venda. Está acima da meta de 10%. O Ads levou 10,0% da venda, contra 5,0% na semana.");
+    expect(t).toBe("Caiu 5,0 pontos. A margem de hoje, até agora, está em 16,0%, contra 21,0% nos 7 dias antes. São R$ 160,00 de lucro em R$ 1.000,00 de venda, com 40 pedidos. Está acima da meta de 10%. O Ads levou 10,0% da venda, contra 5,0% na semana.");
   });
   it("não caiu: diz logo no começo", () => {
     expect(textoDaMargem(diaDe([l("Copo", 1000, { custo: 300 })]), 10)).toMatch(/^Não caiu: subiu/);
   });
   it("prejuízo sem sinal trocado", () => {
-    expect(textoDaMargem(diaDe([l("Caneca", 100, { ads: 40 })]), 10)).toContain("São R$ 18,00 de prejuízo em R$ 100,00 de venda. A meta é 10%.");
+    expect(textoDaMargem(diaDe([l("Caneca", 100, { ads: 40 })]), 10)).toContain("São R$ 18,00 de prejuízo em R$ 100,00 de venda, com 40 pedidos. A meta é 10%.");
   });
   it("poucos pedidos e frete faltando avisam", () => {
     const t = textoDaMargem(explicarMargem("2026-03-19", false, lado([l("Caneca", 100)], 4, 1), semana), 10);
     expect(t).toContain("A margem de 19/03 foi de");
-    expect(t).toContain("Foram só 4 pedidos");
+    expect(t).toContain("com 4 pedidos. Está acima da meta de 10%. Com tão poucos pedidos");
     expect(t).toContain("Falta o frete de 1 pedido,");
   });
   it("sem venda", () => {

@@ -11,6 +11,7 @@
  *          − (lucro da semana − venda da semana × margem da semana) ÷ venda da semana
  */
 import { fmtBRL } from "../calc";
+import { recorteDoProduto } from "../margem-sem-produtos";
 import type { FichaDoRobo } from "./ficha";
 import { diaCurto, margemVisivel, pctBR } from "./regras-ads";
 
@@ -21,6 +22,7 @@ export type EfeitoDoProduto = {
   nome: string;
   /** Pontos de margem que ele tirou (negativo) ou deu ao dia. */
   pontos: number;
+  qty: number;
   retorno: number;
   lucro: number;
   ads: number;
@@ -98,7 +100,7 @@ export function explicarMargem(dia: string, ehHoje: boolean, d: LadoDaMargem, a:
   const produtos = margem == null || antes == null ? [] : [...new Set([...doDia.keys(), ...daSemana.keys()])].map((nome): EfeitoDoProduto => {
     const x = doDia.get(nome) ?? zero(nome), y = daSemana.get(nome) ?? zero(nome);
     const pontos = ((x.lucro - x.retorno * base) / td.retorno - (y.lucro - y.retorno * base) / ta.retorno) * 100;
-    return { nome, pontos, retorno: x.retorno, lucro: x.lucro, ads: x.ads, margem: pct(x.lucro, x.retorno), margemAntes: pct(y.lucro, y.retorno), ...explicar(x, y, td.retorno, ta.retorno, pontos) };
+    return { nome, pontos, qty: x.qty, retorno: x.retorno, lucro: x.lucro, ads: x.ads, margem: pct(x.lucro, x.retorno), margemAntes: pct(y.lucro, y.retorno), ...explicar(x, y, td.retorno, ta.retorno, pontos) };
   }).sort((x, y) => x.pontos - y.pontos);
   return {
     dia, hoje: ehHoje, retorno: td.retorno, lucro: td.lucro, pedidos: d.pedidos, semFrete: d.semFrete, margem, antes,
@@ -121,10 +123,10 @@ export function textoDaMargem(m: MargemDoDia, metaLiquida: number): string {
   else if (m.diferenca <= -0.1) partes.push(`Caiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
   else if (m.diferenca >= 0.1) partes.push(`Não caiu: subiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
   else partes.push(`Ficou igual. ${estado}, a mesma dos 7 dias antes.`);
-  partes.push(`São ${fmtBRL(m.lucro)} de ${m.lucro < 0 ? "prejuízo" : "lucro"} em ${fmtBRL(m.retorno)} de venda.`.replace("R$ -", "R$ ").replace("-R$", "R$"));
+  partes.push(`São ${fmtBRL(m.lucro)} de ${m.lucro < 0 ? "prejuízo" : "lucro"} em ${fmtBRL(m.retorno)} de venda, com ${m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`}.`.replace("R$ -", "R$ ").replace("-R$", "R$"));
   partes.push(v >= metaLiquida ? `Está acima da meta de ${metaLiquida}%.` : `A meta é ${metaLiquida}%.`);
   if (m.ads.dia != null && m.ads.antes != null && m.ads.dia - m.ads.antes >= 1) partes.push(`O Ads levou ${pctBR(m.ads.dia)} da venda, contra ${pctBR(m.ads.antes)} na semana.`);
-  if (m.pedidos < 10) partes.push(`Foram só ${m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`}: uma venda a mais muda bastante a conta.`);
+  if (m.pedidos < 10) partes.push("Com tão poucos pedidos, uma venda a mais muda bastante a conta.");
   if (m.semFrete > 0) partes.push(`Falta o frete de ${m.semFrete === 1 ? "1 pedido" : `${m.semFrete} pedidos`}, então a margem real é um pouco menor.`);
   return partes.join(" ");
 }
@@ -140,7 +142,11 @@ export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta
   const pedidos = e.produtos?.length ? m.produtos.filter((p) => e.produtos!.includes(p.nome)) : null;
   const subiu = (m.diferenca ?? 0) >= 0.1;
   const escolhidos = pedidos ?? (subiu ? [...m.subiram.slice(0, 2), ...m.baixaram.slice(0, 2)] : m.baixaram.slice(0, QUANTOS));
+  // Citou o produto: antes do motivo, quanto ele vendeu e deixou.
+  const vendeu = (p: EfeitoDoProduto) => (pedidos && p.retorno > 0 ? `Vendeu ${p.qty} un, ${fmtBRL(p.retorno)} no total, e ${p.lucro < 0 ? "deu prejuízo de" : "deixou"} ${fmtBRL(Math.abs(p.lucro))}. ` : "");
   return escolhidos.map((p): FichaDoRobo => {
+    const queima = p.pontos < 0 ? recorteDoProduto(p.nome, m.dia)?.motivo : undefined;
+    if (queima) return { id: p.nome, nome: p.nome, titulo: tituloDoEfeito(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: [`Este produto está em ${queima}, por decisão do Cauã. Deixe como está.`], grupo: "deixar" };
     const ads = p.causa === "ads" || p.causa === "so_ads" ? e.noAds?.(p.nome) ?? null : null;
     const oQueFazer = p.pontos >= 0 ? "" : {
       ads: ads ? `No Ads: ${ads}` : "", so_ads: ads ? `No Ads: ${ads}` : "",
@@ -148,7 +154,7 @@ export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta
       custo: "Confira se o custo dele no Estoque está certo. Se subiu mesmo, fale com o Cauã sobre o preço.",
       envio: "", taxa: "", vendeu_mais: "", vendeu_menos: "", novo: "", melhorou: "",
     }[p.causa];
-    return { id: p.nome, nome: p.nome, titulo: Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p), porque: p.porque, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: p.pontos >= 0 ? "deixar" : oQueFazer ? "mexer" : "conferir" };
+    return { id: p.nome, nome: p.nome, titulo: Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: p.pontos >= 0 ? "deixar" : oQueFazer ? "mexer" : "conferir" };
   });
 }
 
