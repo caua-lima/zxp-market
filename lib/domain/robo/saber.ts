@@ -64,6 +64,8 @@ export function lerCampanhaCitada(v: unknown): CampanhaCitada | undefined {
 }
 export const ehDia = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
+/** "27/12", no fuso da loja. */
+export const diaDe = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 export const aindaVale = (s: Pick<Saber, "ate">, hoje: string) => !s.ate || s.ate >= hoje;
 /** O que responde pergunta de qualquer um. O de campanha só aparece na ficha dela. */
 export const conhecimento = (saber: readonly Saber[], hoje: string) => saber.filter((s) => !s.campanha && aindaVale(s, hoje));

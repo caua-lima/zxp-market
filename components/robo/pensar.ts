@@ -3,18 +3,23 @@
 import { authedFetch } from "@/lib/api/authed-fetch";
 import { buscarTopicos, type Topico } from "@/lib/domain/ajuda";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
-import { acharCampanhas, entender, type Entendimento, type SaberConhecido } from "@/lib/domain/robo/entender";
+import { acharCampanhas, entender, parecidas, type Entendimento } from "@/lib/domain/robo/entender";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
 import { NAO_SEI, responderCampanha, responderLista, type Resposta } from "@/lib/domain/robo/responder";
-import { lerAds, useLeituraDoAds } from "./leitura";
+import { diaDe, type Saber } from "@/lib/domain/robo/saber";
+import { lerAds } from "./leitura";
 
-export type RespostaDoRobo = Resposta & { topicos?: Topico[]; fichas?: FichaDoRobo[]; promocoes?: FichaDePromocao[] };
-export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly (SaberConhecido & { resposta: string })[] };
-export { useLeituraDoAds };
+export type RespostaDoRobo = Resposta & {
+  topicos?: Topico[]; fichas?: FichaDoRobo[]; promocoes?: FichaDePromocao[];
+  /** Palavra do dono: a resposta dele, ou as parecidas que podem servir. */
+  saberes?: Saber[];
+};
+/** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. */
+export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[] };
 
 const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em um minuto.";
 /** Palavras que só fazem sentido com as campanhas na mão: aí vale ler o Ads antes de entender. */
@@ -34,7 +39,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: (o: string)
   }
 
   switch (e.assunto) {
-    case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: s.resposta }; }
+    case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
     case "regra": return { texto: regras.find((r) => r.id === e.id)!.resposta };
     case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
@@ -43,7 +48,9 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: (o: string)
     case "promocao": return promocao(e, dizer);
     default: {
       const topicos = buscarTopicos(pergunta, ctx.aba);
-      return topicos.length ? { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos } : { texto: NAO_SEI, perguntarAoDono: true };
+      if (topicos.length) return { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos };
+      const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
+      return iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais, perguntarAoDono: true } : { texto: NAO_SEI, perguntarAoDono: true };
     }
   }
 }

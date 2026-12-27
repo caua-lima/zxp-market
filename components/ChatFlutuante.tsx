@@ -23,6 +23,7 @@ export default function ChatFlutuante({
   /** Símbolo do botão fechado — curto, cabe num círculo de 48px. */
   icone: ReactNode;
   corpo: ReactNode;
+  /** Sem rodapé (`null`), o painel é só o corpo. */
   rodape: ReactNode;
   /** Controle externo opcional; sem ele o componente cuida do próprio estado. */
   aberto?: boolean;
@@ -104,9 +105,11 @@ export default function ChatFlutuante({
         {corpo}
       </div>
 
-      <div style={{ padding: 12, borderTop: "1px solid var(--border)" }}>
-        {rodape}
-      </div>
+      {rodape && (
+        <div style={{ padding: 12, borderTop: "1px solid var(--border)" }}>
+          {rodape}
+        </div>
+      )}
     </div>
   );
 }

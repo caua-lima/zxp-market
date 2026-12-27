@@ -33,6 +33,18 @@
 .veredicto[data-veredicto="nao"]{color:var(--red-text)}
 .veredicto[data-veredicto="limite"]{color:var(--warning)}
 
+/* Ensinar: responder dúvida, corrigir, deixar recado. */
+.abas{position:sticky;top:-14px;z-index:2;margin:-4px 0 0;flex-wrap:nowrap;box-shadow:0 6px 10px -6px var(--surface)}
+.abas>button{flex:1 1 0;min-height:40px;padding:6px 8px}
+.titulo{margin:6px 0 0;font-size:.85rem;font-weight:700;color:var(--text)}
+.licao{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--brand);border-radius:10px;background:var(--surface2);min-width:0}
+.campo{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:600;color:var(--text);min-width:0}
+.campo textarea{resize:vertical;min-height:76px;line-height:1.45;font-family:inherit}
+.opcoes{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.opcoes>legend{padding:0 0 2px;font-size:.8rem;font-weight:600;color:var(--text)}
+.opcao{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.85rem;color:var(--text);cursor:pointer}
+.opcao>input{width:18px;height:18px;flex-shrink:0;accent-color:var(--brand)}
+
 .perguntas{display:flex;flex-wrap:wrap;gap:6px}
 .pergunta{min-height:36px;white-space:normal;text-align:left;line-height:1.35;font-size:.8rem}
 .lido{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.75rem;color:var(--muted)}

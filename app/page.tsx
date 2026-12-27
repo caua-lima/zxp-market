@@ -6,13 +6,14 @@ import Link from "next/link";
 import { useAuth } from "@/lib/firebase/auth-context";
 import { initForegroundPush, registrarCliqueDoAviso } from "@/lib/firebase/push";
 import { validarDeepLink } from "@/lib/domain/deep-link";
-import { itemDoAtendimento, paginaDoAnuncio, paginaDoAtendimento } from "@/lib/domain/destino-notificacao";
+import { itemDoAtendimento, paginaDoAnuncio, paginaDoAtendimento, TIPO_DO_ROBO } from "@/lib/domain/destino-notificacao";
 import { lerProdutoDoEstoque } from "@/lib/domain/anuncio/do-estoque";
 import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { SeletorVerComo } from "@/components/VerComo";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import AjudaChat from "@/components/AjudaChat";
 import RoboChat from "@/components/robo/RoboChat";
+import { abrirRobo } from "@/components/robo/leitura";
 import { useUserData } from "@/components/useUserData";
 import dynamic from "next/dynamic";
 import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
@@ -360,6 +361,8 @@ function AppShell() {
     // novo (?item=&tipo=) funcionam aqui sem uma segunda regra pra manter.
     // Toque no mini painel fixo das vendas ao vivo: abre o painel, sem trocar de aba.
     if (url.searchParams.get("tipo") === "ao_vivo" && !url.searchParams.get("item")) { window.dispatchEvent(new Event(EVENTO_ABRIR_AO_VIVO)); return; }
+    // Dúvida ou resposta do robô: abre por cima da tela em que a pessoa está.
+    if (url.searchParams.get("tipo") === TIPO_DO_ROBO && !url.searchParams.get("item")) { abrirRobo("duvidas"); return; }
     const c = lerContexto(url.searchParams, VALID_TABS);
     if (c.tipoDoItem === "pedido" && c.item) { navigateToOrder(c.item); return; }
     if (c.tipoDoItem === "tarefa" && c.item) { navigateToTask(c.item); return; }

@@ -33,7 +33,7 @@ export default function AvisoDoRobo({ periodo, aoVerCincoDias }: { periodo: { fr
   return (
     <div className={s.faixa} aria-live="polite">
       <span>{pronta ? <><b>Robô:</b> {resumoDaAnalise(pronta.analise)}</> : lendo ? <span className={s.pensando}>O robô está lendo os últimos {REGRAS_ADS.dias} dias…</span> : erro || "O robô ainda não leu os últimos dias."}</span>
-      {pronta ? <button type="button" className="btn btn-sm btn-primary" onClick={abrirRobo}>Ver o que fazer</button>
+      {pronta ? <button type="button" className="btn btn-sm btn-primary" onClick={() => abrirRobo()}>Ver o que fazer</button>
         : !lendo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => void lerAds(true)}>Tentar de novo</button>}
     </div>
   );
