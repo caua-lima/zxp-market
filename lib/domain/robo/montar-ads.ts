@@ -129,6 +129,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       lucroDeUmaVenda: lucros.length ? Math.min(...lucros) : null,
       semCusto: gastaram.length > 0 && gastaram.every((i) => !i.custoDisponivel),
       faltaOntem: conta?.receitaParcial ?? false,
+      vendaEstimada: conta?.atribuicaoIncerta === true && !conta.receitaParcial,
       mudouRoas: mexidas.roas, mudouVerba: mexidas.verba,
       diasDoProduto: idades.length ? Math.max(...idades) : null,
       estoque: maisFolgado && maisCurto ? {

@@ -112,6 +112,8 @@ export type CampanhaDoRobo = {
   semCusto: boolean;
   /** O ML ainda não contou as vendas de ontem. */
   faltaOntem: boolean;
+  /** O anúncio roda em mais de uma campanha, e a venda desta é uma divisão pelo gasto. */
+  vendaEstimada?: boolean;
   mudouRoas: Mexida | null;
   mudouVerba: Mexida | null;
   /** Dias desde que o produto começou a ser vendido. null = não sei. */
@@ -263,6 +265,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
     ? `Gastou ${fmtBRL(c.gasto)} e não vendeu nada pelo clique ${janela}`
     : `A venda do clique deu ${margem != null ? `${pctBR(margem)} de margem` : "margem desconhecida"} ${janela} (${vendas(c.vendasDiretas)}, ${fmtBRL(c.receitaDireta)}, gasto de ${fmtBRL(c.gasto)}${lucro != null ? `, ${lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(lucro))}` : ""})`;
 
+  if (c.vendaEstimada) avisos.push("A venda desta campanha é estimada: o mesmo anúncio roda em mais de uma campanha, e o Mercado Livre entrega as vendas somadas.");
   if (c.margemAntesAds != null && c.margemAntesAds <= 0 && !semVenda) {
     avisos.push("Este produto já dá prejuízo antes do Ads. O problema é preço ou custo, e subir o ROAS não resolve sozinho: avise o Cauã.");
   }
