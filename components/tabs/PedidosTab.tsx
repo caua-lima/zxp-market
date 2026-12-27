@@ -224,7 +224,7 @@ function DetalhePedido({ pedido: p }: { pedido: Pedido }) {
         {linha("Retorno", p.retorno, { forte: true, nota: "o que o ML te repassa" })}
         {linha("Custo do produto", p.cmv, { sinal: "menos", nota: "custo médio × unidades" })}
         {linha("Imposto", p.imposto, { sinal: "menos" })}
-        {linha("Lucro líquido", p.lucro, {
+        {linha("Lucro bruto", p.lucro, {
           forte: true, cor: p.lucro >= 0 ? "var(--green)" : "var(--red)",
           nota: `margem de ${fmtPct(p.margem, 1)} sobre a venda`,
         })}
@@ -681,7 +681,7 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
           <span className={css.resSub}>sem taxa e frete</span>
         </div>
         <div className={css.res} title="Retorno menos custos, antes do Ads">
-          <span className={css.resLbl}>Lucro</span>
+          <span className={css.resLbl}>Lucro bruto</span>
           <b className={css.resVal} data-tom={totalLucro >= 0 ? "pos" : "neg"}>{fmtBRL(totalLucro)}</b>
           <span className={css.resSub}>antes do Ads</span>
         </div>
@@ -858,7 +858,7 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
               ? <><b>Vendas</b> = nº de pedidos · <b>Un</b> = unidades vendidas · um pedido com 3 unidades conta como 1 venda e 3 unidades</>
               : <>
                   <b>Retorno</b> = Valor − Taxa ML − Frete − Cupom · <b>Custos</b> = CMV + Frete + Taxa + Cupom + Imposto ·{" "}
-                  <b>Lucro</b> = Valor − Custos · <b>Margem bruta</b> = Lucro ÷ Valor, antes do Ads e dos custos do mês (a líquida fica em Metas) · retorno, lucro e margem do resumo deixam de fora cancelado e devolvido ·{" "}
+                  <b>Lucro bruto</b> = Valor − Custos · <b>Margem bruta</b> = Lucro bruto ÷ Valor, antes do Ads e dos custos do mês (a líquida fica em Metas) · retorno, lucro e margem do resumo deixam de fora cancelado e devolvido ·{" "}
                   <b>clique num pedido</b> para ver a conta completa
                 </>}
           </div>
@@ -904,8 +904,8 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
                   <th style={{ textAlign: "right" }}>Faturamento</th>
                   <th style={{ textAlign: "right" }}>Retorno</th>
                   <th style={{ textAlign: "right" }}>Custos</th>
-                  <th style={{ textAlign: "right" }}>Lucro líq.</th>
-                  <th title="Lucro ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
+                  <th style={{ textAlign: "right" }} title="Antes do Ads e dos custos do mês">Lucro bruto</th>
+                  <th title="Lucro bruto ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
                 </tr>
               </thead>
               <tbody>
@@ -989,8 +989,8 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
                   <th style={{ textAlign: "right" }}>Valor</th>
                   <th style={{ textAlign: "right" }}>Retorno</th>
                   <th style={{ textAlign: "right" }}>Custos</th>
-                  <th style={{ textAlign: "right" }}>Lucro líq.</th>
-                  <th title="Lucro ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
+                  <th style={{ textAlign: "right" }} title="Antes do Ads e dos custos do mês">Lucro bruto</th>
+                  <th title="Lucro bruto ÷ valor, antes do Ads e dos custos do mês">Margem bruta</th>
                 </tr>
               </thead>
               <tbody>
