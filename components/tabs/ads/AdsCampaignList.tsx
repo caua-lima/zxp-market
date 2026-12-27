@@ -9,6 +9,7 @@ import { corMargem, corRoas, num, type Modo } from "./ads-types";
 import AdsFunnel from "./AdsFunnel";
 import { SeloAprendendo } from "./SeloAprendendo";
 import type { Aprendizado } from "@/lib/domain/ads-aprendizado";
+import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import t from "./AdsTable.module.css";
 
 /**
@@ -17,7 +18,7 @@ import t from "./AdsTable.module.css";
  * campanha tem seu próprio "Ver performance", que abre o mesmo funil aplicado
  * só a ela — mesmas fórmulas, mesmo componente, só o recorte muda.
  */
-export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado }: {
+export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes }: {
   itens: ItemParaCampanha[];
   modo: Modo;
   /**
@@ -35,6 +36,8 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
   consolidacao?: Consolidacao | null;
   /** Campanhas alteradas há menos de 7 dias no ML: ganham o selo "Aprendendo" (ads-aprendizado.ts). */
   aprendizado?: ReadonlyMap<string, Aprendizado>;
+  /** O que o robô manda fazer em cada campanha, nos últimos 5 dias. Só vem para Master. */
+  decisoes?: ReadonlyMap<string, DecisaoAds> | null;
 }) {
   // "log" (logística) não tem recorte próprio de campanha — cai no geral.
   const modoAgg: "pub" | "geral" = modo === "pub" ? "pub" : "geral";
@@ -105,6 +108,9 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                     {c.atribuicaoIncerta && <span title={c.avisoLucro ?? undefined} style={{ marginLeft: 6, cursor: "help", color: "var(--warning)" }}>⚠ rateado</span>}
                     {c.receitaParcial && <span title={c.avisoLucro ?? undefined} style={{ marginLeft: 6, cursor: "help", color: "var(--warning)" }}>⏳ receita parcial</span>}
                   </span>
+                  {decisoes?.get(c.campaignId) && (
+                    <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title={`${decisoes.get(c.campaignId)!.porque} ${decisoes.get(c.campaignId)!.regra}`}>Robô: {decisoes.get(c.campaignId)!.titulo}</span>
+                  )}
                 </td>
                 <td data-label="Verba · meta">
                   <div className={t.celula}>

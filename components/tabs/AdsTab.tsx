@@ -29,6 +29,7 @@ import TelaHeader from "@/components/TelaHeader";
 import { ORDEM_INICIAL, type OrdemAds } from "@/lib/domain/ads-ordenacao";
 import AdDetailDrawer from "@/components/tabs/ads/AdDetailDrawer";
 import AvisoDoRobo from "@/components/robo/AvisoDoRobo";
+import { useLeituraDoAds } from "@/components/robo/leitura";
 import { num, type AdItem, type LinhaAds, type Modo, type StatusAnuncio } from "@/components/tabs/ads/ads-types";
 
 function isoOf(d: Date) {
@@ -61,6 +62,8 @@ function agregar(items: AdItem[]): Totais {
     if (i.custoDisponivel) { a.lucroAntes += i.lucroAntesAds; a.lucroLiq += i.lucroLiquido; }
     else a.semCusto += 1;
     if (i.diretoDisponivel) { a.lucroLiqDireto += i.lucroDiretoLiquido; a.lucroDiretoAntes += i.lucroDiretoAntesAds; }
+    // Gastou e não vendeu pelo clique: o prejuízo é o gasto, com ou sem margem conhecida.
+    else if (i.directSales <= 0) a.lucroLiqDireto -= i.cost;
     else a.semDadoDireto += 1;
     return a;
   }, { cost: 0, clicks: 0, prints: 0, direct: 0, directUn: 0, adSales: 0, total: 0, totalUn: 0, lucroAntes: 0, lucroLiq: 0, lucroLiqDireto: 0, semDadoDireto: 0, lucroDiretoAntes: 0, semCusto: 0 });
@@ -312,6 +315,13 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
   const pub = modo === "pub";
 
+  /** O que o robô manda em cada campanha. Só nos 5 dias dele: em outro período os números da linha seriam outros. */
+  const { pronta: doRobo } = useLeituraDoAds();
+  const decisoes = useMemo(
+    () => (comRobo && doRobo && range.from === doRobo.de && range.to === doRobo.ate ? new Map(doRobo.analise.decisoes.map((d) => [d.id, d])) : null),
+    [comRobo, doRobo, range],
+  );
+
   const linhas = useMemo<LinhaAds[]>(() => items.map((i) => {
     const v = pub ? i.directSales : i.totalSales;
     const un = pub ? i.directUnits : i.totalUnits;
@@ -343,7 +353,9 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
     // O ROAS ideal em dinheiro: quanto sobraria mantendo a receita de hoje.
     const lucroNoIdeal = lucroNoRoas(v, lucroAntes, roasIdeal);
     const motivoSemIdeal = roasIdeal == null ? motivoSemRoasIdeal(v, lucroAntes, metaMargem, i.custoDisponivel) : null;
-    const lucroAtual = !i.custoDisponivel ? null
+    // Gastou e não vendeu pelo clique: o prejuízo é o gasto, com ou sem custo cadastrado.
+    const lucroAtual = pub && i.directSales <= 0 && i.cost > 0 ? -i.cost
+      : !i.custoDisponivel ? null
       : pub ? (i.diretoDisponivel ? i.lucroDiretoLiquido : null) : i.lucroLiquido;
     const margemAtual = v > 0 && lucroAtual != null ? (lucroAtual / v) * 100 : null;
     const reco = getAdRecommendation({
@@ -358,8 +370,11 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
     const ganhoNoIdeal = lucroNoIdeal != null && lucroAtual != null ? lucroNoIdeal - lucroAtual : null;
     // O mesmo ROAS que aparece no painel do Mercado Ads (receita atribuída total).
     const roasMlAds = i.cost > 0 ? i.adSales / i.cost : null;
-    return { i, v, un, r, a, ctr, cpc, pctAds, breakEven, abaixoDoBreakEven, motivoSemBreakEven: semBreakEven, roasIdeal, abaixoDoIdeal, lucroNoIdeal, ganhoNoIdeal, motivoSemIdeal, roasMlAds, lucroAtual, margemAtual, reco };
-  }), [items, pub, metaMargem]);
+    return {
+      i, v, un, r, a, ctr, cpc, pctAds, breakEven, abaixoDoBreakEven, motivoSemBreakEven: semBreakEven, roasIdeal, abaixoDoIdeal, lucroNoIdeal, ganhoNoIdeal, motivoSemIdeal, roasMlAds, lucroAtual, margemAtual, reco,
+      ...(comRobo ? { robo: decisoes?.get(String(i.campaignId)) ?? null } : {}),
+    };
+  }), [items, pub, metaMargem, comRobo, decisoes]);
 
   const linhasFiltradas = useMemo(() => {
     const rMin = roasMin.trim() ? Number(roasMin.replace(",", ".")) : null;
@@ -428,7 +443,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
       "% da receita via Ads", "Lucro", "Margem %",
       "Decisão", "Qualidade dos dados", "Última alteração manual", "Período", "Modo",
     ];
-    const linhasCsv = linhasFiltradas.map(({ i, v, un, r, a, breakEven, roasIdeal, lucroNoIdeal, ganhoNoIdeal, pctAds, lucroAtual, margemAtual, reco }) => {
+    const linhasCsv = linhasFiltradas.map(({ i, v, un, r, a, breakEven, roasIdeal, lucroNoIdeal, ganhoNoIdeal, pctAds, lucroAtual, margemAtual, reco, robo }) => {
       const ultima = changelog.filter((e) => e.campaignId === i.campaignId).sort((x, y) => y.createdAt - x.createdAt)[0];
       return [
         i.title || i.itemId, i.itemId, num(i.cost, 2), num(v, 2), num(un),
@@ -436,7 +451,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
         lucroNoIdeal != null ? num(lucroNoIdeal, 2) : "", ganhoNoIdeal != null ? num(ganhoNoIdeal, 2) : "", num(i.directUnits),
         i.totalSales > 0 ? num(pctAds, 1) : "",
         lucroAtual != null ? num(lucroAtual, 2) : "não disponível", margemAtual != null ? num(margemAtual, 1) : "",
-        reco.label, reconciliacao.status, ultima ? formatarResumoAlteracao(ultima) : "",
+        robo === undefined ? reco.label : robo?.titulo ?? "", reconciliacao.status, ultima ? formatarResumoAlteracao(ultima) : "",
         `${range.from} a ${range.to}`, pub ? "Publicidade direta" : "Geral",
       ];
     });
@@ -604,7 +619,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} />
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de
@@ -684,7 +699,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
                 <div style={{ marginTop: 10, fontSize: ".75rem", color: "var(--muted)", lineHeight: 1.6 }}>
                   {pub
                     ? <>Vendas diretas = compras logo após clicar no anúncio · ACOS/ROAS medem só o ad. <b>Lucro</b> com &quot;—&quot; =
-                        sem venda vinculada no período pra calcular a margem — não conta como prejuízo na soma do topo.</>
+                        vendeu pelo clique, mas falta o custo do produto. Quem gastou e não vendeu conta como prejuízo do gasto.</>
                     : "Vendas totais = tudo que o item vendeu (ads + orgânico) · TACOS = investido ÷ vendas totais (quanto menor, mais o ads se paga no geral)."}
                   <div style={{ marginTop: 4 }}>
                     <b>Ativa</b>/<b>Pausada</b> é o status da CAMPANHA (não do anúncio no catálogo) — campanha pausada não gasta
