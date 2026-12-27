@@ -6,8 +6,8 @@
  */
 import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
-import type { AcaoPedida, Entendimento, ValorPedido } from "./entender";
-import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, unidades, verbaBR, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type RegrasAds } from "./regras-ads";
+import type { AcaoPedida, Entendimento, Medida, ValorPedido } from "./entender";
+import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -23,6 +23,8 @@ export type Resposta = {
 
 export type LeituraPronta = { campanhas: readonly CampanhaDoRobo[]; analise: AnaliseDeAds; regras: RegrasAds; hoje: string; de: string; ate: string };
 
+/** Até onde vai o histórico que o robô lê (lib/robo/ads.ts). */
+export const DIAS_DE_HISTORICO = 20;
 export const NAO_SEI = "Isso eu ainda não sei responder. Posso perguntar para o Cauã: ele responde e eu aprendo.";
 
 const n = (q: number, um: string, varios: string) => `${q} ${q === 1 ? um : varios}`;
@@ -77,7 +79,7 @@ function acaoComValor(acao: AcaoPedida | null, v: ValorPedido | undefined, c: Ca
 /** O sim ou não para uma campanha. */
 export function veredito(pedida: AcaoPedida | null, c: CampanhaDoRobo, d: DecisaoAds, r: RegrasAds, valor?: ValorPedido): string {
   const acao = acaoComValor(pedida, valor, c);
-  if (acao === "ativar") return c.status === "pausada" ? "Só depois de falar com o Cauã." : "Ela já está ativa.";
+  if (acao === "ativar") return c.status === "pausada" ? "Só depois de falar com o Cauã." : "A campanha já está ativa.";
   if (d.acao === "falar") return "Fale com o Cauã antes.";
   if (acao == null || acao === "mexer") {
     return d.grupo === "mexer" ? (acao ? `Sim. ${d.titulo}.` : `${d.titulo}.`) : d.grupo === "esperar" ? `Ainda não. ${d.titulo}.` : d.grupo === "deixar" ? `${d.titulo}.` : `Confira antes: ${d.titulo[0].toLowerCase()}${d.titulo.slice(1)}.`;
@@ -99,6 +101,56 @@ export function numerosDaCampanha(c: CampanhaDoRobo): string {
   return `${deu}${c.roasAlvo > 0 ? ` O ROAS objetivo é ${roasBR(c.roasAlvo)}` : ""}${c.verba > 0 ? `${c.roasAlvo > 0 ? " e a" : " A"} verba é ${verbaBR(c.verba)} por dia` : ""}${c.roasAlvo > 0 || c.verba > 0 ? "." : ""}`;
 }
 
+/** O motivo em uma frase. Os números que levaram a ele estão na ficha, embaixo. */
+const MOTIVO: Record<AcaoAds, string> = {
+  subir_roas: "Porque a venda do clique deixa pouco ou dá prejuízo. Com o ROAS mais alto, a campanha gasta menos.",
+  baixar_roas: "Porque dá para ela aparecer mais. O ROAS mais baixo faz isso.",
+  subir_verba: "Porque a margem está boa e é a verba do dia que está segurando a campanha.",
+  cortar_verba: "Porque o ROAS mudou há pouco e ainda não é hora de mexer nele. A verba menor segura o gasto até lá.",
+  pausar: "Porque o estoque acaba antes de chegar mais.",
+  esperar: "Porque os números ainda não servem para decidir.",
+  deixar: "Porque nenhuma regra manda mexer nela agora.",
+  conferir: "Porque falta conferir uma coisa antes.",
+  falar: "Porque isso a regra não resolve sozinha.",
+};
+/** "Por quê?": o motivo do que a regra mandou, ou de não poder o que ela queria. */
+function porqueDaRegra(acao: AcaoPedida | null, d: DecisaoAds, r: RegrasAds): string {
+  if (!acao || acao === "mexer" || acao === "ativar" || acao === d.acao || d.grupo === "esperar" || d.acao === "falar") return MOTIVO[d.acao];
+  return `${porQueNao(acao, r)}${d.grupo === "mexer" ? ` Agora ela pede outra coisa: ${minuscula(d.titulo)}.` : ""}`;
+}
+
+type Mudanca = { c: CampanhaDoRobo; oQue: "ROAS" | "verba"; m: Mexida };
+/** As últimas mudanças de cada campanha, da mais nova para a mais velha. */
+const mudancasDe = (campanhas: readonly CampanhaDoRobo[]): Mudanca[] =>
+  campanhas.flatMap((c) => [{ c, oQue: "ROAS" as const, m: c.mudouRoas }, { c, oQue: "verba" as const, m: c.mudouVerba }].flatMap((x) => (x.m ? [{ ...x, m: x.m }] : []))).sort((a, b) => b.m.dia.localeCompare(a.m.dia));
+const falaDaMudanca = ({ oQue, m }: Mudanca) => { const v = oQue === "ROAS" ? roasBR : verbaBR; return `${oQue}${m.de != null && m.para != null ? ` de ${v(m.de)} para ${v(m.para)}` : ""} em ${diaCurto(m.dia)}`; };
+const SEM_AUTOR = "O Mercado Livre não conta quem mexeu.";
+
+/** "Já mexi": o que apareceu no Mercado Livre, até quando esperar, e o que não bate com a regra. */
+function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas: readonly { c: CampanhaDoRobo; d: DecisaoAds }[], l: LeituraPronta): Resposta {
+  const decisoes = fichas.map((f) => f.d), r = l.regras;
+  // A última mudança dentro da espera: "subi ontem" também conta.
+  const v = mudancasDe(fichas.map((f) => f.c)).find((x) => diasEntre(x.m.dia, l.hoje) < r.espera), dela = v && fichas.find((f) => f.c === v.c)!.d;
+  const vi = v ? `Vi a mudança de ${v.m.dia === l.hoje ? "hoje" : diaCurto(v.m.dia)} em ${v.c.nome}${v.m.de != null && v.m.para != null ? `: de ${(v.oQue === "ROAS" ? roasBR : verbaBR)(v.m.de)} para ${(v.oQue === "ROAS" ? roasBR : verbaBR)(v.m.para)}` : ""}.` : "Ainda não vi a mudança no Mercado Livre. Toque em Atualizar daqui a pouco.";
+  if (fichas.every((f) => f.c.status === "pausada")) return { texto: `${fichas.length === 1 ? "Vi que ela está pausada" : "Vi que elas estão pausadas"}. Quando o estoque voltar, fale com o Cauã antes de ativar.`, decisoes };
+  if (e.engano) return { texto: `${vi} Mudança errada não tem regra: fale com o Cauã agora, antes de mexer de novo.`, decisoes, perguntarAoDono: true };
+
+  // Nenhuma regra muda tanto de uma vez. Se mudou, o número saiu de outro lugar.
+  const maior = v?.oQue === "verba" ? r.passoDaVerba : v && v.m.de != null && v.m.para != null && v.m.para < v.m.de ? r.descida : r.subida.prejuizo;
+  if (v?.m.de != null && v.m.para != null && Math.abs(v.m.para - v.m.de) > maior + 0.05) {
+    const passo = v.oQue === "verba" ? verbaBR(maior) : roasBR(maior);
+    return { texto: `${vi} É mais do que a regra manda: ${v.oQue === "verba" ? "a verba" : "o ROAS"} ${v.m.para < v.m.de ? "desce" : "sobe"} no máximo ${passo} de uma vez. Fale com o Cauã antes de mexer de novo.`, decisoes, perguntarAoDono: true };
+  }
+  const uma = fichas.length === 1 ? fichas[0] : null;
+  if (!v && e.valor && uma?.d.para != null && (e.valor.de === "verba") === /verba$/.test(uma.d.acao) && Math.abs(e.valor.n - uma.d.para) >= 0.05) {
+    const numero = e.valor.de === "verba" ? verbaBR : roasBR;
+    return { texto: `${vi} Mas confira o número: a regra manda ${numero(uma.d.para)}, e não ${numero(e.valor.n)}.`, decisoes };
+  }
+  // A exceção (cortar a verba, estoque acabando) vale mesmo dentro da espera.
+  if (dela?.grupo === "mexer") return { texto: `${vi} Mesmo assim, tem uma coisa para fazer agora: ${minuscula(dela.titulo)}.`, decisoes };
+  return { texto: `${vi} Depois de mexer, espere ${r.espera} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, r.espera))}.`, decisoes };
+}
+
 export function responderCampanha(e: Extract<Entendimento, { assunto: "campanha" }>, l: LeituraPronta): Resposta {
   if (!e.alvos.length) return { texto: "Não achei campanha com esse produto. Colocar um produto no Ads é com o Cauã.", perguntarAoDono: true };
   const fichas = e.alvos.map((id) => ({ c: l.campanhas.find((c) => c.id === id), d: l.analise.decisoes.find((d) => d.id === id) })).filter((x): x is { c: CampanhaDoRobo; d: DecisaoAds } => Boolean(x.c && x.d));
@@ -108,19 +160,25 @@ export function responderCampanha(e: Extract<Entendimento, { assunto: "campanha"
   // Sobrou palavra que ele não conhece: um "sim" aqui pode ser sim para outra coisa.
   if (!e.certeza) return { texto: `Não entendi a pergunta toda, então não vou dizer sim nem não. O que a regra diz ${fichas.length === 1 ? "dessa campanha" : "dessas campanhas"} agora:`, decisoes, perguntarAoDono: true };
 
-  if (e.jaFez) {
-    // A última mudança dentro da espera: "subi ontem" também conta.
-    const vistas = fichas.flatMap(({ c, d }) => [{ m: c.mudouRoas, fala: roasBR }, { m: c.mudouVerba, fala: verbaBR }].flatMap(({ m, fala }) => (m && diasEntre(m.dia, l.hoje) < l.regras.espera ? [{ c, d, m, fala }] : []))).sort((a, b) => b.m.dia.localeCompare(a.m.dia)), v = vistas[0];
-    const vi = v ? `Vi a mudança de ${v.m.dia === l.hoje ? "hoje" : diaCurto(v.m.dia)} em ${v.c.nome}${v.m.de != null && v.m.para != null ? `: de ${v.fala(v.m.de)} para ${v.fala(v.m.para)}` : ""}.` : "Ainda não vi a mudança no Mercado Livre. Toque em Atualizar daqui a pouco.";
-    // A exceção (cortar a verba, estoque acabando) vale mesmo dentro da espera.
-    if (v?.d.grupo === "mexer") return { texto: `${vi} Mesmo assim, tem uma coisa para fazer agora: ${minuscula(v.d.titulo)}.`, decisoes };
-    return { texto: `${vi} Depois de mexer, espere ${l.regras.espera} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, l.regras.espera))}.`, decisoes };
-  }
-  const linhas = fichas.map(({ c, d }) => ({ nome: c.nome, texto: e.numeros ? numerosDaCampanha(c) : veredito(e.acao, c, d, l.regras, e.valor) }));
+  if (e.jaFez) return depoisDeMexer(e, fichas, l);
+  const mudou = (c: CampanhaDoRobo) => { const m = mudancasDe([c]); return m.length ? `Mudou ${m.map(falaDaMudanca).join(" e ")}.` : `Não vi mudança nos últimos ${DIAS_DE_HISTORICO} dias.`; };
+  const linhas = fichas.map(({ c, d }) => ({ nome: c.nome, texto: e.mudou ? mudou(c) : e.porque ? porqueDaRegra(e.acao, d, l.regras) : e.numeros ? numerosDaCampanha(c) : veredito(e.acao, c, d, l.regras, e.valor) }));
   // Uma campanha só: a ficha embaixo já traz o nome dela.
   const texto = linhas.length === 1 ? linhas[0].texto : linhas.map((x) => `${x.nome}: ${minuscula(x.texto)}`).join("\n");
-  return { texto: e.numeros ? `${janelaDe(l)[0].toUpperCase()}${janelaDe(l).slice(1)}:\n${texto}` : texto, decisoes };
+  return { texto: e.numeros ? `${janelaDe(l)[0].toUpperCase()}${janelaDe(l).slice(1)}:\n${texto}` : e.mudou === "quem" ? `${SEM_AUTOR} ${texto}` : texto, decisoes };
 }
+
+/** O número de cada campanha no ranking, e como dizer quem está na frente. */
+const MEDIDA: Record<Medida, { de: (c: CampanhaDoRobo) => number | null; fala: (v: number) => string; mais: string; menos: string }> = {
+  gasto: { de: (c) => c.gasto, fala: fmtBRL, mais: "Quem mais gastou", menos: "Quem menos gastou" },
+  venda: { de: (c) => c.receitaDireta, fala: fmtBRL, mais: "Quem mais vendeu pelo clique", menos: "Quem menos vendeu pelo clique" },
+  lucro: { de: lucroDaCampanha, fala: (v) => `${v < 0 ? "−" : ""}${fmtBRL(Math.abs(v))}`, mais: "Quem mais deu lucro na venda direta", menos: "Quem deu o pior resultado na venda direta" },
+  margem: { de: (c) => c.margemDireta, fala: pctBR, mais: "As maiores margens da venda direta", menos: "As menores margens da venda direta" },
+  roas: { de: (c) => c.roasAlvo || null, fala: roasBR, mais: "Os ROAS objetivos mais altos", menos: "Os ROAS objetivos mais baixos" },
+  verba: { de: (c) => c.verba || null, fala: (v) => `${verbaBR(v)} por dia`, mais: "As maiores verbas", menos: "As menores verbas" },
+  cliques: { de: (c) => c.cliques, fala: (v) => (v === 1 ? "1 clique" : `${v} cliques`), mais: "Quem teve mais cliques", menos: "Quem teve menos cliques" },
+};
+const NO_RANKING = 5;
 
 export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l: LeituraPronta): Resposta {
   const g = l.analise.porGrupo, quando = janelaDe(l);
@@ -148,6 +206,34 @@ export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l
       texto: `${n(ruins.length, "campanha deu", "campanhas deram")} prejuízo na venda direta ${quando}, somando ${fmtBRL(Math.abs(ruins.reduce((s, x) => s + x.v, 0)))}. A maior perda vem primeiro.${outroDia}`,
       decisoes: da(ruins.map((x) => x.c)),
     };
+  }
+  if (e.recorte === "lucro") {
+    const boas = l.campanhas.map((c) => ({ c, v: lucroDaCampanha(c) })).filter((x): x is { c: CampanhaDoRobo; v: number } => x.v != null && x.v > 0.005).sort((a, b) => b.v - a.v);
+    return boas.length
+      ? { texto: `${n(boas.length, "campanha deu", "campanhas deram")} lucro na venda direta ${quando}, somando ${fmtBRL(boas.reduce((s, x) => s + x.v, 0))}. O maior lucro vem primeiro.${outroDia}`, decisoes: da(boas.map((x) => x.c)) }
+      : { texto: `Nenhuma campanha deu lucro na venda direta ${quando}.${outroDia}`, seguintes: ["O que eu faço agora?"] };
+  }
+  if (e.recorte === "ranking") {
+    const m = MEDIDA[e.por ?? "gasto"], vivas = l.campanhas.filter((c) => c.status !== "pausada" || c.gasto > 0);
+    const ordem = vivas.map((c) => ({ c, v: m.de(c) })).filter((x): x is { c: CampanhaDoRobo; v: number } => x.v != null).sort((a, b) => (e.menor ? a.v - b.v : b.v - a.v)).slice(0, NO_RANKING);
+    if (!ordem.length) return { texto: `Não tenho esse número das campanhas ${quando}.${outroDia}` };
+    const dosDias = e.por === "roas" || e.por === "verba" ? ", agora" : `, ${quando}`;
+    return { texto: `${e.menor ? m.menos : m.mais}${dosDias}:\n\n${ordem.map((x, i) => `${i + 1}. ${x.c.nome}: ${m.fala(x.v)}`).join("\n")}${outroDia ? `\n\n${outroDia.trim()}` : ""}`, seguintes: [`O que eu faço com ${ordem[0].c.nome}?`, "O que eu faço agora?"] };
+  }
+  if (e.recorte === "situacao") {
+    const pausadas = l.campanhas.filter((c) => c.status === "pausada"), ativas = l.campanhas.filter((c) => c.status === "ativa").length;
+    return { texto: `${n(ativas, "campanha ativa", "campanhas ativas")} e ${pausadas.length ? n(pausadas.length, "pausada", "pausadas") : "nenhuma pausada"}.${pausadas.length ? " Ativar campanha pausada é só depois de falar com o Cauã." : ""}`, decisoes: da(pausadas) };
+  }
+  if (e.recorte === "mudancas") {
+    const de = e.dia ?? l.de, vale = (m: Mexida) => (e.dia && !e.desde ? m.dia === e.dia : m.dia >= de), todas = mudancasDe(l.campanhas).filter((x) => vale(x.m));
+    const periodo = !e.dia ? quando : e.desde ? `desde ${diaCurto(e.dia)}` : e.dia === l.hoje ? "hoje" : `em ${diaCurto(e.dia)}`;
+    return todas.length
+      ? { texto: `${n(todas.length, "mudança", "mudanças")} ${periodo}:\n\n${todas.map((x) => `• ${x.c.nome}: ${falaDaMudanca(x)}`).join("\n")}${e.quem ? `\n\n${SEM_AUTOR}` : ""}`, seguintes: ["Quais eu espero?", "O que eu faço agora?"] }
+      : { texto: `Não vi nenhuma mudança de ROAS nem de verba ${periodo}.`, seguintes: ["O que eu faço agora?"] };
+  }
+  if (e.amanha) {
+    const amanha = somarDias(l.hoje, 1), liberam = g.esperar.filter((d) => d.olharDeNovo != null && d.olharDeNovo <= amanha);
+    return { texto: `A lista de amanhã sai amanhã: a conta muda todo dia. ${liberam.length ? `${n(liberam.length, "campanha termina", "campanhas terminam")} a espera até lá.` : "Nenhuma campanha termina a espera até lá."}${g.mexer.length ? ` Para hoje ainda ${g.mexer.length === 1 ? "tem 1" : `tem ${g.mexer.length}`}.` : ""}`, decisoes: liberam, seguintes: ["O que eu faço agora?"] };
   }
   if (e.recorte === "boas") {
     const boas = l.campanhas.filter((c) => c.margemDireta != null && margemVisivel(c.margemDireta) > l.regras.margemBoa).sort((a, b) => b.margemDireta! - a.margemDireta!);

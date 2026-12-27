@@ -72,7 +72,8 @@ const citadasNaConversa = (p: PedidoDeConversa) => acharCampanhas([p.pergunta, p
 // ── o pedido ──────────────────────────────────────────────────────────────
 
 const ACOES: readonly AcaoPedida[] = ["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar", "ativar", "mexer"];
-const RECORTES: readonly RecorteDaLista[] = ["tudo", "mexer", "esperar", "deixar", "conferir", "prejuizo", "boas", "total"];
+/** O ranking fica de fora: comparar números a própria IA faz, e a conferência olha cada um. */
+const RECORTES: readonly RecorteDaLista[] = ["tudo", "mexer", "esperar", "deixar", "conferir", "prejuizo", "lucro", "boas", "total", "situacao", "mudancas"];
 const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "margem_do_dia", "promocao", "estoque", "ajuda"] as const;
 const opcoes = (description: string, valores: readonly string[]): Esquema => ({ type: "string", description, enum: [...valores] });
 
@@ -112,7 +113,7 @@ COMO ELE RESPONDE
 ESCOLHA UM TIPO
 1. encaminhar: use sempre que a pergunta couber num assunto abaixo. O sistema responde com a conta exata.
    - campanha: o que fazer numa ou mais campanhas, ou se pode subir, baixar, cortar, pausar ou ativar. Preencha codigos e acao.
-   - lista: uma visão de várias campanhas. Preencha recorte (tudo, mexer, esperar, deixar, conferir, prejuizo, boas, total).
+   - lista: uma visão de várias campanhas. Preencha recorte (tudo, mexer, esperar, deixar, conferir, prejuizo, lucro, boas, total, situacao = quantas ativas e pausadas, mudancas = o que foi mudado).
    - regra: a pergunta é sobre a regra em si. Preencha codigo com R.
    - ensinado: o Cauã já respondeu exatamente isso. Preencha codigo com S. Parecido não serve.
    - margem_do_dia: por que a margem ou o lucro de um dia caiu ou subiu. Preencha dia e, se citou, produto.

@@ -194,7 +194,7 @@ describe("perguntas do dia a dia", () => {
       ["subo o roas de todas?", { assunto: "lista", acao: "subir_roas", todas: true }], ["posso aumentar todas as verbas?", { assunto: "lista", acao: "subir_verba", todas: true }], ["quanto vendeu hoje?", { assunto: "lista", recorte: "total", dia: HOJE }],
       ["quanto gastei de ads no mês?", { assunto: "lista", recorte: "total", periodo: true }], ["quanto gastei nos últimos 30 dias?", { assunto: "lista", recorte: "total", periodo: true }], ["ontem foi bom?", { assunto: "lista", recorte: "tudo", dia: "2026-03-19" }],
       ["vendemos bem ontem?", { assunto: "margem_do_dia", dia: "2026-03-19" }], ["quem puxou a margem pra baixo?", { assunto: "margem_do_dia", dia: HOJE }], ["quanto tempo dura o estoque da tigela?", { assunto: "estoque" }], ["quanto tem de tigela?", { assunto: "estoque" }],
-      ["por que o robô mandou pausar a tigela?", { ...TIGELA, acao: null, certeza: true } as Partial<Entendimento>], ["não mexo na tigela?", { ...TIGELA, acao: null } as Partial<Entendimento>], ["quanto a tigela gastou?", { ...TIGELA, numeros: true } as Partial<Entendimento>],
+      ["por que o robô mandou pausar a tigela?", { ...TIGELA, acao: "pausar", porque: true, certeza: true } as Partial<Entendimento>], ["não mexo na tigela?", { ...TIGELA, acao: null } as Partial<Entendimento>], ["quanto a tigela gastou?", { ...TIGELA, numeros: true } as Partial<Entendimento>],
       ["margem da tigela hoje", { ...TIGELA, numeros: true } as Partial<Entendimento>], ["posso subir o roas da tigela pra 25?", { ...TIGELA, acao: "subir_roas", valor: { de: "roas", n: 25 } } as Partial<Entendimento>],
       ["campanha com margem abaixo de 6, o que faço?", { assunto: "lista", recorte: "tudo" }], ["o que eu faço com o garfo?", { assunto: "campanha", alvos: [] }], ["margem de 4% o que eu faço?", { assunto: "faixa", margem: 4 }], ["-2,5% é ruim?", { assunto: "faixa", margem: -2.5 }],
     ];
@@ -211,6 +211,7 @@ describe("perguntas do dia a dia", () => {
   it("o que tem regra escrita", () => {
     const casos: [string, string][] = [
       ["o que é roas?", "o-que-e-roas"], ["qual a diferença de roas e margem?", "o-que-e-roas"], ["o que é acos?", "acos-e-tacos"], ["por que o roas daqui é diferente do mercado livre?", "roas-do-ml"], ["o que é venda direta?", "o-que-olhar"], ["qual o roas ideal?", "roas-ideal"], ["roas 12 é bom?", "roas-ideal"],
+      ["o que significa aprendendo?", "aprendizado"], ["posso mexer em campanha aprendendo?", "aprendizado"], ["quantas vezes por dia eu olho?", "rotina"], ["quando olho de novo?", "rotina"], ["posso subir 2 pontos de uma vez?", "subir-roas"], ["qual o máximo de roas?", "roas-ideal"], ["acabou o estoque, pauso?", "pausar"], ["produto sem estoque no full continua com ads?", "pausar"], ["posso confiar em você?", "confiar"], ["o cauã concorda?", "confiar"],
       ["qual a margem do mês?", "margem-do-mes"], ["posso mexer no roas de novo?", "esperar"], ["a campanha tá há 3 dias sem vender", "sem-venda"], ["as vendas de ontem não entraram, mexo?", "vendas-de-ontem"], ["quem é você?", "o-que-sei"], ["me ajuda", "o-que-sei"],
     ];
     for (const [p, id] of casos) for (const aba of ["ads", "dashboard"]) expect([p, aba, ler(p, aba)]).toEqual([p, aba, { assunto: "regra", id }]);
@@ -219,10 +220,58 @@ describe("perguntas do dia a dia", () => {
     for (const p of ["aumento o preço da tigela?", "o preço da tigela tá bom?", "crio uma campanha nova pra tigela?", "coloco a tigela em outra campanha?", "tiro o anúncio da tigela da campanha?", "qual roas uso para começar?", "quanto de roas eu coloco num produto novo?", "posso mudar o título da tigela?", "quanto sobra por venda da tigela?"])
       for (const aba of ["ads", "dashboard"]) expect([p, aba, ler(p, aba)]).toEqual([p, aba, { assunto: "outro" }]);
   });
+  it("a lista do robô em qualquer aba: o que falta, o que esperar, amanhã", () => {
+    const casos: [string, Partial<Entendimento>][] = [
+      ["me dá as sugestões", { recorte: "tudo" }], ["tem alguma coisa pra fazer?", { recorte: "tudo" }], ["tem mais alguma coisa?", { recorte: "tudo" }], ["só isso?", { recorte: "tudo" }], ["qual o próximo passo?", { recorte: "tudo" }], ["o que o cauã faria?", { recorte: "tudo" }],
+      ["terminei, e agora?", { recorte: "tudo", reler: true }], ["já fiz tudo", { recorte: "tudo", reler: true }], ["quais tão esperando?", { recorte: "esperar" }], ["quais eu não mexo?", { recorte: "deixar" }], ["me mostra o que mexer", { recorte: "mexer" }],
+      ["quem tá no prejuízo?", { recorte: "prejuizo" }], ["quem tá dando lucro?", { recorte: "lucro" }], ["o que eu faço amanhã?", { recorte: "esperar", amanha: true }], ["o que eu mexi ontem?", { recorte: "mudancas", dia: "2026-03-19" }],
+    ];
+    for (const [p, e] of casos) for (const aba of ["ads", "dashboard"]) expect(ler(p, aba), `${aba}: ${p}`).toMatchObject({ assunto: "lista", ...e });
+  });
+  it("quem está na frente, quantas são e o que mudou", () => {
+    const casos: [string, Partial<Entendimento>][] = [
+      ["qual campanha mais gasta?", { recorte: "ranking", por: "gasto" }], ["qual campanha vende menos?", { recorte: "ranking", por: "venda", menor: true }], ["qual campanha tem a maior margem?", { recorte: "ranking", por: "margem" }], ["qual campanha tem o menor roas?", { recorte: "ranking", por: "roas", menor: true }],
+      ["o ads tá dando lucro?", { recorte: "total" }], ["tem campanha pausada?", { recorte: "situacao" }], ["quantas campanhas tem?", { recorte: "situacao" }], ["o que mudou desde ontem?", { recorte: "mudancas", dia: "2026-03-19", desde: true }], ["quem mexeu nas campanhas?", { recorte: "mudancas", quem: true }],
+    ];
+    for (const [p, e] of casos) expect(ler(p), p).toMatchObject({ assunto: "lista", ...e });
+    // Vender mais é o que ela quer, não um ranking. E fora do Ads a venda não é a do clique.
+    expect(ler("baixo o roas para vender mais?")).toEqual({ assunto: "regra", id: "baixar-roas" });
+    expect(ler("qual produto vende mais?", "dashboard")).toEqual({ assunto: "outro" });
+  });
+  it("da campanha citada: por quê, quando mudou, já mexi, mexi errado", () => {
+    const casos: [string, object][] = [
+      ["por que a tigela tá esperando?", { porque: true, acao: null }], ["por que não posso subir a verba da tigela?", { porque: true, acao: "subir_verba" }], ["quando mexeram na tigela?", { mudou: "quando" }], ["quem mexeu na tigela?", { mudou: "quem" }],
+      ["coloquei 20 no roas da tigela, tá certo?", { jaFez: true, valor: { de: "roas", n: 20 } }], ["mexi errado na tigela", { jaFez: true, engano: true }], ["qual roas eu ponho na tigela?", { acao: null, jaFez: false }],
+      ["a tigela não vendeu hoje, pauso?", { acao: "pausar" }], ["não é melhor pausar a tigela?", { acao: null }], ["desisto da tigela?", { acao: "pausar" }], ["tiro a tigela do ads?", { acao: "pausar" }], ["invisto mais na tigela?", { acao: "subir_verba" }], ["tiro dinheiro da tigela?", { acao: "cortar_verba" }],
+      ["a tigela se paga?", { numeros: true }], ["ainda compensa anunciar a tigela?", { numeros: true }], ["a tigela tá acabando, o que eu faço?", { acao: null }], ["posso mexer na tigela amanhã?", { acao: "mexer" }],
+    ];
+    for (const [p, e] of casos) for (const aba of ["ads", "dashboard"]) expect(ler(p, aba), `${aba}: ${p}`).toMatchObject({ ...TIGELA, certeza: true, ...e });
+  });
+  it("erro de digitação e o que o ditado do celular entende", () => {
+    expect(ler("paussa a tigela")).toMatchObject({ ...TIGELA, acao: "pausar" });
+    expect(ler("subo o roaz da tijela?")).toMatchObject({ ...TIGELA, acao: "subir_roas" });
+    expect(ler("qual capanha mais gasta?")).toMatchObject({ recorte: "ranking", por: "gasto" });
+    // Palavra de verdade a uma letra de outra não é consertada: "caixa" não é "baixa".
+    expect(palavrasSoltas("a caixa da tigela", ctx)).toEqual(["caixa"]);
+    expect(palavrasSoltas("esperando, mexendo, subiria, pausassem", ctx)).toEqual([]);
+  });
+  it("não concorda com a resposta", () => {
+    for (const p of ["você errou", "isso tá errado", "não concordo", "tá errado o da tigela"]) expect(ler(p), p).toEqual({ assunto: "conversa", qual: "errou" });
+    expect(ler("o roas da tigela tá errado?")).toMatchObject(TIGELA);
+  });
+  it("só tem palavra conhecida, e mesmo assim não é da campanha", () => {
+    for (const p of ["posso mandar a tigela pro full?", "tiro a tigela do full?", "o anúncio da tigela foi pausado pelo mercado livre, o que eu faço?", "o anúncio da tigela tá pausado, ativo?", "a tigela perdeu a primeira página, o que eu faço?", "que horas eu entro amanhã?", "quanto tem no caixa?"])
+      for (const aba of ["ads", "dashboard"]) expect([p, aba, ler(p, aba)]).toEqual([p, aba, { assunto: "outro" }]);
+    // Metade da pergunta é de Ads: mostra a ficha, sem dizer sim nem não.
+    for (const p of ["subo o preço ou o roas da tigela?", "chegou a tigela, o que eu faço?"]) expect(ler(p), p).toMatchObject({ ...TIGELA, certeza: false });
+    expect(ler("chegou a tigela, volto a campanha?")).toMatchObject({ ...TIGELA, acao: "ativar", certeza: true });
+    expect(ler("o robô mandou esperar na tigela, por quê?")).toMatchObject({ ...TIGELA, certeza: true });
+    expect(ler("quando a campanha entra no prejuízo eu faço o quê?")).toMatchObject({ assunto: "lista", recorte: "prejuizo" });
+  });
   it("cumprimento e pergunta pela metade", () => {
     for (const p of ["oi", "Bom dia!", "oi, tudo bem?", "olá, Cauã"]) expect(ler(p), p).toEqual({ assunto: "conversa", qual: "oi" });
     for (const p of ["obrigada!", "ok, valeu", "tá bom", "pronto"]) expect(ler(p), p).toEqual({ assunto: "conversa", qual: "obrigado" });
-    for (const p of ["por quê?", "e agora?", "tem certeza?", "explica melhor", "não entendi"]) expect(ler(p), p).toEqual({ assunto: "incompleta" });
+    for (const p of ["por quê?", "tem certeza?", "explica melhor", "não entendi"]) expect(ler(p), p).toEqual({ assunto: "incompleta" });
     expect(ler("oi, tudo bem? posso pausar a tigela?")).toMatchObject({ ...TIGELA, acao: "pausar", certeza: true });
     expect(palavrasSoltas("boa tarde, posso pausar a tigela?", ctx)).toEqual([]);
   });
@@ -230,6 +279,8 @@ describe("perguntas do dia a dia", () => {
     expect(valorPedido("subo o roas de 18,9 para 20?")).toEqual({ de: "roas", n: 20 });
     expect(valorPedido("coloco a verba em R$ 50?")).toEqual({ de: "verba", n: 50 });
     // "Em 1" é quanto subir; dias e % não são ROAS.
+    expect(valorPedido("coloquei 20 no roas da tigela")).toEqual({ de: "roas", n: 20 });
+    expect(valorPedido("ponho 15,5 de roas?")).toEqual({ de: "roas", n: 15.5 });
     for (const p of ["subo o roas em 1?", "o roas mudou em 5 dias", "margem de 6%, subo o roas?", "subo a tigela para 20?"]) expect(valorPedido(p), p).toBeNull();
   });
 });
@@ -245,6 +296,15 @@ describe("a pergunta que continua a de antes", () => {
     expect(seguir("ads", base, "e a tigela?")).toMatchObject({ alvos: ["mix"], acao: "subir_verba" });
     expect(seguir("ads", base, "já subi")).toMatchObject({ alvos: ["cg-f"], jaFez: true });
     expect(seguir("ads", base, "coloco o roas em 20?")).toMatchObject({ alvos: ["cg-f"], valor: { de: "roas", n: 20 } });
+  });
+  it("campanha: o motivo, o depois e o que falta", () => {
+    expect(seguir("ads", "posso pausar a tigela?", "por quê?")).toMatchObject({ assunto: "campanha", alvos: ["mix"], acao: "pausar", porque: true });
+    expect(seguir("ads", "posso pausar a tigela?", "não entendi")).toMatchObject({ alvos: ["mix"], porque: true });
+    expect(seguir("ads", "posso subir o roas da tigela?", "e depois?")).toEqual({ assunto: "regra", id: "esperar" });
+    expect(seguir("ads", "quando mexeram na tigela?", "e a caneca grande do full?")).toMatchObject({ alvos: ["cg-f"], mudou: "quando" });
+    expect(seguir("dashboard", "posso pausar a tigela?", "e agora?")).toMatchObject({ assunto: "lista", recorte: "tudo" });
+    // Depois da margem do dia, "e agora?" não é sobre o Ads.
+    expect(seguir("dashboard", "por que a margem caiu hoje?", "e agora?")).toEqual({ assunto: "incompleta" });
   });
   it("promoção: outro preço mantém o produto, outro produto larga o preço", () => {
     expect(seguir("dashboard", "posso vender a tigela a 39,90?", "e a 35?")).toMatchObject({ assunto: "promocao", produto: "tigela", preco: 35 });

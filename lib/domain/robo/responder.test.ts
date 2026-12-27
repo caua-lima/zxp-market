@@ -36,7 +36,7 @@ describe("sim ou não, e sempre a decisão da regra", () => {
   });
   it("pausada é assunto do dono", () => {
     expect(camp("parada", "ativar").texto).toBe("Só depois de falar com o Cauã.");
-    expect(camp("ok", "ativar").texto).toBe("Ela já está ativa.");
+    expect(camp("ok", "ativar").texto).toBe("A campanha já está ativa.");
   });
   it("duas campanhas: uma linha para cada", () => {
     const r = camp(["ruim", "ok"], "subir_roas");
@@ -72,6 +72,30 @@ describe("sim ou não, e sempre a decisão da regra", () => {
     expect(responderCampanha({ assunto: "campanha", alvos: ["ruim"], acao: null, jaFez: true, certeza: true }, pronta(hoje)).texto).toMatch(/^Vi a mudança de hoje em Caneca ruim: de 15,0 para 15,5\. Depois/);
     // "Subi antes de ontem" também conta, e a data sai do dia da mudança.
     expect(camp("nova", null, { jaFez: true }).texto).toBe("Vi a mudança de 18/03 em Caneca nova: de 14,0 para 15,0. Depois de mexer, espere 5 dias e olhe de novo em 23/03.");
+  });
+  it("mexeu diferente da regra: avisa na hora", () => {
+    const fez = (x: Partial<CampanhaDoRobo>, e: object = {}) => responderCampanha({ assunto: "campanha", alvos: ["ruim"], acao: null, jaFez: true, certeza: true, ...e }, pronta([c("ruim", x)]));
+    // Antes de a mudança aparecer, o número que ela disse já dá para conferir.
+    expect(fez({}, { valor: { de: "roas", n: 20 } }).texto).toMatch(/Mas confira o número: a regra manda 15,5, e não 20,0\.$/);
+    expect(fez({}, { valor: { de: "roas", n: 15.5 } }).texto).not.toContain("confira o número");
+    // Nenhuma regra sobe mais de 1,5, nem desce mais de 0,5, nem mexe mais de R$ 10 na verba.
+    expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 25 } })).toMatchObject({ texto: expect.stringContaining("É mais do que a regra manda: o ROAS sobe no máximo 1,5 de uma vez."), perguntarAoDono: true });
+    expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 14 } }).texto).toContain("o ROAS desce no máximo 0,5 de uma vez.");
+    expect(fez({ mudouVerba: { dia: HOJE, de: 30, para: 60 } }).texto).toContain("a verba sobe no máximo R$ 10 de uma vez.");
+    expect(fez({ mudouRoas: { dia: HOJE, de: 13.5, para: 15 } }).perguntarAoDono).toBeUndefined();
+    expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 16 } }, { engano: true })).toMatchObject({ texto: expect.stringMatching(/fale com o Cauã agora, antes de mexer de novo\.$/), perguntarAoDono: true });
+    expect(fez({ status: "pausada" }).texto).toBe("Vi que ela está pausada. Quando o estoque voltar, fale com o Cauã antes de ativar.");
+  });
+  it("por quê: o motivo do que a regra manda, ou de não poder o que ela queria", () => {
+    expect(camp("ruim", null, { porque: true }).texto).toBe("Porque a venda do clique deixa pouco ou dá prejuízo. Com o ROAS mais alto, a campanha gasta menos.");
+    expect(camp("ruim", "pausar", { porque: true }).texto).toMatch(/^Só se pausa por estoque.*Agora ela pede outra coisa: suba o ROAS objetivo de 15,0 para 15,5\.$/);
+    expect(camp("nova", "subir_roas", { porque: true }).texto).toBe("Porque os números ainda não servem para decidir.");
+    expect(camp("ok", null, { porque: true }).texto).toBe("Porque nenhuma regra manda mexer nela agora.");
+  });
+  it("quando mudou, e quem mudou", () => {
+    expect(camp("nova", null, { mudou: "quando" }).texto).toBe("Mudou ROAS de 14,0 para 15,0 em 18/03.");
+    expect(camp("ok", null, { mudou: "quando" }).texto).toBe("Não vi mudança nos últimos 20 dias.");
+    expect(camp("nova", null, { mudou: "quem" }).texto).toMatch(/^O Mercado Livre não conta quem mexeu\. Mudou ROAS/);
   });
   it("mexeu há pouco e a regra tem uma exceção: ela vem na resposta", () => {
     const perto = [c("limite", { margemDireta: 2, lucroDireto: 4, gasto: 130, mudouRoas: { dia: "2026-03-18", de: 14, para: 15 } })];
@@ -115,6 +139,24 @@ describe("a lista dos 5 dias", () => {
     expect(por("subir_roas", { todas: true }).texto).toMatch(/^Não faça igual em todas: cada campanha é decidida pela margem dela\. 2 campanhas/);
     expect(por("pausar").texto).toBe("Nenhuma campanha para pausar agora. Só se pausa por estoque: menos de 5 dias de venda e nada chegando antes. Por resultado ruim, nunca.");
     expect(por("ativar")).toMatchObject({ texto: "Ativar campanha pausada é só depois de falar com o Cauã.", decisoes: [{ id: "parada" }] });
+  });
+  it("quem deu lucro, e quem está na frente em cada número", () => {
+    expect(lista("lucro")).toMatchObject({ texto: "4 campanhas deram lucro na venda direta nos últimos 5 dias (16/03 a 20/03), somando R$ 64,00. O maior lucro vem primeiro.", decisoes: [{ id: "boa" }, { id: "ok" }, { id: "ruim" }, { id: "nova" }] });
+    const ranking = (x: object) => responderLista({ assunto: "lista", recorte: "ranking", dia: null, ...x }, pronta()).texto;
+    expect(ranking({ por: "margem" })).toMatch(/^As maiores margens da venda direta, nos últimos 5 dias \(16\/03 a 20\/03\):\n\n1\. Caneca boa: 18,0%\n2\. Caneca ok: 8,0%\n/);
+    expect(ranking({ por: "lucro", menor: true })).toContain("1. Caneca preju: −R$ 10,00");
+    expect(ranking({ por: "gasto" })).not.toContain("Caneca parada");
+  });
+  it("quantas são, e o que mudou nelas", () => {
+    expect(lista("situacao")).toMatchObject({ texto: "5 campanhas ativas e 1 pausada. Ativar campanha pausada é só depois de falar com o Cauã.", decisoes: [{ id: "parada" }] });
+    expect(lista("mudancas").texto).toBe("1 mudança nos últimos 5 dias (16/03 a 20/03):\n\n• Caneca nova: ROAS de 14,0 para 15,0 em 18/03");
+    expect(lista("mudancas", "2026-03-19").texto).toBe("Não vi nenhuma mudança de ROAS nem de verba em 19/03.");
+    expect(responderLista({ assunto: "lista", recorte: "mudancas", dia: "2026-03-17", desde: true, quem: true }, pronta()).texto).toMatch(/^1 mudança desde 17\/03:[^]*O Mercado Livre não conta quem mexeu\.$/);
+  });
+  it("amanhã: a lista sai amanhã, e diz quem termina a espera", () => {
+    const amanha = (dia: string) => responderLista({ assunto: "lista", recorte: "esperar", dia: null, amanha: true }, pronta([CAMPANHAS[0], c("quase", { mudouRoas: { dia, de: 14, para: 15 } })]));
+    expect(amanha("2026-03-16")).toMatchObject({ texto: "A lista de amanhã sai amanhã: a conta muda todo dia. 1 campanha termina a espera até lá. Para hoje ainda tem 1.", decisoes: [{ id: "quase" }] });
+    expect(amanha("2026-03-19").texto).toContain("Nenhuma campanha termina a espera até lá.");
   });
   it("outro período: avisa que são sempre os 5 dias", () => {
     expect(responderLista({ assunto: "lista", recorte: "total", dia: null, periodo: true }, pronta()).texto).toContain("Eu olho sempre os últimos 5 dias. Para outro período, escolha as datas no alto da aba Ads.");

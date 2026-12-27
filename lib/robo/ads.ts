@@ -4,6 +4,7 @@ import { montarCampanhas, diaAVenda, type AnuncioDoRobo, type AnuncioParado, typ
 import { diasEntre, REGRAS_ADS, type CampanhaDoRobo, type RegrasAds } from "@/lib/domain/robo/regras-ads";
 import { diaDaColeta, situacaoDoEnvio, type EnvioFullML } from "@/lib/domain/envios-full-ml";
 import { somarDias } from "@/lib/domain/periodos";
+import { DIAS_DE_HISTORICO } from "@/lib/domain/robo/responder";
 import { custoNaData, impostoNaData, type AdsAlteracao } from "@/lib/domain/types";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { relogioDeSaoPaulo } from "@/lib/financeiro/lembretes";
@@ -36,8 +37,6 @@ export type AdsDoRobo = {
 export type LeituraDoAds = { ok: true; ads: AdsDoRobo } | { ok: false; texto: string };
 
 const TTL = 5 * 60_000;
-/** Mudança mais velha que isto não segura mais nada. */
-const DIAS_DE_HISTORICO = 20;
 const cache = new Map<string, AdsDoRobo>();
 
 /** Lê o estoque de todos os anúncios em blocos de 20. Quem não respondeu volta em `naoLidos`. */
