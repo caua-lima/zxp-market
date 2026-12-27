@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explicarMargem, textoDaMargem, tituloDoEfeito, type LadoDaMargem, type LinhaDaMargem } from "./margem-do-dia";
+import { explicarMargem, fichasDaMargem, seguintesDaMargem, textoDaMargem, tituloDoEfeito, type LadoDaMargem, type LinhaDaMargem } from "./margem-do-dia";
 
 /** Números inventados. `l` fecha a conta: lucro = venda − custo − envio − imposto − taxa − ads. */
 const l = (nome: string, retorno: number, x: Partial<LinhaDaMargem> = {}): LinhaDaMargem => {
@@ -74,5 +74,24 @@ describe("a resposta em palavras", () => {
   });
   it("sem venda", () => {
     expect(textoDaMargem(explicarMargem("2026-03-20", true, lado([], 0), semana), 10)).toBe("Ainda não teve venda hoje, então não tem margem para olhar.");
+  });
+});
+
+describe("as fichas de quem puxou", () => {
+  const caiu = diaDe([l("Caneca", 500, { ads: 75 }), l("Prato", 240, { custo: 150, qty: 15 }), l("Copo", 200, { custo: 60 })]);
+  it("os que mais tiraram, com a decisão do Ads quando a causa é ele", () => {
+    const f = fichasDaMargem(caiu, { noAds: (p) => (p === "Caneca" ? "Subir o ROAS de 10 para 11" : null) });
+    expect(f.map((x) => x.nome)).toEqual(["Caneca", "Prato"]);
+    expect(f[0]).toMatchObject({ grupo: "mexer", avisos: ["No Ads: Subir o ROAS de 10 para 11"] });
+    expect(f[1].avisos[0]).toContain("Confira a promoção dele");
+    expect(seguintesDaMargem(caiu)).toEqual(["O que eu faço no Ads hoje?", "Qual promoção vale para Prato?", "E a margem de ontem?"]);
+  });
+  it("perguntou de um produto: só ele, mesmo que não tenha pesado", () => {
+    expect(fichasDaMargem(caiu, { produtos: ["Copo"] }).map((x) => x.nome)).toEqual(["Copo"]);
+  });
+  it("quando subiu, mostra primeiro quem ajudou", () => {
+    const f = fichasDaMargem(diaDe([l("Copo", 900, { custo: 270 }), l("Caneca", 100, { ads: 20 })]));
+    expect(f[0]).toMatchObject({ nome: "Copo", grupo: "deixar", avisos: [] });
+    expect(f[0].titulo).toMatch(/^Somou .* na margem do dia$/);
   });
 });

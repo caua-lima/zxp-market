@@ -1,37 +1,75 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { AnaliseDeAds, DecisaoAds, GrupoDaDecisao } from "@/lib/domain/robo/regras-ads";
+import { fmtBRL } from "@/lib/domain/calc";
+import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
+import type { FichaDePromocao } from "@/lib/domain/robo/promocoes";
+import { pctBR, type GrupoDaDecisao } from "@/lib/domain/robo/regras-ads";
 import s from "./robo.module.css";
 
-/** A decisão de uma campanha: a ordem em destaque, o motivo com os números e a regra que decidiu. */
-export function Ficha({ d, acoes }: { d: DecisaoAds; acoes?: ReactNode }) {
+/** A resposta sobre uma campanha, promoção ou produto: a ordem em destaque, o motivo com os números e a regra que decidiu. */
+export function Ficha({ d, acoes }: { d: FichaDoRobo; acoes?: ReactNode }) {
   return (
     <div className={s.ficha} data-grupo={d.grupo}>
       <span className={s.nome}>{d.nome}</span>
       <span className={s.ordem}>{d.titulo}</span>
       <span className={s.porque}>{d.porque}</span>
       {d.avisos.map((a) => <span key={a} className={s.aviso}>{a}</span>)}
-      <span className={s.regra}>Regra: {d.regra}</span>
+      {d.regra && <span className={s.regra}>Regra: {d.regra}</span>}
       {acoes && <div className={s.acoes}>{acoes}</div>}
     </div>
   );
 }
 
-const GRUPOS: { id: GrupoDaDecisao; titulo: string }[] = [
-  { id: "mexer", titulo: "Mexer agora" }, { id: "esperar", titulo: "Esperar" }, { id: "conferir", titulo: "Conferir antes" }, { id: "deixar", titulo: "Não mexer" },
-];
+const TITULOS: Record<GrupoDaDecisao, string> = { mexer: "Mexer agora", esperar: "Esperar", conferir: "Conferir antes", deixar: "Não mexer" };
+const TITULOS_DE_PROMOCAO: Record<GrupoDaDecisao, string> = { mexer: "Pode entrar", esperar: "Esperar", conferir: "Conferir antes", deixar: "Deixar como está" };
+const ORDEM: GrupoDaDecisao[] = ["mexer", "esperar", "conferir", "deixar"];
 
-/** Os 5 dias inteiros, por grupo. Só o que pede ação vem aberto. */
-export function ListaDeFichas({ analise, abertos, acoesDe }: { analise: AnaliseDeAds; abertos: readonly GrupoDaDecisao[]; acoesDe?: (d: DecisaoAds) => ReactNode }) {
+/** Muitas fichas, por grupo. Só o que pede ação vem aberto. */
+export function ListaDeFichas<F extends FichaDoRobo>({ fichas, abertos, titulos = TITULOS, acoesDe }: { fichas: readonly F[]; abertos: readonly GrupoDaDecisao[]; titulos?: Record<GrupoDaDecisao, string>; acoesDe?: (d: F) => ReactNode }) {
   return (
     <div className={s.bloco}>
-      {GRUPOS.filter((g) => analise.porGrupo[g.id].length > 0).map((g) => (
-        <details key={g.id} className={s.grupo} open={abertos.includes(g.id)}>
-          <summary><span>{g.titulo} ({analise.porGrupo[g.id].length})</span></summary>
-          <div className={s.dentro}>{analise.porGrupo[g.id].map((d) => <Ficha key={d.id} d={d} acoes={acoesDe?.(d)} />)}</div>
+      {ORDEM.map((g) => ({ g, delas: fichas.filter((f) => f.grupo === g) })).filter((x) => x.delas.length > 0).map(({ g, delas }) => (
+        <details key={g} className={s.grupo} open={abertos.includes(g)}>
+          <summary><span>{titulos[g]} ({delas.length})</span></summary>
+          <div className={s.dentro}>{delas.map((d) => <Ficha key={d.id} d={d} acoes={acoesDe?.(d)} />)}</div>
         </details>
       ))}
     </div>
   );
+}
+
+const SITUACAO = { ativa: "Ativa", programada: "Programada", oferecida: "O ML oferece", perguntada: "" } as const;
+const VEREDICTO = { pode: "Vale", nao: "Não vale", limite: "No limite" } as const;
+
+/** A conta de cada promoção, para conferir com a tela do Mercado Livre. */
+function Contas({ contas }: { contas: NonNullable<FichaDePromocao["contas"]> }) {
+  const linha = (nome: string, valor: string, forte = false) => <div className={s.linhaCurta} data-forte={forte || undefined}><span>{nome}</span><span>{valor}</span></div>;
+  return (
+    <details className={s.contas}>
+      <summary>{contas.length === 1 ? "Ver a conta" : `Ver a conta das ${contas.length} promoções`}</summary>
+      {contas.map((c, i) => (
+        <div key={i} className={s.conta}>
+          <div className={s.linhaCurta} data-forte><span>{c.nome}</span>{c.veredicto && <span className={s.veredicto} data-veredicto={c.veredicto}>{VEREDICTO[c.veredicto]}</span>}</div>
+          {SITUACAO[c.situacao] && <span className={s.regra}>{SITUACAO[c.situacao]}</span>}
+          {c.conta ? <>
+            {linha("Preço", fmtBRL(c.conta.preco))}
+            {linha("Tarifa do ML", `− ${fmtBRL(c.conta.partes.tarifa)}`)}
+            {linha(c.conta.certa ? "Envio" : "Envio (estimado)", `− ${fmtBRL(c.conta.partes.envio)}`)}
+            {linha("Você recebe", fmtBRL(c.conta.recebe), true)}
+            {linha("Custo do produto", `− ${fmtBRL(c.conta.partes.custo)}`)}
+            {linha("Imposto", `− ${fmtBRL(c.conta.partes.imposto)}`)}
+            {linha(c.conta.lucro < 0 ? "Você perde" : "Sobra", `${fmtBRL(Math.abs(c.conta.lucro))} (${pctBR(c.conta.margem)})`, true)}
+          </> : <span className={s.regra}>Quem escolhe o preço é a loja.</span>}
+        </div>
+      ))}
+    </details>
+  );
+}
+
+const contasDe = (f: FichaDePromocao) => (f.contas?.length ? <Contas contas={f.contas} /> : undefined);
+
+/** As promoções: de um produto, todas à vista; da loja inteira, por grupo. */
+export function FichasDePromocao({ fichas }: { fichas: readonly FichaDePromocao[] }) {
+  return fichas.length > 4 ? <ListaDeFichas fichas={fichas} abertos={["mexer"]} titulos={TITULOS_DE_PROMOCAO} acoesDe={contasDe} /> : <>{fichas.map((f) => <Ficha key={f.id} d={f} acoes={contasDe(f)} />)}</>;
 }

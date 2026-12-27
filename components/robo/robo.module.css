@@ -22,6 +22,16 @@
 .grupo>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .dentro{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
 .linhaCurta{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;line-height:1.4;color:var(--text)}
+.linhaCurta[data-forte]{font-weight:700}
+.linhaCurta>:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.contas{width:100%}
+.contas>summary{min-height:32px;display:inline-flex;align-items:center;cursor:pointer;font-size:.8rem;font-weight:700;color:var(--brand)}
+.contas>summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.conta{display:flex;flex-direction:column;gap:3px;padding:8px 0;border-top:1px solid var(--border)}
+.veredicto{color:var(--muted)}
+.veredicto[data-veredicto="pode"]{color:var(--green)}
+.veredicto[data-veredicto="nao"]{color:var(--red-text)}
+.veredicto[data-veredicto="limite"]{color:var(--warning)}
 
 .perguntas{display:flex;flex-wrap:wrap;gap:6px}
 .pergunta{min-height:36px;white-space:normal;text-align:left;line-height:1.35;font-size:.8rem}

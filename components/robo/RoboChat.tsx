@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ChatFlutuante from "@/components/ChatFlutuante";
 import { relacionadosDe, sugestoesPara } from "@/lib/domain/ajuda";
 import { resumoDaAnalise } from "@/lib/domain/robo/responder";
-import { ListaDeFichas, Ficha } from "./Fichas";
+import { Ficha, FichasDePromocao, ListaDeFichas } from "./Fichas";
 import IconeDoRobo from "./IconeDoRobo";
 import { aoPedirORobo, lerAds, useLeituraDoAds } from "./leitura";
 import { pensar, type Contexto, type RespostaDoRobo } from "./pensar";
@@ -15,10 +15,10 @@ import s from "./robo.module.css";
  *
  * Quem decide é a regra (lib/domain/robo): a tela só pergunta, mostra a ficha e o motivo.
  */
-type Fala = { de: "voce"; texto: string } | { de: "robo"; r: RespostaDoRobo } | { de: "robo"; pensando: true };
+type Fala = { de: "voce"; texto: string } | { de: "robo"; r: RespostaDoRobo } | { de: "robo"; pensando: string };
 
 const COMECO_ADS = ["Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
-const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quando eu entro numa promoção?"];
+const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: boolean; aoTocar: (q: string) => void }) {
@@ -39,9 +39,10 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber"> & { n
     const q = pergunta.trim();
     if (!q || ocupado) return;
     setOcupado(true); setTexto("");
-    setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: true }]);
+    setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: "Pensando…" }]);
     descer();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: [] }).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: [] }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r }]);
     setOcupado(false);
     descer();
@@ -67,18 +68,20 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber"> & { n
               </div>
             )}
             {!ads && !lendo && erro && <div className={s.perguntas}><button type="button" className="btn btn-ghost btn-xs" onClick={() => void lerAds(true)}>Tentar de novo</button></div>}
-            {pronta && <ListaDeFichas analise={pronta.analise} abertos={["mexer"]} />}
+            {pronta && <ListaDeFichas fichas={pronta.analise.decisoes} abertos={["mexer"]} />}
           </div>
         ) : falas.length === 0 && <div className={s.fala}>{`Oi, ${nome}. Pergunte como se fosse para o Cauã. Por exemplo:`}</div>}
         {falas.length === 0 && <Perguntas {...botoes} de={sugestoes} />}
 
         {falas.map((f, i) => f.de === "voce" ? <div key={i} className={s.voce}>{f.texto}</div>
-          : "pensando" in f ? <div key={i} className={s.fala}><span className={s.pensando}>{lendo ? "Lendo o Mercado Livre…" : "Pensando…"}</span></div>
+          : "pensando" in f ? <div key={i} className={s.fala}><span className={s.pensando}>{lendo ? "Lendo o Ads no Mercado Livre…" : f.pensando}</span></div>
             : (
               <div key={i} className={s.bloco}>
                 {f.r.texto && <div className={s.fala}>{f.r.texto}</div>}
                 {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}
-                {f.r.lista && pronta && <ListaDeFichas analise={pronta.analise} abertos={f.r.lista} />}
+                {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.decisoes} abertos={f.r.lista} />}
+                {f.r.fichas?.map((d) => <Ficha key={d.id} d={d} />)}
+                {f.r.promocoes && <FichasDePromocao fichas={f.r.promocoes} />}
                 {f.r.topicos?.map((t) => (
                   <div key={t.id} className={s.ficha}>
                     <span className={s.ordem}>{t.pergunta}</span>

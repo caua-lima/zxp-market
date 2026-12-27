@@ -11,6 +11,7 @@
  *          − (lucro da semana − venda da semana × margem da semana) ÷ venda da semana
  */
 import { fmtBRL } from "../calc";
+import type { FichaDoRobo } from "./ficha";
 import { diaCurto, margemVisivel, pctBR } from "./regras-ads";
 
 export type LinhaDaMargem = { nome: string; retorno: number; custo: number; envio: number; imposto: number; taxa: number; ads: number; lucro: number; qty: number };
@@ -126,4 +127,37 @@ export function textoDaMargem(m: MargemDoDia, metaLiquida: number): string {
   if (m.pedidos < 10) partes.push(`Foram só ${m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`}: uma venda a mais muda bastante a conta.`);
   if (m.semFrete > 0) partes.push(`Falta o frete de ${m.semFrete === 1 ? "1 pedido" : `${m.semFrete} pedidos`}, então a margem real é um pouco menor.`);
   return partes.join(" ");
+}
+
+/** Quantos produtos aparecem na resposta: os que mais pesaram. */
+const QUANTOS = 3;
+
+/**
+ * As fichas de quem puxou a margem. `noAds` dá a decisão do Ads para o produto, porque
+ * a causa mais comum é ele, e é a única que se resolve ali mesmo.
+ */
+export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta citou algum. */ produtos?: readonly string[]; noAds?: (produto: string) => string | null } = {}): FichaDoRobo[] {
+  const pedidos = e.produtos?.length ? m.produtos.filter((p) => e.produtos!.includes(p.nome)) : null;
+  const subiu = (m.diferenca ?? 0) >= 0.1;
+  const escolhidos = pedidos ?? (subiu ? [...m.subiram.slice(0, 2), ...m.baixaram.slice(0, 2)] : m.baixaram.slice(0, QUANTOS));
+  return escolhidos.map((p): FichaDoRobo => {
+    const ads = p.causa === "ads" || p.causa === "so_ads" ? e.noAds?.(p.nome) ?? null : null;
+    const oQueFazer = p.pontos >= 0 ? "" : {
+      ads: ads ? `No Ads: ${ads}` : "", so_ads: ads ? `No Ads: ${ads}` : "",
+      preco: `Confira a promoção dele: só vale a que deixa pelo menos 10%.`,
+      custo: "Confira se o custo dele no Estoque está certo. Se subiu mesmo, fale com o Cauã sobre o preço.",
+      envio: "", taxa: "", vendeu_mais: "", vendeu_menos: "", novo: "", melhorou: "",
+    }[p.causa];
+    return { id: p.nome, nome: p.nome, titulo: Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p), porque: p.porque, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: p.pontos >= 0 ? "deixar" : oQueFazer ? "mexer" : "conferir" };
+  });
+}
+
+/** O que perguntar depois, pela causa de quem mais puxou. */
+export function seguintesDaMargem(m: MargemDoDia): string[] {
+  const causas = m.baixaram.slice(0, QUANTOS), preco = causas.find((p) => p.causa === "preco");
+  return [
+    ...(causas.some((p) => p.causa === "ads" || p.causa === "so_ads") ? ["O que eu faço no Ads hoje?"] : []),
+    ...(preco ? [`Qual promoção vale para ${preco.nome}?`] : []),
+    ...(m.hoje ? ["E a margem de ontem?"] : []),
+  ];
 }
