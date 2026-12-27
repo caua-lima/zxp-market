@@ -372,9 +372,10 @@ export type AdItemFull = {
   sales: number;       // receita atribuída total (direto + indireto)
   units: number;       // unidades atribuídas
   directSales: number; // receita das vendas DIRETAS do anúncio
-  directUnits: number; // unidades diretas
+  /** UNIDADES de venda direta, como o painel conta (ver `unidadesDe`). */
+  directUnits: number;
   indirectSales: number;
-  /** ITENS de venda ASSISTIDA (produtos distintos, não unidades). */
+  /** UNIDADES de venda assistida (ver `unidadesDe`). */
   indirectUnits: number;
   /**
    * "Vendas atribuídas" como o painel do ML conta: UNIDADES, direta +
@@ -411,7 +412,7 @@ export type AdItemCampanha = {
   units: number;
   directSales: number;
   directUnits: number;
-  /** ITENS de venda ASSISTIDA (produtos distintos, não unidades). */
+  /** UNIDADES de venda assistida (ver `unidadesDe`). */
   indirectUnits: number;
   /** Unidades atribuídas (direta + assistida) nesta campanha; ver AdItemFull. */
   vendasAtribuidas: number | null;
@@ -431,6 +432,17 @@ function unidadesAtribuidas(row: Record<string, unknown>): number | null {
   const d = metricaOuNull(row, "direct_units_quantity");
   const i = metricaOuNull(row, "indirect_units_quantity");
   return d == null && i == null ? null : (d ?? 0) + (i ?? 0);
+}
+
+/**
+ * Unidades de um lado da venda (direta ou assistida), como o painel do ML conta.
+ *
+ * `*_items_quantity` conta compras: quem leva 2 pacotes aparece uma vez. Era ele que ia para a
+ * tela com o rótulo "un", e a soma dos anúncios ficava menor que a das campanhas, que já vinha
+ * em unidades. Agora só entra quando o ML não manda a unidade.
+ */
+export function unidadesDe(row: Record<string, unknown>, lado: "direct" | "indirect"): number {
+  return metricaOuNull(row, `${lado}_units_quantity`) ?? metrica(row, `${lado}_items_quantity`);
 }
 
 const AD_METRICS = "clicks,prints,ctr,cost,cpc,acos,cvr,total_amount,direct_amount,indirect_amount,direct_items_quantity,indirect_items_quantity,advertising_items_quantity";
@@ -519,9 +531,9 @@ export async function getAdsFullByItem(
     cur.sales += metrica(row, "total_amount");
     cur.units += metrica(row, "advertising_items_quantity");
     cur.directSales += metrica(row, "direct_amount");
-    cur.directUnits += metrica(row, "direct_items_quantity");
+    cur.directUnits += unidadesDe(row, "direct");
     cur.indirectSales += metrica(row, "indirect_amount");
-    cur.indirectUnits += metrica(row, "indirect_items_quantity");
+    cur.indirectUnits += unidadesDe(row, "indirect");
     const vendasLinha = unidadesAtribuidas(row);
     if (vendasLinha != null) cur.vendasAtribuidas = (cur.vendasAtribuidas ?? 0) + vendasLinha;
 
@@ -536,8 +548,8 @@ export async function getAdsFullByItem(
     fatia.sales += metrica(row, "total_amount");
     fatia.units += metrica(row, "advertising_items_quantity");
     fatia.directSales += metrica(row, "direct_amount");
-    fatia.directUnits += metrica(row, "direct_items_quantity");
-    fatia.indirectUnits += metrica(row, "indirect_items_quantity");
+    fatia.directUnits += unidadesDe(row, "direct");
+    fatia.indirectUnits += unidadesDe(row, "indirect");
     if (vendasLinha != null) fatia.vendasAtribuidas = (fatia.vendasAtribuidas ?? 0) + vendasLinha;
     cur.porCampanha.set(linhaCampanha, fatia);
 
