@@ -84,8 +84,10 @@ describe("sim ou não, e sempre a decisão da regra", () => {
 describe("a lista dos 5 dias", () => {
   const lista = (recorte: Extract<Entendimento, { assunto: "lista" }>["recorte"], dia: string | null = null, l = pronta()) => responderLista({ assunto: "lista", recorte, dia }, l);
   it("resumo por grupo", () => {
-    expect(resumoDaAnalise(pronta().analise)).toBe("3 para mexer agora, 1 para esperar, 1 para não mexer e 1 para conferir.");
-    expect(lista("tudo")).toMatchObject({ lista: ["mexer"], texto: "Nos últimos 5 dias (16/03 a 20/03): 3 para mexer agora, 1 para esperar, 1 para não mexer e 1 para conferir." });
+    expect(resumoDaAnalise(pronta().analise)).toBe("3 para mexer agora, 1 para esperar e 1 para não mexer.");
+    expect(lista("tudo")).toMatchObject({ lista: ["mexer"], texto: "Nos últimos 5 dias (16/03 a 20/03): 3 para mexer agora, 1 para esperar e 1 para não mexer." });
+    // A pausada sem gasto só aparece se perguntarem por ela. Se gastou nos 5 dias, entra.
+    expect(resumoDaAnalise(pronta([...CAMPANHAS, c("gastou", { status: "pausada" })]).analise)).toMatch(/ e 1 para conferir\.$/);
   });
   it("prejuízo: só quem perdeu, a maior perda primeiro", () => {
     const semVenda = c("zero", { receitaDireta: 0, vendasDiretas: 0, lucroDireto: null, margemDireta: null, gasto: 25 });

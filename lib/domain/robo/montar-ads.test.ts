@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decidir, momentoDe } from "./regras-ads";
-import { diaAVenda, lucroMedioPorVenda, montarCampanhas, noRadar, type AnuncioDoRobo, type DadosDoAds, type ItemDoAds, type ProdutoDoRobo } from "./montar-ads";
+import { decidir, momentoDe, noRadar } from "./regras-ads";
+import { diaAVenda, lucroMedioPorVenda, montarCampanhas, type AnuncioDoRobo, type DadosDoAds, type ItemDoAds, type ProdutoDoRobo } from "./montar-ads";
 
 /** Loja inventada: caneca (Full e agências) e prato (agências). */
 const HOJE = "2026-03-20";

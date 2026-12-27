@@ -447,15 +447,21 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
 const ORDEM_DA_ACAO: Record<AcaoAds, number> = { pausar: 0, subir_roas: 1, cortar_verba: 2, baixar_roas: 3, subir_verba: 4, conferir: 5, falar: 6, esperar: 7, deixar: 8 };
 
 export type AnaliseDeAds = {
+  /** Todas, inclusive a pausada: é aqui que se procura a campanha citada. */
   decisoes: DecisaoAds[];
+  /** As que entram na lista do dia. */
+  lista: DecisaoAds[];
   porGrupo: Record<GrupoDaDecisao, DecisaoAds[]>;
 };
+
+/** Na lista do dia: a que não está pausada, ou que gastou nos 5 dias. A outra só aparece se perguntarem por ela. */
+export const noRadar = (c: Pick<CampanhaDoRobo, "status" | "gasto">) => c.status !== "pausada" || c.gasto > 0;
 
 /** Todas as campanhas decididas: o que mexer primeiro em cima, e dentro disso o maior gasto. */
 export function analisarAds(campanhas: readonly CampanhaDoRobo[], m: Momento, r: RegrasAds = REGRAS_ADS): AnaliseDeAds {
   const gasto = new Map(campanhas.map((c) => [c.id, c.gasto]));
   const decisoes = campanhas.map((c) => decidir(c, m, r))
     .sort((a, b) => ORDEM_DA_ACAO[a.acao] - ORDEM_DA_ACAO[b.acao] || (gasto.get(b.id) ?? 0) - (gasto.get(a.id) ?? 0));
-  const de = (g: GrupoDaDecisao) => decisoes.filter((d) => d.grupo === g);
-  return { decisoes, porGrupo: { mexer: de("mexer"), esperar: de("esperar"), deixar: de("deixar"), conferir: de("conferir") } };
+  const doDia = new Set(campanhas.filter(noRadar).map((c) => c.id)), lista = decisoes.filter((d) => doDia.has(d.id)), de = (g: GrupoDaDecisao) => lista.filter((d) => d.grupo === g);
+  return { decisoes, lista, porGrupo: { mexer: de("mexer"), esperar: de("esperar"), deixar: de("deixar"), conferir: de("conferir") } };
 }

@@ -140,9 +140,6 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
   });
 }
 
-/** Na lista do dia: o que está ligado, ou gastou nos 5 dias. O resto só aparece se perguntarem pelo nome. */
-export const noRadar = (c: CampanhaDoRobo) => c.status === "ativa" || c.gasto > 0;
-
 /** O dia em que um envio pro Full deve estar à venda: a coleta mais uns dias, e nunca no passado. */
 export const DIAS_ATE_VENDER_NO_FULL = 3;
 export const diaAVenda = (coleta: string, hoje: string) => { const d = somarDias(coleta, DIAS_ATE_VENDER_NO_FULL); return d > hoje ? d : somarDias(hoje, 1); };

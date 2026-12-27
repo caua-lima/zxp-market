@@ -118,7 +118,7 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
           )}
           {!ads && !lendo && erro && <div className={s.perguntas}><button type="button" className="btn btn-ghost btn-xs" onClick={() => void lerAds(true)}>Tentar de novo</button></div>}
           {pronta && semSaber && <span className={s.aviso}>Não consegui ler os recados do Cauã agora. Toque em Atualizar antes de mexer.</span>}
-          {pronta && <ListaDeFichas fichas={pronta.analise.decisoes} abertos={["mexer"]} acoesDe={recado} />}
+          {pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={["mexer"]} acoesDe={recado} />}
         </div>
       ) : falas.length === 0 && <div className={s.fala}>{`Oi, ${nome}. Pergunte como se fosse para o Cauã. Por exemplo:`}</div>}
       {falas.length === 0 && <Perguntas {...botoes} de={sugestoes} />}
@@ -131,7 +131,7 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
               {f.r.nota && <span className={s.regra}>{f.r.nota}</span>}
               {f.r.saberes && f.r.perguntarAoDono && f.r.saberes.map((x) => <FichaDeSaber key={x.id} x={x} />)}
               {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}
-              {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.decisoes} abertos={f.r.lista} />}
+              {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={f.r.lista} />}
               {f.r.fichas?.map((d) => <Ficha key={d.id} d={d} />)}
               {f.r.promocoes && <FichasDePromocao fichas={f.r.promocoes} />}
               {f.r.topicos?.map((t) => (
