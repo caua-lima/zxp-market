@@ -14,9 +14,9 @@ import { ehStatusNaoVenda } from "./venda-status";
  * 14%. Nos outros anúncios a página bate com os pedidos (Agências 7,15 × 7,15;
  * Full 2,40 × 2,38; meia 5,65–6,85 × 6,68).
  *
- * A régua aqui é a MEDIANA do frete do vendedor nos pedidos "limpos" — um
- * anúncio, uma unidade, fora de pacote, envio só dele —, porque pacote e
- * quantidade dividem o frete e puxariam o número pra baixo.
+ * A régua são os pedidos "limpos" — um anúncio, uma unidade, sozinho no envio —,
+ * porque pacote e quantidade dividem o frete e puxariam o número pra baixo. E vale o
+ * da FAIXA DE PREÇO: o mesmo Sertanejo paga R$ 9,15 abaixo de R$ 79 e R$ 16,45 acima.
  */
 
 export type PedidoParaFrete = {
@@ -27,19 +27,10 @@ export type PedidoParaFrete = {
   items?: { item_id?: unknown; quantity?: unknown; unit_price?: unknown }[] | null;
 };
 
-export type FreteReal = { frete: number; pedidos: number };
-
 const normMlb = (s: unknown) => {
   const up = String(s ?? "").trim().toUpperCase();
   return up ? (up.startsWith("MLB") ? up : `MLB${up}`) : "";
 };
-
-function mediana(valores: number[]): number {
-  const v = [...valores].sort((a, b) => a - b);
-  const m = Math.floor(v.length / 2);
-  const x = v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
-  return Math.round(x * 100) / 100;
-}
 
 /** Os pedidos "limpos" (um anúncio, uma unidade, sozinho no pacote e no envio) → MLB e frete. */
 function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; frete: number; preco: number }[] {
@@ -62,41 +53,6 @@ function pedidosLimpos(pedidos: readonly PedidoParaFrete[]): { mlb: string; fret
     if (itens.length !== 1 || Number(itens[0]?.quantity ?? 1) !== 1) continue;
     const mlb = normMlb(itens[0]?.item_id);
     if (mlb) out.push({ mlb, frete, preco: Number(itens[0]?.unit_price) || 0 });
-  }
-  return out;
-}
-
-/**
- * Mediana do frete do vendedor por anúncio. Só entra anúncio com pelo menos
- * `minimoPedidos` pedidos limpos — com menos, a mediana é sorte.
- *
- * Anúncio com poucos pedidos herda a mediana do PRODUTO (os pedidos limpos de
- * todos os anúncios dele juntos): o Sertanejo tem três anúncios e um vende
- * pouco. `grupos` é a lista de MLBs de cada produto.
- */
-export function freteRealPorAnuncio(
-  pedidos: readonly PedidoParaFrete[],
-  grupos: readonly (readonly string[])[] = [],
-  minimoPedidos = 3,
-): Record<string, FreteReal> {
-  const porMlb = new Map<string, number[]>();
-  for (const { mlb, frete } of pedidosLimpos(pedidos)) {
-    const lista = porMlb.get(mlb) ?? [];
-    lista.push(frete);
-    porMlb.set(mlb, lista);
-  }
-  const out: Record<string, FreteReal> = {};
-  for (const [mlb, lista] of porMlb) {
-    if (lista.length >= minimoPedidos) out[mlb] = { frete: mediana(lista), pedidos: lista.length };
-  }
-  for (const grupo of grupos) {
-    const mlbs = [...new Set(grupo.map(normMlb).filter(Boolean))];
-    const faltam = mlbs.filter((m) => !out[m]);
-    if (!faltam.length) continue;
-    const junto = mlbs.flatMap((m) => porMlb.get(m) ?? []);
-    if (junto.length < minimoPedidos) continue;
-    const r = { frete: mediana(junto), pedidos: junto.length };
-    for (const m of faltam) out[m] = r;
   }
   return out;
 }
@@ -137,4 +93,18 @@ export function freteNoPreco(pontos: readonly PontoDeFrete[], preco: number): nu
   const ultimas = pontos.filter(([p]) => faixaDoEnvio(p) === faixa).sort((a, b) => (b[3] ?? "").localeCompare(a[3] ?? ""))
     .flatMap(([, f, n]) => Array.from({ length: n }, () => f)).slice(0, VENDAS_RECENTES);
   return ultimas.find((f) => ultimas.filter((x) => x === f).length >= 2) ?? null;
+}
+
+/** O envio de uma faixa de preço: de, até (sem incluir; null = sem fim) e quanto. */
+export type FreteDaFaixa = [de: number, ate: number | null, frete: number];
+
+/**
+ * Um envio para cada faixa em que já se vendeu. `daCaixa` são as vendas dos outros anúncios
+ * do mesmo produto no mesmo canal, que vão na mesma caixa: valem onde ele não vendeu.
+ */
+export function fretesPorFaixa(meus: readonly PontoDeFrete[], daCaixa: readonly PontoDeFrete[] = []): FreteDaFaixa[] {
+  return [0, ...FAIXAS_DO_ENVIO].flatMap((de, i): FreteDaFaixa[] => {
+    const frete = freteNoPreco(meus, de) ?? freteNoPreco(daCaixa, de);
+    return frete == null ? [] : [[de, FAIXAS_DO_ENVIO[i] ?? null, frete]];
+  });
 }

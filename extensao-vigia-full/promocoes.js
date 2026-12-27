@@ -510,8 +510,8 @@
     el.title = "";
     const item = promo.mlb ? dados.itens[promo.mlb] : null;
     // O envio da página vira o frete real quando a diferença é grande (margem-promocao.js › ajusteDeFrete).
-    const { recebe: recebeCerto, ajuste } = M.recebeDeVerdade(promo, item);
-    const c = { ...promo, recebe: recebeCerto, ajusteFrete: ajuste, freteReal: item ? item.freteReal : null };
+    const { recebe: recebeCerto, ajuste, freteReal } = M.recebeDeVerdade(promo, item);
+    const c = { ...promo, recebe: recebeCerto, ajusteFrete: ajuste, freteReal };
     if (!item) {
       el.textContent = "VX · anúncio sem cadastro no Estoque";
       el.style.cssText = BASE + "cursor:help;" + APAGADA;
@@ -557,7 +557,7 @@
     el.title = [
       `${item.nome}`,
       ajustado
-        ? `Você recebe ${M.reais(recebe)}: o ML mostra ${M.reais(c.recebeML)} descontando ${M.reais(c.fretePagina)} de envio, mas nas suas vendas reais deste anúncio o envio sai ${M.reais(c.freteReal)} (mediana)`
+        ? `Você recebe ${M.reais(recebe)}: o ML mostra ${M.reais(c.recebeML)} descontando ${M.reais(c.fretePagina)} de envio, mas nas suas vendas reais nesta faixa de preço o envio sai ${M.reais(c.freteReal)}`
         : `Você recebe ${M.reais(recebe)} (o ML já tirou tarifa e envio)`,
       `− custo ${M.reais(item.custo)} (custo médio vigente, do Dash)`,
       `− imposto ${M.pct(item.impostoPct)} sobre ${M.reais(precoFinal)} = ${M.reais(r.imposto)}`,
@@ -1321,15 +1321,14 @@
       const recebeML = M.soReais(valRecebe.textContent);
       const preco = campoPreco.tagName === "INPUT" ? M.lerReais(`R$ ${campoPreco.value}`) : M.soReais(campoPreco.textContent);
       // Mesma troca do envio que a lista faz (a janela não traz o detalhe do ⓘ: usa o da lista).
-      const ajuste = item && item.freteReal != null && recebeML != null ? M.ajusteDeFrete(fretePaginaPorMlb.get(mlb), item.freteReal) : 0;
-      const recebe = recebeML != null ? Math.round((recebeML + ajuste) * 100) / 100 : null;
+      const { recebe, ajuste, freteReal } = M.recebeDeVerdade({ recebeML, fretePagina: fretePaginaPorMlb.get(mlb), precoFinal: preco }, item);
       const el = existentes.find((e) => e.dataset.zxpColuna === String(i) && !usadas.includes(e)) || document.createElement("div");
       el.dataset.zxpColuna = String(i);
       usadas.push(el);
       const assinatura = `${mlb}|${preco}|${recebe}|${versaoDados}|${dados ? (dados.em || dados.erro) : ""}`;
       if (el.zxpAssinatura !== assinatura) {
         el.zxpAssinatura = assinatura;
-        desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, fretePagina: fretePaginaPorMlb.get(mlb) });
+        desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, freteReal, fretePagina: fretePaginaPorMlb.get(mlb) });
       }
       const pai = valRecebe.parentElement;
       if (!porPai.has(pai)) porPai.set(pai, []);
@@ -1339,7 +1338,7 @@
     for (const [pai, els] of porPai) noFim(pai, els);
   }
 
-  function desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, fretePagina }) {
+  function desenharMarcaModal(el, { item, preco, recebe, recebeML, ajuste, freteReal, fretePagina }) {
     el.className = "zxp-margem-modal";
     el.style.cssText = "margin-top:6px;padding:4px 9px;border-radius:8px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;display:inline-block;cursor:help;";
     el.title = "";
@@ -1349,11 +1348,11 @@
     if (!r) { el.textContent = M.custoSuspeito(item.custo) ? `VX · custo ${M.reais(item.custo)} parece errado` : "VX · produto sem custo no Estoque"; el.style.cssText += APAGADA; return; }
     const meta = Number(dados.metaMargem) || 10;
     const st = M.statusDaMargem(r.margem, meta);
-    el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajuste ? ` · frete real ${M.reais(item.freteReal)}` : ""}`;
+    el.textContent = `Margem ${M.pct(r.margem)} · lucro ${M.reais(r.lucro)}${ajuste ? ` · frete real ${M.reais(freteReal)}` : ""}`;
     el.style.cssText += chip(COR_DA_MARGEM[st]);
     el.title = [
       item.nome,
-      ajuste ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePagina)} de envio; nas vendas reais o envio sai ${M.reais(item.freteReal)}.` : "",
+      ajuste ? `O ML mostra ${M.reais(recebeML)} descontando ${M.reais(fretePagina)} de envio; nas vendas reais o envio sai ${M.reais(freteReal)}.` : "",
       `Você recebe ${M.reais(recebe)} − custo ${M.reais(item.custo)} − imposto ${M.pct(item.impostoPct)} sobre ${M.reais(preco)} (${M.reais(r.imposto)})`,
       `= lucro ${M.reais(r.lucro)} · margem ${M.pct(r.margem)} · meta ${M.pct(meta)}`,
     ].filter(Boolean).join("\n");

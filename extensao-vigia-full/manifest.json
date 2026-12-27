@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VAZXPRESS: Vigia do Full e promoções",
-  "version": "2.15.1",
+  "version": "2.15.2",
   "description": "Vigia da agenda do Full, leitura da Gestão de envios Full e margem de cada promoção na página de promoções do ML e no resumo de custos ao modificar um anúncio — com o seu login do Mercado Livre neste Chrome e os custos do Dash.",
   "permissions": [
     "alarms",

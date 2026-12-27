@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusteDeFrete, amostraDaLinha, analisarAnuncio, chaveDoDetalhe, chegaNaMinima, custoSuspeito, dadosDaPagina, descontoProprio, freteDaAmostra, freteDoDetalhe, frasesAbaixo, frasesSemPromo, lerCabecalho, lerPeriodo, lerReais, margemDaPromocao, parearColunas, quandoVale, reducaoDoDetalhe, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem, tarifaDoDetalhe } from "../../extensao-vigia-full/margem-promocao.js";
+import { ajusteDeFrete, amostraDaLinha, analisarAnuncio, chaveDoDetalhe, chegaNaMinima, custoSuspeito, dadosDaPagina, descontoProprio, freteDaAmostra, freteDoDetalhe, frasesAbaixo, frasesSemPromo, lerCabecalho, lerPeriodo, lerReais, margemDaPromocao, parearColunas, quandoVale, recebeDeVerdade, reducaoDoDetalhe, soReais, mlbDaLinha, oportunidadeDeMargem, pct, reais, repasseParaMeta, situacaoDaPromocao, statusDaMargem, tarifaDoDetalhe } from "../../extensao-vigia-full/margem-promocao.js";
 import { simularPreco } from "./preco-simulacao";
 
 describe("leitura dos números da página de promoções", () => {
@@ -287,6 +287,18 @@ describe("tarifa, redução e a margem mínima", () => {
   });
 });
 
+describe("o envio real é o da faixa de preço da promoção", () => {
+  const item = { ...produto, fretes: [[49, 79, 9], [79, 100, 16]] as [number, number | null, number][] };
+  it("abaixo de R$ 79 troca o da página; acima, os dois já batem", () => {
+    expect(recebeDeVerdade({ recebeML: 50, fretePagina: 16, precoFinal: 75 }, item)).toEqual({ recebe: 57, ajuste: 7, freteReal: 9 });
+    expect(recebeDeVerdade({ recebeML: 60, fretePagina: 16, precoFinal: 89.9 }, item)).toEqual({ recebe: 60, ajuste: 0, freteReal: 16 });
+  });
+  it("faixa em que nunca vendeu: fica o número da página", () => {
+    expect(recebeDeVerdade({ recebeML: 30, fretePagina: 8, precoFinal: 40 }, item)).toEqual({ recebe: 30, ajuste: 0, freteReal: null });
+    expect(recebeDeVerdade({ recebeML: 30, fretePagina: 8, precoFinal: 40 }, produto)).toEqual({ recebe: 30, ajuste: 0, freteReal: null });
+  });
+});
+
 describe("até quanto dá pra baixar num desconto próprio", () => {
   const amostra = { tarifa: 0.12, pontos: [{ preco: 80, frete: 10 }] };
   const margemEm = (preco: number, frete: number) => margemDaPromocao({ recebe: preco * 0.88 - frete, precoFinal: preco, custo: 40, impostoPct: 4 })!.margem;
@@ -306,7 +318,7 @@ describe("até quanto dá pra baixar num desconto próprio", () => {
   });
 
   it("frete real no lugar do da página quando a diferença é grande", () => {
-    expect(descontoProprio({ tarifa: 0.12, pontos: [{ preco: 80, frete: 16 }] }, { ...produto, freteReal: 9 }, 100)).toEqual({ cabe: true, pct: 33, preco: 67 });
+    expect(descontoProprio({ tarifa: 0.12, pontos: [{ preco: 80, frete: 16 }] }, { ...produto, fretes: [[0, null, 9]] }, 100)).toEqual({ cabe: true, pct: 33, preco: 67 });
   });
 
   it("não cabe, ou não dá pra saber", () => {

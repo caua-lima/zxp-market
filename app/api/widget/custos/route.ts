@@ -6,7 +6,8 @@ import { requireAccess } from "@/lib/api-auth";
 import { metaMargemAtual } from "@/lib/ml/notificar-venda";
 import { codigosDeFamilia } from "@/lib/ml/codigos-de-familia";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
-import { freteRealPorAnuncio, type FreteReal, type PedidoParaFrete } from "@/lib/domain/frete-real";
+import { fretesPorFaixa, type FreteDaFaixa, type PontoDeFrete } from "@/lib/domain/frete-real";
+import { fretesPorPreco } from "@/lib/ml/fretes-por-preco";
 
 /**
  * Custo e imposto VIGENTES HOJE por anúncio (MLB), pra extensão do Chrome
@@ -20,28 +21,14 @@ import { freteRealPorAnuncio, type FreteReal, type PedidoParaFrete } from "@/lib
  * de mostrar margem de 100%.
  */
 /**
- * Frete real por anúncio (lib/domain/frete-real.ts): a página de promoções do
- * ML desconta, nos anúncios com frete grátis oferecido, um envio maior do que o
- * vendedor paga (Sertanejo: 16,45 na página, 9,15 nos pedidos). A extensão usa
- * este número no lugar do da página quando a diferença é grande.
+ * Frete real por anúncio e faixa de preço (lib/domain/frete-real.ts): a página de
+ * promoções do ML desconta, nos anúncios com frete grátis oferecido, um envio maior do
+ * que o vendedor paga (Sertanejo: 16,45 na página, 9,15 nos pedidos abaixo de R$ 79). A
+ * extensão usa este número no lugar do da página quando a diferença é grande.
  *
- * Lê 30 dias de pedidos — muitas leituras pra cada chamada da extensão (de 10
- * em 10 min) —, então fica em memória por 6 h, por empresa.
+ * Os 30 dias de pedidos já ficam resumidos por dia (lib/ml/fretes-por-preco.ts): a
+ * extensão pergunta de 10 em 10 min, e quase sempre isso custa uma leitura ou nenhuma.
  */
-const DIAS_FRETE = 30;
-const VALIDADE_FRETE_MS = 6 * 3600 * 1000;
-const cacheFrete = new Map<string, { em: number; mapa: Record<string, FreteReal> }>();
-
-async function freteReal(db: FirebaseFirestore.Firestore, chave: string, grupos: string[][]): Promise<Record<string, FreteReal>> {
-  const hit = cacheFrete.get(chave);
-  if (hit && Date.now() - hit.em < VALIDADE_FRETE_MS) return hit.mapa;
-  const desde = new Date(Date.now() - DIAS_FRETE * 86400000).toISOString().slice(0, 10);
-  const snap = await db.collection("ml_orders").where("date_created", ">=", desde).get();
-  const mapa = freteRealPorAnuncio(snap.docs.map((d) => d.data() as PedidoParaFrete), grupos);
-  cacheFrete.set(chave, { em: Date.now(), mapa });
-  return mapa;
-}
-
 const nao = () => NextResponse.json({ error: "nao_autorizado" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 const normMlb = (s: unknown) => {
   const up = String(s ?? "").trim().toUpperCase();
@@ -66,8 +53,9 @@ export async function GET(req: Request) {
     const db = getAdminDb();
     const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
     const [snap, meta] = await Promise.all([db.collection("estoque").get(), metaMargemAtual(db)]);
-    const itens: Record<string, { nome: string; sku: string; custo: number; impostoPct: number; freteReal?: number; fretePedidos?: number }> = {};
-    const grupos: string[][] = [];
+    const itens: Record<string, { nome: string; sku: string; custo: number; impostoPct: number; fretes?: FreteDaFaixa[] }> = {};
+    // Frete real: falhou, a extensão segue com o número da página do ML.
+    const vendas = await fretesPorPreco(db, dono!.tenantId ?? "raiz", hoje, Date.now()).catch((): Record<string, PontoDeFrete[]> => ({}));
     for (const d of snap.docs) {
       const p = d.data();
       if (p.ativo === false) continue;
@@ -78,21 +66,18 @@ export async function GET(req: Request) {
         impostoFaixas: Array.isArray(p.impostoFaixas) ? (p.impostoFaixas as ImpostoFaixa[]) : undefined,
       };
       const lista: unknown[] = Array.isArray(p.mlbs) && p.mlbs.length ? p.mlbs : p.mlb ? [p.mlb] : [];
-      grupos.push(lista.map(normMlb).filter(Boolean));
+      // Os anúncios do produto num canal só vão na mesma caixa; sem canal no cadastro, podem ser Full e agências juntos.
+      const daCaixa = p.canal === "full" || p.canal === "agencias" ? lista.flatMap((m) => vendas[normMlb(m)] ?? []) : [];
       for (const m of lista) {
         const mlb = normMlb(m);
         if (!mlb || itens[mlb]) continue; // o primeiro cadastro ativo do MLB manda
+        const fretes = fretesPorFaixa(vendas[mlb] ?? [], daCaixa);
         itens[mlb] = {
           nome: String(p.name ?? ""), sku: String(p.sku ?? ""),
           custo: Math.round(custoNaData(prod, hoje) * 10000) / 10000,
-          impostoPct: impostoNaData(prod, hoje),
+          impostoPct: impostoNaData(prod, hoje), ...(fretes.length ? { fretes } : {}),
         };
       }
-    }
-    // Frete real: falhou, a extensão segue com o número da página do ML.
-    const fretes = await freteReal(db, dono!.tenantId ?? "raiz", grupos).catch(() => ({} as Record<string, FreteReal>));
-    for (const [mlb, f] of Object.entries(fretes)) {
-      if (itens[mlb]) itens[mlb] = { ...itens[mlb], freteReal: f.frete, fretePedidos: f.pedidos };
     }
     // Linha agrupada de variações na página de promoções mostra o código da família, não o MLB.
     const familias = await codigosDeFamilia(Object.keys(itens));

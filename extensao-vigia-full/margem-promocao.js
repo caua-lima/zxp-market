@@ -72,10 +72,18 @@ export function mlbDaLinha(texto) {
  *
  * `freteDoDetalhe` lê o envio desse texto; `ajusteDeFrete` diz quanto somar ao
  * "Você recebe" pra trocar o envio da página pelo real — só quando a diferença
- * é grande (R$ 2 e 20% do frete da página), porque no item barato o envio da
- * página muda com o preço (meia: 5,65 a R$ 14,45; 6,85 a R$ 19) e a mediana
- * real não tem essa precisão.
+ * é grande (R$ 2 e 20% do frete da página): numa diferença pequena, a página pode
+ * estar mais em dia que as vendas (o ML mediu o pacote de novo).
+ *
+ * O envio real é o da FAIXA DE PREÇO da promoção (27/12/2026). Antes era um número
+ * só por anúncio, e o Sertanejo a R$ 89,90 aparecia com os R$ 9,15 que valem abaixo
+ * de R$ 79: a margem era 14% e a marca dizia 22%.
  */
+export function freteNoDash(item, preco) {
+  const faixa = item && Array.isArray(item.fretes) && preco > 0 ? item.fretes.find(([de, ate]) => preco >= de && (ate == null || preco < ate)) : null;
+  return faixa ? faixa[2] : null;
+}
+
 export function freteDoDetalhe(texto) {
   const t = String(texto || "").replace(/\s+/g, " ");
   const i = t.search(/Custo de envio/i);
@@ -246,7 +254,8 @@ export function situacaoDaPromocao(cabecalho, botoes = "") {
  * @property {number} reducao
  *
  * O anúncio no Estoque do Dash (app/api/widget/custos).
- * @typedef {{ custo: number, impostoPct: number, freteReal?: number }} ItemDoDash
+ * `fretes`: o envio das vendas reais por faixa de preço, [de, até (null = sem fim), envio].
+ * @typedef {{ custo: number, impostoPct: number, fretes?: [number, number | null, number][] }} ItemDoDash
  *
  * @typedef {{ lucro: number, margem: number, imposto: number, recebe: number, ajuste: number }} Conta
  *
@@ -425,13 +434,14 @@ export function dadosDaPagina(bloco) {
  * O "você recebe" de uma promoção, com o envio da página trocado pelo frete
  * real do anúncio quando a diferença é grande (ajusteDeFrete).
  *
- * @param {{ recebeML: number|null, fretePagina: number|null }} c
- * @param {{ freteReal?: number } | null} item  o anúncio no Estoque do Dash
+ * @param {{ recebeML: number|null, fretePagina: number|null, precoFinal: number|null }} c
+ * @param {{ fretes?: [number, number | null, number][] } | null} item  o anúncio no Estoque do Dash
  */
 export function recebeDeVerdade(c, item) {
-  if (!c || c.recebeML == null) return { recebe: null, ajuste: 0 };
-  const ajuste = item && item.freteReal != null ? ajusteDeFrete(c.fretePagina, item.freteReal) : 0;
-  return { recebe: Math.round((c.recebeML + ajuste) * 100) / 100, ajuste };
+  const freteReal = c ? freteNoDash(item, c.precoFinal) : null;
+  if (!c || c.recebeML == null) return { recebe: null, ajuste: 0, freteReal };
+  const ajuste = ajusteDeFrete(c.fretePagina, freteReal);
+  return { recebe: Math.round((c.recebeML + ajuste) * 100) / 100, ajuste, freteReal };
 }
 
 /**
@@ -497,7 +507,7 @@ export function descontoProprio(amostra, item, precoCheio, minima = MARGEM_MINIM
   if (!amostra || !amostra.pontos.length || !(precoCheio > 0) || !(custo >= CUSTO_MINIMO)) return null;
   const sobra = 1 - amostra.tarifa - (Math.max(Number(item.impostoPct) || 0, 0) + minima) / 100;
   if (!(sobra > 0)) return { cabe: false };
-  const pontos = amostra.pontos.map((p) => ({ preco: p.preco, frete: p.frete - recebeDeVerdade({ recebeML: 0, fretePagina: p.frete }, item).ajuste }));
+  const pontos = amostra.pontos.map((p) => ({ preco: p.preco, frete: p.frete - recebeDeVerdade({ recebeML: 0, fretePagina: p.frete, precoFinal: p.preco }, item).ajuste }));
   const pisos = [...new Set(pontos.map((p) => p.frete))].map((frete) => ({ frete, preco: (custo + frete) / sobra }));
   const batem = pisos.filter((p) => pontoMaisPerto(pontos, p.preco).frete === p.frete);
   const piso = Math.max(...(batem.length ? batem : pisos).map((p) => p.preco));
