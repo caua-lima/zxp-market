@@ -7,6 +7,7 @@
 import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
 import type { AcaoPedida, Entendimento, Medida, ValorPedido } from "./entender";
+import type { EstoqueNoCanal } from "./montar-ads";
 import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
@@ -21,7 +22,7 @@ export type Resposta = {
   perguntarAoDono?: boolean;
 };
 
-export type LeituraPronta = { campanhas: readonly CampanhaDoRobo[]; analise: AnaliseDeAds; regras: RegrasAds; hoje: string; de: string; ate: string };
+export type LeituraPronta = { campanhas: readonly CampanhaDoRobo[]; analise: AnaliseDeAds; regras: RegrasAds; hoje: string; de: string; ate: string; /** A loja inteira, com ou sem campanha. */ estoques?: readonly EstoqueNoCanal[] };
 
 /** Até onde vai o histórico que o robô lê (lib/robo/ads.ts). */
 export const DIAS_DE_HISTORICO = 20;
@@ -107,7 +108,7 @@ const MOTIVO: Record<AcaoAds, string> = {
   baixar_roas: "Porque dá para ela aparecer mais. O ROAS mais baixo faz isso.",
   subir_verba: "Porque a margem está boa e é a verba do dia que está segurando a campanha.",
   cortar_verba: "Porque o ROAS mudou há pouco e ainda não é hora de mexer nele. A verba menor segura o gasto até lá.",
-  pausar: "Porque o estoque acaba antes de chegar mais.",
+  pausar: "Porque o estoque acaba antes de chegar mais. Vender barato agora só antecipa a falta.",
   esperar: "Porque os números ainda não servem para decidir.",
   deixar: "Porque nenhuma regra manda mexer nela agora.",
   conferir: "Porque falta conferir uma coisa antes.",

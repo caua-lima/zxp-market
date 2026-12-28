@@ -39,6 +39,8 @@ export type Entendimento =
   | { assunto: "margem_do_dia"; dia: string; produto: string }
   /** "4% de margem, o que eu faço?": ela dá o número, sem dizer de qual campanha. */
   | { assunto: "faixa"; margem: number }
+  /** O que acaba antes de chegar mais. `tirar`: só o que é para tirar da promoção. Sem `produto`, a loja toda. */
+  | { assunto: "acabando"; produto: string; tirar?: true }
   /** `todos`: quer a lista de todos os anúncios. `sair`: quer tirar da promoção em que ele está. */
   | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean; sair?: true }
   | { assunto: "estoque" }
@@ -256,6 +258,10 @@ const MEDIDAS: readonly [Medida, RegExp][] = [
   ["cliques", /\b(mais|menos) cliques?\b/],
   ["venda", /\b(mais|menos) (vend|fatur)\w*|\b(vend|fatur)\w* (mais|menos)\b|\b(maior|menor) (venda|receita)\b/],
 ];
+/** Sair de uma promoção: "tiro da promoção?", "cancelo o desconto?". */
+const TIRA_DA_PROMOCAO = /\b(sair|saio|sai|tir(o|a|e|ar|amos)|cancel\w*|encerr\w*|remov\w*)\b(?=.*\b(promoc\w*|ofertas?|descontos?|relampago)\b)|\b(promoc\w*|ofertas?|descontos?)\b.*\b(sair|saio|tir(o|a|e|ar|amos)|cancel\w*|remov\w*)\b/;
+const ACABANDO = /\b(acaba(ndo|r|m)?|fim do estoque|(quase|pouco|baixo|ultimas|poucas)( \w+)? (estoque|unidades|pecas)|estoque (baixo|curto|no fim|pouco)|vai faltar|vao faltar|faltando estoque)\b/;
+const PEDE_LISTA = /\b(quais|qual|o que|oque|que produtos?|produtos|algum|alguma|tem|lista\w*|mostr\w*|tod[ao]s?)\b/;
 /** "Qual campanha mais gasta?". "O que eu faço para vender mais?" não é ranking, e "qual o melhor ROAS?" quer o ideal. */
 function ranking(t: string): { por: Medida; menor?: true } | null {
   if (!/\b(qual|quais|quem|ranking|top|campanhas? (que|com))\b/.test(t) || /\b(para|pra) (vender|gastar|lucrar)\b/.test(t)) return null;
@@ -294,6 +300,18 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
 
   if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
 
+  // O estoque que não chega até a reposição: a lista, ou o que fazer com um deles.
+  const tira = TIRA_DA_PROMOCAO.test(t);
+  if (semNome && !soltas.length && preco == null && acao !== "pausar" && !RE_ROAS.test(t) && !RE_VERBA.test(t)) {
+    const daRegra: Entendimento = { assunto: "regra", id: "estoque-acabando" }, quais = PEDE_LISTA.test(t.replace(/\bo que (eu )?(faco|fazer|devo)\b/g, " ")) && !/\b(quando|por ?que|regra|como)\b/.test(t);
+    if (tira) return quais ? { assunto: "acabando", produto: "", tirar: true } : daRegra;
+    if (/\bvolt\w*\b.*\bpromoc\w*|\bpromoc\w*\b.*\bvolt\w*/.test(t)) return daRegra;
+    if (ACABANDO.test(t)) return quais ? { assunto: "acabando", produto: "" } : daRegra;
+  }
+  // Com nome: a campanha dele responde. Sem campanha, a ficha do produto.
+  if (doProduto && !alvos.length && ctx.campanhas.length && ACABANDO.test(t) && /\b(faco|fazer|devo)\b/.test(t)) return { assunto: "acabando", produto: doProduto };
+  if (doProduto && preco == null && !falaDeAds && /\bpreco (cheio|normal|original)\b/.test(t) && !/\b(qual|quanto|quando)\b/.test(t)) return { assunto: "promocao", preco: null, produto: doProduto, canal, todos: false, sair: true };
+
   // Promoção: a palavra, um preço junto de "posso", "margem", "vender por", ou o nome do produto e um preço.
   const entraNaCampanha = /\b(entr(o|ar|a)|particip\w*|aceit\w*)\b.*\bcampanha\b|\bcampanhas?\b.*\b((posso|pode|devo|para|pra) entrar|entro|particip\w*)\b/.test(t) && !/\b(roas|verba|ads)\b/.test(t);
   if (entraNaCampanha || /\b(promoc\w*|ofertas?|relampago|cupons?|cupom|descontos?)\b/.test(t) || (!falaDeAds && (/\b(menor|minimo|qual) preco\b|\bpreco (minimo|menor|para|pra)\b/.test(t) || (doProduto && (preco != null || (RE_DESCE.test(t) && /\bpreco\b/.test(t)))) || (preco != null && /\b(posso|vender|vendo|margem|sobra|preco|entrar|entro)\b/.test(t))))) {
@@ -301,7 +319,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     if (/\bcupo(m|ns)\b/.test(t) && !/\b(conta|margem|entra)\b/.test(t) || /\b(leve|quantidade|atacado)\b/.test(t)) return { assunto: "outro" };
     const todos = !doProduto && preco == null && !/\b(quando|regra|cupom|cupons|pode ter|como funciona)\b/.test(t) && (/\b(quais|qual|tem|alguma|algum|tod[ao]s?|lista\w*|mostr\w*|ver|vejo|olh\w*|analis\w*|hoje|agora|disponive\w*|novas?|boas?|valem?|faco|fazer|devo)\b/.test(t) || t.split(" ").length <= 2);
     if (preco == null && !doProduto && !todos) return { assunto: "regra", id: "promocao" };
-    return { assunto: "promocao", preco, produto: doProduto, canal, todos, ...(preco == null && doProduto && /\b(sair|saio|tir(o|ar)|cancel\w*|encerr\w*|remov\w*)\b/.test(t) ? { sair: true as const } : {}) };
+    return { assunto: "promocao", preco, produto: doProduto, canal, todos, ...(preco == null && doProduto && tira ? { sair: true as const } : {}) };
   }
   // Preço fora de promoção (subir, "está bom?") e montagem de campanha: o dono não ditou regra, e a da campanha não serve no lugar.
   if (/\bprecos?\b/.test(t) && !falaDeAds) return { assunto: "outro" };
@@ -344,7 +362,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (doProduto && /\bestoque\b/.test(t) && !acao && !falaDeAds && !querADecisao) return { assunto: "estoque" };
 
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".
-  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao").map((x) => ({ ...x }))) : [];
+  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && !(doProduto && x.id === "estoque-acabando")).map((x) => ({ ...x }))) : [];
   const perguntaDeRegra = /\b(quando|quantos?|regra|como (eu )?(sei|decido|analiso)|o que significa|por que nao|qual (e )?a regra)\b/.test(t);
   if (daRegra.length && daRegra[0].pontos >= 4 && (perguntaDeRegra || daRegra[0].pontos > (daRegra[1]?.pontos ?? 0)) && (daRegra[0].item.id === "vendas-de-ontem" || !/\b(hoje|ontem|caiu|agora|puxou|derrubou|piorou|baixou)\b/.test(t))) return { assunto: "regra", id: daRegra[0].item.id };
 

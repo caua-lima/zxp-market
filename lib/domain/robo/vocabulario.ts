@@ -27,7 +27,7 @@ const CONHECIDAS = new Set([...DO_ASSUNTO, "resumo", "ultimos", "dando", "analis
   "tempo", "dura", "duram", "quem", "ajuda", "entendi", "explica", "explique", "compara", "comparar", "jeito", "aparece", "aparecer", "aparecendo", "nenhum", "nenhuma", "zero", "robo", "mandou", "manda", "disse", "falou", "ideal", "verbas", "sair", "saio", "saiu"]);
 
 /** O que apareceu em pergunta de verdade e a lista não tinha. "Custo" e "sobra" ficam de fora: é outra conta. */
-const DO_DIA_A_DIA = new Set(["aos", "gente", "pouco", "poucos", "ponto", "pontos", "exato", "exatos", "todo", "toda", "inteiro", "inteira", "fim", "final", "mim", "vez", "vezes", "horas", "hora", "amanha", "maximo", "maxima", "minima", "proximo", "proxima", "passo", "passos", "mudanca", "mudancas",
+const DO_DIA_A_DIA = new Set(["aos", "gente", "quase", "pouco", "poucos", "poucas", "unidade", "unidades", "peca", "pecas", "reposicao", "cheio", "ponto", "pontos", "exato", "exatos", "todo", "toda", "inteiro", "inteira", "fim", "final", "mim", "vez", "vezes", "horas", "hora", "amanha", "maximo", "maxima", "minima", "proximo", "proxima", "passo", "passos", "mudanca", "mudancas",
   "ponho", "pus", "poe", "botei", "boto", "botar", "fiz", "fizemos", "fizeram", "fez", "feito", "paro", "parou", "parei", "parando", "parece", "mantenho", "dinheiro", "grana", "investimento", "invisto", "invista", "paga", "pagam", "pagando", "pagou", "desde", "menos", "mais", "logo", "sempre", "nunca",
   "significa", "aprendendo", "aprendizado", "aprende", "fase", "selo", "estabilizar", "estabiliza", "quais", "ranking", "top", "faria", "errei", "errado", "engano", "enganei", "querer", "confiar", "confiavel", "concorda", "cuidado", "resultados", "desempenho", "continua", "antigo", "antiga", "anterior", "velho"]);
 

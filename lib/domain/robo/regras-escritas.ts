@@ -74,7 +74,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "pausar", assunto: "ads", pergunta: "Quando eu pauso uma campanha?",
       termos: ["quando pausar", "quando pauso", "pausar", "desligar", "parar campanha", "tirar do ar", "desativar", "acabou o estoque", "sem estoque"],
-      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nSe o estoque já acabou, não precisa pausar: o Mercado Livre para o anúncio sozinho, e a campanha volta junto com o estoque.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
+      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nSe ele está em promoção, tire da promoção também e deixe no preço cheio.\n\nSe o estoque já acabou, não precisa pausar: o Mercado Livre para o anúncio sozinho, e a campanha volta junto com o estoque.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
+    },
+    {
+      id: "estoque-acabando", assunto: "promocao", pergunta: "O estoque está acabando. O que eu faço?",
+      termos: ["estoque acabando", "acabando o estoque", "estoque baixo", "pouco estoque", "poucas unidades", "vai acabar", "preco cheio", "deixar no preco cheio", "tirar da promocao", "tiro da promocao", "sair da promocao", "voltar para a promocao"],
+      resposta: `Acabando é ter menos de ${r.estoqueParaPausar} dias de venda no canal (Full ou agências) e nada chegando antes de acabar.\n\n• Tire da promoção e deixe no preço cheio.\n• Pause a campanha dele no Ads.\n\nSe vender no preço cheio, a margem é bem alta. Se não vender, o estoque dura até chegar mais.\n\nQuando o estoque novo já estiver à venda, ele pode voltar para uma promoção que deixe ${metas.liquida}% ou mais.`,
     },
     {
       id: "vendas-de-ontem", assunto: "ads", pergunta: "As vendas de ontem ainda não entraram. Posso mexer?",
@@ -84,12 +89,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "reativar", assunto: "ads", pergunta: "Posso ativar uma campanha pausada?",
       termos: ["ativar", "reativar", "despausar", "ligar de novo", "voltar campanha", "pausada", "campanha pausada"],
-      resposta: "Só depois de falar com o Cauã. Se ela foi pausada, teve um motivo.",
+      resposta: "Só depois de falar com o Cauã. Se ela foi pausada, teve um motivo.\n\nSe foi por falta de estoque e ele já chegou, diga isso para ele.",
     },
     {
       id: "promocao", assunto: "promocao", pergunta: "Quando eu entro numa promoção?",
       termos: ["entrar promocao", "entrar na promocao", "quando entrar", "quando entro", "promocao", "promocoes", "oferta", "oferta relampago", "aceitar promocao", "participar", "cupom", "desconto"],
-      resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra.\n\nCupom fica fora dessa conta.`,
+      resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra.\n\nCom o estoque acabando e nada chegando a tempo, também não: fica no preço cheio.\n\nCupom fica fora dessa conta.`,
     },
     {
       id: "metas-de-margem", assunto: "margem", pergunta: "Qual margem é boa?",
@@ -129,7 +134,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
       termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
-      resposta: "Quatro coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+      resposta: "Quatro coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar, sair ou não mexer, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
     },
     {
       id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",
