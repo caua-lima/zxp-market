@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdsAlteracao } from "../types";
-import { jaContada, lerColadas, mudancasDe, numeroBR, registrosDasColadas } from "./mudancas";
+import { comAsAntigas, jaContada, lerColadas, mudancasDe, numeroBR, registrosDasColadas } from "./mudancas";
 
 const em = (t: string) => Date.parse(`${t}-03:00`);
 const reg = (o: Partial<AdsAlteracao> & { createdAt: number }): AdsAlteracao => ({ id: `adsauto_c1_${o.createdAt}_roas`, campaignId: "c1", campaignName: "Chá - Full", productId: "p1", productName: "Chá", tipo: "roas_alvo", valorAnterior: "12x", valorNovo: "13,5x", nota: "", createdBy: "automatico", origem: "automatico", ...o });
@@ -33,11 +33,17 @@ describe("as de antes do Dash", () => {
   });
   it("não repete a que o Dash já viu, nem a colada duas vezes", () => {
     const [m] = lerColadas("21/01/2030 09:05 · Chá - Full · ROAS · 12 → 13,5", nomes).mudancas, visto = reg({ createdAt: em("2030-01-21T09:05:42") });
-    expect(registrosDasColadas([m], [visto], () => undefined)).toEqual([]);
-    const [novo] = registrosDasColadas([m], [], () => ({ id: "p1", nome: "Chá" }));
+    expect(registrosDasColadas([m], [visto])).toEqual([]);
+    const [novo] = registrosDasColadas([m], [reg({ createdAt: em("2030-02-01T10:00:00") })]);
     expect(novo).toMatchObject({ id: `adsml_c1_${m.em}_roas`, productName: "Chá", tipo: "roas_alvo", valorAnterior: "12x", valorNovo: "13,5x", origem: "historico_ml" });
-    expect(registrosDasColadas([m], [novo], () => undefined)).toEqual([]);
+    expect(registrosDasColadas([m], [novo])).toEqual([]);
     expect(mudancasDe([novo])[0]).toMatchObject({ campanha: "c1", de: 12, para: 13.5 });
+  });
+  it("entram na lista da tela na ordem do tempo, no lugar do \"início\" que contava a mesma mudança", () => {
+    const [m] = lerColadas("21/01/2030 09:05 · Chá - Full · ROAS · 12 → 13,5", nomes).mudancas, nova = reg({ createdAt: em("2030-02-01T10:00:00") }), inicio = reg({ id: "adsauto_c1_1_inicio", createdAt: em("2030-01-21T09:05:42"), tipo: "outro" });
+    const lista = comAsAntigas([nova, inicio], [...mudancasDe([nova]), ...mudancasDe(registrosDasColadas([m], [nova, inicio]))]);
+    expect(lista.map((e) => [e.id === nova.id, e.origem, e.productId])).toEqual([[true, "automatico", "p1"], [false, "historico_ml", "p1"]]);
+    expect(comAsAntigas([nova, inicio], mudancasDe([nova]))).toEqual([nova, inicio]);
   });
   it("o \"início\" sem valor de antes some quando o histórico do ML conta a mesma mudança", () => {
     const inicio = { id: "adsauto_c1_1_inicio", campaignId: "c1", createdAt: em("2030-01-21T09:05:42") }, ml = { id: "adsml_c1_1_roas", campaignId: "c1", createdAt: em("2030-01-21T09:05:00"), origem: "historico_ml" as const };

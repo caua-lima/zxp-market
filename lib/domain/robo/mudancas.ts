@@ -62,14 +62,24 @@ export function lerColadas(texto: string, campanhas: Readonly<Record<string, str
 
 const roas = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`, verba = (v: number) => `R$ ${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}/dia`;
 
-/** As coladas que ainda não existem, no formato da lista. O id é fixo: colar de novo não repete. */
-export function registrosDasColadas(coladas: readonly MudancaColada[], existentes: readonly AdsAlteracao[], produtoDe: (campanha: string) => { id: string; nome: string } | undefined): AdsAlteracao[] {
-  return coladas.filter((m) => !existentes.some((e) => e.campaignId === m.campanha && e.tipo && CAMPO[e.tipo] === m.campo && numeroBR(e.valorNovo) === m.para && Math.abs(e.createdAt - m.em) < MESMO_MOMENTO)).map((m) => {
-    const fala = m.campo === "roas" ? roas : verba, produto = produtoDe(m.campanha);
-    return {
-      id: `adsml_${m.campanha}_${m.em}_${m.campo}`, campaignId: m.campanha, campaignName: m.nome, productId: produto?.id ?? "", productName: produto?.nome ?? m.nome,
-      tipo: m.campo === "roas" ? "roas_alvo" : "orcamento", valorAnterior: fala(m.de), valorNovo: fala(m.para),
-      nota: "Do histórico de alterações do Mercado Livre.", origem: "historico_ml", createdBy: "automatico", createdByName: "Histórico do Mercado Livre", createdAt: m.em,
-    };
-  });
+const PREFIXO = "adsml_";
+/** Uma mudança de antes do Dash no formato da lista de alterações. */
+export function comoRegistro(m: Omit<Mudanca, "dia">, iguais: readonly Pick<AdsAlteracao, "campaignId" | "productId" | "productName">[]): AdsAlteracao {
+  const fala = m.campo === "roas" ? roas : verba, irma = iguais.find((e) => e.campaignId === m.campanha && e.productId);
+  return {
+    id: m.id, campaignId: m.campanha, campaignName: m.nome, productId: irma?.productId ?? "", productName: irma?.productName ?? m.nome,
+    tipo: m.campo === "roas" ? "roas_alvo" : "orcamento", valorAnterior: fala(m.de), valorNovo: fala(m.para),
+    nota: "", origem: "historico_ml", createdBy: "automatico", createdByName: "Histórico do Mercado Livre", createdAt: m.em,
+  };
+}
+
+/** As coladas que o Dash ainda não tinha registrado. */
+export const registrosDasColadas = (coladas: readonly Omit<Mudanca, "id" | "dia">[], existentes: readonly AdsAlteracao[]): AdsAlteracao[] =>
+  coladas.filter((m) => !existentes.some((e) => e.campaignId === m.campanha && e.tipo && CAMPO[e.tipo] === m.campo && numeroBR(e.valorNovo) === m.para && Math.abs(e.createdAt - m.em) < MESMO_MOMENTO))
+    .map((m) => comoRegistro({ ...m, id: `${PREFIXO}${m.campanha}_${m.em}_${m.campo}` }, existentes));
+
+/** A lista de alterações da tela com as de antes do Dash no lugar, da mais nova para a mais antiga. */
+export function comAsAntigas(registros: readonly AdsAlteracao[], mudancas: readonly Mudanca[]): AdsAlteracao[] {
+  const antigas = mudancas.filter((m) => m.id.startsWith(PREFIXO)).map((m) => comoRegistro(m, registros));
+  return antigas.length ? [...registros.filter((e) => !jaContada(e, antigas)), ...antigas].sort((a, b) => b.createdAt - a.createdAt) : [...registros];
 }
