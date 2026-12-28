@@ -43,6 +43,18 @@ describe("pensar", () => {
     const [p] = pediuIA();
     expect(p).toMatchObject({ pergunta: "dou um gás na tigela?", aba: "ads", ads: { campanhas: [{ id: "1", acao: "subir_roas" }, { id: "2", acao: "deixar" }] } });
   });
+  it("o que já deu certo sai do histórico guardado, sem ler o Ads nem gastar com IA", async () => {
+    const subir = ["prejuizo", "zero", "pouca", "boa", "sem_venda"].map((id) => ({ id, vezes: 0, medidas: 0, certo: 0, nao: 0, antes: {}, depois: {}, parada: null }));
+    const h = { de: "2026-01-01", ate: "2026-03-19", entrega: 0.6, mudancas: [], subir, ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, campanhas: { "2": { nome: "Tigela - Full", fases: [{ roas: 12, de: "2026-01-01", ate: "2026-03-19", j: {} }], melhor: null, recente: {}, diagnostico: null } }, cheios: [], meses: [{ mes: "2026-02", dias: 28, gasto: 100, venda: 1000, lucro: 50, margem: 5 }] };
+    rede.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ h, faltam: 0, antigas: 0 }), { status: 200 })));
+    const mes = await pensar("como foi o ads em fevereiro?", { ...base, aba: "dashboard" });
+    expect(mes.texto.replace(/\u00a0/g, " ")).toBe("Em fevereiro, o Ads gastou R$ 100,00 e vendeu R$ 1.000,00 pelo clique. Deu lucro de R$ 50,00, margem de 5,0%.");
+    expect(mes.e).toMatchObject({ assunto: "historico", sobre: "mes" });
+    expect(pediuIA()).toEqual([]);
+    // Da campanha: vem a ficha dela junto, com a decisão da regra.
+    expect(await pensar("qual o melhor roas da tigela?", base)).toMatchObject({ texto: expect.stringMatching(/^Nenhum ROAS dela deu lucro/), decisoes: [{ id: "2", acao: "deixar" }] });
+    expect(pediuIA()).toEqual([]);
+  });
   it("texto da IA vem assinado e com a ficha da campanha; a próxima pergunta continua dela", async () => {
     rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "A Tigela deixou 8,0%.", campanhas: ["2"] }));
     const r = await pensar("por que a tigela está melhor que o concorrente?", base);

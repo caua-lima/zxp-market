@@ -104,7 +104,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "roas-ideal", assunto: "ads", pergunta: "Qual é o ROAS ideal?",
       termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "roas maximo", "maximo de roas", "qual roas", "melhor roas"],
-      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nPara passar de ${roasBR(r.roasMaximo)}, fale com o Cauã antes.`,
+      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nPara passar de ${roasBR(r.roasMaximo)}, fale com o Cauã antes.\n\nPara saber o de uma campanha, pergunte com o nome dela: qual o melhor ROAS da campanha tal? Eu olho o que já deu certo nela.`,
     },
     {
       id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",
@@ -129,7 +129,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
       termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
-      resposta: "Três coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+      resposta: "Quatro coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar ou não, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
     },
     {
       id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",

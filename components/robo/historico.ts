@@ -13,7 +13,7 @@ export type EstadoDoHistorico = { h: ResumoDoHistorico | null; antigas: number; 
 
 const VALIDADE = 30 * 60_000;
 const loja = criarLoja<EstadoDoHistorico>({ h: null, antigas: 0, faltam: 0, lidoEm: 0, lendo: false, erro: "" });
-export const useHistorico = loja.useLoja, historicoAgora = loja.agora;
+export const useHistorico = loja.useLoja, historicoAgora = loja.agora, aoMudarHistorico = loja.assinar;
 let emCurso: Promise<void> | null = null;
 /** O primeiro uso lê meses de uma vez; no dia a dia é um pedaço só. */
 const MAXIMO_DE_PEDACOS = 40;

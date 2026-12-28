@@ -13,6 +13,8 @@
 .porque{font-size:.8rem;line-height:1.5;color:var(--text)}
 .regra{font-size:.75rem;line-height:1.45;color:var(--muted)}
 .aviso{font-size:.78rem;line-height:1.45;color:var(--warning)}
+.historico{display:flex;flex-direction:column;gap:3px;padding:7px 10px;border-radius:8px;background:var(--surface);font-size:.77rem;line-height:1.45;color:var(--text)}
+.historico>b{font-size:.72rem;color:var(--muted)}
 .acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 
 .grupo{border:1px solid var(--border);border-radius:10px;overflow:hidden;flex-shrink:0}

@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { hojeNaOperacao, somarDias } from "@/lib/domain/periodos";
+import { licoesDoHistorico } from "@/lib/domain/robo/historico-falas";
 import { REGRAS_ADS, diaCurto } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type AssuntoDaRegra, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
 import { aindaVale, DIAS_DO_RECADO, diaDe, MAX_PERGUNTA, MAX_RESPOSTA, valePadrao, type CampanhaCitada, type QuantoVale, type Saber } from "@/lib/domain/robo/saber";
 import type { DuvidaNaTela } from "@/lib/robo/estado";
+import { junto } from "./Fichas";
+import { lerHistorico, useHistorico } from "./historico";
 import { mandar, useSaber } from "./saber";
 import s from "./robo.module.css";
 
@@ -84,7 +87,25 @@ export function FichaDeSaber({ x, acoes }: { x: Saber; acoes?: ReactNode }) {
 
 const ASSUNTOS: [AssuntoDaRegra, string][] = [["ads", "Ads"], ["promocao", "Promoções"], ["margem", "Margem"], ["geral", "O que pode ser feito sem perguntar"]];
 
-/** Tudo que o robô usa para responder: o que o dono ensinou e as regras. */
+/** O que as mudanças já feitas ensinaram. Muda sozinho, a cada dia que passa. */
+function OQueOHistoricoEnsinou() {
+  const { h, lendo, erro } = useHistorico();
+  useEffect(() => { void lerHistorico(); }, []);
+  const licoes = h ? licoesDoHistorico(h) : [];
+  return (
+    <>
+      <h3 className={s.titulo}>O que o histórico ensinou</h3>
+      {licoes.length ? (
+        <details className={s.grupo}>
+          <summary><span>Das {h!.mudancas.length} mudanças desde {diaCurto(h!.de)} ({licoes.length})</span></summary>
+          <div className={s.dentro}>{licoes.map((l) => <div key={l.id} className={s.ficha}><span className={s.ordem}>{l.titulo}</span><span className={s.porque}>{junto(l.texto)}</span></div>)}</div>
+        </details>
+      ) : <span className={s.regra}>{lendo ? "Lendo…" : erro || "Ainda não tem mudança bastante para tirar uma conclusão."}</span>}
+    </>
+  );
+}
+
+/** Tudo que o robô usa para responder: o que o dono ensinou, o que o histórico mostrou e as regras. */
 export function AbaDoQueSei({ metas }: { metas: MetasDoRobo }) {
   const { saber, ensino, ia, lidoEm, lendo, erro } = useSaber(), [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), hoje = hojeNaOperacao();
   const regras = regrasEscritas(REGRAS_ADS, metas), valem = saber.filter((x) => aindaVale(x, hoje)), vencidos = saber.filter((x) => !aindaVale(x, hoje));
@@ -107,6 +128,8 @@ export function AbaDoQueSei({ metas }: { metas: MetasDoRobo }) {
       <h3 className={s.titulo}>O que o Cauã ensinou</h3>
       {valem.length ? valem.map(item) : <span className={s.regra}>{lendo ? "Lendo…" : ensino ? "Nada ainda. O que você responder em Dúvidas aparece aqui." : "Nada ainda. O que ele responder nas dúvidas aparece aqui."}</span>}
       {vencidos.length > 0 && <details className={s.grupo}><summary><span>Já venceu ({vencidos.length})</span></summary><div className={s.dentro}>{vencidos.map(item)}</div></details>}
+
+      <OQueOHistoricoEnsinou />
 
       <h3 className={s.titulo}>As regras</h3>
       {ASSUNTOS.map(([a, nome]) => ({ a, nome, delas: regras.filter((r) => r.assunto === a) })).filter((x) => x.delas.length > 0).map(({ a, nome, delas }) => (

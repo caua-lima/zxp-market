@@ -27,7 +27,7 @@ type Fala = { de: "voce"; texto: string } | Respondida | { de: "robo"; pensando:
 const respondidasDe = (falas: readonly Fala[]): Respondida[] => falas.flatMap((f) => (f.de === "robo" && "r" in f ? [f] : []));
 const discordou = (r: RespostaDoRobo) => r.e?.assunto === "conversa" && r.e.qual === "errou";
 
-const COMECO_ADS = ["Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
+const COMECO_ADS = ["O que deu certo até hoje?", "Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
 const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
 /** As abas ficam presas no alto da conversa. */
 const ALTURA_DAS_ABAS = 62;

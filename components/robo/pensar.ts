@@ -7,12 +7,14 @@ import { ajudaParaORobo } from "@/lib/domain/robo/ajuda";
 import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
 import { acharCampanhas, entender, palavrasSoltas, parecidas, produtoNaPergunta, type Entendimento } from "@/lib/domain/robo/entender";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
+import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { margemVisivel, oQueFazerComMargem, REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
 import { NAO_SEI, responderCampanha, responderLista, type LeituraPronta, type Resposta } from "@/lib/domain/robo/responder";
 import { diaDe, type Saber } from "@/lib/domain/robo/saber";
+import { historicoAgora, lerHistorico } from "./historico";
 import { lerAds } from "./leitura";
 
 export type RespostaDoRobo = Resposta & {
@@ -38,6 +40,8 @@ type Dizer = (o: string) => void;
 function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean {
   if (e.assunto === "lista" || e.assunto === "campanha") return true;
   if (["saber", "promocao", "estoque", "faixa", "conversa", "incompleta"].includes(e.assunto)) return false;
+  // O histórico da loja não precisa das campanhas de agora. O de uma campanha traz a ficha dela junto.
+  if (e.assunto === "historico") return e.alvos.length > 0;
   if (ctx.aba === "ads" || PARECE_ADS.test(pergunta)) return true;
   // "O que eu faço com a caneca?" fora da aba Ads. Com palavra que ele não conhece, é outro assunto: não vale a espera.
   const loja = { campanhas: [], produtos: ctx.produtos };
@@ -63,7 +67,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   }
 
   // Uma palavra que ele não conhece já é um porém: com a IA ligada, é ela que lê.
-  const soltas = e.assunto === "saber" || e.assunto === "conversa" ? 0 : palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).length;
+  const soltas = ["saber", "conversa", "historico"].includes(e.assunto) ? 0 : palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).length;
   const semResposta = e.assunto === "outro" || (e.assunto === "incompleta" && ctx.conversa.length > 0);
   if (!semResposta && !soltas) return { ...(await responder(e, pergunta, ctx, leitura, dizer)), e };
 
@@ -88,6 +92,9 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
     case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta };
     case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
+    case "historico": if (!historicoAgora().h) dizer("Lendo o histórico das campanhas…");
+      await lerHistorico();
+      return responderHistorico(e, historicoAgora().h, leitura);
     case "estoque": return estoque(pergunta);
     case "margem_do_dia": return margem(e, ctx, dizer);
     case "promocao": return promocao(e, dizer);
@@ -125,7 +132,7 @@ function naoSei(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null):
 async function perguntarAIA(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<{ resposta: RespostaDoRobo } | { nota: string }> {
   const r = await authedFetch("/api/robo/conversa", {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-    body: JSON.stringify({ pergunta, aba: ctx.aba, conversa: ctx.conversa, produtos: ctx.produtos, metas: ctx.metas, ads: leitura ? fatosDoAds(leitura) : null }),
+    body: JSON.stringify({ pergunta, aba: ctx.aba, conversa: ctx.conversa, produtos: ctx.produtos, metas: ctx.metas, ads: leitura ? fatosDoAds(leitura, historicoAgora().h) : null }),
   }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as { r?: RespostaDaIA; details?: string } | null;
   if (!r?.ok || !j?.r) return { nota: j?.details ?? "" };

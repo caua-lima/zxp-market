@@ -1,10 +1,13 @@
 "use client";
 
 import { authedFetch } from "@/lib/api/authed-fetch";
+import type { ResumoDoHistorico } from "@/lib/domain/robo/historico";
+import { comHistorico } from "@/lib/domain/robo/historico-ficha";
 import { analisarAds, momentoDe } from "@/lib/domain/robo/regras-ads";
 import type { LeituraPronta } from "@/lib/domain/robo/responder";
 import { comRecados, type Saber } from "@/lib/domain/robo/saber";
 import type { AdsDoRobo } from "@/lib/robo/ads";
+import { aoMudarHistorico, historicoAgora, lerHistorico } from "./historico";
 import { criarLoja } from "./loja";
 import { aoMudarSaber, lerSaber, saberAgora } from "./saber";
 
@@ -21,20 +24,28 @@ const loja = criarLoja(VAZIO);
 export const useLeituraDoAds = loja.useLoja;
 let emCurso: Promise<LeituraPronta | null> | null = null;
 
-export function prontaDe(ads: AdsDoRobo, saber: readonly Saber[]): LeituraPronta {
+export function prontaDe(ads: AdsDoRobo, saber: readonly Saber[], h: ResumoDoHistorico | null): LeituraPronta {
   const campanhas = comRecados(ads.campanhas, saber, ads.hoje);
-  return { campanhas, analise: analisarAds(campanhas, momentoDe(ads.hoje, ads.hora, ads.regras), ads.regras), regras: ads.regras, hoje: ads.hoje, de: ads.de, ate: ads.ate };
+  return { campanhas, analise: comHistorico(analisarAds(campanhas, momentoDe(ads.hoje, ads.hora, ads.regras), ads.regras), campanhas, h, ads.regras), regras: ads.regras, hoje: ads.hoje, de: ads.de, ate: ads.ate };
 }
 
-// Recado novo do dono vale na hora, sem ler o Mercado Livre de novo.
-let saberUsado: readonly Saber[] = [];
-aoMudarSaber(() => {
-  const { ads } = loja.agora(), { saber } = saberAgora();
-  if (ads && saber !== saberUsado) { saberUsado = saber; loja.mudar({ pronta: prontaDe(ads, saber) }); }
-});
+// Recado novo do dono e histórico que acabou de chegar valem na hora, sem ler o Mercado Livre de novo.
+let usados: { saber: readonly Saber[]; h: ResumoDoHistorico | null } = { saber: [], h: null };
+function refazer() {
+  const { ads } = loja.agora(), { saber } = saberAgora(), { h } = historicoAgora();
+  if (ads && (saber !== usados.saber || h !== usados.h)) { usados = { saber, h }; loja.mudar({ pronta: prontaDe(ads, saber, h) }); }
+}
+aoMudarSaber(refazer);
+aoMudarHistorico(refazer);
+
+/** As campanhas decididas, com o que o histórico diz de cada uma. Se ele não vier, a lista sai do mesmo jeito. */
+export async function lerAds(forcar = false): Promise<LeituraPronta | null> {
+  const [pronta] = await Promise.all([lerCampanhas(forcar), lerHistorico()]);
+  return pronta && (loja.agora().pronta ?? pronta);
+}
 
 /** Lê (ou devolve a leitura que ainda vale). `null` = não deu, e o motivo fica em `erro`. */
-export function lerAds(forcar = false): Promise<LeituraPronta | null> {
+export function lerCampanhas(forcar = false): Promise<LeituraPronta | null> {
   if (emCurso) return emCurso;
   const antes = loja.agora();
   if (!forcar && antes.ads && Date.now() - antes.ads.lidoEm < VALIDADE) return Promise.resolve(antes.pronta);
@@ -45,8 +56,8 @@ export function lerAds(forcar = false): Promise<LeituraPronta | null> {
       const [r] = await Promise.all([authedFetch(`/api/robo/ads${forcar ? "?forcar=1" : ""}`, { cache: "no-store" }), lerSaber(forcar)]);
       const j = (await r.json().catch(() => null)) as { ads?: AdsDoRobo; details?: string } | null;
       if (!r.ok || !j?.ads) { loja.mudar({ lendo: false, erro: j?.details ?? "Não consegui ler o Ads agora. Tente de novo em um minuto." }); return null; }
-      saberUsado = saberAgora().saber;
-      const pronta = prontaDe(j.ads, saberUsado);
+      usados = { saber: saberAgora().saber, h: historicoAgora().h };
+      const pronta = prontaDe(j.ads, usados.saber, usados.h);
       loja.mudar({ ads: j.ads, pronta, lendo: false });
       return pronta;
     } catch {

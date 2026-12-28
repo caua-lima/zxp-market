@@ -18,6 +18,7 @@ export function Ficha({ d, acoes }: { d: FichaDoRobo; acoes?: ReactNode }) {
       <span className={s.ordem}>{junto(d.titulo)}</span>
       <span className={s.porque}>{junto(d.porque)}</span>
       {d.avisos.map((a) => <span key={a} className={s.aviso}>{junto(a)}</span>)}
+      {d.historico?.length ? <div className={s.historico}><b>O que o histórico mostra</b>{d.historico.map((x) => <span key={x}>{junto(x)}</span>)}</div> : null}
       {d.regra && <span className={s.regra}>Regra: {d.regra}</span>}
       {acoes && <div className={s.acoes}>{acoes}</div>}
     </div>

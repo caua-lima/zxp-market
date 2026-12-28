@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { hojeNaOperacao, somarDias } from "@/lib/domain/periodos";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { resumoDaAnalise } from "@/lib/domain/robo/responder";
-import { abrirRobo, lerAds, useLeituraDoAds } from "./leitura";
+import { abrirRobo, lerCampanhas, useLeituraDoAds } from "./leitura";
 import s from "./robo.module.css";
 
 /** Os 5 dias que o robô olha, no formato do seletor da aba. */
@@ -20,7 +20,7 @@ export function periodoDoRobo() {
 export default function AvisoDoRobo({ periodo, aoVerCincoDias }: { periodo: { from: string; to: string }; aoVerCincoDias: (p: { from: string; to: string }) => void }) {
   const { pronta, lendo, erro } = useLeituraDoAds(), cinco = periodoDoRobo();
   const nosCincoDias = periodo.from === cinco.from && periodo.to === cinco.to;
-  useEffect(() => { if (nosCincoDias) void lerAds(); }, [nosCincoDias]);
+  useEffect(() => { if (nosCincoDias) void lerCampanhas(); }, [nosCincoDias]);
 
   if (!nosCincoDias) {
     return (
@@ -34,7 +34,7 @@ export default function AvisoDoRobo({ periodo, aoVerCincoDias }: { periodo: { fr
     <div className={s.faixa} aria-live="polite">
       <span>{pronta ? <><b>Robô:</b> {resumoDaAnalise(pronta.analise)}</> : lendo ? <span className={s.pensando}>O robô está lendo os últimos {REGRAS_ADS.dias} dias…</span> : erro || "O robô ainda não leu os últimos dias."}</span>
       {pronta ? <button type="button" className="btn btn-sm btn-primary" onClick={() => abrirRobo()}>Ver o que fazer</button>
-        : !lendo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => void lerAds(true)}>Tentar de novo</button>}
+        : !lendo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => void lerCampanhas(true)}>Tentar de novo</button>}
     </div>
   );
 }
