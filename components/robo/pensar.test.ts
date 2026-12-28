@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TOPICOS } from "@/lib/domain/ajuda";
 import { analisarAds, momentoDe, REGRAS_ADS, type CampanhaDoRobo } from "@/lib/domain/robo/regras-ads";
 import type { LeituraPronta } from "@/lib/domain/robo/responder";
 
@@ -101,6 +102,27 @@ describe("pensar", () => {
     const r = await pensar("quando eu pauso no feriado?", { ...base, ia: false });
     expect(r).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda\. O que eu sei sobre isso:\n\nSó por estoque/), perguntarAoDono: true });
     expect((await pensar("quando eu pauso?", { ...base, ia: false })).texto).toMatch(/^Só por estoque/);
+  });
+  it("palavra estranha que a própria resposta explica não vira \"não entendi\"", async () => {
+    const off = { ...base, ia: false, aba: "pedidos" };
+    for (const [p, comeco] of [["por que a tarifa subiu?", /^Quase sempre é promoção/], ["o que eu posso fazer sozinha?", /^(?!Não entendi)/], ["o cupom entra na conta da promoção?", /^(?!Não entendi)/]] as const) expect(await pensar(p, off), p).toMatchObject({ texto: expect.stringMatching(comeco), e: { assunto: "regra" } });
+    expect((await pensar("por que a tarifa do pix subiu?", off)).texto).toMatch(/^Não entendi a pergunta toda/);
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("\"qual o problema da tigela?\" lê as campanhas mesmo fora da aba Ads", async () => {
+    await pensar("qual o problema da tigela?", { ...base, ia: false, aba: "pedidos" });
+    expect(lerAds).toHaveBeenCalled();
+  });
+  it("a ajuda só abre quando cobre a pergunta toda; com uma palavra em comum, fica a um toque", async () => {
+    const off = { ...base, ia: false, aba: "pedidos" }, titulos = async (p: string) => (await pensar(p, off)).topicos?.map((t) => t.id);
+    expect(await titulos("como registro um envio?")).toEqual(["envio-full"]);
+    expect(await titulos("como mando a caneca grande pro full?")).toEqual(["envio-full"]);
+    for (const p of ["quem embala a tigela full na sexta?", "vale a pena anunciar na shopee?"]) expect(await pensar(p, off), p).toMatchObject({ texto: expect.stringMatching(/^Isso eu ainda não sei/), perguntarAoDono: true });
+    const frete = await pensar("quem paga o frete?", off);
+    expect(frete).toMatchObject({ texto: expect.stringMatching(/^Isso eu ainda não sei[^]*toque nela:$/), perguntarAoDono: true, seguintes: ["Onde informo o custo da coleta do Full?"] });
+    expect(frete.topicos).toBeUndefined();
+    // O toque no título abre aquele tópico, mesmo que a frase pareça de outro assunto.
+    for (const t of TOPICOS.filter((x) => x.id !== "ads-consultor")) expect(await titulos(t.pergunta), t.pergunta).toEqual([t.id]);
   });
   it("não sabe, mas a campanha citada fica a um toque", async () => {
     expect((await pensar("quem embala a tigela na sexta?", { ...base, ia: false })).seguintes).toEqual(["O que eu faço com Tigela - Full?"]);

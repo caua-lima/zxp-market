@@ -3,9 +3,10 @@
 import { authedFetch } from "@/lib/api/authed-fetch";
 import type { Topico } from "@/lib/domain/ajuda";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
-import { ajudaParaORobo } from "@/lib/domain/robo/ajuda";
+import { ajudaParaORobo, cobre, topicoTocado } from "@/lib/domain/robo/ajuda";
 import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
-import { acharCampanhas, entender, palavrasSoltas, parecidas, produtoNaPergunta, type Entendimento } from "@/lib/domain/robo/entender";
+import { acharCampanhas, entender, explicada, palavrasSoltas, parecidas, produtoNaPergunta, type Entendimento } from "@/lib/domain/robo/entender";
+import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
 import { acabando, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
@@ -46,7 +47,7 @@ function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean
   if (ctx.aba === "ads" || PARECE_ADS.test(pergunta)) return true;
   // "O que eu faço com a caneca?" fora da aba Ads. Com palavra que ele não conhece, é outro assunto: não vale a espera.
   const loja = { campanhas: [], produtos: ctx.produtos };
-  return e.assunto !== "margem_do_dia" && produtoNaPergunta(pergunta, loja) !== "" && !palavrasSoltas(pergunta, loja).length;
+  return e.assunto !== "margem_do_dia" && produtoNaPergunta(pergunta, loja) !== "" && palavrasSoltas(pergunta, loja).every(pedeACampanha);
 }
 
 /**
@@ -56,6 +57,9 @@ function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean
  * porém que a regra não conhece, e mesmo assim quase sempre só para dizer do que se trata.
  */
 export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () => {}): Promise<RespostaDoRobo> {
+  const tocado = topicoTocado(pergunta);
+  if (tocado) return { texto: "", topicos: [tocado], e: { assunto: "outro" } };
+
   const regras = regrasEscritas(REGRAS_ADS, ctx.metas);
   const ler = (campanhas: LeituraPronta["campanhas"]) => entender(pergunta, { hoje: hojeNaOperacao(), aba: ctx.aba, campanhas, produtos: ctx.produtos, regras, saber: ctx.saber, antes: ctx.antes });
 
@@ -68,7 +72,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   }
 
   // Uma palavra que ele não conhece já é um porém: com a IA ligada, é ela que lê.
-  const soltas = ["saber", "conversa", "historico"].includes(e.assunto) ? 0 : palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).length;
+  const soltas = ["saber", "conversa", "historico"].includes(e.assunto) ? 0 : palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).filter((p) => !explicada(p, e)).length;
   const semResposta = e.assunto === "outro" || (e.assunto === "incompleta" && ctx.conversa.length > 0);
   if (!semResposta && !soltas) return { ...(await responder(e, pergunta, ctx, leitura, dizer)), e };
 
@@ -105,8 +109,12 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
       return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
     case "incompleta": return { texto: "Escreva a pergunta inteira, com o nome da campanha ou do produto. Por exemplo: por que não posso subir a verba do Menta Limão?" };
     default: {
-      const topicos = ajudaParaORobo(pergunta, ctx.aba);
-      return topicos.length ? { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos } : naoSei(pergunta, ctx, leitura);
+      const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }), achados = ajudaParaORobo(pergunta, ctx.aba).map((t) => ({ t, quanto: cobre(pergunta, t, nome) }));
+      const topicos = achados.filter((x) => x.quanto === 1).map((x) => x.t);
+      if (topicos.length) return { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos };
+      // Só parte da pergunta em comum: oferece o título para tocar, sem abrir como se fosse a resposta.
+      const r = naoSei(pergunta, ctx, leitura), talvez = r.saberes || r.seguintes ? [] : achados.filter((x) => x.quanto >= 0.5).slice(0, 2).map((x) => x.t.pergunta);
+      return talvez.length ? { ...r, texto: `${r.texto}\n\nSe a dúvida for uma destas, toque nela:`, seguintes: talvez } : r;
     }
   }
 }
