@@ -34,6 +34,7 @@ export type RespostaDoRobo = Resposta & {
 /** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. `ia`: a conversa livre está ligada. `antes`: a pergunta anterior. */
 export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[]; antes: Entendimento | null; /** Quem pergunta é quem ensina o robô. */ ensino?: boolean };
 
+const SEM_NOMES = "Os produtos da loja ainda não carregaram aqui, e sem eles eu não sei de qual você fala. Espere um pouco e pergunte de novo.";
 const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em um minuto.";
 /** Palavras que só fazem sentido com as campanhas na mão: aí vale ler o Ads antes de entender. */
 const PARECE_ADS = /\b(ads|campanha|campanhas|roas|verba|orçamento|orcamento|publicidade|clique|cliques|pauso|pausar|mexo|mexer)\b/i;
@@ -78,6 +79,9 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   const soltas = ["saber", "conversa", "historico"].includes(e.assunto) ? 0 : palavrasSoltas(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }).filter((p) => !explicada(p, e)).length;
   const semResposta = e.assunto === "outro" || (e.assunto === "incompleta" && ctx.conversa.length > 0);
   if (!semResposta && !soltas) return { ...(await responder(e, pergunta, ctx, leitura, dizer)), e };
+
+  // Sem os nomes não dá para saber se a palavra desconhecida é um produto.
+  if (!ctx.produtos.length && e.assunto !== "campanha") return { texto: SEM_NOMES, e };
 
   let nota = "";
   if (ctx.ia) {

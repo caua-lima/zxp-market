@@ -12,6 +12,7 @@ import { AbaDasDuvidas, AbaDoQueSei, FichaDeSaber, FormularioDeLicao, type Licao
 import { Ficha, FichasDePromocao, junto, ListaDeFichas } from "./Fichas";
 import IconeDoRobo from "./IconeDoRobo";
 import { aoPedirORobo, lerAds, useLeituraDoAds, type AbaDoRobo } from "./leitura";
+import { nomesDosProdutos } from "./nomes";
 import { pensar, type Contexto, type RespostaDoRobo } from "./pensar";
 import { lerSaber, mandar, saberAgora, useSaber } from "./saber";
 import s from "./robo.module.css";
@@ -40,11 +41,13 @@ function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: b
   return <div className={s.perguntas}>{de.map((q) => <button key={q} type="button" className={`btn btn-ghost btn-xs ${s.pergunta}`} disabled={ocupado} onClick={() => aoTocar(q)}>{q}</button>)}</div>;
 }
 
-export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes" | "ensino"> & { nome: string }) {
+export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes" | "ensino" | "produtos"> & { nome: string; /** `null` = o Estoque ainda está carregando. */ produtos: readonly string[] | null }) {
   const [aberto, setAberto] = useState(false), [aba, setAba] = useState<AbaDoRobo>("conversa"), [falas, setFalas] = useState<Fala[]>([]), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false);
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
   const { ads, pronta, lendo, erro } = useLeituraDoAds(), { duvidas, ensino, erro: semSaber } = useSaber();
+  const nomes = useRef(produtos);
+  useEffect(() => { nomes.current = produtos; }, [produtos]);
   const fim = useRef<HTMLDivElement>(null), ultima = useRef<HTMLDivElement>(null), noAds = ctx.aba === "ads", esperando = duvidas.filter((d) => d.situacao === "aberta").length;
 
   useEffect(() => aoPedirORobo((qual) => { setAba(qual); setAberto(true); if (qual === "duvidas") void lerSaber(true); }), []);
@@ -77,13 +80,13 @@ export default function RoboChat({ nome, ...ctx }: Omit<Contexto, "saber" | "ia"
     setFalas((f) => [...f, { de: "voce", texto: q }, { de: "robo", pensando: "Pensando…" }]);
     descer();
     const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
-    await lerSaber();
+    const [daLoja] = await Promise.all([nomesDosProdutos(() => nomes.current, dizer), lerSaber()]);
     const { saber, ia, ensino } = saberAgora();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: ctx.produtos, saber: conhecimento(saber, hojeNaOperacao()), ia, ensino, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: daLoja, saber: conhecimento(saber, hojeNaOperacao()), ia, ensino, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
     mostrarResposta();
-  }, [ocupado, falas, ctx.aba, ctx.metas, ctx.produtos, descer, mostrarResposta]);
+  }, [ocupado, falas, ctx.aba, ctx.metas, descer, mostrarResposta]);
 
   /** De qual resposta os botões falam: "isso está errado" é sobre a de antes. */
   const emQuestao = (f: Respondida): Respondida => (discordou(f.r) ? respondidasDe(falas).filter((x) => !discordou(x.r)).at(-1) ?? f : f);

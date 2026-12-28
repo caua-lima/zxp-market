@@ -792,7 +792,7 @@ function AppShell() {
 
       {/* Um chat só no canto. Master: o robô, que decide como o dono, em toda aba.
           Os outros: a ajuda do sistema, e na aba Ads o Consultor (dentro dela). */}
-      {isOwner ? <RoboChat aba={activeTab} nome={displayName.trim().split(/\s+/)[0]} metas={metasDoRobo} produtos={nomesDosProdutos} />
+      {isOwner ? <RoboChat aba={activeTab} nome={displayName.trim().split(/\s+/)[0]} metas={metasDoRobo} produtos={data.fontes.produtos.situacao === "carregando" ? null : nomesDosProdutos} />
         : activeTab !== "ads" && <AjudaChat abaAtual={activeTab} />}
 
       <SaleNotificationProvider onNavigate={abrirDeepLink} />

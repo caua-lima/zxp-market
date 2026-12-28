@@ -203,6 +203,12 @@ describe("pensar", () => {
     expect((await pensar("por quê?", { ...base, conversa })).daIA).toBe(true);
     expect(pediuIA()[0].conversa).toEqual(conversa);
   });
+  it("os produtos ainda não carregaram: ele diz isso, em vez de \"não sei\"", async () => {
+    const sem = { ...base, ia: false, aba: "dashboard", produtos: [] };
+    for (const p of ["posso deixar a tigela sem promoção?", "entro na promoção da tigela a 19,90?"]) expect((await pensar(p, sem)).texto, p).toMatch(/Os produtos da loja ainda não carregaram aqui/);
+    // Regra não precisa de produto nenhum.
+    expect((await pensar("quando eu pauso?", sem)).texto).toMatch(/^Só por estoque/);
+  });
   it("quem deu prejuízo no dia: os nomes, com a ficha de cada um", async () => {
     const p = (nome: string, lucro: number, retorno: number) => ({ nome, lucro, retorno, qty: 2, pontos: lucro < 0 ? -1 : 1, ads: 0, margem: (lucro / retorno) * 100, margemAntes: 10, causa: "preco", porque: "Vendeu mais barato." });
     const margem = { dia: "2026-03-19", hoje: false, retorno: 300, lucro: 20, pedidos: 12, semFrete: 0, margem: 6.7, antes: 9, diferenca: -2.3, ads: { dia: 3, antes: 3 }, baixaram: [], subiram: [], produtos: [p("Tigela", -15, 100), p("Garfo", 35, 200)] };
