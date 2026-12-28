@@ -95,6 +95,32 @@ export function acharCampanhas(pergunta: string, campanhas: readonly CampanhaCon
   return achadas.map((f) => f.c.id);
 }
 
+const CURTAS = new Set("a e o os as um eu me se te de do da em no na ao ou so ja la ai ta eh ne ha oi ok vc pq tb td q p n s ml rs vi ir".split(" "));
+/** Tem uma sigla solta ("CP, TG"): pode ser o nome de uma campanha, e só dá para saber com elas na mão. */
+export const temSigla = (pergunta: string): boolean => normalizar(pergunta).split(" ").some((p) => p.length > 0 && p.length < 3 && !/^\d+$/.test(p) && !CURTAS.has(p));
+
+/**
+ * As campanhas citadas, sabendo o nome de todos os produtos do Estoque. "Prato Fundo Azul"
+ * não tem campanha, e só o "prato" traria a do Prato Raso: ela não responde por ele.
+ */
+export function campanhasCitadas(pergunta: string, ctx: Conhecidos): string[] {
+  const achadas = acharCampanhas(pergunta, ctx.campanhas);
+  if (!achadas.length) return achadas;
+  const t = normalizar(pergunta), palavras = [...new Set(palavrasDaPergunta(t))], casa = (p: string, nome: readonly string[]) => nome.some((x) => x.length >= 3 && doNome(p, x));
+  const cita = (nome: string) => palavras.filter((p) => casa(p, partes(nome))), dentro = (a: readonly string[], b: readonly string[]) => a.every((p) => b.includes(p));
+  const citadas = new Map(ctx.campanhas.map((c) => [c.id, [c.nome, ...c.produtos].map(cita)])), nomes = [...new Set(ctx.produtos.map((p) => partes(p).join(" ")))].map((n) => n.split(" "));
+  /** Palavra que separa um produto dos outros: "fundo", e não a marca que está em todos. */
+  const separa = (p: string) => nomes.filter((n) => casa(p, n)).length <= 2;
+  /** Produtos citados que nenhuma campanha explica por inteiro. */
+  const semCampanha = ctx.produtos.map(cita).filter((p) => p.length > 1 && ![...citadas.values()].some((ns) => ns.some((n) => dentro(p, n))));
+  return achadas.filter((id) => {
+    const c = ctx.campanhas.find((x) => x.id === id)!, delas = citadas.get(id)!, nome = partes(c.nome), longas = nome.filter((x) => x.length >= 3);
+    // A sigla veio inteira, ou a campanha está vazia e só tem o nome para ser reconhecida.
+    if (longas.length ? !c.produtos.length && longas.every((x) => palavras.some((p) => doNome(p, x))) : ` ${t} `.includes(` ${nome.join(" ")} `)) return true;
+    return !semCampanha.some((p) => delas.every((n) => n.length < p.length && dentro(n, p)) && p.some((x) => separa(x) && !delas.some((n) => n.includes(x))));
+  });
+}
+
 /** Mexeu e se arrependeu. */
 const ENGANO = /\b(errei|enganei|engano|sem querer|(mexi|fiz|coloquei|subi|baixei|botei) errado)\b/;
 
@@ -287,7 +313,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (guardada) return { assunto: "saber", id: guardada };
 
   const nomes = nomesDe(ctx), noAds = ctx.aba === "ads", preco = precoNaPergunta(pergunta), dia = diaNaPergunta(pergunta, ctx.hoje);
-  const alvos = acharCampanhas(pergunta, ctx.campanhas), acao = acaoPedida(pergunta), doProduto = produtoNaPergunta(pergunta, ctx, nomes), soltas = palavrasSoltas(pergunta, ctx, nomes);
+  const alvos = campanhasCitadas(pergunta, ctx), acao = acaoPedida(pergunta), doProduto = produtoNaPergunta(pergunta, ctx, nomes), soltas = palavrasSoltas(pergunta, ctx, nomes);
   const falaDeAds = /\b(ads|campanhas?|roas|verbas?|orcamentos?|publicidade|cliques?|anuncio pago|ultimos \d+ dias)\b/.test(t);
   const full = /\bfull\b/.test(t), ag = /\bagencias?\b/.test(t), canal = full === ag ? null : full ? "full" as const : "agencias" as const;
 

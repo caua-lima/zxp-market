@@ -89,6 +89,20 @@ describe("pensar", () => {
     // Sem perguntar de sair: a promoção que estava boa também cai quando o estoque acaba.
     expect(await tirar(ficha, 1, "promoção da tigela")).toMatchObject({ texto: "O estoque está acabando: tire da promoção e deixe no preço cheio.", promocoes: [{ tirar: true }] });
   });
+  it("campanha com nome de sigla: lê as campanhas antes de dizer que falta o nome", async () => {
+    const sigla = { ...LEITURA.campanhas[0], id: "sg", nome: "CP, TG - Agências", canal: "agencias" as const };
+    lerAds.mockResolvedValue({ ...LEITURA, campanhas: [...LEITURA.campanhas, sigla], analise: analisarAds([...LEITURA.campanhas, sigla], momentoDe(LEITURA.hoje, 12)) });
+    for (const aba of ["ads", "pedidos"]) expect((await pensar("o que eu faço com CP, TG?", { ...base, ia: false, aba })).e, aba).toMatchObject({ assunto: "campanha", alvos: ["sg"] });
+    lerAds.mockClear();
+    expect((await pensar("e agora, o que é?", { ...base, ia: false })).e).toEqual({ assunto: "incompleta" });
+    expect(lerAds).not.toHaveBeenCalled();
+  });
+  it("tirar da promoção não cita o estoque de outro produto com uma palavra igual", async () => {
+    const f = { id: "MLB9", nome: "Tigela - Agências", produto: "Tigela", canal: "agencias", titulo: "Já está numa promoção boa", porque: "", regra: "", avisos: [], grupo: "deixar", contas: [], emPromocao: { nome: "Oferta", preco: 20, cheio: 30, noCheio: null } };
+    lerAds.mockResolvedValue({ ...LEITURA, estoques: [{ produto: "Tigela Funda", canal: "full", estoque: { unidades: 0, dias: 0, chegando: null } }, { produto: "Tigela", canal: "agencias", estoque: { unidades: 50, dias: 30, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } }] });
+    rede.mockResolvedValue(new Response(JSON.stringify({ texto: "", fichas: [f] }), { status: 200 }));
+    expect((await pensar("tiro a tigela da promoção?", base)).texto).not.toContain("Funda");
+  });
   it("quanto tem: manda para o Estoque só o nome do produto, que é o que ele sabe procurar", async () => {
     rede.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ respostas: ["Tigela: 9 un no total"] }), { status: 200 })));
     for (const p of ["quanto tempo dura o estoque da tigela?", "quantas unidades da tigela tem em casa?"]) { rede.mockClear(); expect((await pensar(p, { ...base, aba: "pedidos" })).texto, p).toBe("Tigela: 9 un no total"); expect(rede.mock.calls.map(([u]) => u), p).toEqual(["/api/estoque/consulta?q=estoque%20de%20tigela"]); }

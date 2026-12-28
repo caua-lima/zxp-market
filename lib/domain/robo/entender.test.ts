@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acaoPedida, acharCampanhas, diaNaPergunta, entender, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, respostaGuardada, valorPedido, type Entendimento } from "./entender";
+import { acaoPedida, acharCampanhas, campanhasCitadas, diaNaPergunta, entender, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, respostaGuardada, valorPedido, type Entendimento } from "./entender";
 import { REGRAS_ADS } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
 
@@ -145,6 +145,17 @@ describe("o assunto", () => {
   });
   it("fora do que ele sabe, não inventa", () => {
     for (const p of ["qual a capital da França?", "como eu cadastro um fornecedor?"]) expect(ler(p, "dashboard")).toEqual({ assunto: "outro" });
+  });
+});
+
+describe("produto sem campanha, para onde ele vai e quando chega", () => {
+  const com = { ...ctx, produtos: [...ctx.produtos, "Caneca Preta", "Tigela Preta Funda"] };
+  const nas2 = (p: string, x = {}) => (["ads", "dashboard"] as const).map((aba) => entender(p, { ...com, aba, ...x }));
+  it("uma palavra em comum não traz a campanha de outro produto", () => {
+    expect(acharCampanhas("o que eu faço com a tigela preta funda?", CAMPANHAS)).toEqual(["cp-f", "mix"]);
+    expect(campanhasCitadas("o que eu faço com a tigela preta funda?", com)).toEqual([]);
+    for (const [p, ids] of [["o que eu faço com a caneca preta?", ["cp-f", "mix"]], ["e a tigela?", ["mix"]], ["mexo na CP, TG?", ["mix"]], ["tigela preta funda ou prato e faca?", ["pf"]]] as [string, string[]][]) expect(campanhasCitadas(p, com), p).toEqual(ids);
+    expect(nas2("o que eu faço com a tigela preta funda?")[0]).toMatchObject({ assunto: "campanha", alvos: [] });
   });
 });
 

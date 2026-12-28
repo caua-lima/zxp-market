@@ -5,11 +5,11 @@ import type { Topico } from "@/lib/domain/ajuda";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { ajudaParaORobo, cobre, topicoTocado } from "@/lib/domain/robo/ajuda";
 import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
-import { acharCampanhas, entender, explicada, palavrasSoltas, parecidas, produtoNaPergunta, type Entendimento } from "@/lib/domain/robo/entender";
+import { campanhasCitadas, entender, explicada, palavrasSoltas, parecidas, produtoNaPergunta, temSigla, type Entendimento } from "@/lib/domain/robo/entender";
 import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
-import { acabando, acabaramDe, comoEsta, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
+import { acabando, acabaramDe, comoEsta, jaAcabou, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { margemVisivel, oQueFazerComMargem, REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
@@ -41,7 +41,9 @@ type Dizer = (o: string) => void;
 /** Sem as campanhas na mão não dá para saber se o nome citado é de uma delas. */
 function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean {
   if (e.assunto === "lista" || e.assunto === "campanha" || e.assunto === "acabando") return true;
-  if (["saber", "promocao", "estoque", "faixa", "conversa", "incompleta"].includes(e.assunto)) return false;
+  // "O que eu faço com CP, TG?": sem as campanhas na mão, a sigla parece uma pergunta sem nome.
+  if (e.assunto === "incompleta") return temSigla(pergunta);
+  if (["saber", "promocao", "estoque", "faixa", "conversa"].includes(e.assunto)) return false;
   // O histórico da loja não precisa das campanhas de agora. O de uma campanha traz a ficha dela junto.
   if (e.assunto === "historico") return e.alvos.length > 0;
   if (ctx.aba === "ads" || PARECE_ADS.test(pergunta)) return true;
@@ -132,7 +134,7 @@ function naoConcorda(ctx: Contexto): RespostaDoRobo {
  */
 function naoSei(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null): RespostaDoRobo {
   const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
-  const citadas = leitura ? acharCampanhas(pergunta, leitura.campanhas) : [];
+  const citadas = leitura ? campanhasCitadas(pergunta, { campanhas: leitura.campanhas, produtos: ctx.produtos }) : [];
   const seguintes = citadas.length > 0 && citadas.length <= 2 ? citadas.map((id) => `O que eu faço com ${leitura!.campanhas.find((c) => c.id === id)!.nome}?`) : [];
   return {
     ...(iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais } : { texto: NAO_SEI }),
@@ -175,7 +177,7 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
   const r = await pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${e.dia}`);
   if (!r.ok) return { texto: r.texto };
   const m = r.j.margem, nomes = m.produtos.map((p) => p.nome);
-  const produtos = e.produto ? acharCampanhas(e.produto, nomes.map((n) => ({ id: n, nome: n, produtos: [], canal: null }))) : [];
+  const produtos = e.produto ? campanhasCitadas(e.produto, { produtos: ctx.produtos, campanhas: nomes.map((n) => ({ id: n, nome: n, produtos: [n], canal: null })) }) : [];
   // Só lê o Ads quando a causa é ele: a ficha já diz o que fazer na campanha.
   const olhar = produtos.length ? m.produtos.filter((p) => produtos.includes(p.nome)) : m.baixaram.slice(0, 3);
   const ads = olhar.some((p) => p.pontos < 0 && (p.causa === "ads" || p.causa === "so_ads")) ? (dizer("Vendo o Ads de quem puxou…"), await lerAds()) : null;
@@ -218,7 +220,7 @@ function sairDaPromocao(fichas: FichaDePromocao[], ads: LeituraPronta | null): R
   // O outro anúncio dele pode estar acabando, já no preço cheio: é desse que ela pode estar falando.
   const jaCheio = fichas.filter((f) => { const x = f.emPromocao ? undefined : noCanal(f); return x?.promocao === null && acabando(x, ads!.hoje, ads!.regras); }).map((f) => `${f.nome}: o estoque está acabando, e ele já está no preço cheio. Deixe assim.\n\n`).join("");
   // E o que acabou de vez nem aparece aqui.
-  const fora = [...new Set(fichas.map((f) => f.produto))].flatMap((p) => acabaramDe(p, ads?.estoques)).filter((x) => !fichas.some((f) => f.produto === x.produto && f.canal === x.canal)).map((x) => `${comoEsta(x)} Nesse não tem o que tirar.\n\n`).join("");
+  const fora = (ads?.estoques ?? []).filter((x) => jaAcabou(x) && fichas.some((f) => f.produto === x.produto) && !fichas.some((f) => f.produto === x.produto && f.canal === x.canal)).map((x) => `${comoEsta(x)} Nesse não tem o que tirar.\n\n`).join("");
   const estoque = nela.length === 1 && (fichas.length > 1 || fora) ? `o estoque de ${nela[0].nome}` : "o estoque dele";
   return { texto: `${fora}${jaCheio}${leu ? `${estoque[0].toUpperCase()}${estoque.slice(1)} não está acabando, e a regra só manda tirar da promoção nesse caso.` : `Não consegui ler ${estoque} agora. A regra só manda tirar da promoção quando o estoque está acabando.`} Para tirar por outro motivo, fale com o Cauã.`, promocoes: nela, perguntarAoDono: true };
 }
