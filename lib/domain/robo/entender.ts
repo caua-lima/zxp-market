@@ -29,12 +29,12 @@ export type Entendimento =
    * `certeza` falsa: sobrou palavra que eu não conheço. `numeros`: quer saber quanto deu, não o que fazer.
    * `porque`: quer o motivo do que a regra mandou. `mudou`: quer saber da última mudança. `engano`: mexeu errado.
    */
-  | { assunto: "campanha"; alvos: string[]; acao: AcaoPedida | null; jaFez: boolean; certeza: boolean; valor?: ValorPedido; numeros?: true; porque?: true; mudou?: "quando" | "quem"; engano?: true }
+  | { assunto: "campanha"; alvos: string[]; acao: AcaoPedida | null; jaFez: boolean; certeza: boolean; valor?: ValorPedido; numeros?: true; /** Pediu os números de um dia só. */ dia?: string; porque?: true; mudou?: "quando" | "quem"; engano?: true }
   /**
    * `dia` e `periodo`: ela citou outro período, e a lista é sempre dos 5 dias. `acao`: só as que pedem isso. `todas`: quer fazer em todas.
    * `por` e `menor`: a ordem do ranking. `amanha`: quer saber de amanhã. `reler`: acabou de mexer, então a leitura de antes não serve.
    */
-  | { assunto: "lista"; recorte: RecorteDaLista; dia: string | null; periodo?: true; acao?: Exclude<AcaoPedida, "mexer">; todas?: true; por?: Medida; menor?: true; amanha?: true; reler?: true; /** O `dia` é o começo: "o que mudou desde ontem?". */ desde?: true; quem?: true }
+  | { assunto: "lista"; recorte: RecorteDaLista; dia: string | null; periodo?: true; acao?: Exclude<AcaoPedida, "mexer">; todas?: true; por?: Medida; menor?: true; amanha?: true; reler?: true; /** Só as que gastaram e não venderam. */ semVenda?: true; /** O `dia` é o começo: "o que mudou desde ontem?". */ desde?: true; quem?: true }
   | { assunto: "regra"; id: string }
   | { assunto: "saber"; id: string }
   | { assunto: "margem_do_dia"; dia: string; produto: string }

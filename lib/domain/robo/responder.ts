@@ -179,8 +179,10 @@ export function responderCampanha(e: Extract<Entendimento, { assunto: "campanha"
   const linhas = fichas.map(({ c, d }) => ({ nome: c.nome, texto: e.mudou ? mudou(c) : e.porque ? porqueDaRegra(e.acao, d, l.regras) : e.numeros ? numerosDaCampanha(c) : veredito(e.acao, c, d, l.regras, e.valor) }));
   // Uma campanha só: a ficha embaixo já traz o nome dela.
   const texto = linhas.length === 1 ? linhas[0].texto : linhas.map((x) => `${x.nome}: ${minuscula(x.texto)}`).join("\n");
-  return { texto: e.numeros ? `${janelaDe(l)[0].toUpperCase()}${janelaDe(l).slice(1)}:\n${texto}` : e.mudou === "quem" ? `${SEM_AUTOR} ${texto}` : texto, decisoes };
+  return { texto: e.numeros ? `${janelaDe(l)[0].toUpperCase()}${janelaDe(l).slice(1)}:\n${texto}${e.dia ? `\n\n${soEsteDia(e.dia, l)}` : ""}` : e.mudou === "quem" ? `${SEM_AUTOR} ${texto}` : texto, decisoes };
 }
+
+const soEsteDia = (dia: string, l: LeituraPronta) => `Eu olho sempre os ${l.regras.dias} dias juntos. Para ver só ${dia === l.hoje ? "hoje" : diaCurto(dia)}, escolha o dia no alto da aba Ads.`;
 
 /** O número de cada campanha no ranking, e como dizer quem está na frente. */
 const MEDIDA: Record<Medida, { de: (c: CampanhaDoRobo) => number | null; fala: (v: number) => string; mais: string; menos: string }> = {
@@ -196,7 +198,7 @@ const NO_RANKING = 5;
 
 export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l: LeituraPronta): Resposta {
   const g = l.analise.porGrupo, quando = janelaDe(l);
-  const outroDia = e.periodo ? ` Eu olho sempre os últimos ${l.regras.dias} dias. Para outro período, escolha as datas no alto da aba Ads.` : e.dia ? ` Eu olho sempre os ${l.regras.dias} dias juntos. Para ver só ${diaCurto(e.dia)}, escolha o dia no alto da aba Ads.` : "";
+  const outroDia = e.periodo ? ` Eu olho sempre os últimos ${l.regras.dias} dias. Para outro período, escolha as datas no alto da aba Ads.` : e.dia ? ` ${soEsteDia(e.dia, l)}` : "";
   const da = (ids: readonly CampanhaDoRobo[]) => ids.map((c) => l.analise.decisoes.find((d) => d.id === c.id)!).filter(Boolean);
 
   if (e.acao) {
@@ -212,6 +214,12 @@ export function responderLista(e: Extract<Entendimento, { assunto: "lista" }>, l
       texto: `${quando[0].toUpperCase()}${quando.slice(1)}, o Ads gastou ${fmtBRL(t.gasto)} e ${t.vendas > 0 ? `vendeu ${unidades(t.vendas)} pelo clique, somando ${fmtBRL(t.receita)}` : "não vendeu nada pelo clique"}. ${t.semLucro ? "O lucro não fecha porque falta o custo de algum produto." : `Deu ${t.lucro < 0 ? "prejuízo" : "lucro"} de ${fmtBRL(Math.abs(t.lucro))}${t.margem != null ? `, margem de ${pctBR(t.margem)}` : ""}.`}${outroDia}`,
       seguintes: ["O que eu faço agora?", "Quais estão dando prejuízo?"],
     };
+  }
+  if (e.semVenda) {
+    const paradas = l.campanhas.filter((c) => c.gasto > 0 && c.receitaDireta <= 0).sort((a, b) => b.gasto - a.gasto);
+    return paradas.length
+      ? { texto: `${n(paradas.length, "campanha gastou e não vendeu", "campanhas gastaram e não venderam")} pelo clique ${quando}, somando ${fmtBRL(paradas.reduce((s, c) => s + c.gasto, 0))} de gasto. A que mais gastou vem primeiro.${outroDia}`, decisoes: da(paradas) }
+      : { texto: `Toda campanha que gastou vendeu pelo menos uma vez pelo clique ${quando}.${outroDia}`, seguintes: ["Quais estão dando prejuízo?", "O que eu faço agora?"] };
   }
   if (e.recorte === "prejuizo") {
     const ruins = l.campanhas.map((c) => ({ c, v: lucroDaCampanha(c) })).filter((x): x is { c: CampanhaDoRobo; v: number } => x.v != null && x.v < -0.005 && x.c.gasto > 0).sort((a, b) => a.v - b.v);

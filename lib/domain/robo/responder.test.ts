@@ -168,6 +168,19 @@ describe("a lista dos 5 dias", () => {
   });
 });
 
+describe("um dia só, e as que não venderam", () => {
+  it("os números são dos 5 dias, e ele diz onde ver o dia", () => {
+    expect(camp(CAMPANHAS[0].id, null, { numeros: true, dia: "2026-03-19" }).texto).toMatch(/\n\nEu olho sempre os 5 dias juntos\. Para ver só 19\/03, escolha o dia no alto da aba Ads\.$/);
+    expect(camp(CAMPANHAS[0].id, null, { numeros: true }).texto).not.toContain("Para ver só");
+  });
+  it("lista quem gastou e não vendeu, a que mais gastou primeiro", () => {
+    const sem = (l: LeituraPronta) => responderLista({ assunto: "lista", recorte: "prejuizo", dia: null, semVenda: true }, l);
+    const parada = (id: string, gasto: number) => c(id, { gasto, receitaDireta: 0, lucroDireto: null, margemDireta: null });
+    expect(sem(pronta([parada("p1", 5), parada("p2", 12), CAMPANHAS[0]]))).toMatchObject({ texto: expect.stringMatching(/^2 campanhas gastaram e não venderam pelo clique nos últimos 5 dias .*somando R\$\s17,00 de gasto/), decisoes: [{ id: "p2" }, { id: "p1" }] });
+    expect(sem(pronta([CAMPANHAS[0]])).texto).toMatch(/^Toda campanha que gastou vendeu/);
+  });
+});
+
 describe("uma margem solta, sem o nome da campanha", () => {
   const metas = { liquida: 10, bruta: 15 };
   const faixa = (x: object, nosPedidos = false) => responderFaixa({ assunto: "faixa", margem: 10, ...x }, metas, nosPedidos);
