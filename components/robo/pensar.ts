@@ -2,10 +2,11 @@
 
 import { authedFetch } from "@/lib/api/authed-fetch";
 import type { Topico } from "@/lib/domain/ajuda";
+import { normalizar } from "@/lib/domain/busca-texto";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { ajudaParaORobo, cobre, topicoTocado } from "@/lib/domain/robo/ajuda";
 import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
-import { campanhasCitadas, entender, explicada, palavrasSoltas, parecidas, produtoNaPergunta, temSigla, type Entendimento } from "@/lib/domain/robo/entender";
+import { campanhasCitadas, citamOProduto, entender, explicada, falamDisso, palavrasSoltas, parecidas, produtoNaPergunta, QUASE_IGUAL, temSigla, type Entendimento } from "@/lib/domain/robo/entender";
 import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
@@ -97,9 +98,17 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
   switch (e.assunto) {
     case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
     case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : {}) };
-    case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
+    case "campanha": {
+      if (!leitura) return { texto: SEM_LEITURA };
+      const r = responderCampanha(e, leitura);
+      return e.alvos.length ? r : comOQueEleDisse(r, produtoNaPergunta(pergunta, { campanhas: leitura.campanhas, produtos: ctx.produtos }), /\b(linha|ads|campanhas?|volta\w*)\b/, ctx);
+    }
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
-    case "acabando": return leitura ? responderAcabando(e, leitura, ctx.produtos) : { texto: SEM_LEITURA };
+    case "acabando": {
+      if (!leitura) return { texto: SEM_LEITURA };
+      const r = responderAcabando(e, leitura, ctx.produtos);
+      return r.fichas?.length ? r : comOQueEleDisse(r, e.produto, /\b(linha|volta\w*|cheg\w*|fornecedor|compra\w*|repor|reposicao)\b/, ctx);
+    }
     case "historico": if (!historicoAgora().h) dizer("Lendo o histórico das campanhas…");
       await lerHistorico();
       return responderHistorico(e, historicoAgora().h, leitura);
@@ -112,7 +121,10 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
       return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
     case "incompleta": return { texto: "Escreva a pergunta inteira, com o nome da campanha ou do produto. Por exemplo: por que não posso subir a verba do Menta Limão?" };
     default: {
-      const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }), achados = ajudaParaORobo(pergunta, ctx.aba).map((t) => ({ t, quanto: cobre(pergunta, t, nome) }));
+      const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos });
+      // A palavra do dono vem antes da ajuda do sistema.
+      if (parecidas(pergunta, ctx.saber, QUASE_IGUAL).length || falamDisso(pergunta, nome, ctx.saber, ctx.produtos).length) return naoSei(pergunta, ctx, leitura);
+      const achados = ajudaParaORobo(pergunta, ctx.aba).map((t) => ({ t, quanto: cobre(pergunta, t, nome) }));
       const topicos = achados.filter((x) => x.quanto === 1).map((x) => x.t);
       if (topicos.length) return { texto: topicos.length > 1 ? "Achei estas respostas:" : "", topicos };
       // Só parte da pergunta em comum: oferece o título para tocar, sem abrir como se fosse a resposta.
@@ -120,6 +132,12 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
       return talvez.length ? { ...r, texto: `${r.texto}\n\nSe a dúvida for uma destas, toque nela:`, seguintes: talvez } : r;
     }
   }
+}
+
+/** Não tem o que fazer com o produto agora: o que o dono já disse dele ("saiu de linha") explica mais que o número. */
+function comOQueEleDisse(r: RespostaDoRobo, produto: string, sobre: RegExp, ctx: Contexto): RespostaDoRobo {
+  const ditos = produto ? citamOProduto(produto, ctx.saber, ctx.produtos).filter((x) => sobre.test(normalizar(`${x.pergunta} ${x.resposta}`))).slice(0, 2) : [];
+  return ditos.length ? { ...r, texto: `${r.texto}\n\nO Cauã já falou deste produto:`, saberes: ditos, perguntarAoDono: true } : r;
 }
 
 /** "Isso está errado": para tudo e põe o dono na conversa. A tela manda junto a resposta de que ela discordou. */
@@ -133,11 +151,12 @@ function naoConcorda(ctx: Contexto): RespostaDoRobo {
  * citou uma campanha, deixa a um toque a pergunta que ele sabe responder.
  */
 function naoSei(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null): RespostaDoRobo {
-  const iguais = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
-  const citadas = leitura ? campanhasCitadas(pergunta, { campanhas: leitura.campanhas, produtos: ctx.produtos }) : [];
+  const conhecidos = { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }, quase = parecidas(pergunta, ctx.saber).map((id) => ctx.saber.find((s) => s.id === id)!);
+  const iguais = quase.length ? quase : falamDisso(pergunta, produtoNaPergunta(pergunta, conhecidos), ctx.saber, ctx.produtos).slice(0, 2);
+  const citadas = campanhasCitadas(pergunta, conhecidos);
   const seguintes = citadas.length > 0 && citadas.length <= 2 ? citadas.map((id) => `O que eu faço com ${leitura!.campanhas.find((c) => c.id === id)!.nome}?`) : [];
   return {
-    ...(iguais.length ? { texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido, veja se serve:", saberes: iguais } : { texto: NAO_SEI }),
+    ...(iguais.length ? { texto: `${parecidas(pergunta, ctx.saber, QUASE_IGUAL).length ? "" : "Isso eu não sei com certeza. "}O Cauã já respondeu parecido. Veja se serve:`, saberes: iguais } : { texto: NAO_SEI }),
     perguntarAoDono: true, ...(seguintes.length ? { seguintes } : {}),
   };
 }

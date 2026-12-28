@@ -89,6 +89,18 @@ describe("pensar", () => {
     // Sem perguntar de sair: a promoção que estava boa também cai quando o estoque acaba.
     expect(await tirar(ficha, 1, "promoção da tigela")).toMatchObject({ texto: "O estoque está acabando: tire da promoção e deixe no preço cheio.", promocoes: [{ tirar: true }] });
   });
+  it("o que o dono ensinou vem antes da ajuda do sistema, e aparece quando a pergunta cita o produto", async () => {
+    const saber = [{ id: "f", pergunta: "Posso mandar a tigela para o Full?", resposta: "Não. Ela é só das agências.", por: "Ana", em: 0 }, { id: "l", pergunta: "Quais produtos estão fora de linha?", resposta: "Prato Raso Azul e Garfo.", por: "Ana", em: 0 }];
+    const com = { ...base, ia: false, saber, produtos: [...base.produtos, "Prato Raso Azul"] };
+    expect(await pensar("a tigela pode ir pro full?", com)).toMatchObject({ texto: "O Cauã já respondeu parecido. Veja se serve:", saberes: [{ id: "f" }], perguntarAoDono: true });
+    expect(await pensar("o prato raso azul saiu de linha?", com)).toMatchObject({ texto: "Isso eu não sei com certeza. O Cauã já respondeu parecido. Veja se serve:", saberes: [{ id: "l" }] });
+    // Não tem anúncio no ar nem nada a caminho: o que ele disse explica.
+    lerAds.mockResolvedValue({ ...LEITURA, estoques: [{ produto: "Tigela", canal: "full", estoque: { unidades: 50, dias: 30, chegando: null }, promocao: null }] });
+    expect(await pensar("vai chegar mais prato raso azul?", com)).toMatchObject({ texto: "Não achei anúncio no ar desse produto.\n\nO Cauã já falou deste produto:", saberes: [{ id: "l" }] });
+    expect((await pensar("quando chega a tigela?", com)).saberes).toBeUndefined();
+    // Nem campanha ele tem.
+    expect(await pensar("o que eu faço com o prato raso azul?", com)).toMatchObject({ texto: expect.stringMatching(/^Não achei campanha com esse produto\.[\s\S]*O Cauã já falou deste produto:$/), saberes: [{ id: "l" }] });
+  });
   it("campanha com nome de sigla: lê as campanhas antes de dizer que falta o nome", async () => {
     const sigla = { ...LEITURA.campanhas[0], id: "sg", nome: "CP, TG - Agências", canal: "agencias" as const };
     lerAds.mockResolvedValue({ ...LEITURA, campanhas: [...LEITURA.campanhas, sigla], analise: analisarAds([...LEITURA.campanhas, sigla], momentoDe(LEITURA.hoje, 12)) });
@@ -177,7 +189,7 @@ describe("pensar", () => {
   it("a IA não sabe: vai para o dono, com o que ele já respondeu de parecido", async () => {
     rede.mockResolvedValue(daIA({ tipo: "nao_sei" }));
     const saber = [{ id: "s", pergunta: "Posso mandar a caneca pintada para o cliente?", resposta: "Só branca.", por: "Cauã", em: 1 }];
-    expect(await pensar("posso mandar a tigela pintada para o cliente?", { ...base, saber })).toMatchObject({ perguntarAoDono: true, saberes: [{ id: "s" }], texto: expect.stringContaining("veja se serve") });
+    expect(await pensar("posso mandar a tigela pintada para o cliente?", { ...base, saber })).toMatchObject({ perguntarAoDono: true, saberes: [{ id: "s" }], texto: expect.stringContaining("Veja se serve") });
     // E a mesma pergunta que ele já respondeu nem chega na IA.
     rede.mockClear();
     expect((await pensar("Posso mandar a caneca pintada para o cliente?", { ...base, saber })).texto).toMatch(/^Só branca\./);

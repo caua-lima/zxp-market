@@ -190,10 +190,16 @@ export function diaNaPergunta(pergunta: string, hoje: string): { dia: string; di
   return { dia: hoje, disse: false };
 }
 
+/** Tudo aqui é do Mercado Livre: dizer o nome ou só "ML" não muda a pergunta. */
+const semOMl = (t: string) => t.replace(/\bmercado livre\b/g, " ").replace(/\s+/g, " ").trim();
+/** "Posso mandar para o Full?" e "vai para o Full?" perguntam a mesma coisa. */
+const IDA = /^(vai|vao|vou|indo|(mand|envi|lev|coloc|bot|pass|transfer)(o|a|ar|amos)|transfiro|ponho)$/;
+
+/** As palavras que importam numa pergunta, sem repetir. */
+const queImportam = (s: string) => [...new Set(semOMl(normalizar(s)).split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p) && !ENFEITE.has(p)).map((p) => (IDA.test(p) ? "mandar" : p)))];
 /** Quanto duas perguntas dizem a mesma coisa, de 0 a 1, pelas palavras que importam. */
 export function semelhanca(a: string, b: string): number {
-  const palavras = (s: string) => [...new Set(normalizar(s).split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p)))];
-  const x = palavras(a), y = palavras(b);
+  const x = queImportam(a), y = queImportam(b);
   if (!x.length || !y.length) return 0;
   const comuns = x.filter((p) => y.some((q) => pareceMesmaPalavra(p, q))).length;
   return comuns / (x.length + y.length - comuns);
@@ -209,7 +215,7 @@ const INTERROGA: readonly [string, RegExp][] = [["quando", /\bquando\b/], ["quan
  * números ("a R$ 19,90" não é "a R$ 29,90"), o "não" e o "quando/quanto/como".
  */
 export function mesmaPergunta(a: string, b: string): boolean {
-  const x = normalizar(a), y = normalizar(b);
+  const x = semOMl(normalizar(a)), y = semOMl(normalizar(b));
   const numeros = (s: string) => (s.match(/\d+/g) ?? []).join(" "), nega = (t: string) => /\b(nao|nunca|sem)\b/.test(t), interroga = (t: string) => INTERROGA.filter(([, re]) => re.test(t)).map(([k]) => k).join(" ");
   const palavras = (t: string) => t.split(" ").filter((p) => p.length >= 3 && !VAZIAS.has(p) && !ENFEITE.has(p) && !/^\d+$/.test(p) && !/^(quando|quant[oa]s?|onde|quem|porque|como|nao|nunca)$/.test(p));
   const px = palavras(x), py = palavras(y);
@@ -220,9 +226,38 @@ export function mesmaPergunta(a: string, b: string): boolean {
 /** O dono já respondeu isto? Só quando é a mesma pergunta. */
 export const respostaGuardada = (pergunta: string, saber: readonly SaberConhecido[]): string | null => saber.find((s) => mesmaPergunta(pergunta, s.pergunta))?.id ?? null;
 
+/** Daqui para cima a palavra do dono vem antes de uma regra que só casou por uma palavra. */
+export const QUASE_IGUAL = 0.6;
+/**
+ * Quanto a pergunta parece uma que o dono já respondeu. A dele inteira dentro da que ela fez
+ * também conta ("vale a pena montar kit?" e "Posso fazer kit?"), se tiver uma palavra só dela:
+ * "Posso mexer na campanha?" está dentro de quase tudo.
+ */
+function notaDoSaber(pergunta: string, ensinada: string): number {
+  const nota = semelhanca(pergunta, ensinada), x = queImportam(pergunta), y = queImportam(ensinada);
+  const dentro = y.length > 0 && y.some((p) => p !== "mandar" && !conhecida(p)) && y.every((p) => x.some((q) => pareceMesmaPalavra(q, p)));
+  return dentro ? Math.max(nota, QUASE_IGUAL) : nota;
+}
 /** O que ele já respondeu de parecido, para mostrar sem afirmar que serve. */
-export const parecidas = (pergunta: string, saber: readonly SaberConhecido[]): string[] =>
-  saber.map((s) => ({ id: s.id, nota: semelhanca(pergunta, s.pergunta) })).filter((x) => x.nota >= 0.45).sort((a, b) => b.nota - a.nota).slice(0, 2).map((x) => x.id);
+export const parecidas = (pergunta: string, saber: readonly SaberConhecido[], minimo = 0.45): string[] =>
+  saber.map((s) => ({ id: s.id, nota: notaDoSaber(pergunta, s.pergunta) })).filter((x) => x.nota >= minimo).sort((a, b) => b.nota - a.nota).slice(0, 2).map((x) => x.id);
+
+/**
+ * O que o dono já disse citando este produto, para a pergunta que vem de outro jeito: "o garfo
+ * saiu de linha?" acha a lista dos que saíram. O nome tem que estar lá inteiro, e palavra que é
+ * de vários produtos não vale sozinha.
+ */
+export function citamOProduto<T extends SaberConhecido & { resposta: string }>(produto: string, saber: readonly T[], produtos: readonly string[]): T[] {
+  // Sem as palavras curtas, porque "meia de silicone" chega aqui como "meia silicone". E um nome por vez: em "Prato Azul, Tigela" não existe "azul tigela".
+  const limpo = (x: string) => partes(x).filter((p) => p.length >= 3).join(" "), nome = limpo(produto), tem = (texto: string) => ` ${texto} `.includes(` ${nome} `);
+  if (!nome || (!nome.includes(" ") && new Set(produtos.map(limpo).filter(tem)).size > 1)) return [];
+  return saber.filter((s) => `${s.pergunta}\n${s.resposta}`.split(/[,;.:!?()\n]| e | ou /i).some((trecho) => tem(limpo(trecho))));
+}
+/** Dos que citam o produto, os que falam de mais alguma coisa da pergunta: a resposta sobre o Full não serve para a da foto. */
+export function falamDisso<T extends SaberConhecido & { resposta: string }>(pergunta: string, produto: string, saber: readonly T[], produtos: readonly string[]): T[] {
+  const dele = normalizar(produto).split(" "), resto = normalizar(semSaudacao(pergunta)).split(" ").filter((p) => p.length >= 4 && !VAZIAS.has(p) && !ENFEITE.has(p) && !dele.includes(p));
+  return citamOProduto(produto, saber, produtos).filter((s) => { const texto = normalizar(`${s.pergunta} ${s.resposta}`).split(" "); return resto.some((p) => texto.some((x) => pareceMesmaPalavra(p, x))); });
+}
 
 type Conhecidos = { campanhas: readonly CampanhaConhecida[]; /** Nomes dos produtos do Estoque. */ produtos: readonly string[] };
 type Contexto = Conhecidos & { hoje: string; aba?: string; regras: readonly RegraEscrita[]; saber: readonly SaberConhecido[]; /** Do que era a pergunta de antes. */ antes?: Entendimento | null };
@@ -324,6 +359,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   const dias = Number(t.match(/\bultimos (\d+) dias\b/)?.[1] ?? REGRAS_ADS.dias), outroPeriodo = PERIODO.test(t) || dias !== REGRAS_ADS.dias;
   const lista = (recorte: RecorteDaLista): Extract<Entendimento, { assunto: "lista" }> => ({ assunto: "lista", recorte, dia: dia.disse && !PERIODO.test(t) && (recorte === "total" || dia.dia !== ctx.hoje) ? dia.dia : null, ...(outroPeriodo ? { periodo: true as const } : {}) });
   const semNome = !alvos.length && !doProduto, porque = /^(mas |e )?por ?que\b|\bmotivo\b/.test(t), falaDePromocao = /\b(promoc\w*|ofertas?|descontos?)\b/.test(t);
+  /** O dono já respondeu quase isto, e a regra (se for uma) não é a própria pergunta. */
+  const doDono = (regra = "") => { const nota = Math.max(0, ...ctx.saber.map((s) => notaDoSaber(pergunta, s.pergunta))); return nota >= QUASE_IGUAL && nota > (regra ? semelhanca(pergunta, regra) : 0); };
 
   const seguinte = ctx.antes && continuar(ctx.antes, { t, pergunta, alvos, acao, doProduto, soltas, preco, dia, canal, campanhas: ctx.campanhas });
   if (seguinte) return seguinte;
@@ -408,7 +445,10 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (doProduto && /\bestoque\b/.test(t) && !acao && !falaDeAds && !querADecisao) return { assunto: "estoque" };
 
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".
-  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && x.id !== "tarifa" && !(doProduto && x.id === "estoque-acabando")).map((x) => ({ ...x }))) : [];
+  // "Qual a margem de um produto novo?" não é a campanha nova que não aparece: essa regra só vale falando de Ads.
+  const semAds = !falaDeAds && !/\b(aparec\w*|vend\w*|cliques?|gast\w*|rod\w*)\b/.test(t);
+  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && x.id !== "tarifa" && !(doProduto && x.id === "estoque-acabando") && !(semAds && x.id === "nao-aparece" && /\bprodutos? nov/.test(t))).map((x) => ({ ...x }))) : [];
+  if (daRegra.length && doDono(daRegra[0].item.pergunta)) return { assunto: "outro" };
   const perguntaDeRegra = /\b(quando|quantos?|regra|como (eu )?(sei|decido|analiso)|o que significa|por que nao|qual (e )?a regra)\b/.test(t);
   if (daRegra.length && daRegra[0].pontos >= 4 && (perguntaDeRegra || daRegra[0].pontos > (daRegra[1]?.pontos ?? 0)) && (daRegra[0].item.id === "vendas-de-ontem" || !/\b(hoje|ontem|caiu|agora|puxou|derrubou|piorou|baixou)\b/.test(t))) return { assunto: "regra", id: daRegra[0].item.id };
 
@@ -423,6 +463,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   // outra coisa, e aí só é da campanha se falar de Ads ou de uma mudança que só existe lá.
   const daCampanha = !soltas.length || falaDeAds || (acao && acao !== "mexer");
   if (daCampanha && (alvos.length || (!soltas.length && doProduto && ctx.campanhas.length && soUmProduto(pergunta, ctx)))) {
+    if (!acao && !falaDeAds && !contouQueFez(pergunta) && doDono()) return { assunto: "outro" };
     // Preço no meio, ou produto que acabou de chegar: a regra da campanha só responde uma parte.
     const base = { assunto: "campanha" as const, alvos, certeza: !soltas.length && !/\bprecos?\b/.test(t) && (Boolean(acao) || !/\bcheg(ou|aram)\b/.test(t)) }, citada = porque ? acaoCitada(t) : null, valor = valorPedido(pergunta);
     if (DA_ULTIMA_MUDANCA.test(t) && !acao) return { ...base, acao: null, jaFez: false, mudou: /\bquem\b/.test(t) ? "quem" : "quando" };

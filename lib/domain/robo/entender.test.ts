@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acaoPedida, acharCampanhas, campanhasCitadas, diaNaPergunta, entender, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, respostaGuardada, valorPedido, type Entendimento } from "./entender";
+import { acaoPedida, acharCampanhas, campanhasCitadas, citamOProduto, diaNaPergunta, entender, falamDisso, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, respostaGuardada, valorPedido, type Entendimento } from "./entender";
 import { REGRAS_ADS } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
 
@@ -171,6 +171,35 @@ describe("produto sem campanha, para onde ele vai e quando chega", () => {
     expect(nas2("quando a tigela volta para a promoção?")[0].assunto).not.toBe("acabando");
     // Logo depois de falar de um produto, é o dele.
     for (const antes of [{ assunto: "acabando", produto: "tigela" }, { assunto: "campanha", alvos: ["pf"], acao: null, jaFez: false, certeza: true }] as Entendimento[]) expect(nas2("e quando chega mais?", { antes })[0]).toEqual({ assunto: "acabando", produto: antes.assunto === "campanha" ? "prato e faca" : "tigela", chega: true });
+  });
+  it("produto novo só é a campanha que não aparece quando a pergunta é de Ads", () => {
+    for (const p of ["qual a margem de um produto novo?", "produto novo vai pro full?"]) for (const e of nas2(p)) expect(e, p).not.toMatchObject({ id: "nao-aparece" });
+    for (const p of ["produto novo não aparece, o que eu faço?", "campanha de produto novo quase não aparece"]) expect(nas2(p)[0], p).toEqual({ assunto: "regra", id: "nao-aparece" });
+  });
+});
+
+describe("a palavra do dono vem antes da regra que casou por acaso", () => {
+  const saber = [{ id: "m", pergunta: "Qual a margem mínima de um produto novo?" }, { id: "f", pergunta: "Posso mandar a tigela para o Full?" }, { id: "k", pergunta: "Posso fazer kit?" }, { id: "t", pergunta: "Quando eu pauso uma campanha de teste?" }];
+  const com = (p: string) => entender(p, { ...ctx, saber, aba: "ads" });
+  it("quase a mesma pergunta não vira ficha de campanha nem regra", () => {
+    for (const p of ["qual margem pro produto novo?", "tigela no full?", "a tigela vai pro full?"]) expect(com(p), p).toEqual({ assunto: "outro" });
+    expect(com("o que eu faço com a tigela?")).toMatchObject({ assunto: "campanha", alvos: ["mix"] });
+    expect(com("quando eu pauso uma campanha?")).toEqual({ assunto: "regra", id: "pausar" });
+  });
+  it("a pergunta dele inteira dentro da que ela fez é parecida, se tiver uma palavra só dela", () => {
+    expect(parecidas("vale a pena montar um kit?", saber)).toEqual(["k"]);
+    expect(parecidas("posso mexer na verba da tigela?", [{ id: "x", pergunta: "Posso mexer?" }])).toEqual([]);
+    expect(mesmaPergunta("Devolução que o Mercado Livre pagou é prejuízo?", "devolução que o ml pagou é prejuízo?")).toBe(true);
+    expect(mesmaPergunta("Devolução que o Mercado Livre pagou é prejuízo?", "devolução que o cliente pagou é prejuízo?")).toBe(false);
+  });
+  it("acha o que ele disse citando o produto, só se falar da mesma coisa", () => {
+    const ditos = [{ id: "l", pergunta: "Quais produtos estão fora de linha?", resposta: "Tigela Preta Funda, Garfo de Mesa e Prato Raso." }], produtos = ["Tigela Preta Funda", "Caneca Preta", "Garfo de Mesa", "Prato Raso", "Tigela"];
+    const cita = (p: string) => citamOProduto(p, ditos, produtos).map((x) => x.id);
+    for (const p of ["tigela preta funda", "tigela preta", "garfo mesa", "garfo", "prato raso"]) expect(cita(p), p).toEqual(["l"]);
+    // "Funda, Garfo" não é um produto, e "preta" é de dois.
+    for (const p of ["funda garfo", "preta", "tigela", "caneca preta", ""]) expect(cita(p), p).toEqual([]);
+    expect(falamDisso("o garfo de mesa saiu de linha?", "garfo mesa", ditos, produtos)).toHaveLength(1);
+    expect(falamDisso("posso trocar a foto do garfo de mesa?", "garfo mesa", ditos, produtos)).toEqual([]);
   });
 });
 
