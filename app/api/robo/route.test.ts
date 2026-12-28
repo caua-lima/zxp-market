@@ -9,11 +9,14 @@ vi.mock("@/lib/api-auth", () => ({
   requireAccess: async (_req: Request, o: { capacidade: Capacidade }) =>
     podeCapacidade(quem.papel, undefined, o.capacidade) ? { email: "a@x.com", papel: quem.papel, tenantId: "t" } : NextResponse.json({ error: "forbidden" }, { status: 403 }),
 }));
-const lerPromocoes = vi.fn(), lerMargem = vi.fn(), lerAds = vi.fn();
+const lerPromocoes = vi.fn(), lerMargem = vi.fn(), lerAds = vi.fn(), completar = vi.fn();
 vi.mock("@/lib/robo/promocoes", () => ({ lerPromocoesDoRobo: (...a: unknown[]) => lerPromocoes(...a) }));
 vi.mock("@/lib/robo/margem", () => ({ lerMargemDoRobo: (...a: unknown[]) => lerMargem(...a) }));
 vi.mock("@/lib/robo/ads", () => ({ lerAdsDoRobo: (...a: unknown[]) => lerAds(...a) }));
-const promocoes = (await import("./promocoes/route")).GET, margem = (await import("./margem/route")).GET, ads = (await import("./ads/route")).GET;
+vi.mock("@/lib/ml/ads-diario", () => ({ completarDiario: (...a: unknown[]) => completar(...a), lerDiario: async () => ({ dias: {}, nomes: {} }) }));
+vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => ({ collection: () => ({ where: () => ({ get: async () => ({ docs: [] }) }) }) }) }));
+vi.mock("@/lib/log", () => ({ log: { error: () => {} } }));
+const promocoes = (await import("./promocoes/route")).GET, margem = (await import("./margem/route")).GET, ads = (await import("./ads/route")).GET, historico = await import("./historico/route");
 const pedir = (f: (r: Request) => Promise<Response>, q = "") => f(new Request(`http://x/api/robo${q}`));
 
 beforeEach(() => {
@@ -25,9 +28,18 @@ describe("rotas do robô", () => {
   it("só Master", async () => {
     for (const papel of ["equipe", "member"] as Papel[]) {
       quem.papel = papel;
-      for (const f of [promocoes, margem, ads]) expect((await pedir(f, "?dia=2026-03-20")).status).toBe(403);
+      for (const f of [promocoes, margem, ads, historico.GET, historico.POST]) expect((await pedir(f, "?dia=2026-03-20")).status).toBe(403);
     }
-    expect(lerPromocoes).not.toHaveBeenCalled();
+    expect(lerPromocoes).not.toHaveBeenCalled(); expect(completar).not.toHaveBeenCalled();
+  });
+  it("histórico: não vai para antes do começo do diário, e falha vira uma frase", async () => {
+    const mandar = (corpo: object) => historico.POST(new Request("http://x/api/robo/historico", { method: "POST", body: JSON.stringify(corpo) }));
+    completar.mockResolvedValue({ lidos: 7, faltam: 0, falhas: [] });
+    expect(await (await mandar({ de: "2020-01-01" })).json()).toEqual({ lidos: 7, faltam: 0, falhas: [] });
+    expect(completar.mock.calls[0][1]).toMatchObject({ de: "2026-09-01" });
+    completar.mockRejectedValue(new Error("sem token"));
+    expect((await mandar({})).status).toBe(502);
+    expect((await pedir(historico.GET)).status).toBe(200);
   });
   it("promoções: preço sem produto e preço inválido não leem nada", async () => {
     expect((await pedir(promocoes, "?preco=19.9")).status).toBe(400);
