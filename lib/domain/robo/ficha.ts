@@ -10,5 +10,7 @@ export type FichaDoRobo = {
   /** A regra que decidiu. Vazia = não tem regra, é explicação. */
   regra: string;
   avisos: readonly string[];
+  /** O que as mudanças já feitas dizem deste movimento. */
+  historico?: readonly string[];
   grupo: GrupoDaDecisao;
 };

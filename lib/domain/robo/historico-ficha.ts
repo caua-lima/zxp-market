@@ -1,0 +1,65 @@
+/**
+ * O que o histórico tem a dizer na ficha de cada campanha: se aquele movimento costuma dar
+ * certo, por que a margem dela mudou e que margem o ROAS novo tende a dar.
+ *
+ * Fica ao lado da ordem e não troca a ordem: quem decide é a regra do dono (regras-ads.ts).
+ * No máximo três linhas, da que mais importa para a que menos importa. Puro.
+ */
+import { faixaDe, type ResumoDoHistorico } from "./historico";
+import { contaDoRoas, falaDaFaixa, falaDoMotivo, tomDaFaixa } from "./historico-falas";
+import { placarDe, POUCA_VENDA, subidas } from "./historico-respostas";
+import { diaCurto, pctBR, REGRAS_ADS, roasBR, unidades, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type RegrasAds } from "./regras-ads";
+
+const LINHAS = 3, CASOS = 4;
+/** Diferença, em pontos, entre a margem dos 5 dias e a que o ROAS tende a dar, para chamar de sorte ou azar. */
+const FORA_DO_NORMAL = 5;
+
+export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: CampanhaDoRobo, r: RegrasAds = REGRAS_ADS): string[] {
+  const conta = (roas: number | null) => (roas ? contaDoRoas(h, c.id, roas, r) : null), agora = conta(c.roasAlvo);
+  const faixa = faixaDe({ margem: c.margemDireta, venda: c.receitaDireta }, r), f = h.subir.find((x) => x.id === faixa);
+  const porque = falaDoMotivo(h.campanhas[c.id]);
+  // Poucas vendas, e a margem longe do que este ROAS costuma dar: o número de agora ainda vai mudar.
+  const sorte = agora && c.margemDireta != null && c.vendasDiretas < POUCA_VENDA && Math.abs(c.margemDireta - agora.margem) >= FORA_DO_NORMAL
+    ? `${c.vendasDiretas === 1 ? "Foi só" : "Foram só"} ${unidades(c.vendasDiretas)} em ${r.dias} dias, então a margem de agora pode ser ${c.margemDireta > agora.margem ? "sorte" : "azar"}. Com este ROAS ela tende a dar ${pctBR(agora.margem)}.` : null;
+  const costuma = f && f.medidas >= CASOS ? falaDaFaixa(f) : null;
+
+  const linhas = (): (string | null | undefined | false)[] => {
+    switch (d.acao) {
+      case "subir_roas": {
+        const nova = conta(d.para);
+        // O preço ou o custo é que manda: subir o ROAS segura o prejuízo, mas não leva à margem boa.
+        const depois = nova && `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.${nova.margem >= r.margemBoa ? "" : !nova.chega ? ` Só com ROAS não chega a ${r.margemBoa}%: o produto deixa ${pctBR(nova.produto)} antes do Ads. É preço ou custo.` : nova.margem <= r.margemRuim ? " Deve precisar subir de novo depois." : ""}`;
+        return [porque, costuma, sorte ?? depois, sorte && depois];
+      }
+      case "baixar_roas": {
+        const p = placarDe(subidas(h, "roas", "baixo")), nova = conta(d.para);
+        return [
+          sorte, nova && !sorte && `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.`,
+          p.medidas >= CASOS ? `Baixar o ROAS deu certo em ${p.certo} de ${p.medidas} vezes.` : !p.medidas && `Baixar o ROAS é novidade na loja: não foi feito desde ${diaCurto(h.de)}. Olhe o resultado em ${r.espera} dias.`,
+        ];
+      }
+      case "deixar": return [d.titulo === "Não mexa" && faixa === "boa" && f && tomDaFaixa(f) === "ruim" && costuma, sorte, porque];
+      case "esperar": {
+        const [antes, comeco, , fim] = h.ritmo, subiu = d.titulo.startsWith("Espere até") && c.mudouRoas?.de != null && c.mudouRoas.para != null && c.mudouRoas.para > c.mudouRoas.de;
+        return [subiu && antes?.margem != null && comeco?.margem != null && fim?.margem != null && fim.vezes >= CASOS && comeco.margem < antes.margem && fim.margem > antes.margem + 1 && "Nos 2 primeiros dias depois de subir o ROAS a margem costuma piorar. Ela melhora do 6º dia em diante."];
+      }
+      case "subir_verba": case "cortar_verba": {
+        const p = placarDe(subidas(h, "verba", d.acao === "subir_verba" ? "cima" : "baixo"));
+        return [p.medidas >= CASOS && `${d.acao === "subir_verba" ? "Aumentar" : "Cortar"} a verba deu certo em ${p.certo} de ${p.medidas} vezes.`, porque];
+      }
+      case "falar": return [porque];
+      default: return [];
+    }
+  };
+  const ditas = linhas().filter((x): x is string => Boolean(x)).slice(0, LINHAS), doDono = ditas.findLastIndex((x) => /preço|custo/i.test(x));
+  // Preço e custo não são de quem toca o Ads: uma vez só, na última linha que fala deles.
+  return ditas.map((x, i) => (i === doDono ? `${x} Avise o Cauã.` : x));
+}
+
+/** A mesma análise, com o histórico ao lado de cada decisão. */
+export function comHistorico(a: AnaliseDeAds, campanhas: readonly CampanhaDoRobo[], h: ResumoDoHistorico | null, r: RegrasAds = REGRAS_ADS): AnaliseDeAds {
+  if (!h) return a;
+  const novas = new Map(a.decisoes.map((d) => { const c = campanhas.find((x) => x.id === d.id), historico = c ? historicoDaFicha(h, d, c, r) : []; return [d.id, historico.length ? { ...d, historico } : d]; }));
+  const de = (l: readonly DecisaoAds[]) => l.map((d) => novas.get(d.id)!), g = a.porGrupo;
+  return { decisoes: de(a.decisoes), lista: de(a.lista), porGrupo: { mexer: de(g.mexer), esperar: de(g.esperar), deixar: de(g.deixar), conferir: de(g.conferir) } };
+}

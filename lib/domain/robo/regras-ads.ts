@@ -148,6 +148,8 @@ export type DecisaoAds = {
   /** Dia em que dá para olhar esta campanha de novo. */
   olharDeNovo: string | null;
   avisos: string[];
+  /** O que as mudanças já feitas dizem deste movimento (historico-ficha.ts). Não muda a decisão. */
+  historico?: string[];
 };
 
 const DIA_MS = 86_400_000;
