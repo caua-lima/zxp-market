@@ -207,6 +207,12 @@ const nomesDe = (ctx: Conhecidos) => [...new Set([...ctx.produtos, ...ctx.campan
 export function palavrasSoltas(pergunta: string, ctx: Conhecidos, nomes = nomesDe(ctx)): string[] {
   return normalizar(semSaudacao(pergunta)).split(" ").filter((p) => p.length >= 3 && !conhecida(p) && !/^\d+$/.test(p) && !nomes.some((n) => doNome(p, n)));
 }
+/** Palavras que o resto do robô não conhece, mas que esta resposta explica: aqui elas não são um porém. */
+const EXPLICADAS: Readonly<Record<string, RegExp>> = {
+  "regra tarifa": /^(tarifas?|taxas?|comiss(ao|oes)|cobr\w*)$/, "regra autonomia": /^sozinh[oa]s?$/, "regra promocao": /^(cupo(m|ns)|contas?)$/, promocao: /^(partes?|metade)$/,
+  "regra margem-do-mes": /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|mensal|anual)$/,
+};
+export const explicada = (p: string, e: Entendimento): boolean => EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false;
 /** As palavras da pergunta que são de algum produto. "puxou" e "numa" não são. */
 export const produtoNaPergunta = (pergunta: string, ctx: Conhecidos, nomes = nomesDe(ctx)): string =>
   palavrasDaPergunta(normalizar(pergunta)).filter((p) => nomes.some((n) => doNome(p, n))).join(" ");

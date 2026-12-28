@@ -30,6 +30,8 @@ export type PerguntaDeHistorico = {
 /** Palavras que só valem aqui. No resto do robô elas continuam sendo sinal de que a pergunta tem um porém. */
 const DO_HISTORICO = new RegExp(`^(historicos?|padr(ao|oes)|efeitos?|resultados?|adiant\\w*|costum\\w*|resolv\\w*|demor\\w*|leva|levam|estrategias?|evolu\\w*|chei[oa]s?|passad[oa]|mensal|meses|houve|atrapalh\\w*|surt\\w*|ating\\w*|alcanc\\w*|bat(er|e|eu)|ensin(ou|aram)|aprend(eu|emos)|teria|errad[oa]s?|${MESES.map(normalizar).join("|")})$`);
 export const palavraDoHistorico = (p: string) => DO_HISTORICO.test(p);
+/** Com o nome de um produto, estas palavras pedem a campanha dele, mesmo fora da aba Ads. */
+export const pedeACampanha = (p: string) => palavraDoHistorico(p) || /^(problemas?|culpa|culpad[oa])$/.test(p);
 
 const NAO_DEU = /\b(d(eu|eram|a) errado|nao (deu|deram|da|dao|funcion\w*|adiant\w*|resolv\w*|ajud\w*|melhor\w*)|pior(ou|aram)|atrapalh\w*)\b/;
 /** Deu certo, funciona, faz efeito. */
@@ -115,7 +117,8 @@ export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
   }
   if (alvos.length && MELHOR_ROAS.test(t)) return e("melhor");
 
-  if (daLoja && (p.noAds || p.falaDeAds) && !DA_REGRA.test(t) && ((DEMORA.test(t) && APARECE.test(t)) || (MEXEU.test(t) && NAO_DEU.test(t)))) return e("tempo");
+  // "Fazer efeito" é de quem mexeu no ROAS, em qualquer aba. Da promoção e do preço, o histórico não mede o tempo.
+  if (daLoja && !PROMOCAO.test(t) && !PRECO_OU_CUSTO.test(t) && (p.noAds || p.falaDeAds || /\befeito\b/.test(t)) && !DA_REGRA.test(t) && ((DEMORA.test(t) && APARECE.test(t)) || (MEXEU.test(t) && NAO_DEU.test(t)))) return e("tempo");
 
   // Funciona ou não funciona. "Vale a pena subir a caneca?" pede a decisão, e não o histórico.
   if (efeito || (daLoja && /\bvale a pena\b/.test(t))) {

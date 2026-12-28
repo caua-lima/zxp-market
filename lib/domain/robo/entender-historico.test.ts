@@ -36,6 +36,10 @@ describe("o que já deu certo", () => {
       ["tiro da promoção quando o estoque está acabando?", { sobre: "cheio" }], ["com o estoque acabando eu saio da promoção?", { sobre: "cheio" }], ["preço cheio vale a pena?", { sobre: "cheio" }],
     ]);
   });
+  it("\"fazer efeito\" é do ROAS em qualquer aba, e nunca da promoção ou do preço", () => {
+    historico([["quanto tempo demora pra fazer efeito?", { sobre: "tempo" }]], ["ads", "dashboard", "pedidos"]);
+    for (const p of ["quanto tempo a promoção demora pra fazer efeito?", "o preço novo demora quanto pra fazer efeito?"]) for (const aba of ["ads", "dashboard"]) expect(ler(p, aba).assunto, `${aba}: ${p}`).not.toBe("historico");
+  });
   it("as mudanças, só as boas ou só as ruins", () => {
     historico([
       ["quais mudanças deram certo?", { sobre: "mudancas", tom: "certo" }], ["quais mudanças deram errado?", { sobre: "mudancas", tom: "nao" }], ["o que eu mudei que não funcionou?", { sobre: "mudancas", tom: "nao" }],
