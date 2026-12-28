@@ -105,7 +105,9 @@ describe("quem deu prejuízo, lucro e venda no dia", () => {
   it("prejuízo: todos, com o que perdeu mais na frente, e quem gastou sem vender entra", () => {
     const r = quemNoDia(m, "prejuizo");
     expect(r.produtos).toEqual(["Prato", "Copo"]);
-    expect(r.texto).toMatch(/^2 produtos deram prejuízo hoje, até agora, somando R\$\s43,00\.$/);
+    expect(r.texto).toMatch(/^2 produtos deram prejuízo hoje, até agora, somando R\$\s43,00\. O dia não acabou: quem só gastou Ads ainda pode vender\.$/);
+    // Dia fechado não tem esse aviso.
+    expect(quemNoDia({ ...m, hoje: false }, "prejuizo").texto).toMatch(/^2 produtos deram prejuízo em 20\/03, somando R\$\s43,00\.$/);
     expect(quemNoDia(diaDe([l("Caneca", 500)]), "prejuizo")).toEqual({ texto: "Nenhum produto deu prejuízo hoje, até agora. A margem do dia está em 17,0%." });
   });
   it("a ficha diz quanto cada um perdeu, mesmo de quem não puxou a margem para baixo", () => {
@@ -118,6 +120,8 @@ describe("quem deu prejuízo, lucro e venda no dia", () => {
     const [prato] = fichasDaMargem(m, { produtos: ["Prato"], perdas: true });
     expect(prato.titulo).toMatch(/^Perdeu R\$\s38,00$/);
     expect(prato.porque).toMatch(/^Vendeu 5 un, R\$\s100,00 no total\. O Ads levou/);
+    // Na ordem em que a lista veio: quem perdeu mais na frente.
+    expect(fichasDaMargem(m, { produtos: ["Copo", "Prato"], perdas: true }).map((f) => f.nome)).toEqual(["Copo", "Prato"]);
     // Perguntou só do produto: continua o peso na margem.
     expect(fichasDaMargem(d, { produtos: ["Copo"] })[0].titulo).toMatch(/^Somou .* na margem do dia$/);
   });

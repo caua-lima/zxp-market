@@ -141,7 +141,8 @@ export function quemNoDia(m: MargemDoDia, quem: QuemNoDia): { texto: string; pro
   if (quem === "prejuizo") {
     const perdas = m.produtos.filter((p) => p.lucro < -0.005).sort((a, b) => a.lucro - b.lucro), total = reais(perdas.reduce((s, p) => s + p.lucro, 0));
     if (!perdas.length) return { texto: `Nenhum produto deu prejuízo ${quando}. A margem do dia ${m.hoje ? "está em" : "foi de"} ${pctBR(m.margem ?? 0)}.` };
-    return { texto: `${perdas.length === 1 ? "1 produto deu" : `${perdas.length} produtos deram`} prejuízo ${quando}, somando ${total}.${perdas.length > NO_RANKING ? ` Os ${NO_RANKING} que mais perderam:` : ""}`, produtos: perdas.slice(0, NO_RANKING).map((p) => p.nome) };
+    const cedo = m.hoje && perdas.some((p) => p.causa === "so_ads") ? " O dia não acabou: quem só gastou Ads ainda pode vender." : "";
+    return { texto: `${perdas.length === 1 ? "1 produto deu" : `${perdas.length} produtos deram`} prejuízo ${quando}, somando ${total}.${cedo}${perdas.length > NO_RANKING ? ` Os ${NO_RANKING} que mais perderam:` : ""}`, produtos: perdas.slice(0, NO_RANKING).map((p) => p.nome) };
   }
   const valor = (p: EfeitoDoProduto) => (quem === "lucro" ? p.lucro : p.retorno);
   const ordem = m.produtos.filter((p) => valor(p) > 0.005).sort((a, b) => valor(b) - valor(a)).slice(0, NO_RANKING);
@@ -158,7 +159,9 @@ const QUANTOS = 3;
  * a causa mais comum é ele, e é a única que se resolve ali mesmo.
  */
 export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta citou algum. */ produtos?: readonly string[]; /** Perguntou quem deu prejuízo: o título é quanto cada um perdeu, e não o peso na margem. */ perdas?: boolean; noAds?: (produto: string) => string | null } = {}): FichaDoRobo[] {
-  const pedidos = e.produtos?.length ? m.produtos.filter((p) => e.produtos!.includes(p.nome)) : null;
+  const daLista = e.produtos?.length ? m.produtos.filter((p) => e.produtos!.includes(p.nome)) : null;
+  // Quem perdeu mais vem na frente, que é a ordem em que a lista chega.
+  const pedidos = daLista && e.perdas ? daLista.sort((a, b) => e.produtos!.indexOf(a.nome) - e.produtos!.indexOf(b.nome)) : daLista;
   const subiu = (m.diferenca ?? 0) >= 0.1;
   const escolhidos = pedidos ?? (subiu ? [...m.subiram.slice(0, 2), ...m.baixaram.slice(0, 2)] : m.baixaram.slice(0, QUANTOS));
   // Citou o produto: antes do motivo, quanto ele vendeu e deixou.
