@@ -531,7 +531,7 @@ export const TOPICOS: Topico[] = [
       + "PELA CHAVE DA OPENAI: faz tudo isso e também gera as imagens. É cobrada à parte do Plus: perto de US$ 0,60 por "
       + "anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam, num anúncio novo ou num que já está no ar. Dá pra escolher "
       + "quanto gastar por mês.\n\n"
-      + "O dono liga os dois em Criar anúncio › Ligar o ChatGPT automático, no menu de três pontos.\n\n"
+      + "O dono liga os dois em Criar anúncio, no botão de três pontos › ChatGPT automático.\n\n"
       + "Em qualquer jeito, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
   },
   {

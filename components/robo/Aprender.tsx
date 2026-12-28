@@ -122,7 +122,7 @@ export function AbaDoQueSei({ metas }: { metas: MetasDoRobo }) {
         ? <FormularioDeLicao licao={licao} aoFechar={(f) => { setLicao(null); setFeito(f ?? ""); }} />
         : <button type="button" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => abrir({ tipo: "resposta", pergunta: "", resposta: "" })}>Ensinar uma resposta</button>)}
       {feito && <div className={s.fala} role="status">{feito}</div>}
-      {ensino && lidoEm > 0 && !ia && <div className={s.fala}>A conversa livre está desligada, então eu só respondo o que tem regra ou resposta sua. Para ligar, coloque a chave da OpenAI em Criar anúncio › Ligar o ChatGPT automático.</div>}
+      {ensino && lidoEm > 0 && !ia && <div className={s.fala}>A conversa livre está desligada, então eu só respondo o que tem regra ou resposta sua. Para ligar, coloque a chave da OpenAI em Criar anúncio, no botão de três pontos › ChatGPT automático.</div>}
       {erro && <span className={s.aviso}>{erro}</span>}
 
       <h3 className={s.titulo}>O que o Cauã ensinou</h3>
