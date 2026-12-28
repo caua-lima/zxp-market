@@ -55,6 +55,25 @@ describe("pensar", () => {
     expect(await pensar("qual o melhor roas da tigela?", base)).toMatchObject({ texto: expect.stringMatching(/^Nenhum ROAS dela deu lucro/), decisoes: [{ id: "2", acao: "deixar" }] });
     expect(pediuIA()).toEqual([]);
   });
+  it("o que está acabando sai da leitura do Ads, e a regra oferece a lista", async () => {
+    const estoques = [{ produto: "Tigela", canal: "full" as const, estoque: { unidades: 5, dias: 1, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } }];
+    lerAds.mockResolvedValue({ ...LEITURA, estoques });
+    expect(await pensar("o que está acabando?", { ...base, aba: "dashboard" })).toMatchObject({ texto: "1 produto acaba antes de chegar mais. Ele está em promoção: tire e deixe no preço cheio.", fichas: [{ nome: "Tigela - Full", grupo: "mexer" }] });
+    expect((await pensar("o estoque tá acabando, o que eu faço?", base)).seguintes).toEqual(["O que está acabando?", "Quais eu tiro da promoção?"]);
+    expect(rede).not.toHaveBeenCalled();
+  });
+  it("tirar da promoção: sim se o estoque acaba, e com o dono em qualquer outro caso", async () => {
+    const ficha = { id: "MLB1", nome: "Tigela - Full", produto: "Tigela", canal: "full", titulo: "Já está numa promoção boa", porque: "", regra: "", avisos: [], grupo: "deixar", contas: [], emPromocao: { nome: "Oferta", preco: 20, cheio: 30, noCheio: null } };
+    const comEstoque = (dias: number | null) => [{ produto: "Tigela", canal: "full" as const, estoque: dias == null ? null : { unidades: 5, dias, chegando: null }, promocao: null }];
+    const tirar = async (f: object, dias: number | null, q = "tiro a tigela da promoção?") => { rede.mockResolvedValue(new Response(JSON.stringify({ texto: "Não tem promoção para entrar agora.", fichas: [f] }), { status: 200 })); lerAds.mockResolvedValue({ ...LEITURA, estoques: comEstoque(dias) }); return pensar(q, base); };
+    expect(await tirar(ficha, 1)).toMatchObject({ texto: "Sim. O estoque está acabando: deixe no preço cheio.", promocoes: [{ titulo: "Tire da promoção e deixe no preço cheio", tirar: true }] });
+    expect(await tirar(ficha, 40)).toMatchObject({ texto: expect.stringMatching(/^O estoque dele não está acabando.*fale com o Cauã\.$/), perguntarAoDono: true });
+    expect((await tirar(ficha, null)).texto).toMatch(/^Não consegui ler o estoque dele agora/);
+    expect((await tirar({ ...ficha, emPromocao: { ...ficha.emPromocao, queima: "queima de estoque" } }, 1)).texto).toBe("Não. Este produto está em queima de estoque, por decisão do Cauã.");
+    expect((await tirar({ ...ficha, emPromocao: undefined }, 1)).texto).toBe("Ele não está em promoção agora: já está no preço cheio.");
+    // Sem perguntar de sair: a promoção que estava boa também cai quando o estoque acaba.
+    expect(await tirar(ficha, 1, "promoção da tigela")).toMatchObject({ texto: "O estoque está acabando: tire da promoção e deixe no preço cheio.", promocoes: [{ tirar: true }] });
+  });
   it("texto da IA vem assinado e com a ficha da campanha; a próxima pergunta continua dela", async () => {
     rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "A Tigela deixou 8,0%.", campanhas: ["2"] }));
     const r = await pensar("por que a tigela está melhor que o concorrente?", base);

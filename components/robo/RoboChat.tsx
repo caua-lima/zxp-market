@@ -28,7 +28,7 @@ const respondidasDe = (falas: readonly Fala[]): Respondida[] => falas.flatMap((f
 const discordou = (r: RespostaDoRobo) => r.e?.assunto === "conversa" && r.e.qual === "errou";
 
 const COMECO_ADS = ["O que deu certo até hoje?", "Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Quando eu aumento a verba?"];
-const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
+const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "O que está acabando?", "Quais promoções valem a pena?"];
 /** As abas ficam presas no alto da conversa. */
 const ALTURA_DAS_ABAS = 62;
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });

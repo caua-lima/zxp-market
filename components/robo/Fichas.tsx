@@ -26,7 +26,7 @@ export function Ficha({ d, acoes }: { d: FichaDoRobo; acoes?: ReactNode }) {
 }
 
 const TITULOS: Record<GrupoDaDecisao, string> = { mexer: "Mexer agora", esperar: "Esperar", conferir: "Conferir antes", deixar: "Não mexer" };
-const TITULOS_DE_PROMOCAO: Record<GrupoDaDecisao, string> = { mexer: "Pode entrar", esperar: "Esperar", conferir: "Conferir antes", deixar: "Deixar como está" };
+const TITULOS_DE_PROMOCAO: Record<GrupoDaDecisao, string> = { mexer: "Fazer agora", esperar: "Esperar", conferir: "Conferir antes", deixar: "Deixar como está" };
 const ORDEM: GrupoDaDecisao[] = ["mexer", "esperar", "conferir", "deixar"];
 
 /** Muitas fichas, por grupo. Só o que pede ação vem aberto. */

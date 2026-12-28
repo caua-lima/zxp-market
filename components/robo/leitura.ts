@@ -26,7 +26,7 @@ let emCurso: Promise<LeituraPronta | null> | null = null;
 
 export function prontaDe(ads: AdsDoRobo, saber: readonly Saber[], h: ResumoDoHistorico | null): LeituraPronta {
   const campanhas = comRecados(ads.campanhas, saber, ads.hoje);
-  return { campanhas, analise: comHistorico(analisarAds(campanhas, momentoDe(ads.hoje, ads.hora, ads.regras), ads.regras), campanhas, h, ads.regras), regras: ads.regras, hoje: ads.hoje, de: ads.de, ate: ads.ate };
+  return { campanhas, analise: comHistorico(analisarAds(campanhas, momentoDe(ads.hoje, ads.hora, ads.regras), ads.regras), campanhas, h, ads.regras), regras: ads.regras, hoje: ads.hoje, de: ads.de, ate: ads.ate, estoques: ads.estoques };
 }
 
 // Recado novo do dono e histórico que acabou de chegar valem na hora, sem ler o Mercado Livre de novo.

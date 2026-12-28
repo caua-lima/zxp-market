@@ -8,6 +8,7 @@ import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/con
 import { acharCampanhas, entender, palavrasSoltas, parecidas, produtoNaPergunta, type Entendimento } from "@/lib/domain/robo/entender";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
+import { responderAcabando } from "@/lib/domain/robo/estoque-acabando";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { margemVisivel, oQueFazerComMargem, REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
@@ -38,7 +39,7 @@ type Dizer = (o: string) => void;
 
 /** Sem as campanhas na mão não dá para saber se o nome citado é de uma delas. */
 function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean {
-  if (e.assunto === "lista" || e.assunto === "campanha") return true;
+  if (e.assunto === "lista" || e.assunto === "campanha" || e.assunto === "acabando") return true;
   if (["saber", "promocao", "estoque", "faixa", "conversa", "incompleta"].includes(e.assunto)) return false;
   // O histórico da loja não precisa das campanhas de agora. O de uma campanha traz a ficha dela junto.
   if (e.assunto === "historico") return e.alvos.length > 0;
@@ -89,9 +90,10 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
 async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<RespostaDoRobo> {
   switch (e.assunto) {
     case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
-    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta };
+    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : {}) };
     case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
+    case "acabando": return leitura ? responderAcabando(e, leitura) : { texto: SEM_LEITURA };
     case "historico": if (!historicoAgora().h) dizer("Lendo o histórico das campanhas…");
       await lerHistorico();
       return responderHistorico(e, historicoAgora().h, leitura);
@@ -184,12 +186,22 @@ async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer
   const v = new URLSearchParams({ ...(e.produto ? { q: e.produto } : {}), ...(e.canal ? { canal: e.canal } : {}), ...(e.preco != null ? { preco: String(e.preco) } : {}) });
   const r = await pedir<{ texto: string; fichas: FichaDePromocao[] }>(`/api/robo/promocoes?${v}`);
   if (!r.ok) return { texto: r.texto };
-  if (e.sair && r.j.fichas.length) return { texto: "Sair de uma promoção é com o Cauã. O que eu sei dele agora:", promocoes: r.j.fichas, perguntarAoDono: true };
-  if (!r.j.fichas.some((f) => f.grupo === "mexer")) return { texto: r.j.texto, promocoes: r.j.fichas };
-  // Antes de dizer "pode entrar", o estoque: a leitura é a mesma do Ads, que costuma já estar na mão.
+  // Nem está em promoção nem tem onde entrar: o estoque não muda a resposta.
+  if (!r.j.fichas.some((f) => f.grupo === "mexer" || f.emPromocao)) return e.sair && r.j.fichas.length ? { texto: "Ele não está em promoção agora: já está no preço cheio.", promocoes: r.j.fichas } : { texto: r.j.texto, promocoes: r.j.fichas };
+  // O estoque decide antes da conta. A leitura é a mesma do Ads, que costuma já estar na mão.
   dizer("Conferindo o estoque…");
-  const ads = await lerAds(), fichas = ads ? segurarPorEstoque(r.j.fichas, ads.campanhas, ads.hoje) : r.j.fichas;
+  const ads = await lerAds(), fichas = ads ? segurarPorEstoque(r.j.fichas, ads.estoques ?? [], ads.hoje) : r.j.fichas;
+  if (e.sair) return sairDaPromocao(fichas, ads);
   return { texto: textoDasPromocoes(fichas, e.preco), promocoes: fichas };
+}
+
+/** "Tiro da promoção?": sim se o estoque está acabando. Por outro motivo, não tem regra: é com o dono. */
+function sairDaPromocao(fichas: FichaDePromocao[], ads: LeituraPronta | null): RespostaDoRobo {
+  const nela = fichas.filter((f) => f.emPromocao), tirar = nela.filter((f) => f.tirar);
+  if (tirar.length) return { texto: tirar.length === nela.length ? "Sim. O estoque está acabando: deixe no preço cheio." : `Só ${tirar.length === 1 ? "este" : "estes"}, que ${tirar.length === 1 ? "está" : "estão"} com o estoque acabando:`, promocoes: tirar };
+  if (nela.every((f) => f.emPromocao!.queima)) return { texto: `Não. Este produto está em ${nela[0].emPromocao!.queima}, por decisão do Cauã.`, promocoes: nela };
+  const leu = nela.every((f) => ads?.estoques?.some((x) => x.produto === f.produto && x.canal === f.canal && x.estoque));
+  return { texto: `${leu ? "O estoque dele não está acabando, e a regra só manda tirar da promoção nesse caso." : "Não consegui ler o estoque dele agora. A regra só manda tirar da promoção quando o estoque está acabando."} Para tirar por outro motivo, fale com o Cauã.`, promocoes: nela, perguntarAoDono: true };
 }
 
 async function estoque(pergunta: string): Promise<RespostaDoRobo> {
