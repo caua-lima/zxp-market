@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import type { Faixa, HistoricoDaCampanha, Janela, MudancaMedida, ResumoDoHistorico } from "./historico";
+import { contaDoRoas, efeitoDaFaixa, falaDaConta, falaDaFaixa, falaDoMotivo, licoesDoHistorico, resultadoDa, resumoDosCheios, tomDaFaixa } from "./historico-falas";
+
+/** Tudo inventado: os números daqui não são de loja nenhuma. */
+const j = (o: Partial<Janela> = {}): Janela => ({ dias: 5, gasto: 50, cliques: 100, venda: 500, unidades: 25, produto: 15, lucro: 25, margem: 5, ...o });
+const faixa = (o: Partial<Faixa>): Faixa => ({ id: "boa", vezes: 10, medidas: 10, certo: 0, nao: 8, antes: j({ margem: 8, lucro: 40 }), depois: j({ margem: 2, lucro: 10 }), parada: null, ...o });
+const nbsp = (t: string) => t.replace(/\u00a0/g, " ");
+const camp = (o: Partial<HistoricoDaCampanha> = {}): HistoricoDaCampanha => ({ nome: "Chá - Full", fases: [], melhor: null, recente: j({ produto: 16 }), diagnostico: null, ...o });
+const resumo = (o: Partial<ResumoDoHistorico> = {}): ResumoDoHistorico => ({
+  de: "2030-01-01", ate: "2030-03-01", entrega: 0.625, mudancas: [], ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, campanhas: { c1: camp() }, cheios: [], meses: [],
+  subir: (["prejuizo", "zero", "pouca", "boa", "sem_venda"] as const).map((id) => faixa({ id, vezes: 0, medidas: 0, certo: 0, nao: 0 })), ...o,
+});
+
+describe("subir o ROAS, por faixa", () => {
+  it("conta as vezes, sem dizer que \"deu certo em 0\"", () => {
+    expect(falaDaFaixa(faixa({ id: "pouca", certo: 9, medidas: 20 }))).toBe("Com margem de 0% a 6%, subir o ROAS deu certo em 9 de 20 vezes.");
+    expect(falaDaFaixa(faixa({}))).toBe("Com margem acima de 6%, subir o ROAS não deu certo em nenhuma das 10 vezes.");
+    expect(falaDaFaixa(faixa({ id: "sem_venda", vezes: 3, medidas: 0 }))).toBe("Sem nenhuma venda, o ROAS subiu 3 vezes, com venda de menos para dizer se deu certo.");
+  });
+  it("mostra o que aconteceu sem mexer, para não dar crédito demais à mudança", () => {
+    expect(nbsp(efeitoDaFaixa(faixa({ parada: { vezes: 9, antes: j({ margem: 8 }), depois: j({ margem: 7 }) } })))).toBe("A margem foi de 8,0% para 2,0%, e o lucro de cada campanha de R$ 8,00 para R$ 2,00 por dia. Sem mexer, a margem foi de 8,0% para 7,0%.");
+  });
+  it("com poucos casos não chama de padrão", () => {
+    expect([{ certo: 3, medidas: 3 }, { certo: 7, medidas: 10 }, { certo: 5, medidas: 10 }, { certo: 1, medidas: 10 }].map(tomDaFaixa)).toEqual(["pouco", "bom", "meio", "ruim"]);
+  });
+});
+
+describe("o resultado de uma mudança", () => {
+  const m = (o: Partial<MudancaMedida>): MudancaMedida => ({ id: "x", campanha: "c1", nome: "Chá - Full", em: 0, dia: "2030-01-10", campo: "roas", de: 12, para: 14, antes: j({ margem: -4, lucro: -20 }), depois: j({ margem: 3, lucro: 15 }), veredito: "certo", fecha: "2030-01-15", ...o });
+  it("diz a margem e o lucro por dia, antes e depois", () => {
+    const r = resultadoDa(m({}));
+    expect([r.palavra, nbsp(r.texto)]).toEqual(["Deu certo", "Margem: −4,0% → 3,0%. Lucro por dia: −R$ 4,00 → R$ 3,00."]);
+  });
+  it("separa margem que subiu com lucro menor do contrário", () => {
+    expect(resultadoDa(m({ veredito: "meio", antes: j({ lucro: 40 }), depois: j({ lucro: 10 }) })).palavra).toBe("Margem subiu, lucro caiu");
+    expect(resultadoDa(m({ veredito: "meio", antes: j({ lucro: 10 }), depois: j({ lucro: 40 }) })).palavra).toBe("Lucro subiu, margem não");
+  });
+  it("antes dos 5 dias diz até quando mede", () => { expect(resultadoDa(m({ veredito: "cedo", depois: j({ dias: 0 }) }))).toEqual({ tom: "pouco", palavra: "Medindo até 15/01", texto: "" }); });
+});
+
+describe("a conta do ROAS de uma campanha", () => {
+  const h = resumo();
+  it("diz a margem que o ROAS tende a dar e o que faltaria para 10%", () => {
+    // 16% de margem do produto − 100 ÷ (0,625 × 16) = 6%.
+    const c = contaDoRoas(h, "c1", 16)!;
+    expect(c.margem).toBeCloseTo(6, 5);
+    expect(falaDaConta(c)).toBe("Com ROAS 16,0 ela tende a dar 6,0%. Para 10%, o ROAS teria que ser 26,7.");
+  });
+  it("quando o produto não tem margem para isso, avisa que é preço ou custo", () => {
+    expect(falaDaConta(contaDoRoas(resumo({ campanhas: { c1: camp({ recente: j({ produto: 12 }) }) } }), "c1", 16)!)).toContain("Só com ROAS não chega a 10%: o produto deixa 12,0% antes do Ads.");
+  });
+  it("sem a margem do produto ou sem venda na loja, não inventa", () => {
+    expect(contaDoRoas(h, "outra", 16)).toBeNull();
+    expect(contaDoRoas(resumo({ entrega: null }), "c1", 16)).toBeNull();
+  });
+});
+
+describe("por que a margem mudou", () => {
+  const d = { antes: j({ unidades: 30, cliques: 200, produto: 17 }), agora: j({ unidades: 6, cliques: 100, produto: 14 }), efeitos: { produto: -3, clique: 0, conversao: -9, preco: 1 }, conversao: "caiu" as const, preco: { de: 20, para: 22, desde: "2030-02-18" } };
+  it("junta a conversão com o preço quando os dois mudaram para o lado que explica", () => {
+    expect(nbsp(falaDoMotivo(camp({ diagnostico: d }))!)).toBe("Está vendendo menos por clique: 15,0% dos cliques viravam venda, e agora 6,0%. Isso veio junto com o preço: o preço foi de R$ 20,00 para R$ 22,00 em 18/02.");
+    expect(falaDoMotivo(camp({ diagnostico: { ...d, preco: { de: 22, para: 20, desde: "2030-02-18" } } }))).not.toContain("preço");
+  });
+  it("sem motivo claro, não diz nada", () => {
+    expect(falaDoMotivo(camp({ diagnostico: { ...d, conversao: null, efeitos: { produto: -1, clique: 0, conversao: -2, preco: 0 } } }))).toBeNull();
+    expect(falaDoMotivo(undefined)).toBeNull();
+  });
+});
+
+describe("as conclusões", () => {
+  it("só fala do que tem caso bastante", () => { expect(licoesDoHistorico(resumo({ entrega: null }))).toEqual([]); });
+  it("sai uma de cada assunto, com o tom do que os números dizem", () => {
+    const cheio = { mlb: "MLB1", de: "2030-02-01", ate: "2030-02-02", precoAntes: 20, preco: 30, dias: 2, unidades: 4, porUnidade: 9, porUnidadeAntes: 3, margem: 30, margemAntes: 15, porDia: 18, porDiaAntes: 6 };
+    const l = licoesDoHistorico(resumo({
+      subir: [faixa({ id: "prejuizo", certo: 8, medidas: 10, antes: j({ margem: -9, lucro: -30 }), depois: j({ margem: 1, lucro: 2 }) }), faixa({ id: "zero", certo: 4, medidas: 8 }), faixa({ id: "pouca", certo: 6, medidas: 12 }), faixa({}), faixa({ id: "sem_venda", vezes: 0, medidas: 0 })],
+      ritmo: [[0, 0, 0], [1, 2, -1], [3, 5, 1], [6, 7, 4], [8, 10, 5]].map(([de, ate, margem]) => ({ de, ate, vezes: 20, margem })), verbaNoLimite: { dias: 10, total: 200 },
+      campanhas: { c1: camp({ fases: [{ roas: 16, de: "2030-01-01", ate: "2030-02-01", j: j() }] }) }, cheios: [cheio, cheio, cheio, cheio],
+    }));
+    expect(l.map((x) => [x.id, x.tom])).toEqual([["prejuizo", "bom"], ["meio", "meio"], ["boa", "ruim"], ["tempo", "meio"], ["produto", "meio"], ["cheio", "bom"], ["verba", "pouco"]]);
+    // 100 ÷ (0,625 × 16) = 10% da venda; mais 10% de margem, o produto precisa deixar 20%.
+    expect(l.find((x) => x.id === "produto")!.texto).toContain("o produto precisa deixar 20,0% antes do Ads");
+    expect(nbsp(l.find((x) => x.id === "cheio")!.texto)).toBe("Em 4 vezes que o preço voltou ao cheio por poucos dias, cada unidade deixou R$ 9,00 no lugar de R$ 3,00.");
+  });
+  it("cada unidade pesa igual na conta do preço cheio", () => {
+    const c = (unidades: number, porUnidade: number) => ({ mlb: "M", de: "", ate: "", precoAntes: 1, preco: 2, dias: 1, unidades, porUnidade, porUnidadeAntes: 1, margem: 1, margemAntes: 1, porDia: 1, porDiaAntes: 1 });
+    expect(resumoDosCheios({ cheios: [c(9, 10), c(1, 0)] })).toMatchObject({ vezes: 2, unidades: 10, porUnidade: 9 });
+    expect(resumoDosCheios({ cheios: [] })).toBeNull();
+  });
+});
