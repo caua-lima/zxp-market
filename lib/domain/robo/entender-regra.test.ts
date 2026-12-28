@@ -99,6 +99,15 @@ describe("com o nome da campanha", () => {
   it("por que não vende, ou caiu depois do preço: o que mudou na conta dela", () => {
     for (const p of ["por que a margem da caneca grande tá baixa?", "por que a caneca grande não vendeu hoje?", "aumentei o preço da caneca grande e parou de vender"]) nasAbas(p, { assunto: "historico", sobre: "porque", alvos: ["cg"] }, ["ads"]);
   });
+  it("quem deu prejuízo, lucro ou venda num dia: quer os nomes", () => {
+    nasAbas("qual produto deu prejuízo ontem?", { assunto: "margem_do_dia", dia: "2026-03-19", quem: "prejuizo" });
+    nasAbas("quem deu mais lucro hoje?", { assunto: "margem_do_dia", dia: "2026-03-20", quem: "lucro" });
+    nasAbas("qual produto vendeu mais ontem?", { assunto: "margem_do_dia", quem: "venda" });
+    for (const p of ["qual o prejuízo de ontem?", "qual foi o lucro de ontem?"]) expect(ler(p, "dashboard"), p).toEqual({ assunto: "margem_do_dia", dia: "2026-03-19", produto: "" });
+    // O que derrubou a margem é outra conta, e sem o dia são os 5 dias do Ads.
+    expect(ler("qual produto derrubou a margem ontem?", "dashboard")).toEqual({ assunto: "margem_do_dia", dia: "2026-03-19", produto: "" });
+    nasAbas("quais campanhas estão dando prejuízo?", { assunto: "lista", recorte: "prejuizo" });
+  });
   it("um dia só: os números são dos 5 dias, e ele avisa", () => {
     nasAbas("qual a margem da caneca grande ontem?", { assunto: "campanha", numeros: true, dia: "2026-03-19" }, ["ads"]);
     nasAbas("quanto a gente vendeu ontem?", { assunto: "margem_do_dia", dia: "2026-03-19" });

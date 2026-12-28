@@ -11,7 +11,7 @@ import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
 import { acabando, acabaramDe, comoEsta, jaAcabou, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
-import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
+import { fichasDaMargem, quemNoDia, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
@@ -195,8 +195,9 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
   dizer("Comparando com os 7 dias antes…");
   const r = await pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${e.dia}`);
   if (!r.ok) return { texto: r.texto };
-  const m = r.j.margem, nomes = m.produtos.map((p) => p.nome);
-  const produtos = e.produto ? campanhasCitadas(e.produto, { produtos: ctx.produtos, campanhas: nomes.map((n) => ({ id: n, nome: n, produtos: [n], canal: null })) }) : [];
+  const m = r.j.margem, nomes = m.produtos.map((p) => p.nome), quem = e.quem && m.margem != null ? quemNoDia(m, e.quem) : null;
+  if (quem && !quem.produtos) return { texto: quem.texto, seguintes: seguintesDaMargem(m) };
+  const produtos = quem?.produtos ? quem.produtos : e.produto ? campanhasCitadas(e.produto, { produtos: ctx.produtos, campanhas: nomes.map((n) => ({ id: n, nome: n, produtos: [n], canal: null })) }) : [];
   // Só lê o Ads quando a causa é ele: a ficha já diz o que fazer na campanha.
   const olhar = produtos.length ? m.produtos.filter((p) => produtos.includes(p.nome)) : m.baixaram.slice(0, 3);
   const ads = olhar.some((p) => p.pontos < 0 && (p.causa === "ads" || p.causa === "so_ads")) ? (dizer("Vendo o Ads de quem puxou…"), await lerAds()) : null;
@@ -205,7 +206,7 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
     return delas.length ? delas.map((d) => (delas.length > 1 ? `${d.nome}: ${d.titulo}` : d.titulo)).join(". ") : null;
   };
   return {
-    texto: `${textoDaMargem(m, ctx.metas.liquida)}${e.produto && !produtos.length ? "\n\nNão achei venda desse produto no dia nem na semana. Estes foram os que mais pesaram:" : ""}`,
+    texto: quem ? quem.texto : `${textoDaMargem(m, ctx.metas.liquida)}${e.produto && !produtos.length ? "\n\nNão achei venda desse produto no dia nem na semana. Estes foram os que mais pesaram:" : ""}`,
     fichas: fichasDaMargem(m, { produtos, noAds }), seguintes: seguintesDaMargem(m),
   };
 }

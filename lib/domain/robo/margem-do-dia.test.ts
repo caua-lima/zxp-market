@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explicarMargem, fichasDaMargem, seguintesDaMargem, textoDaMargem, tituloDoEfeito, type LadoDaMargem, type LinhaDaMargem } from "./margem-do-dia";
+import { explicarMargem, fichasDaMargem, quemNoDia, seguintesDaMargem, textoDaMargem, tituloDoEfeito, type LadoDaMargem, type LinhaDaMargem } from "./margem-do-dia";
 
 /** Números inventados. `l` fecha a conta: lucro = venda − custo − envio − imposto − taxa − ads. */
 const l = (nome: string, retorno: number, x: Partial<LinhaDaMargem> = {}): LinhaDaMargem => {
@@ -96,5 +96,20 @@ describe("as fichas de quem puxou", () => {
     const f = fichasDaMargem(diaDe([l("Copo", 900, { custo: 270 }), l("Caneca", 100, { ads: 20 })]));
     expect(f[0]).toMatchObject({ nome: "Copo", grupo: "deixar", avisos: [] });
     expect(f[0].titulo).toMatch(/^Somou .* na margem do dia$/);
+  });
+});
+
+describe("quem deu prejuízo, lucro e venda no dia", () => {
+  // Prato: 100 − 50 − 10 − 4 − 14 − 60 = −38. Copo gastou 5 e não vendeu.
+  const m = diaDe([l("Caneca", 500), l("Prato", 100, { ads: 60 }), l("Copo", 0, { custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 5 })]);
+  it("prejuízo: todos, com o que perdeu mais na frente, e quem gastou sem vender entra", () => {
+    const r = quemNoDia(m, "prejuizo");
+    expect(r.produtos).toEqual(["Prato", "Copo"]);
+    expect(r.texto).toMatch(/^2 produtos deram prejuízo hoje, até agora, somando R\$\s43,00\.$/);
+    expect(quemNoDia(diaDe([l("Caneca", 500)]), "prejuizo")).toEqual({ texto: "Nenhum produto deu prejuízo hoje, até agora. A margem do dia está em 17,0%." });
+  });
+  it("lucro e venda: a lista, sem ficha", () => {
+    expect(quemNoDia(m, "lucro")).toEqual({ texto: expect.stringMatching(/^Quem mais deu lucro hoje, até agora:\n\n1\. Caneca: R\$\s85,00, 17,0% de margem$/) });
+    expect(quemNoDia(m, "venda").texto).toMatch(/1\. Caneca: R\$\s500,00, 25 un\n2\. Prato: R\$\s100,00, 5 un$/);
   });
 });

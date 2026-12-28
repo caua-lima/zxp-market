@@ -10,6 +10,7 @@ import { normalizar, pareceMesmaPalavra, pontuar, VAZIAS } from "../busca-texto"
 import { somarDias } from "../periodos";
 import { doHistorico, type PerguntaDeHistorico } from "./entender-historico";
 import { PCT_DE_OUTRA_COISA, regraDaFrase } from "./entender-regra";
+import type { QuemNoDia } from "./margem-do-dia";
 import { REGRAS_ADS, type AcaoAds } from "./regras-ads";
 import type { RegraEscrita } from "./regras-escritas";
 import { conhecida, corrigir, DO_ASSUNTO, doNome, RE_DESCE, RE_ROAS, RE_SOBE, RE_VERBA } from "./vocabulario";
@@ -37,7 +38,7 @@ export type Entendimento =
   | { assunto: "lista"; recorte: RecorteDaLista; dia: string | null; periodo?: true; acao?: Exclude<AcaoPedida, "mexer">; todas?: true; por?: Medida; menor?: true; amanha?: true; reler?: true; /** Só as que gastaram e não venderam. */ semVenda?: true; /** O `dia` é o começo: "o que mudou desde ontem?". */ desde?: true; quem?: true }
   | { assunto: "regra"; id: string }
   | { assunto: "saber"; id: string }
-  | { assunto: "margem_do_dia"; dia: string; produto: string }
+  | { assunto: "margem_do_dia"; dia: string; produto: string; /** Quem deu prejuízo, mais lucro ou mais venda naquele dia. */ quem?: QuemNoDia }
   /** "4% de margem, o que eu faço?": ela dá o número, sem dizer de qual campanha. */
   /** `lado`: "acima de 10%" não é 10%. `promocao`: a margem é a que uma promoção deixa, e o Ads não entra na resposta. */
   | { assunto: "faixa"; margem: number; lado?: "acima" | "abaixo"; promocao?: true }
@@ -314,6 +315,14 @@ const ACIMA_DE = /\b(acima|mais|maior|superior|pass(a|ou|ando)) ((de|do|dos|que|
 const DA_COMPARACAO = /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, DO_LIMITE = /^(bat(e|eu|endo)|teto|estour\w*|cheg(a|ou|ando))$/, DO_ENGANO = /^(vez|inves|problemas?)$/;
 /** Feriado e fim de semana: o dono não ditou se muda alguma coisa. */
 const DIA_DIFERENTE = /\b(feriados?|ano novo|natal|reveillon|carnaval|pascoa|black friday|fim de semana|fds|sabados?|domingos?)\b/;
+/** "Qual produto deu prejuízo ontem?", "quem vendeu mais hoje?": quer os nomes, e não a margem do dia. */
+function quemFoi(t: string): QuemNoDia | null {
+  // "Qual o prejuízo de ontem?" quer o valor do dia.
+  if (!/\b(quais|quem|que produtos?|qual (dos |foi o )?produtos?|qual (deu|vendeu|teve|lucrou))\b/.test(t) || /\b(derrubou|puxou|baixou|caiu)\b/.test(t)) return null;
+  if (/\b(prejuizo|negativ\w*|perd(eu|eram|emos|endo))\b|\b(pior|menor)(es)? (margem|lucro|resultado)\b/.test(t)) return "prejuizo";
+  if (/\b(mais|maior(es)?|melhor(es)?)\b.*\b(lucr\w*|margem|resultado)\b|\blucr\w* mais\b|\bd(eu|eram|a|ando) lucro\b/.test(t)) return "lucro";
+  return /\bvend\w*\b.*\bmais\b|\bmais\b.*\bvend\w*/.test(t) ? "venda" : null;
+}
 const PERIODO = /\b(mes|mensal|semana|semanal|ano|anual|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/;
 const DEFINICAO = /^(o )?que (e|sao|significa\w*|quer dizer)\b|\b(significa\w*|quer dizer|diferencas?|diferente)\b/;
 const O_QUE_FACO = /^(e |entao )?(o )?que (eu |a gente |o caua |voce )?(faco|faria|fazer|devo fazer|preciso fazer|tenho que fazer|vou fazer|tem para fazer|tem pra fazer)( hoje| agora| primeiro| aqui| no lugar d\w+( caua)?)*$/;
@@ -453,6 +462,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     if (/\bestoque\b/.test(t) && (acao === "pausar" || (falaDeAds && !acao))) return { assunto: "regra", id: "pausar" };
     if (DIA_DIFERENTE.test(t) && !/\b(paus|deslig)\w*|\bpar(o|ar)\b/.test(t) && !/\b(margem|lucro|resultado|quanto|vend\w*)\b/.test(t)) return { assunto: "outro" };
     if (!acao && (noAds || falaDeAds) && /\b(quais|qual|quem|que campanhas?|alguma|tem)\b.*\b(sem vend\w*|nao (esta |estao |ta |tao )?vend\w*|(nenhuma|zero|sem) vendas?)\b/.test(t) && !/\b(faco|fazer|regra|quando)\b/.test(t)) return { ...lista("prejuizo"), semVenda: true };
+    const quem = !acao && !falaDeAds && dia.disse && quemFoi(t);
+    if (quem) return { assunto: "margem_do_dia", dia: dia.dia, produto: "", quem };
     const ordem = !acao && ranking(t);
     if (ordem) return noAds || falaDeAds ? { ...lista("ranking"), ...ordem } : { assunto: "outro" };
     if (!acao && soltas.length <= 1 && (noAds || falaDeAds || /\bmex(i|eu|eram|emos)\b/.test(t))) {
@@ -563,7 +574,7 @@ function continuar(antes: Entendimento, p: Pistas): Entendimento | null {
       return { assunto: "promocao", produto: p.doProduto || antes.produto, preco: p.preco ?? (p.doProduto ? null : antes.preco), canal: p.canal ?? (p.doProduto ? null : antes.canal), todos: false };
     case "margem_do_dia":
       if (!p.doProduto && !p.dia.disse) return null;
-      return { assunto: "margem_do_dia", dia: p.dia.disse ? p.dia.dia : antes.dia, produto: p.doProduto || antes.produto };
+      return { assunto: "margem_do_dia", dia: p.dia.disse ? p.dia.dia : antes.dia, produto: p.doProduto || antes.produto, ...(antes.quem && !p.doProduto ? { quem: antes.quem } : {}) };
     case "estoque": return p.doProduto ? { assunto: "estoque" } : null;
     case "campanha": {
       const mesma = (alvos: string[]): Entendimento => ({ assunto: "campanha", alvos, acao: p.acao ?? antes.acao, jaFez: false, certeza: !p.soltas.length, ...(antes.numeros && !p.acao ? { numeros: true as const } : {}), ...(antes.mudou && !p.acao ? { mudou: antes.mudou } : {}) });

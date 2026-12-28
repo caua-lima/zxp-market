@@ -131,6 +131,25 @@ export function textoDaMargem(m: MargemDoDia, metaLiquida: number): string {
   return partes.join(" ");
 }
 
+/** "Qual produto deu prejuízo ontem?", "quem vendeu mais hoje?" */
+export type QuemNoDia = "prejuizo" | "lucro" | "venda";
+const NO_RANKING = 5;
+
+/** Quem deu prejuízo, mais lucro ou mais venda no dia. `produtos`: os que ganham ficha, porque pedem alguma coisa. */
+export function quemNoDia(m: MargemDoDia, quem: QuemNoDia): { texto: string; produtos?: string[] } {
+  const quando = m.hoje ? "hoje, até agora" : `em ${diaCurto(m.dia)}`, reais = (v: number) => fmtBRL(Math.abs(v));
+  if (quem === "prejuizo") {
+    const perdas = m.produtos.filter((p) => p.lucro < -0.005).sort((a, b) => a.lucro - b.lucro), total = reais(perdas.reduce((s, p) => s + p.lucro, 0));
+    if (!perdas.length) return { texto: `Nenhum produto deu prejuízo ${quando}. A margem do dia ${m.hoje ? "está em" : "foi de"} ${pctBR(m.margem ?? 0)}.` };
+    return { texto: `${perdas.length === 1 ? "1 produto deu" : `${perdas.length} produtos deram`} prejuízo ${quando}, somando ${total}.${perdas.length > NO_RANKING ? ` Os ${NO_RANKING} que mais perderam:` : ""}`, produtos: perdas.slice(0, NO_RANKING).map((p) => p.nome) };
+  }
+  const valor = (p: EfeitoDoProduto) => (quem === "lucro" ? p.lucro : p.retorno);
+  const ordem = m.produtos.filter((p) => valor(p) > 0.005).sort((a, b) => valor(b) - valor(a)).slice(0, NO_RANKING);
+  if (!ordem.length) return { texto: `Nenhum produto ${quem === "lucro" ? "deu lucro" : "vendeu"} ${quando}.` };
+  const linha = (p: EfeitoDoProduto) => (quem === "lucro" ? `${reais(p.lucro)}, ${pctBR(p.margem ?? 0)} de margem` : `${reais(p.retorno)}, ${p.qty} un`);
+  return { texto: `${quem === "lucro" ? "Quem mais deu lucro" : "Quem mais vendeu"} ${quando}:\n\n${ordem.map((p, i) => `${i + 1}. ${p.nome}: ${linha(p)}`).join("\n")}` };
+}
+
 /** Quantos produtos aparecem na resposta: os que mais pesaram. */
 const QUANTOS = 3;
 
