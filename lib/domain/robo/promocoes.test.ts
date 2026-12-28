@@ -87,6 +87,13 @@ describe("entrar ou não", () => {
     expect(uma({ promocoes: [ativa, { ...promo({ nome: "Melhor" }), conta: conta(16, 19.3) }] })).toMatchObject({ grupo: "mexer", titulo: 'Dá para ganhar mais em "Melhor"' });
     expect(uma({ promocoes: [ativa, { ...promo({ nome: "Longe" }), conta: conta(20, 15) }] }).grupo).toBe("deixar");
   });
+  it("já está numa boa, e o ML paga parte de outra bem mais barata: avisa, sem mudar a ordem", () => {
+    const ativa = { ...promo({ situacao: "ativa", nome: "Atual" }), conta: conta(14, 20) }, outra = (x: object, margem: number, preco: number) => ({ ...promo({ nome: "Do ML", ajudaDoML: 1.5, ...x }), conta: conta(margem, preco) });
+    const f = uma({ promocoes: [ativa, outra({}, 15.5, 17)] });
+    expect([f.grupo, f.titulo, f.avisos.map((a) => a.replace(/\u00a0/g, " "))]).toEqual(["deixar", "Já está numa promoção boa", ['Em "Do ML" o preço cai para R$ 17,00 e sobra R$ 2,64 por venda, porque o Mercado Livre paga parte. Veja com o Cauã se vale trocar.']]);
+    // Sem a ajuda, com preço parecido ou sobrando bem menos por venda, não fala.
+    for (const x of [outra({ ajudaDoML: 0 }, 15.5, 17), outra({}, 14, 19.5), outra({}, 11, 17)]) expect(uma({ promocoes: [ativa, x] })).toMatchObject({ grupo: "deixar", avisos: [] });
+  });
   it("ativa abaixo de 10%: é com o dono", () => {
     const f = uma({ promocoes: [{ ...promo({ situacao: "ativa" }), conta: conta(5, 17) }] });
     expect(f).toMatchObject({ grupo: "conferir", titulo: "A promoção ativa deixa menos de 10%" });

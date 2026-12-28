@@ -174,6 +174,13 @@ type ComConta = PromocaoLida & { conta: ContaDaPromocao };
 const temConta = (p: AnuncioNaPromocao["promocoes"][number]): p is ComConta => p.conta != null;
 
 /** Sem preço: olha o que está ativo e o que o ML oferece, e diz o que fazer. */
+/** Bem mais barato para quem compra, deixando quase o mesmo por venda: é o que a ajuda do ML permite. */
+const BARATEIA = { preco: 0.95, lucro: 0.9 };
+function comAjuda(boas: readonly ComConta[], hoje: ContaDaPromocao): string[] {
+  const x = boas.filter((p) => p.ajudaDoML > 0 && p.conta.preco <= hoje.preco * BARATEIA.preco && p.conta.lucro >= hoje.lucro * BARATEIA.lucro).sort((p, q) => q.conta.lucro - p.conta.lucro)[0];
+  return x ? [`Em "${x.nome}" o preço cai para ${fmtBRL(x.conta.preco)} e sobra ${fmtBRL(x.conta.lucro)} por venda, porque o Mercado Livre paga parte. Veja com o Cauã se vale trocar.`] : [];
+}
+
 function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
   const base = daFicha(a);
   const ativas = a.promocoes.filter((p) => p.situacao === "ativa").filter(temConta).sort((x, y) => x.conta.preco - y.conta.preco), ativa = ativas[0];
@@ -192,7 +199,7 @@ function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
     if (troca) {
       return { ...base, grupo: "mexer", titulo: `Dá para ganhar mais em "${troca.nome}"`, porque: `Hoje ele está em "${ativa.nome}". ${recebendo(ativa.conta)} Na outra: ${recebendo(troca.conta)} São ${fmtBRL(troca.conta.lucro - ativa.conta.lucro)} a mais por venda, com preço parecido.` };
     }
-    return { ...base, grupo: "deixar", titulo: "Já está numa promoção boa", porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}` };
+    return { ...base, grupo: "deixar", titulo: "Já está numa promoção boa", porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}`, avisos: comAjuda(boas, ativa.conta) };
   }
   if (ativa && a.queima) return { ...base, grupo: "deixar", titulo: `Está abaixo de ${MARGEM_DA_PROMOCAO}% de propósito`, porque: `${ativa.nome}${ate(ativa)}. ${recebendo(ativa.conta)}`, regra: `Este produto está em ${a.queima}, por decisão do Cauã. Deixe como está.` };
   if (ativa) {
