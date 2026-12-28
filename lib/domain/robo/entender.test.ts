@@ -157,8 +157,16 @@ describe("produto sem campanha, para onde ele vai e quando chega", () => {
     for (const [p, ids] of [["o que eu faço com a caneca preta?", ["cp-f", "mix"]], ["e a tigela?", ["mix"]], ["mexo na CP, TG?", ["mix"]], ["tigela preta funda ou prato e faca?", ["pf"]]] as [string, string[]][]) expect(campanhasCitadas(p, com), p).toEqual(ids);
     expect(nas2("o que eu faço com a tigela preta funda?")[0]).toMatchObject({ assunto: "campanha", alvos: [] });
   });
+  it("mandar para o Full ou para as agências é da operação, e não vira resposta de ROAS", () => {
+    for (const p of ["a tigela pode ir pro full?", "por que a tigela não vai pro full?", "coloco a tigela no full?", "boto a tigela nas agências?", "a tigela vai para as agências?"]) for (const e of nas2(p)) expect(e, p).toEqual({ assunto: "outro" });
+    // Falar do canal sem mandar nada para lá continua sendo da campanha, da promoção ou do histórico.
+    expect(nas2("como vai a tigela no full?")[0]).toMatchObject({ assunto: "campanha", numeros: true });
+    expect(nas2("coloco a tigela do full na promoção?")[0]).toMatchObject({ assunto: "promocao", produto: "tigela", canal: "full" });
+    expect(nas2("tem algum problema na tigela no full?")[0]).toMatchObject({ assunto: "historico", sobre: "porque" });
+  });
   it("quando chega é do estoque, e voltar para a campanha não é", () => {
     for (const p of ["quando chega a tigela?", "a tigela vai voltar?", "vai chegar mais tigela?", "tem tigela a caminho?", "chega quando a tigela?"]) for (const e of nas2(p)) if (p !== "chega quando a tigela?") expect(e, p).toEqual({ assunto: "acabando", produto: "tigela", chega: true });
+    for (const p of ["tem tigela no full?", "ainda tem tigela nas agências?", "tem garfo em casa?"]) for (const e of nas2(p)) expect(e, p).toEqual({ assunto: "estoque" });
     expect(nas2("quando a tigela volta para a campanha?")[0]).toMatchObject({ assunto: "campanha" });
     expect(nas2("quando a tigela volta para a promoção?")[0].assunto).not.toBe("acabando");
     // Logo depois de falar de um produto, é o dele.

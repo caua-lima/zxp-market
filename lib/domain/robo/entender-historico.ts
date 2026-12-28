@@ -93,7 +93,7 @@ export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
     if (PROMOCAO.test(t) && O_ML_PAGA.test(t) && (efeito || RENDE.test(t)) && !/\b(qual|quais)\b/.test(t) && soSobra(DA_AJUDA)) return { assunto: "historico", sobre: "ajuda", alvos };
     const falaDoPreco = PRECO_OU_CUSTO.test(t), daConta = daLoja ? ONDE.test(t) && (SEM_MARGEM.test(t) || (SO_COM_ROAS.test(t) ? RE_ROAS.test(t) || falaDoPreco : falaDoPreco && PROBLEMA.test(t))) : falaDoPreco && !p.acao && (PROBLEMA.test(t) || OU_ROAS.test(t));
     if (daConta && !PROMOCAO.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "preco", alvos };
-    if (!daLoja && !p.diaDito && PROBLEMA.test(t) && /\b(qual|o que)\b/.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "porque", alvos };
+    if (!daLoja && !p.diaDito && PROBLEMA.test(t) && /\b(qual|o que|tem|ha|existe|algum)\b/.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "porque", alvos };
   }
   // Produto fora do Ads (ou campanhas ainda não lidas): responder pela loja inteira seria responder outra coisa.
   if ((daLoja && p.doProduto) || p.soltas.some((x) => !palavraDoHistorico(x))) return null;

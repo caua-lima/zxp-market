@@ -262,8 +262,10 @@ const ANUNCIO_PARADO = /\banuncios?\b.*\b(pausad\w*|inativ\w*|suspens\w*|bloque\
 /** Só tem palavra conhecida e mesmo assim não é de Ads: em que página o anúncio está, mandar produto para outro canal, o caixa da loja, o horário de quem trabalha. */
 const PARECE_E_NAO_E: readonly RegExp[] = [
   /\bpaginas?\b/, /\b(quanto|quanta|saldo)\b.*\b(caixa|banco|cofrinho|conta)\b/,
-  /\b(mand|envi|lev|tir|pass|transfer)(o|a|e|ar|amos)\b.*\b(full|agencias?)\b/, /\b(que horas|cedo|tarde)\b.*\b(entr|sai|cheg|trabalh)\w*|\b(entr|sai|cheg|trabalh)\w* .*\b(que horas|cedo|tarde)\b/,
+  /\b(mand|envi|lev|tir|pass|transfer)(o|a|e|ar|amos)\b.*\b(full|agencias?)\b/, /\b((coloc|bot)(o|a|ar|amos)|ponho)\b.*\b(no|pro|ao|nas?|(para|pra) (o|as?)|para|pra) (full|agencias?)\b/, /\b(que horas|cedo|tarde)\b.*\b(entr|sai|cheg|trabalh)\w*|\b(entr|sai|cheg|trabalh)\w* .*\b(que horas|cedo|tarde)\b/,
 ];
+/** Para onde o produto vai é da operação, e não do Ads: "a tigela pode ir pro Full?", "por que ela não vai pro Full?". */
+const VAI_PARA_O_CANAL = /\b(vai|vao|vou|ir|indo)\b( \w+){0,4} (pro|ao|(para|pra) (o|as?)|para|pra) (full|agencias?)\b/;
 /** "Quando chega o garfo?", "a tigela vai voltar?": quer o dia da reposição. Voltar para a campanha ou para a promoção é outra coisa. */
 const VAI_CHEGAR = /\b(vai|vao|quando|que dia|falta)\b( \w+){0,7} (cheg(a|am|ar|ando)|volt(a|am|ar)|vem|vir)\b|\bcheg(a|am|ando)\b( \w+){0,5} (quando|que dia)\b|\b(a caminho|chegando)\b/;
 const PERIODO = /\b(mes|mensal|semana|semanal|ano|anual|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/;
@@ -334,9 +336,12 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   const historico = doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
   if (historico) return historico;
 
-  if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && !TIRA_DA_PROMOCAO.test(t) && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
+  if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !falaDePromocao && (VAI_PARA_O_CANAL.test(t) || (!porque && PARECE_E_NAO_E.some((re) => re.test(t))))))) return { assunto: "outro" };
   // "Quando chega o garfo?", mesmo que a campanha dele exista: a data é do estoque.
   if (doProduto && !acao && !falaDeAds && !falaDePromocao && preco == null && !ACABANDO.test(t) && VAI_CHEGAR.test(t)) return { assunto: "acabando", produto: doProduto, chega: true };
+  // "Tem tigela no Full?": só o nome do produto no meio. "Tem algum problema na tigela no Full?" é da campanha.
+  const noCanal = doProduto && !acao && !falaDeAds && !falaDePromocao ? t.match(/\btem\b(.*?)\b(?:no full|nas? agencias?|em casa)\b/)?.[1].trim().split(" ") : null;
+  if (noCanal?.every((p) => p.length < 3 || /^(uma?s?|mais|ainda|algum\w*|estoque)$/.test(p) || nomes.some((n) => doNome(p, n)))) return { assunto: "estoque" };
 
   // O estoque que não chega até a reposição: a lista, ou o que fazer com um deles.
   const tira = TIRA_DA_PROMOCAO.test(t);
