@@ -13,7 +13,7 @@ const lerPromocoes = vi.fn(), lerMargem = vi.fn(), lerAds = vi.fn(), completar =
 vi.mock("@/lib/robo/promocoes", () => ({ lerPromocoesDoRobo: (...a: unknown[]) => lerPromocoes(...a) }));
 vi.mock("@/lib/robo/margem", () => ({ lerMargemDoRobo: (...a: unknown[]) => lerMargem(...a) }));
 vi.mock("@/lib/robo/ads", () => ({ lerAdsDoRobo: (...a: unknown[]) => lerAds(...a) }));
-vi.mock("@/lib/ml/ads-diario", () => ({ completarDiario: (...a: unknown[]) => completar(...a) }));
+vi.mock("@/lib/ml/ads-diario", () => ({ completarDiario: (...a: unknown[]) => completar(...a), lerDiario: async () => ({ dias: {}, nomes: {} }) }));
 vi.mock("@/lib/robo/historico", () => ({ COMECO_DO_DIARIO: "2026-09-01", historicoDoRobo: (...a: unknown[]) => historicoPronto(...a), guardarAntigas: (...a: unknown[]) => antigas(...a) }));
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => ({}) }));
 vi.mock("@/lib/log", () => ({ log: { error: () => {} } }));
@@ -51,6 +51,10 @@ describe("rotas do robô", () => {
       const r = await mandar({ mudancas: "oi" });
       expect([r.status, (await r.json()).details]).toEqual([400, 'Não entendi 1 linha(s). A primeira: "oi"']);
       expect(historicoPronto).not.toHaveBeenCalled(); expect(completar).not.toHaveBeenCalled();
+    });
+    it("o diário cru só vem quando pedem", async () => {
+      expect(await (await pedir(historico.GET, "?cru=1")).json()).toEqual({ dias: {}, nomes: {} });
+      expect(historicoPronto).not.toHaveBeenCalled();
     });
     it("falha vira uma frase", async () => {
       completar.mockRejectedValue(new Error("sem token")); historicoPronto.mockRejectedValue(new Error("sem banco"));

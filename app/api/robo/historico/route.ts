@@ -4,7 +4,7 @@ import { requireAccess } from "@/lib/api-auth";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { log } from "@/lib/log";
-import { completarDiario } from "@/lib/ml/ads-diario";
+import { completarDiario, lerDiario } from "@/lib/ml/ads-diario";
 import { COMECO_DO_DIARIO, guardarAntigas, historicoDoRobo } from "@/lib/robo/historico";
 
 /**
@@ -12,6 +12,7 @@ import { COMECO_DO_DIARIO, guardarAntigas, historicoDoRobo } from "@/lib/robo/hi
  * mostra margem e lucro.
  *
  *   GET                  → o resultado pronto, e quantos dias faltam ler
+ *   GET ?cru=1           → o diário como está guardado, para conferir a conta à mão
  *   POST                 → lê no Mercado Livre os dias que faltam, um pedaço por vez
  *   POST { mudancas }    → guarda as mudanças de antes do Dash, uma por linha
  */
@@ -22,7 +23,8 @@ const MAX_TEXTO = 60_000;
 export async function GET(req: Request) {
   const gate = await requireAccess(req, { capacidade: "administrar" });
   if (gate instanceof NextResponse) return gate;
-  try { return ok(await historicoDoRobo(getAdminDb(), { hoje: hojeNaOperacao() })); } catch (e) {
+  const db = getAdminDb(), hoje = hojeNaOperacao();
+  try { return ok(new URL(req.url).searchParams.get("cru") === "1" ? await lerDiario(db, COMECO_DO_DIARIO, hoje) : await historicoDoRobo(db, { hoje })); } catch (e) {
     log.error("robo", { mensagem: "não montou o histórico das campanhas", erro: e });
     return erro(502, "historico_sem_leitura", "Não consegui ler o histórico agora. Tente de novo em um minuto.");
   }
