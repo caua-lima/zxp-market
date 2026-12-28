@@ -384,8 +384,11 @@ export type AdsAlteracao = {
   createdBy: string;
   createdByName?: string;
   createdAt: number;
-  /** "automatico" = gravado pelo Dash ao ver a campanha mudar no ML (lib/ml/ads-alteracoes-auto.ts). */
-  origem?: "automatico";
+  /**
+   * "automatico" = gravado pelo Dash ao ver a campanha mudar no ML (lib/ml/ads-alteracoes-auto.ts).
+   * "historico_ml" = de antes disso, trazida do histórico que o ML mostra na campanha (lib/domain/robo/mudancas.ts).
+   */
+  origem?: "automatico" | "historico_ml";
 };
 
 // Abas com formulário/mutação de verdade e que fazem sentido liberar
