@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authedFetch } from "@/lib/api/authed-fetch";
 import TelaHeader from "@/components/TelaHeader";
 import Modal from "@/components/Modal";
-import { lerArquivos } from "@/lib/etiquetas/arquivos";
+import AvisoDeArquivoErrado from "@/components/etiquetas/AvisoDeArquivoErrado";
+import { AVISO_NA_ABA_ENVIO, lerParaAbaEnvio, textosPraOutraAba } from "@/lib/etiquetas/arquivo-errado";
+import { lerArquivos, type TextoZpl } from "@/lib/etiquetas/arquivos";
 import { lerLote, pareceZpl, type LoteZpl } from "@/lib/etiquetas/lote-zpl";
 import { linhasDaLista, montarSaida, zplDeSaida, type EnvioResolvido, type EtiquetaDeSaida } from "@/lib/etiquetas/montagem";
 import { base64ParaBytes, renderizarEtiqueta } from "@/lib/etiquetas/motor-cliente";
@@ -59,8 +61,14 @@ function imprimirPdf(bytes: Uint8Array) {
   document.body.appendChild(frame);
 }
 
-export default function EtiquetasTab() {
+export default function EtiquetasTab({ inicial, aoAbrirNaDeProduto }: {
+  /** Arquivo aberto por engano na aba Produtos do Full: já entra carregado. */
+  inicial?: TextoZpl[];
+  aoAbrirNaDeProduto: (textos: TextoZpl[]) => void;
+}) {
   const [lido, setLido] = useState<Lido | null>(null);
+  /** Nada do que foi aberto serve aqui: não carrega etiqueta nenhuma, só avisa. */
+  const [barrados, setBarrados] = useState<ReturnType<typeof lerParaAbaEnvio>["barrados"]>([]);
   const [lendo, setLendo] = useState(false);
   const [falhaLeitura, setFalhaLeitura] = useState<string | null>(null);
   const [resolvidos, setResolvidos] = useState<Map<string, EnvioResolvido>>(new Map());
@@ -124,22 +132,25 @@ export default function EtiquetasTab() {
     setResolvidos(new Map());
     setSemSigla([]);
     setFalhaConsulta(null);
-    if (!textos.length) {
-      setLido(null);
-      setFalhaLeitura(ignorados.length ? ignorados.map((i) => `${i.nome}: ${i.motivo}`).join(" · ") : "Nenhuma etiqueta ZPL encontrada.");
-      return;
-    }
-    const lote = lerLote(textos.map((t) => t.texto).join("\n"));
+    const daqui = lerParaAbaEnvio({ textos, ignorados });
+    setBarrados(daqui.barrados);
+    if (daqui.barrados.length) { setLido(null); setFalhaLeitura(null); return; }
+    const lote = lerLote(daqui.textos.map((t) => t.texto).join("\n"));
     if (!lote.etiquetas.length) {
       setLido(null);
       setFalhaLeitura("O arquivo não tem nenhuma etiqueta (^XA … ^XZ).");
       return;
     }
     setFalhaLeitura(null);
-    setLido({ lote, arquivos: textos.map((t) => t.nome), ignorados });
+    setLido({ lote, arquivos: daqui.textos.map((t) => t.nome), ignorados: daqui.ignorados });
     setExcluidas(new Set());
     void consultar(lote);
   }, [consultar]);
+
+  // Uma vez só, com o arquivo que a outra aba entregou.
+  useEffect(() => {
+    if (inicial?.length) carregarTexto(inicial, []);
+  }, [inicial, carregarTexto]);
 
   const abrirArquivos = useCallback(async (lista: FileList | File[] | null) => {
     const arquivos = Array.from(lista ?? []);
@@ -149,6 +160,7 @@ export default function EtiquetasTab() {
       const r = await lerArquivos(arquivos);
       carregarTexto(r.textos, r.ignorados);
     } catch (e) {
+      setBarrados([]);
       setFalhaLeitura(`Não consegui ler o arquivo: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setLendo(false);
@@ -250,6 +262,7 @@ export default function EtiquetasTab() {
   const desenhadas = saida.filter((s) => previas[s.chave]).length;
   const comErro = saida.filter((s) => errosRender[s.chave]).length;
   const tudoPronto = saida.length > 0 && desenhadas === saida.length;
+  const praOutraAba = textosPraOutraAba(barrados);
 
   return (
     <div className="dash">
@@ -272,6 +285,15 @@ export default function EtiquetasTab() {
         ref={inputRef} type="file" multiple hidden accept=".zip,.txt,.zpl,application/zip,text/plain"
         onChange={(e) => void abrirArquivos(e.target.files)}
       />
+
+      {barrados.length > 0 && (
+        <AvisoDeArquivoErrado texto={AVISO_NA_ABA_ENVIO[barrados[0].tipo]} barrados={barrados}>
+          {praOutraAba.length > 0 && (
+            <button type="button" className="btn btn-primary" onClick={() => aoAbrirNaDeProduto(praOutraAba)}>Abrir na aba Produtos do Full</button>
+          )}
+          <button type="button" className={`btn ${praOutraAba.length ? "btn-ghost" : "btn-primary"}`} onClick={() => inputRef.current?.click()}>Abrir outro arquivo</button>
+        </AvisoDeArquivoErrado>
+      )}
 
       {falhaLeitura && <div className="note note-warn" style={{ marginBottom: 12 }}>{falhaLeitura}</div>}
 

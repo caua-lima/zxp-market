@@ -12,9 +12,12 @@ import { strFromU8, unzipSync } from "fflate";
 import { pareceZpl } from "./lote-zpl";
 
 export type TextoZpl = { nome: string; texto: string };
-export type LeituraDeArquivos = { textos: TextoZpl[]; ignorados: { nome: string; motivo: string }[] };
+export type ArquivoIgnorado = { nome: string; motivo: string };
+export type LeituraDeArquivos = { textos: TextoZpl[]; ignorados: ArquivoIgnorado[] };
 
 const MAX_BYTES = 25 * 1024 * 1024;
+/** Baixou em PDF no ML em vez de ZPL: o erro mais comum, com aviso próprio na aba de produto. */
+export const MOTIVO_PDF = "é PDF, não ZPL — baixe as etiquetas em ZPL no ML";
 
 function ehZip(b: Uint8Array): boolean {
   return b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5) && (b[3] === 4 || b[3] === 6);
@@ -28,7 +31,7 @@ export function decodificar(b: Uint8Array): string {
 
 export function lerBytes(nome: string, bytes: Uint8Array): LeituraDeArquivos {
   const textos: TextoZpl[] = [];
-  const ignorados: { nome: string; motivo: string }[] = [];
+  const ignorados: ArquivoIgnorado[] = [];
   if (bytes.length > MAX_BYTES) return { textos, ignorados: [{ nome, motivo: "arquivo grande demais (máx. 25 MB)" }] };
   if (ehZip(bytes)) {
     let itens: Record<string, Uint8Array>;
@@ -49,7 +52,7 @@ export function lerBytes(nome: string, bytes: Uint8Array): LeituraDeArquivos {
   }
   const texto = decodificar(bytes);
   if (pareceZpl(texto)) textos.push({ nome, texto });
-  else ignorados.push({ nome, motivo: /^%PDF/.test(texto) ? "é PDF, não ZPL — baixe as etiquetas em ZPL no ML" : "não é ZPL" });
+  else ignorados.push({ nome, motivo: /^%PDF/.test(texto) ? MOTIVO_PDF : "não é ZPL" });
   return { textos, ignorados };
 }
 

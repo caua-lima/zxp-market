@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lerArquivos, lerBytes } from "@/lib/etiquetas/arquivos";
+import AvisoDeArquivoErrado from "@/components/etiquetas/AvisoDeArquivoErrado";
+import { AVISO_NA_ABA_PRODUTO, lerParaAbaProduto, NOME_DO_CERTO, textosPraOutraAba } from "@/lib/etiquetas/arquivo-errado";
+import { lerArquivos, lerBytes, type LeituraDeArquivos, type TextoZpl } from "@/lib/etiquetas/arquivos";
 import { base64ParaBytes, renderizarEtiqueta } from "@/lib/etiquetas/motor-cliente";
 import { pdfDeTesteDoRolo, pdfDoRoloDeProdutos } from "@/lib/etiquetas/pdf";
 import {
-  ETIQUETA_A_MM, ETIQUETA_L_MM, ROLO_PADRAO, errosDoRolo, lerEtiquetasDeProduto, linhasDoRolo,
-  pareceEtiquetaDeEnvio, posicoesDasColunas, resumoPorProduto, type EtiquetaDeProduto, type Rolo,
+  ETIQUETA_A_MM, ETIQUETA_L_MM, ROLO_PADRAO, errosDoRolo, linhasDoRolo, posicoesDasColunas, resumoPorProduto, type Rolo,
 } from "@/lib/etiquetas/produto-full";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
 
@@ -50,10 +51,13 @@ function imprimir(bytes: Uint8Array) {
   setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 10 * 60_000);
 }
 
-export default function EtiquetasProdutoFull() {
-  const [etiquetas, setEtiquetas] = useState<EtiquetaDeProduto[]>([]);
-  const [arquivos, setArquivos] = useState<string[]>([]);
-  const [avisos, setAvisos] = useState<string[]>([]);
+export default function EtiquetasProdutoFull({ inicial, aoAbrirNaDeEnvio }: {
+  /** Arquivo aberto por engano na aba Agências: já entra carregado. */
+  inicial?: TextoZpl[];
+  aoAbrirNaDeEnvio: (textos: TextoZpl[]) => void;
+}) {
+  const [{ etiquetas, arquivos, avisos, barrados }, setLeitura] = useState(() => lerParaAbaProduto({ textos: inicial ?? [], ignorados: [] }));
+  const avisar = (aviso: string) => setLeitura((l) => ({ ...l, avisos: [aviso], barrados: [] }));
   const [lendo, setLendo] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [rolo, setRolo] = useState<Rolo>(() => (typeof window === "undefined" ? ROLO_PADRAO : lerRoloSalvo()));
@@ -70,18 +74,8 @@ export default function EtiquetasProdutoFull() {
     return n;
   });
 
-  const carregar = useCallback((textos: { nome: string; texto: string }[], ignorados: string[]) => {
-    const todas: EtiquetaDeProduto[] = [];
-    const av = [...ignorados];
-    for (const t of textos) {
-      if (pareceEtiquetaDeEnvio(t.texto)) { av.push(`${t.nome}: parece etiqueta de ENVIO (tem QR code) — use a aba "Agências / envio".`); continue; }
-      const r = lerEtiquetasDeProduto(t.texto);
-      av.push(...r.avisos.map((a) => `${t.nome}: ${a}`));
-      for (const e of r.etiquetas) todas.push({ ...e, ordem: todas.length });
-    }
-    setEtiquetas(todas);
-    setArquivos(textos.map((t) => t.nome));
-    setAvisos(av);
+  const carregar = useCallback((lidos: LeituraDeArquivos) => {
+    setLeitura(lerParaAbaProduto(lidos));
     setFora(new Set());
     setErroRender(null);
   }, []);
@@ -90,10 +84,9 @@ export default function EtiquetasProdutoFull() {
     if (!files || !files.length) return;
     setLendo(true);
     try {
-      const r = await lerArquivos([...files]);
-      carregar(r.textos, r.ignorados.map((i) => `${i.nome}: ${i.motivo}`));
+      carregar(await lerArquivos([...files]));
     } catch (e) {
-      setAvisos([`Não consegui ler o arquivo: ${e instanceof Error ? e.message : String(e)}`]);
+      avisar(`Não consegui ler o arquivo: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setLendo(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -103,10 +96,9 @@ export default function EtiquetasProdutoFull() {
   const colar = async () => {
     try {
       const texto = await navigator.clipboard.readText();
-      const r = lerBytes("texto colado", new TextEncoder().encode(texto));
-      carregar(r.textos, r.ignorados.map((i) => `${i.nome}: ${i.motivo}`));
+      carregar(lerBytes("texto colado", new TextEncoder().encode(texto)));
     } catch {
-      setAvisos(["Não consegui ler a área de transferência — abra o arquivo."]);
+      avisar("Não consegui ler a área de transferência — abra o arquivo.");
     }
   };
 
@@ -169,8 +161,18 @@ export default function EtiquetasProdutoFull() {
   const ESCALA = 5; // px por mm
   const previas = resumo.map((r) => ({ r, zpl: etiquetas.find((e) => chaveDe(e) === chaveDe(r))!.zpl }));
 
+  const praOutraAba = textosPraOutraAba(barrados);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {barrados.length > 0 && (
+        <AvisoDeArquivoErrado texto={AVISO_NA_ABA_PRODUTO[barrados[0].tipo]} barrados={barrados}>
+          <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>Abrir outro arquivo</button>
+          {praOutraAba.length > 0 && (
+            <button type="button" className="btn btn-ghost" onClick={() => aoAbrirNaDeEnvio(praOutraAba)}>É este mesmo: abrir na aba Agências / envio</button>
+          )}
+        </AvisoDeArquivoErrado>
+      )}
       <input ref={inputRef} type="file" multiple hidden accept=".zip,.txt,.zpl,application/zip,text/plain" onChange={(e) => void abrir(e.target.files)} />
 
       <div
@@ -183,7 +185,7 @@ export default function EtiquetasProdutoFull() {
         className="panel" style={{ textAlign: "center", cursor: "pointer", padding: etiquetas.length ? 16 : 36, borderStyle: "dashed", borderColor: arrastando ? "var(--accent)" : undefined }}
       >
         <b>{lendo ? "Lendo…" : etiquetas.length ? "Abrir outro arquivo" : "Solte aqui o arquivo das etiquetas de PRODUTO do Full"}</b>
-        <div style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 4 }}>ou clique pra escolher · .txt, .zpl ou .zip que o ML baixa (Envio-…-Etiquetas-de-produtos)</div>
+        <div style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 4 }}>ou clique pra escolher · o nome tem <b>{NOME_DO_CERTO}</b> (.txt, .zpl ou .zip)</div>
       </div>
       <button type="button" className="btn btn-ghost btn-xs" style={{ alignSelf: "flex-start" }} onClick={() => void colar()}>Colar o ZPL copiado</button>
 

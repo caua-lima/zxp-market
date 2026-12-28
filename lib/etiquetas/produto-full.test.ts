@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodificarFH, errosDoRolo, lerEtiquetasDeProduto, linhasDoRolo, pareceEtiquetaDeEnvio, posicoesDasColunas, resumoPorProduto, ROLO_PADRAO } from "./produto-full";
+import { decodificarFH, errosDoRolo, lerEtiquetasDeProduto, linhasDoRolo, posicoesDasColunas, resumoPorProduto, ROLO_PADRAO } from "./produto-full";
 
 // Mesma forma do arquivo real do ML (Envio-82975143), com dados de exemplo.
 const coluna = (dx: number, codigo: string, sku: string, nome: string) => `^LH0,0
@@ -47,8 +47,6 @@ describe("etiquetas de produto do Full", () => {
   it("arquivo sem código de barras ou que não é ZPL avisa", () => {
     expect(lerEtiquetasDeProduto("texto solto").avisos[0]).toBe("Isto não parece ZPL.");
     expect(lerEtiquetasDeProduto("^XA^FO10,10^FDoi^FS^XZ").etiquetas).toHaveLength(0);
-    expect(pareceEtiquetaDeEnvio("^XA^BQN,2,5^FDx^FS^XZ")).toBe(true);
-    expect(pareceEtiquetaDeEnvio(linha(A, A))).toBe(false);
   });
 });
 

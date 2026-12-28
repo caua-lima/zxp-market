@@ -105,14 +105,6 @@ export function lerEtiquetasDeProduto(texto: string): LeituraDeProduto {
   return { etiquetas, avisos };
 }
 
-/**
- * Arquivo de etiquetas de ENVIO (a grande, 100×150) tem QR code e vai na outra
- * aba. A de produto não tem QR — é como separo as duas.
- */
-export function pareceEtiquetaDeEnvio(texto: string): boolean {
-  return /\^BQ/.test(texto);
-}
-
 export type ResumoDoProduto = { sku: string; codigo: string; nome: string; quantidade: number };
 
 export function resumoPorProduto(etiquetas: readonly EtiquetaDeProduto[]): ResumoDoProduto[] {
