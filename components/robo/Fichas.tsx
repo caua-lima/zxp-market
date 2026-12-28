@@ -10,15 +10,16 @@ import s from "./robo.module.css";
 /** O "R$" não fica sozinho no fim da linha. */
 export const junto = (t: string) => t.replace(/R\$ /g, "R$\u00a0");
 
-/** A resposta sobre uma campanha, promoção ou produto: a ordem em destaque, o motivo com os números e a regra que decidiu. */
-export function Ficha({ d, acoes }: { d: FichaDoRobo; acoes?: ReactNode }) {
+/** A resposta sobre uma campanha, promoção ou produto: a ordem em destaque, o motivo com os números e a regra que decidiu. `naLista`: o histórico fica a um toque, para caberem mais fichas na tela. */
+export function Ficha({ d, acoes, naLista }: { d: FichaDoRobo; acoes?: ReactNode; naLista?: boolean }) {
+  const historico = d.historico?.map((x) => <span key={x}>{junto(x)}</span>);
   return (
     <div className={s.ficha} data-grupo={d.grupo}>
       <span className={s.nome}>{d.nome}</span>
       <span className={s.ordem}>{junto(d.titulo)}</span>
       <span className={s.porque}>{junto(d.porque)}</span>
       {d.avisos.map((a) => <span key={a} className={s.aviso}>{junto(a)}</span>)}
-      {d.historico?.length ? <div className={s.historico}><b>O que o histórico mostra</b>{d.historico.map((x) => <span key={x}>{junto(x)}</span>)}</div> : null}
+      {historico?.length ? naLista ? <details className={s.contas}><summary>O que o histórico mostra</summary><div className={s.historico}>{historico}</div></details> : <div className={s.historico}><b>O que o histórico mostra</b>{historico}</div> : null}
       {d.regra && <span className={s.regra}>Regra: {d.regra}</span>}
       {acoes && <div className={s.acoes}>{acoes}</div>}
     </div>
@@ -36,7 +37,7 @@ export function ListaDeFichas<F extends FichaDoRobo>({ fichas, abertos, titulos 
       {ORDEM.map((g) => ({ g, delas: fichas.filter((f) => f.grupo === g) })).filter((x) => x.delas.length > 0).map(({ g, delas }) => (
         <details key={g} className={s.grupo} open={abertos.includes(g)}>
           <summary><span>{titulos[g]} ({delas.length})</span></summary>
-          <div className={s.dentro}>{delas.map((d) => <Ficha key={d.id} d={d} acoes={acoesDe?.(d)} />)}</div>
+          <div className={s.dentro}>{delas.map((d) => <Ficha key={d.id} d={d} acoes={acoesDe?.(d)} naLista />)}</div>
         </details>
       ))}
     </div>
