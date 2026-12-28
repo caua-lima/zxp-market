@@ -1,6 +1,6 @@
 import "server-only";
 import { getMlAccessToken } from "@/app/api/ml/token";
-import { montarCampanhas, diaAVenda, type AnuncioDoRobo, type AnuncioParado, type EnvioACaminho, type ItemDoAds, type ProdutoDoRobo, type ResumoDaCampanha, type VendasDoMes } from "@/lib/domain/robo/montar-ads";
+import { montarCampanhas, montarEstoques, diaAVenda, type AnuncioDoRobo, type AnuncioParado, type EnvioACaminho, type EstoqueNoCanal, type ItemDoAds, type ProdutoDoRobo, type ResumoDaCampanha, type VendasDoMes } from "@/lib/domain/robo/montar-ads";
 import { diasEntre, REGRAS_ADS, type CampanhaDoRobo, type RegrasAds } from "@/lib/domain/robo/regras-ads";
 import { diaDaColeta, situacaoDoEnvio, type EnvioFullML } from "@/lib/domain/envios-full-ml";
 import { somarDias } from "@/lib/domain/periodos";
@@ -33,6 +33,8 @@ export type AdsDoRobo = {
   faltaOntem: boolean;
   regras: RegrasAds;
   campanhas: CampanhaDoRobo[];
+  /** A loja inteira, produto por produto e canal por canal, com ou sem campanha. */
+  estoques: EstoqueNoCanal[];
 };
 export type LeituraDoAds = { ok: true; ads: AdsDoRobo } | { ok: false; texto: string };
 
@@ -43,17 +45,18 @@ const cache = new Map<string, AdsDoRobo>();
 async function estoqueAoVivo(token: string, mlbs: readonly string[]): Promise<{ anuncios: Record<string, AnuncioDoRobo>; naoLidos: string[] }> {
   const anuncios: Record<string, AnuncioDoRobo> = {}, naoLidos: string[] = [];
   const ler = async (ids: string[]) => {
-    const r = await fetchML(urlDeItens(ids, "id,available_quantity,status,shipping,inventory_id,item_relations,date_created"), { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store" }).catch(() => null);
+    const r = await fetchML(urlDeItens(ids, "id,available_quantity,status,price,original_price,shipping,inventory_id,item_relations,date_created"), { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store" }).catch(() => null);
     return r?.ok ? ((await r.json().catch(() => null)) as LinhaDoLote[] | null) : null;
   };
   const guardar = (linhas: LinhaDoLote[]) => {
     for (const linha of linhas) {
       const b = anuncioDaLinha(linha);
       if (!b) continue;
-      const id = String(b.id).toUpperCase(), rel = Array.isArray(b.item_relations) ? (b.item_relations as { id?: string }[]).map((r) => String(r?.id ?? "").toUpperCase()).filter(Boolean) : [];
+      const preco = Number(b.price ?? 0), id = String(b.id).toUpperCase(), rel = Array.isArray(b.item_relations) ? (b.item_relations as { id?: string }[]).map((r) => String(r?.id ?? "").toUpperCase()).filter(Boolean) : [];
       anuncios[id] = {
         available: Number(b.available_quantity ?? 0), logistic: String((b.shipping as Record<string, unknown> | undefined)?.logistic_type ?? ""), status: String(b.status ?? ""),
         inventoryId: String(b.inventory_id ?? ""), ...(rel.length ? { poolProprio: [id, ...rel].sort().join("+") } : {}), criadoEm: Date.parse(String(b.date_created ?? "")) || 0,
+        ...(preco > 0 ? { preco, cheio: Math.max(Number(b.original_price ?? 0) || 0, preco) } : {}),
       };
     }
   };
@@ -117,14 +120,13 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
   });
 
   const faltaOntem = ads.consolidacao?.pendente === true;
+  const daLoja = {
+    hoje, produtos, anuncios: estoque?.anuncios ?? null, naoLidos: estoque?.naoLidos ?? [], envios,
+    vendas: previsao && !previsao.error && previsao.vendas ? { dias: previsao.dias ?? 30, porProduto: previsao.vendas, porMlb: previsao.vendasPorMlb ?? {}, financeiro: previsao.financeiro ?? {} } : null,
+  };
   const pronta: AdsDoRobo = {
-    hoje, de, ate: hoje, hora: horaDeSaoPaulo(agora), lidoEm: agora, faltaOntem, regras,
-    campanhas: montarCampanhas({
-      hoje, itens: ads.items ?? [], parados: ads.semGasto ?? [], campanhas: ads.campanhasResumo, faltaOntem, historico: historico.docs.map((d) => d.data() as AdsAlteracao),
-      produtos, anuncios: estoque?.anuncios ?? null, naoLidos: estoque?.naoLidos ?? [],
-      vendas: previsao && !previsao.error && previsao.vendas ? { dias: previsao.dias ?? 30, porProduto: previsao.vendas, porMlb: previsao.vendasPorMlb ?? {}, financeiro: previsao.financeiro ?? {} } : null,
-      envios,
-    }),
+    hoje, de, ate: hoje, hora: horaDeSaoPaulo(agora), lidoEm: agora, faltaOntem, regras, estoques: montarEstoques(daLoja),
+    campanhas: montarCampanhas({ ...daLoja, itens: ads.items ?? [], parados: ads.semGasto ?? [], campanhas: ads.campanhasResumo, faltaOntem, historico: historico.docs.map((d) => d.data() as AdsAlteracao) }),
   };
   cache.set(chave, pronta);
   for (const [k, v] of cache) if (agora - v.lidoEm > TTL) cache.delete(k);

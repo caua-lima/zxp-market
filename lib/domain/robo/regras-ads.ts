@@ -79,10 +79,13 @@ export type EstoqueDaCampanha = {
   /** O que já está a caminho desse canal. */
   chegando: { dia: string; unidades: number } | null;
   /** Campanha com mais de um produto: o que está mais perto de acabar. */
-  curto?: { nome: string; unidades: number; dias: number | null };
+  curto?: { nome: string; unidades: number; dias: number | null; /** Acaba antes de chegar mais, e está em promoção. */ tirar?: EmPromocao };
   /** Campanha do Full: unidades em casa, que dá para mandar para lá. */
   emCasa?: number;
 };
+
+/** O preço de hoje, menor que o cheio. `anuncios`: quantos anúncios do produto estão assim no canal. */
+export type EmPromocao = { preco: number; cheio: number; anuncios: number; /** Campanha com mais de um produto: o preço é o de um só, e não serve de exemplo. */ varios?: true };
 
 /** Um pedido do dono para uma campanha só. Enquanto vale, ninguém mexe nela. */
 export type Recado = { texto: string; /** Último dia em que vale. null = até ele tirar. */ ate: string | null };
@@ -123,6 +126,10 @@ export type CampanhaDoRobo = {
   diasDoProduto: number | null;
   /** null = não consegui ler. */
   estoque: EstoqueDaCampanha | null;
+  /** null = o produto está no preço cheio. Sem o campo = não deu para saber. */
+  promocao?: EmPromocao | null;
+  /** O dono está vendendo barato de propósito, e por quê: não se tira da promoção. */
+  queima?: string;
   recado?: Recado | null;
   /** O que o dono já respondeu sobre ela, sem mudar a decisão. */
   notas?: string[];
@@ -163,7 +170,7 @@ export const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}
 export const unidades = (n: number) => (n === 1 ? "1 unidade" : `${n} unidades`);
 const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 /** Quanto o estoque dura, sem nunca dizer "0 dias". */
-const duracao = (n: number) => (n < 1 ? "menos de 1 dia" : dias(Math.floor(n)));
+export const duracao = (n: number) => (n < 1 ? "menos de 1 dia" : dias(Math.floor(n)));
 const falta = (n: number) => (n === 1 ? "Falta 1 dia" : `Faltam ${n} dias`);
 
 /** A margem como a tela mostra (uma casa): a regra não pode discordar do número que a pessoa lê. */
@@ -209,6 +216,11 @@ export function acabandoSemReposicao(e: EstoqueDaCampanha, canal: CampanhaDoRobo
   return `O estoque ${canal === "full" ? "do Full" : "das agências"} dá para ${duracao(e.dias)} (${e.unidades} un) e ${e.chegando ? `a reposição só chega em ${diaCurto(e.chegando.dia)}` : "não vi nada a caminho"}.`;
 }
 
+/** "Hoje está a R$ 19,90 na promoção, e o preço cheio é R$ 29,90." */
+export const falaDaPromocao = (p: EmPromocao) => (p.varios ? `Tem ${p.anuncios === 1 ? "1 anúncio dela" : `${p.anuncios} anúncios dela`} em promoção.` : `Hoje está a ${fmtBRL(p.preco)} na promoção, e o preço cheio é ${fmtBRL(p.cheio)}.${p.anuncios > 1 ? ` São ${p.anuncios} anúncios dele em promoção: tire todos.` : ""}`);
+/** Por que o preço cheio, quando o estoque não chega até a reposição. */
+export const falaDoCheio = (e: EstoqueDaCampanha) => `No preço cheio, se vender, a margem é bem maior. Se não vender, o estoque dura ${e.chegando ? "até chegar mais" : "mais tempo"}.`;
+
 export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS): DecisaoAds {
   const avisos: string[] = [...(c.notas ?? [])];
   const saida = (d: Omit<DecisaoAds, "id" | "nome" | "avisos" | "de" | "para" | "olharDeNovo"> & Partial<Pick<DecisaoAds, "de" | "para" | "olharDeNovo">>): DecisaoAds =>
@@ -236,7 +248,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   if (c.status === "pausada") {
     return saida({
       acao: "falar", grupo: "conferir", titulo: "Está pausada",
-      porque: "Campanha pausada não gasta e não vende pelo Ads. O robô não sabe por que ela foi pausada.",
+      porque: `Campanha pausada não gasta e não vende pelo Ads. O robô não sabe por que ela foi pausada.${c.estoque && c.estoque.unidades > 0 ? ` Se foi por falta de estoque, agora tem ${c.estoque.unidades} un ${c.canal === "full" ? "no Full" : "nas agências"}.` : ""}`,
       regra: "Só ative de novo depois de falar com o Cauã.",
     });
   }
@@ -260,15 +272,18 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   const acabando = e && acabandoSemReposicao(e, c.canal, m.hoje, r);
   if (e && acabando) {
     if (c.canal === "full" && !e.chegando && e.emCasa) avisos.push(`Tem ${e.emCasa} un em casa para mandar ao Full. Avise o Cauã.`);
+    const p = c.queima ? undefined : c.promocao;
+    if (c.queima) avisos.push(`Este produto está em ${c.queima}, por decisão do Cauã: deixe a promoção como está.`);
     return saida({
-      acao: "pausar", grupo: "mexer", titulo: "Pause esta campanha", porque: `${acabando} Vendendo pelo Ads, ele acaba antes.`,
-      regra: `Só se pausa por estoque: menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Se você sabe de uma compra que chega a tempo, não pause.`,
+      acao: "pausar", grupo: "mexer", titulo: p ? "Tire da promoção e pause esta campanha" : "Pause esta campanha",
+      porque: p ? `${acabando} ${falaDaPromocao(p)} ${falaDoCheio(e)}` : `${acabando} Vendendo pelo Ads, ele acaba antes.${p === null ? " O preço já está cheio: deixe assim." : ""}`,
+      regra: `${p ? "Estoque acabando: sai da promoção, fica no preço cheio e a campanha para" : "Só se pausa por estoque"}. Acabando é ter menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Se você sabe de uma compra que chega a tempo, não ${p ? "mexa" : "pause"}.`,
     });
   }
   if (e?.chegando && e.dias != null && e.dias < r.estoqueParaPausar) avisos.push(`O estoque dá para ${duracao(e.dias)}, mas chegam ${e.chegando.unidades} un em ${diaCurto(e.chegando.dia)}.`);
 
   if (e?.curto && (e.curto.unidades <= 0 || (e.curto.dias != null && e.curto.dias < r.estoqueParaPausar))) {
-    avisos.push(`${e.curto.nome} ${e.curto.unidades <= 0 ? "está sem estoque" : `só tem estoque para ${duracao(e.curto.dias!)}`}, e os outros produtos desta campanha não. Não pause a campanha inteira por ele: fale com o Cauã.`);
+    avisos.push(`${e.curto.nome} ${e.curto.unidades <= 0 ? "está sem estoque" : `só tem estoque para ${duracao(e.curto.dias!)}`}, e os outros produtos desta campanha não. Não pause a campanha inteira por ele: ${e.curto.tirar ? `tire só ele da promoção (hoje a ${fmtBRL(e.curto.tirar.preco)}), deixe no preço cheio (${fmtBRL(e.curto.tirar.cheio)}) e avise o Cauã` : "fale com o Cauã"}.`);
   }
 
   if (c.semCusto) {

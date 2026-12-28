@@ -51,6 +51,14 @@ describe("o histórico na ficha da campanha", () => {
     expect(ficha({ ...c, mudouRoas: { dia: "2030-03-08", de: 16, para: 15 } }, h({ ritmo })).linhas).toEqual([]);
     expect(ficha(c).linhas).toEqual([]);
   });
+  it("estoque acabando em promoção: quanto o preço cheio já rendeu, sem mandar avisar ninguém", () => {
+    const cheio = { campanha: "c1", nome: "Chá - Full", de: "2030-02-01", ate: "2030-02-02", preco: 30, precoAntes: 20, unidades: 2, porUnidade: 9, porUnidadeAntes: 3, clique: null } as unknown as ResumoDoHistorico["cheios"][number], cheios = [cheio, cheio, cheio, cheio];
+    const c = camp({ estoque: { unidades: 5, dias: 1, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } });
+    const { acao, linhas } = ficha(c, h({ cheios }));
+    expect([acao, linhas.map((x) => x.replace(/\u00a0/g, " "))]).toEqual(["pausar", ["Em 4 vezes que o preço voltou ao cheio por poucos dias, cada unidade deixou R$ 9,00 no lugar de R$ 3,00."]]);
+    expect(ficha({ ...c, promocao: null }, h({ cheios })).linhas).toEqual([]);
+    expect(ficha(c).linhas).toEqual([]);
+  });
   it("sem a margem do produto, não inventa quanto vai dar", () => {
     expect(ficha(camp(), h({ entrega: null })).linhas).toEqual(["Com margem de 0% a 6%, subir o ROAS deu certo em 4 de 10 vezes."]);
     expect(ficha(camp({ id: "nova" }), h({ subir: [] })).linhas).toEqual([]);

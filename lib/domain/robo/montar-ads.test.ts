@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decidir, momentoDe, noRadar } from "./regras-ads";
-import { diaAVenda, lucroMedioPorVenda, montarCampanhas, type AnuncioDoRobo, type DadosDoAds, type ItemDoAds, type ProdutoDoRobo } from "./montar-ads";
+import { diaAVenda, lucroMedioPorVenda, montarCampanhas, montarEstoques, type AnuncioDoRobo, type DadosDoAds, type ItemDoAds, type ProdutoDoRobo } from "./montar-ads";
 
 /** Loja inventada: caneca (Full e agências) e prato (agências). */
 const HOJE = "2026-03-20";
@@ -78,6 +78,51 @@ describe("estoque do canal da campanha", () => {
     expect(d.acao).not.toBe("pausar");
     expect(d.avisos.join(" ")).toContain("Caneca só tem estoque para 3 dias");
     expect(decidir(dupla(2), momentoDe(HOJE, 12)).acao).toBe("pausar");
+  });
+});
+
+describe("em promoção ou no preço cheio", () => {
+  const em = (a: AnuncioDoRobo, preco: number, cheio = preco): AnuncioDoRobo => ({ ...a, preco, cheio });
+  const full = (preco: number, cheio?: number) => em(an(4, "fulfillment"), preco, cheio), casa = an(90, "xd_drop_off");
+  const promocao = (anuncios: Record<string, AnuncioDoRobo>, x: Partial<DadosDoAds> = {}) => montarCampanhas(dados({ anuncios, ...x }))[0].promocao;
+  it("olha todos os anúncios do produto naquele canal", () => {
+    expect(promocao({ MLB1: full(20, 30), MLB2: em(casa, 25), MLB3: casa })).toEqual({ preco: 20, cheio: 30, anuncios: 1 });
+    // Só o das agências está em promoção: a campanha é do Full.
+    expect(promocao({ MLB1: full(30), MLB2: em(casa, 20, 30), MLB3: casa })).toBeNull();
+    const dois = { produtos: [produto({ id: "canecaFull", name: "Caneca", grupo: "Caneca", mlbs: ["MLB1", "MLB9"], canal: "full" }), ...PRODUTOS.slice(1)] };
+    expect(promocao({ MLB1: full(30), MLB9: full(22, 30), MLB2: casa, MLB3: casa }, dois)).toEqual({ preco: 22, cheio: 30, anuncios: 1 });
+  });
+  it("sem o preço lido, ou com o anúncio fora do ar, não afirma", () => {
+    expect(promocao({ MLB1: an(4, "fulfillment"), MLB2: casa, MLB3: casa })).toBeUndefined();
+    expect(promocao({ MLB1: { ...full(20, 30), status: "paused" }, MLB2: casa, MLB3: casa })).toBeUndefined();
+  });
+  it("o que o dono está queimando vem marcado", () => {
+    const acai = [produto({ id: "acai", name: "Açaí Agências", mlbs: ["MLB3"], canal: "agencias" })];
+    const x = dados({ hoje: "2026-11-20", produtos: acai, itens: [item({ itemId: "MLB3", campaignId: "10" })], anuncios: { MLB3: em(an(2, "xd_drop_off"), 10, 20) }, vendas: { dias: 30, porProduto: { acai: 90 }, porMlb: { MLB3: 90 }, financeiro: {} } });
+    expect(montarCampanhas(x)[0]).toMatchObject({ queima: expect.stringContaining("queima"), promocao: { preco: 10 } });
+  });
+  it("a loja inteira, com ou sem campanha, canal por canal", () => {
+    const e = montarEstoques(dados({ anuncios: { MLB1: full(20, 30), MLB2: em(casa, 25), MLB3: { ...casa, status: "paused" } }, naoLidos: [] }));
+    expect(e).toEqual([
+      { produto: "Caneca", canal: "full", estoque: { unidades: 4, dias: 2, chegando: null, emCasa: 90 }, promocao: { preco: 20, cheio: 30, anuncios: 1 } },
+      { produto: "Caneca", canal: "agencias", estoque: { unidades: 90, dias: 30, chegando: null }, promocao: null },
+    ]);
+    // O que o ML não respondeu entra sem estoque, e não com zero.
+    expect(montarEstoques(dados({ anuncios: { MLB1: full(20, 30) }, naoLidos: ["MLB2"] }))[0]).toMatchObject({ produto: "Caneca", estoque: null });
+  });
+  it("campanha de vários produtos conta os anúncios em promoção, sem dar o preço de um só", () => {
+    const c = montarCampanhas(dados({
+      itens: [item({ itemId: "MLB2", campaignId: "11" }), item({ itemId: "MLB3", campaignId: "11" })], campanhas: [{ id: "11", name: "Louças - Agências", status: "active", roasTarget: 15 }],
+      anuncios: { MLB1: an(60, "fulfillment"), MLB2: em(an(9, "xd_drop_off"), 20, 30), MLB3: em(an(2, "xd_drop_off"), 40) },
+    }))[0];
+    expect(c.promocao).toEqual({ preco: 20, cheio: 30, anuncios: 1, varios: true });
+    expect(decidir(c, momentoDe(HOJE, 12))).toMatchObject({ titulo: "Tire da promoção e pause esta campanha", porque: expect.stringContaining("Tem 1 anúncio dela em promoção.") });
+    // Com o outro folgado, só o curto sai da promoção.
+    const solta = montarCampanhas(dados({
+      itens: [item({ itemId: "MLB2", campaignId: "11" }), item({ itemId: "MLB3", campaignId: "11" })], campanhas: [{ id: "11", name: "Louças - Agências", status: "active", roasTarget: 15 }],
+      anuncios: { MLB1: an(60, "fulfillment"), MLB2: em(an(9, "xd_drop_off"), 20, 30), MLB3: em(an(30, "xd_drop_off"), 40) },
+    }))[0];
+    expect(solta.estoque?.curto).toEqual({ nome: "Caneca", unidades: 9, dias: 3, tirar: { preco: 20, cheio: 30, anuncios: 1 } });
   });
 });
 

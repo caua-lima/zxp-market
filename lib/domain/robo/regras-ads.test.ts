@@ -162,6 +162,27 @@ describe("pausar só por estoque acabando", () => {
     expect(decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-25", unidades: 80 } } }), agora)).toMatchObject({ acao: "pausar" });
   });
 
+  it("em promoção: sai dela e fica no preço cheio, além de pausar", () => {
+    const curto = { unidades: 5, dias: 1.2, chegando: { dia: "2026-03-28", unidades: 50 } }, dizer = (x: Parameters<typeof c>[0]) => { const d = decidir(c({ estoque: curto, ...x }), agora); return { ...d, porque: d.porque.replace(/\u00a0/g, " ") }; };
+    const d = dizer({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 1 } });
+    expect(d).toMatchObject({ acao: "pausar", grupo: "mexer", titulo: "Tire da promoção e pause esta campanha" });
+    expect(d.porque).toBe("O estoque do Full dá para 1 dia (5 un) e a reposição só chega em 28/03. Hoje está a R$ 19,90 na promoção, e o preço cheio é R$ 29,90. No preço cheio, se vender, a margem é bem maior. Se não vender, o estoque dura até chegar mais.");
+    expect(dizer({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 2 } }).porque).toContain("São 2 anúncios dele em promoção: tire todos.");
+    // Já no preço cheio: só pausa. Sem saber o preço, não afirma nada.
+    expect(dizer({ promocao: null })).toMatchObject({ titulo: "Pause esta campanha", porque: expect.stringMatching(/O preço já está cheio: deixe assim\.$/) });
+    expect(dizer({})).toMatchObject({ titulo: "Pause esta campanha", porque: expect.stringMatching(/ele acaba antes\.$/) });
+    // Queima do dono: a promoção fica.
+    expect(dizer({ promocao: { preco: 9, cheio: 20, anuncios: 1 }, queima: "queima de estoque" })).toMatchObject({ titulo: "Pause esta campanha", avisos: ["Este produto está em queima de estoque, por decisão do Cauã: deixe a promoção como está."] });
+    // Com estoque, promoção não é assunto daqui.
+    expect(decidir(c({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 1 } }), agora).titulo).not.toContain("promoção");
+  });
+
+  it("um produto curto numa campanha de vários: tira só ele da promoção", () => {
+    const aviso = (tirar?: { preco: number; cheio: number; anuncios: number }) => decidir(c({ estoque: { unidades: 90, dias: 40, chegando: null, curto: { nome: "Caneca", unidades: 3, dias: 1, ...(tirar ? { tirar } : {}) } } }), agora).avisos.join(" ").replace(/\u00a0/g, " ");
+    expect(aviso()).toMatch(/fale com o Cauã\.$/);
+    expect(aviso({ preco: 20, cheio: 30, anuncios: 1 })).toMatch(/tire só ele da promoção \(hoje a R\$ 20,00\), deixe no preço cheio \(R\$ 30,00\) e avise o Cauã\.$/);
+  });
+
   it("resultado ruim nunca pausa", () => {
     for (const margemDireta of [-500, -60, -1]) expect(decidir(c({ margemDireta }), agora).acao).toBe("subir_roas");
   });

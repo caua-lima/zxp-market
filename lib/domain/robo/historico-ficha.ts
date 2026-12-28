@@ -6,7 +6,7 @@
  * No máximo três linhas, da que mais importa para a que menos importa. Puro.
  */
 import { faixaDe, type ResumoDoHistorico } from "./historico";
-import { contaDoRoas, falaDaFaixa, falaDoMotivo, tomDaFaixa } from "./historico-falas";
+import { contaDoRoas, falaDaFaixa, falaDoMotivo, falaDosCheios, resumoDosCheios, tomDaFaixa } from "./historico-falas";
 import { placarDe, POUCA_VENDA, subidas } from "./historico-respostas";
 import { diaCurto, pctBR, REGRAS_ADS, roasBR, unidades, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type RegrasAds } from "./regras-ads";
 
@@ -47,12 +47,16 @@ export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: Campanh
         const p = placarDe(subidas(h, "verba", d.acao === "subir_verba" ? "cima" : "baixo"));
         return [p.medidas >= CASOS && `${d.acao === "subir_verba" ? "Aumentar" : "Cortar"} a verba deu certo em ${p.certo} de ${p.medidas} vezes.`, porque];
       }
+      case "pausar": {
+        const cheios = c.queima || !c.promocao ? null : resumoDosCheios(h);
+        return [cheios && cheios.vezes >= CASOS && cheios.porUnidade > cheios.porUnidadeAntes && falaDosCheios(cheios)];
+      }
       case "falar": return [porque];
       default: return [];
     }
   };
-  const ditas = linhas().filter((x): x is string => Boolean(x)).slice(0, LINHAS), doDono = ditas.findLastIndex((x) => /preço|custo/i.test(x));
-  // Preço e custo não são de quem toca o Ads: uma vez só, na última linha que fala deles.
+  const ditas = linhas().filter((x): x is string => Boolean(x)).slice(0, LINHAS), doDono = d.acao === "pausar" ? -1 : ditas.findLastIndex((x) => /preço|custo/i.test(x));
+  // Preço e custo não são de quem toca o Ads: uma vez só, na última linha que fala deles. Voltar ao preço cheio, a regra já manda.
   return ditas.map((x, i) => (i === doDono ? `${x} Avise o Cauã.` : x));
 }
 

@@ -6,12 +6,13 @@
  * estoque zerado, e um zero aqui mandaria pausar campanha boa.
  */
 import { agregarPorCampanha, type ItemParaCampanha, type MetricasReais } from "../ads-campaigns";
+import { recorteDoProduto } from "../margem-sem-produtos";
 import { nomeDoGrupo, resumirGrupo, type AnuncioConsulta, type ProdutoConsulta } from "../estoque-consulta";
 import { canalDaLogistica, type Canal } from "../grupo-produto";
 import { hojeNaOperacao, somarDias } from "../periodos";
 import type { AdsAlteracao } from "../types";
 import { ultimasMexidas } from "./mexidas";
-import { diasEntre, type CampanhaDoRobo, type EstoqueDaCampanha } from "./regras-ads";
+import { acabandoSemReposicao, diasEntre, type CampanhaDoRobo, type EmPromocao, type EstoqueDaCampanha } from "./regras-ads";
 
 export type ItemDoAds = ItemParaCampanha & {
   itemId: string;
@@ -26,7 +27,10 @@ export type ResumoDaCampanha = {
   dailyBudget?: number; roasTarget?: number; anunciosCadastrados?: number;
   real?: MetricasReais | null;
 };
-export type AnuncioDoRobo = AnuncioConsulta & { criadoEm?: number };
+/** `cheio`: o preço sem promoção. Igual ao `preco` quando não está em nenhuma. */
+export type AnuncioDoRobo = AnuncioConsulta & { criadoEm?: number; preco?: number; cheio?: number };
+/** Um produto num canal, com ou sem campanha: serve para saber o que está acabando e o que está em promoção. */
+export type EstoqueNoCanal = { produto: string; canal: Canal; /** null = não consegui ler. */ estoque: EstoqueDaCampanha | null; promocao?: EmPromocao | null; queima?: string };
 export type ProdutoDoRobo = ProdutoConsulta & { custo: number; impostoPct: number };
 export type VendasDoMes = {
   dias: number;
@@ -67,6 +71,49 @@ export function lucroMedioPorVenda(p: ProdutoDoRobo | undefined, v: VendasDoMes 
   return ticket - (f.taxaML + f.frete) / f.unidades - p.custo - ticket * (p.impostoPct / 100);
 }
 
+type DadosDoEstoque = Pick<DadosDoAds, "hoje" | "produtos" | "anuncios" | "naoLidos" | "vendas" | "envios">;
+
+/** O estoque, o preço e a idade de cada produto num canal, a partir do que foi lido. */
+function leitorDeProdutos(d: DadosDoEstoque) {
+  const produtoPorMlb = new Map<string, ProdutoDoRobo>();
+  for (const p of d.produtos) for (const m of p.mlbs) produtoPorMlb.set(mlbDe(m), p);
+  const mlbsDoGrupo = new Map<string, string[]>();
+  for (const p of d.produtos) mlbsDoGrupo.set(nomeDoGrupo(p), [...new Set([...(mlbsDoGrupo.get(nomeDoGrupo(p)) ?? []), ...p.mlbs.map(mlbDe)])]);
+  const naoLidos = new Set(d.naoLidos.map(mlbDe));
+  const canalDe = (mlb: string) => canalDaLogistica(d.anuncios?.[mlb]?.logistic);
+  const doGrupo = (g: string) => mlbsDoGrupo.get(g) ?? [];
+
+  function estoqueDe(g: string, canal: Canal): EstoqueDaCampanha | null {
+    // Um anúncio do grupo sem leitura deixaria o estoque menor do que é.
+    if (!d.anuncios || !d.vendas || doGrupo(g).some((m) => naoLidos.has(m))) return null;
+    const r = resumirGrupo(g, d.produtos, d.anuncios, d.vendas.porProduto, d.vendas.dias, d.vendas.porMlb);
+    if (canal !== "full") return { unidades: r.agencias, dias: r.diasDeCoberturaAgencias, chegando: null };
+    const mlbs = new Set(doGrupo(g));
+    const chegando = d.envios.map((e) => ({ dia: e.dia, unidades: e.itens.reduce((s, i) => s + (mlbs.has(mlbDe(i.mlb)) ? i.unidades : 0), 0) }))
+      .filter((e) => e.unidades > 0).sort((a, b) => a.dia.localeCompare(b.dia))[0] ?? null;
+    return { unidades: r.full, dias: r.diasDeCoberturaFull, chegando, ...(r.agencias > 0 ? { emCasa: r.agencias } : {}) };
+  }
+
+  /** Todos os anúncios no ar do produto naquele canal, e não só o que está na campanha: o estoque é o mesmo. */
+  function promocaoDe(g: string, canal: Canal): EmPromocao | null | undefined {
+    const lidos = doGrupo(g).filter((m) => canalDe(m) === canal).flatMap((m) => { const { status, preco, cheio } = d.anuncios![m]; return status === "active" && preco && cheio ? [{ preco, cheio }] : []; });
+    const nela = lidos.filter((a) => a.cheio - a.preco > 0.009).sort((a, b) => a.preco - b.preco);
+    return nela.length ? { ...nela[0], anuncios: nela.length } : lidos.length ? null : undefined;
+  }
+
+  return { produtoPorMlb, grupos: [...mlbsDoGrupo.keys()], doGrupo, canalDe, estoqueDe, promocaoDe, queimaDe: (g: string) => recorteDoProduto(g, d.hoje)?.motivo };
+}
+
+/** Todos os produtos com anúncio no ar, canal por canal, mesmo os que não estão em campanha nenhuma. */
+export function montarEstoques(d: DadosDoEstoque): EstoqueNoCanal[] {
+  const p = leitorDeProdutos(d);
+  return p.grupos.flatMap((g) => (["full", "agencias"] as const).flatMap((canal): EstoqueNoCanal[] => {
+    if (!p.doGrupo(g).some((m) => p.canalDe(m) === canal && d.anuncios?.[m]?.status === "active")) return [];
+    const queima = p.queimaDe(g);
+    return [{ produto: g, canal, estoque: p.estoqueDe(g, canal), promocao: p.promocaoDe(g, canal), ...(queima ? { queima } : {}) }];
+  }));
+}
+
 export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
   const reais = new Map<string, MetricasReais>();
   for (const c of d.campanhas) {
@@ -75,28 +122,15 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
   // A mesma conta da tela, no modo "Publicidade direta".
   const contas = new Map(agregarPorCampanha([...d.itens], "pub", reais, { campanhasDefasadas: d.faltaOntem }).map((c) => [c.campaignId, c]));
 
-  const produtoPorMlb = new Map<string, ProdutoDoRobo>();
-  for (const p of d.produtos) for (const m of p.mlbs) produtoPorMlb.set(mlbDe(m), p);
-  const doGrupo = (g: string) => d.produtos.filter((p) => nomeDoGrupo(p) === g);
-  const naoLidos = new Set(d.naoLidos.map(mlbDe));
-
-  function estoqueDe(mlb: string): (EstoqueDaCampanha & { canal: Canal }) | null {
-    const p = produtoPorMlb.get(mlb), canal = canalDaLogistica(d.anuncios?.[mlb]?.logistic);
-    if (!p || !canal || !d.anuncios || !d.vendas) return null;
-    const g = nomeDoGrupo(p);
-    // Um anúncio do grupo sem leitura deixaria o estoque menor do que é.
-    if (doGrupo(g).some((x) => x.mlbs.some((m) => naoLidos.has(mlbDe(m))))) return null;
-    const r = resumirGrupo(g, d.produtos, d.anuncios, d.vendas.porProduto, d.vendas.dias, d.vendas.porMlb);
-    const mlbsDoGrupo = new Set(doGrupo(g).flatMap((x) => x.mlbs.map(mlbDe)));
-    const chega = canal !== "full" ? null : d.envios
-      .map((e) => ({ dia: e.dia, unidades: e.itens.reduce((s, i) => s + (mlbsDoGrupo.has(mlbDe(i.mlb)) ? i.unidades : 0), 0) }))
-      .filter((e) => e.unidades > 0).sort((a, b) => a.dia.localeCompare(b.dia))[0] ?? null;
-    return canal === "full" ? { canal, unidades: r.full, dias: r.diasDeCoberturaFull, chegando: chega, ...(r.agencias > 0 ? { emCasa: r.agencias } : {}) } : { canal, unidades: r.agencias, dias: r.diasDeCoberturaAgencias, chegando: null };
+  const { produtoPorMlb, doGrupo, canalDe, estoqueDe: doProduto, promocaoDe, queimaDe } = leitorDeProdutos(d);
+  function estoqueDe(mlb: string): (EstoqueDaCampanha & { canal: Canal; produto: string }) | null {
+    const p = produtoPorMlb.get(mlb), canal = canalDe(mlb), e = p && canal && doProduto(nomeDoGrupo(p), canal);
+    return e ? { ...e, canal, produto: nomeDoGrupo(p) } : null;
   }
 
   function idadeDe(mlb: string): number | null {
     const p = produtoPorMlb.get(mlb);
-    const datas = (p ? doGrupo(nomeDoGrupo(p)).flatMap((x) => x.mlbs.map(mlbDe)) : [mlb]).map((m) => d.anuncios?.[m]?.criadoEm ?? 0).filter((t) => t > 0);
+    const datas = (p ? doGrupo(nomeDoGrupo(p)) : [mlb]).map((m) => d.anuncios?.[m]?.criadoEm ?? 0).filter((t) => t > 0);
     return datas.length ? Math.max(diasEntre(hojeNaOperacao(Math.min(...datas)), d.hoje), 0) : null;
   }
 
@@ -112,7 +146,12 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
     const completo = lidos.length > 0 && lidos.length === mlbs.length;
     const maisFolgado = completo ? lidos.reduce((a, b) => (folga(b) > folga(a) ? b : a)) : null;
     const maisCurto = completo ? lidos.reduce((a, b) => (folga(b) < folga(a) ? b : a)) : null;
-    const nomeDe = (e: (typeof estoques)[number]) => { const p = produtoPorMlb.get(mlbs[estoques.indexOf(e)]); return p ? nomeDoGrupo(p) : ""; };
+    // Todos os produtos dela em queima: só aí a promoção fica. Com um de fora, vale a regra geral.
+    const daCampanha = [...new Set(lidos.map((e) => e.produto))], queimas = daCampanha.map(queimaDe), queima = queimas.length && queimas.every(Boolean) ? queimas[0] : undefined;
+    const precos = daCampanha.map((g) => promocaoDe(g, lidos.find((e) => e.produto === g)!.canal)), emPromocao = precos.filter((p) => p != null);
+    const promocao: EmPromocao | null | undefined = !emPromocao.length ? (precos.length && precos.every((p) => p === null) ? null : undefined)
+      : daCampanha.length === 1 ? emPromocao[0] : { ...emPromocao[0], anuncios: emPromocao.reduce((s, p) => s + p.anuncios, 0), varios: true };
+    const curtoEmPromocao = maisCurto && !queimaDe(maisCurto.produto) && acabandoSemReposicao(maisCurto, maisCurto.canal, d.hoje) ? promocaoDe(maisCurto.produto, maisCurto.canal) : null;
 
     const lucros = mlbs.map((m) => gastaram.find((i) => mlbDe(i.itemId) === m)?.lucroPorVenda ?? lucroMedioPorVenda(produtoPorMlb.get(m), d.vendas)).filter((v): v is number => v != null);
     const idades = mlbs.map(idadeDe).filter((v): v is number => v != null);
@@ -134,8 +173,9 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       diasDoProduto: idades.length ? Math.max(...idades) : null,
       estoque: maisFolgado && maisCurto ? {
         unidades: maisFolgado.unidades, dias: maisFolgado.dias, chegando: maisFolgado.chegando, ...(maisFolgado.emCasa ? { emCasa: maisFolgado.emCasa } : {}),
-        ...(maisCurto !== maisFolgado && folga(maisCurto) < Infinity ? { curto: { nome: nomeDe(maisCurto), unidades: maisCurto.unidades, dias: maisCurto.unidades <= 0 ? 0 : maisCurto.dias } } : {}),
+        ...(maisCurto !== maisFolgado && folga(maisCurto) < Infinity ? { curto: { nome: maisCurto.produto, unidades: maisCurto.unidades, dias: maisCurto.unidades <= 0 ? 0 : maisCurto.dias, ...(curtoEmPromocao ? { tirar: curtoEmPromocao } : {}) } } : {}),
       } : null,
+      ...(promocao === undefined ? {} : { promocao }), ...(queima ? { queima } : {}),
     };
   });
 }
