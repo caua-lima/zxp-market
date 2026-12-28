@@ -5,6 +5,7 @@ import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { METRICAS_CAMPANHA, metricasDaCampanha, type MetricasCampanha } from "@/lib/domain/ads-metricas-campanha";
 import { avaliarConsolidacao, periodoIncluiOntem, type Consolidacao } from "@/lib/domain/ads-consolidacao";
 import { lerDataDoMl } from "@/lib/domain/ads-aprendizado";
+import type { DiaDasCampanhas } from "@/lib/domain/robo/diario";
 
 const ML_API = "https://api.mercadolibre.com";
 
@@ -1050,6 +1051,36 @@ export async function getAdsSettingsByItem(
     gastoOrfao,
     gastoSemVinculo,
     amostraCampanhaOrfa,
+  };
+}
+
+/**
+ * Leitor do Ads dia a dia (lib/ml/ads-diario.ts). O token e os anunciantes são
+ * resolvidos uma vez; cada dia custa duas buscas. Lança quando o ML recusa o
+ * dia — ele só guarda métrica por 90 dias, e "recusou" não é "gastou zero".
+ */
+export async function leitorDoAdsPorDia(): Promise<(dia: string) => Promise<DiaDasCampanhas>> {
+  const token = await getValidMlAccessToken();
+  const todos = await getAdvertisersAll(token).catch(() => []), principal = todos.length ? null : await getAdvertiser(token);
+  const advs = principal ? [principal] : todos;
+  if (!advs.length) throw new Error("ml_ads_sem_anunciante");
+  return async (dia) => {
+    const saida: DiaDasCampanhas = { campanhas: [], anuncios: [] };
+    for (const adv of advs) {
+      const q = (metricas: string) => (o: number) => `date_from=${dia}&date_to=${dia}&metrics=${metricas}&limit=50&offset=${o}`;
+      const camps = await buscar((o) => [`${base(adv)}/campaigns/search?${q(METRICAS_CAMPANHA[0])(o)}`], token)
+        .catch(() => buscar((o) => [`${base(adv)}/campaigns/search?${q(METRICAS_CAMPANHA[1])(o)}`], token));
+      const ads = await buscar((o) => [`${base(adv)}/ads/search?${q("cost,direct_amount")(o)}`], token);
+      for (const c of camps) {
+        const id = texto(c.id) || texto(c.campaign_id);
+        if (id) saida.campanhas.push({ id, nome: texto(c.name), ...metricasDaCampanha(c) });
+      }
+      for (const a of ads) {
+        const itemId = itemIdDe(a);
+        if (itemId) saida.anuncios.push({ itemId, campaignId: texto(a.campaign_id) || texto(a.campaignId), cost: metrica(a, "cost"), directSales: metrica(a, "direct_amount") });
+      }
+    }
+    return saida;
   };
 }
 
