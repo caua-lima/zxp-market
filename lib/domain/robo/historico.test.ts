@@ -225,6 +225,10 @@ describe("promoção em que o ML paga parte", () => {
   it("ainda valendo, ou acabou há pouco: não há depois", () => {
     expect([17, 19].map((n) => comAjudaDoML(indexar(loja(n, ajuda)))[0].depois)).toEqual([null, null]);
   });
+  it("começou logo no início do diário: sem dias de antes, não compara", () => {
+    const comecaEm = (n: number) => comAjudaDoML(indexar(loja(30, (i) => (i >= n && i <= n + 6 ? { preco: 18, un: 10, tarifa: 4 } : { tarifa: 14 })))).length;
+    expect([comecaEm(2), comecaEm(3)]).toEqual([0, 1]);
+  });
   it("dois dias, pouca venda, tarifa sempre igual ou desconhecida não contam", () => {
     const nenhum = (f: (i: number) => Ajuste) => expect(comAjudaDoML(indexar(loja(30, f)))).toEqual([]);
     nenhum((i) => (i === 10 || i === 11 ? { tarifa: 4 } : { tarifa: 14 }));

@@ -147,7 +147,7 @@ export function licoesDoHistorico(h: ResumoDoHistorico, r: RegrasAds = REGRAS_AD
   const ajudas = resumoDasAjudas(h);
   if (ajudas && ajudas.vezes >= CASOS) {
     const tom = tomDaFaixa({ certo: ajudas.subiu, medidas: ajudas.vezes });
-    saida.push({ id: "ajuda", tom, titulo: tom === "bom" ? "Promoção em que o ML paga parte rende mais" : tom === "ruim" ? "Promoção em que o ML paga parte não rendeu mais" : "Promoção em que o ML paga parte nem sempre rende mais", texto: falaDasAjudas(ajudas), curto: `o lucro por dia subiu em ${vezes(ajudas.subiu, ajudas.vezes)}.` });
+    saida.push({ id: "ajuda", tom, titulo: tom === "bom" ? "Promoção em que o ML paga parte costuma render mais" : tom === "ruim" ? "Promoção em que o ML paga parte não rendeu mais" : "Promoção em que o ML paga parte nem sempre rende mais", texto: falaDasAjudas(ajudas), curto: `o lucro por dia subiu em ${vezes(ajudas.subiu, ajudas.vezes)}.` });
   }
   if (h.verbaNoLimite.total >= 100) {
     const pct = (h.verbaNoLimite.dias / h.verbaNoLimite.total) * 100;

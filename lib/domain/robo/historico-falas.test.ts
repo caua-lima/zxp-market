@@ -131,7 +131,7 @@ describe("as conclusões", () => {
     }));
     expect(l.map((x) => [x.id, x.tom])).toEqual([["prejuizo", "bom"], ["meio", "meio"], ["boa", "ruim"], ["tempo", "meio"], ["produto", "meio"], ["cheio", "bom"], ["ajuda", "bom"], ["verba", "pouco"]]);
     expect(l.find((x) => x.id === "tempo")).toMatchObject({ titulo: "Os 2 primeiros dias não dizem nada", texto: "Nos 2 primeiros dias a margem foi de 0,5% para −0,2%. Do 3º ao 5º dia, de −0,5% para 2,5%. Por isso a regra é esperar 5 dias depois de subir o ROAS." });
-    expect(l.find((x) => x.id === "ajuda")!.titulo).toBe("Promoção em que o ML paga parte rende mais");
+    expect(l.find((x) => x.id === "ajuda")!.titulo).toBe("Promoção em que o ML paga parte costuma render mais");
     // 100 ÷ (0,625 × 16) = 10% da venda; mais 10% de margem, o produto precisa deixar 20%.
     expect(l.find((x) => x.id === "produto")!.texto).toContain("o produto precisa deixar 20,0% antes do Ads");
     expect(nbsp(l.find((x) => x.id === "cheio")!.texto)).toBe("Em 4 vezes que o preço voltou ao cheio por poucos dias, cada unidade deixou R$ 9,00 no lugar de R$ 3,00.");

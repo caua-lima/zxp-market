@@ -364,7 +364,8 @@ export function comAjudaDoML(x: Indice): ComAjuda[] {
       while (f + 1 < vendas.length && menor(vendas[f + 1])) f++;
       const de = vendas[i].dia, ate = vendas[f].dia, s = somaDoAnuncio(x, mlb, de, ate), a = somaDoAnuncio(x, mlb, somarDias(de, -AJUDA.janela), somarDias(de, -1)), d = somaDoAnuncio(x, mlb, somarDias(ate, 1), somarDias(ate, AJUDA.janela)), tarifa = tarifaDe(vendas.slice(i, f + 1));
       i = f;
-      if (s.dias < AJUDA.dias || s.un < AJUDA.unidades || a.un < AJUDA.antes) continue;
+      // Sem dias guardados antes dela não há com o que comparar: dois dias bons virariam a base.
+      if (s.dias < AJUDA.dias || s.un < AJUDA.unidades || a.dias < AJUDA.dias || a.un < AJUDA.antes) continue;
       const porDiaDe = (k: typeof s): PorDia => ({ preco: duas(k.receita / k.un), unidades: duas(k.un / k.dias), lucro: duas(k.lucro / k.dias) });
       saida.push({ mlb, ...(x.campanhaDe.has(mlb) ? { campanha: x.campanhaDe.get(mlb) } : {}), de, ate, tarifa: duas(tarifa), normal: duas(normal), antes: porDiaDe(a), durante: porDiaDe(s), depois: d.dias >= AJUDA.dias && d.un > 0 ? porDiaDe(d) : null });
     }

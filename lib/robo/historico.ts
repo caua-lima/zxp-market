@@ -20,7 +20,7 @@ import { COLECAO_DIARIO, lerDiario } from "@/lib/ml/ads-diario";
  */
 export const COMECO_DO_DIARIO = "2026-09-01";
 /** Sobe quando a conta muda: o resumo guardado com a conta velha não serve. */
-const VERSAO = 4;
+const VERSAO = 5;
 
 export type HistoricoDoRobo = { hoje: string; /** Dias do diário ainda por ler no Mercado Livre. */ faltam: number; h: ResumoDoHistorico | null };
 type Guardado = { versao: number; dia: string; em: number; lidos: Record<string, number>; json: string };
