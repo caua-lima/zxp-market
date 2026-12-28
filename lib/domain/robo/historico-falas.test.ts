@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Faixa, HistoricoDaCampanha, Janela, MudancaMedida, ResumoDoHistorico } from "./historico";
-import { contaDoRoas, efeitoDaFaixa, falaDaConta, falaDaFaixa, falaDoMotivo, licoesDoHistorico, resultadoDa, resumoDosCheios, tomDaFaixa } from "./historico-falas";
+import { contaDoRoas, efeitoDaFaixa, falaDaConta, falaDaFaixa, falaDoCliqueNoCheio, falaDoMotivo, licoesDoHistorico, resultadoDa, resumoDosCheios, tomDaFaixa } from "./historico-falas";
 
 /** Tudo inventado: os números daqui não são de loja nenhuma. */
 const j = (o: Partial<Janela> = {}): Janela => ({ dias: 5, gasto: 50, cliques: 100, venda: 500, unidades: 25, produto: 15, lucro: 25, margem: 5, ...o });
@@ -89,5 +89,13 @@ describe("as conclusões", () => {
     const c = (unidades: number, porUnidade: number) => ({ mlb: "M", de: "", ate: "", precoAntes: 1, preco: 2, dias: 1, unidades, porUnidade, porUnidadeAntes: 1, margem: 1, margemAntes: 1, porDia: 1, porDiaAntes: 1 });
     expect(resumoDosCheios({ cheios: [c(9, 10), c(1, 0)] })).toMatchObject({ vezes: 2, unidades: 10, porUnidade: 9 });
     expect(resumoDosCheios({ cheios: [] })).toBeNull();
+    expect(resumoDosCheios({ cheios: [c(9, 10)] })!.clique).toBeNull();
+  });
+  it("com o Ads ligado nas vezes de preço cheio, compara a margem da venda do clique", () => {
+    const c = { mlb: "M", de: "", ate: "", precoAntes: 1, preco: 2, dias: 1, unidades: 5, porUnidade: 9, porUnidadeAntes: 3, margem: 1, margemAntes: 1, porDia: 1, porDiaAntes: 1, clique: { antes: { gasto: 90, venda: 1000, lucro: 20 }, cheio: { gasto: 90, venda: 500, lucro: 80 } } };
+    const r = resumoDosCheios({ cheios: [c, c, c, c] })!;
+    expect(r.clique).toEqual({ vezes: 4, antes: 2, cheio: 16 });
+    expect(falaDoCliqueNoCheio(r)).toBe("Em 4 delas o Ads ficou ligado, e a venda do clique deu 16,0% de margem, contra 2,0% antes.");
+    expect(falaDoCliqueNoCheio(resumoDosCheios({ cheios: [c] })!)).toBe("");
   });
 });

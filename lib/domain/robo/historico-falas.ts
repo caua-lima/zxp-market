@@ -110,7 +110,7 @@ export function licoesDoHistorico(h: ResumoDoHistorico, r: RegrasAds = REGRAS_AD
     if (roas) { const clique = 100 / (h.entrega * roas); saida.push({ id: "produto", tom: "meio", titulo: "Quem manda na margem é o produto", texto: `A venda do clique entrega ${Math.round(h.entrega * 100)}% do ROAS objetivo. Com ROAS ${roasBR(roas)}, o Ads leva ${pctBR(clique)} da venda: para sobrar ${r.margemBoa}%, o produto precisa deixar ${pctBR(clique + r.margemBoa)} antes do Ads.` }); }
   }
   const cheios = resumoDosCheios(h);
-  if (cheios && cheios.vezes >= CASOS) saida.push({ id: "cheio", tom: "bom", titulo: "Estoque acabando: preço cheio rende mais", texto: falaDosCheios(cheios) });
+  if (cheios && cheios.vezes >= CASOS) saida.push({ id: "cheio", tom: "bom", titulo: "Estoque acabando: preço cheio rende mais", texto: `${falaDosCheios(cheios)} ${falaDoCliqueNoCheio(cheios)}`.trim() });
   if (h.verbaNoLimite.total >= 100) {
     const pct = (h.verbaNoLimite.dias / h.verbaNoLimite.total) * 100;
     if (pct < 20) saida.push({ id: "verba", tom: "pouco", titulo: "A verba quase nunca é o que segura", texto: `Só em ${Math.round(pct)}% dos dias uma campanha chegou perto do limite. Mudar a verba fora desses dias não faz diferença.` });
@@ -118,10 +118,17 @@ export function licoesDoHistorico(h: ResumoDoHistorico, r: RegrasAds = REGRAS_AD
   return saida;
 }
 
-export type ResumoDosCheios = { vezes: number; unidades: number; porUnidade: number; porUnidadeAntes: number };
+export type ResumoDosCheios = { vezes: number; unidades: number; porUnidade: number; porUnidadeAntes: number; /** Margem da venda do clique nas vezes em que o Ads ficou ligado. */ clique: { vezes: number; antes: number; cheio: number } | null };
 /** Cada unidade vale o mesmo peso: um dia bom com 20 vendas ensina mais que outro com 2. */
 export function resumoDosCheios(h: Pick<ResumoDoHistorico, "cheios">): ResumoDosCheios | null {
   const un = soma(h.cheios.map((c) => c.unidades));
-  return un ? { vezes: h.cheios.length, unidades: un, porUnidade: soma(h.cheios.map((c) => c.porUnidade * c.unidades)) / un, porUnidadeAntes: soma(h.cheios.map((c) => c.porUnidadeAntes * c.unidades)) / un } : null;
+  if (!un) return null;
+  const ligados = h.cheios.flatMap((c) => c.clique ?? []), margem = (qual: "antes" | "cheio") => (soma(ligados.map((c) => c[qual].lucro)) / soma(ligados.map((c) => c[qual].venda))) * 100, antes = margem("antes"), cheio = margem("cheio");
+  return {
+    vezes: h.cheios.length, unidades: un, porUnidade: soma(h.cheios.map((c) => c.porUnidade * c.unidades)) / un, porUnidadeAntes: soma(h.cheios.map((c) => c.porUnidadeAntes * c.unidades)) / un,
+    clique: Number.isFinite(antes) && Number.isFinite(cheio) ? { vezes: ligados.length, antes, cheio } : null,
+  };
 }
 export const falaDosCheios = (c: ResumoDosCheios) => `Em ${c.vezes === 1 ? "1 vez" : `${c.vezes} vezes`} que o preço voltou ao cheio por poucos dias, cada unidade deixou ${fmtBRL(c.porUnidade)} no lugar de ${fmtBRL(c.porUnidadeAntes)}.`;
+/** O preço cheio com o Ads ligado. É conversa de dono: a regra ainda manda pausar. */
+export const falaDoCliqueNoCheio = (c: ResumoDosCheios) => (c.clique && c.clique.vezes >= CASOS ? `Em ${c.clique.vezes} delas o Ads ficou ligado, e a venda do clique deu ${pctBR(c.clique.cheio)} de margem, contra ${pctBR(c.clique.antes)} antes.` : "");

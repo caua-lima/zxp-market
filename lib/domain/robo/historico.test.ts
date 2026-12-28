@@ -127,6 +127,12 @@ describe("cada campanha", () => {
     // 10 dias com verba 30 (63%), o dia da mudança de fora, 9 dias com verba 20 (95%).
     expect(r.verbaNoLimite).toEqual({ dias: 9, total: 19 });
   });
+  it("quanto o produto deixa sai dos últimos 7 dias, e dos 15 quando nada vendeu na semana", () => {
+    const recente = (dias: Dias) => resumirHistorico({ dias, mudancas: [], agora: { c1: { roas: 14, verba: 30 } }, hoje: dia(30) })!.campanhas.c1.recente;
+    // A margem do produto caiu de 15% para 11% na última semana: é a de agora que vale.
+    expect(recente(loja(30, (i) => (i >= 23 ? { margem: 0.11 } : {})))).toMatchObject({ dias: 7, produto: 11 });
+    expect(recente(loja(30, (i) => (i >= 23 ? { un: 0 } : {})))).toMatchObject({ dias: 15, produto: 15 });
+  });
   it("sem nenhum dia de Ads não há histórico", () => { expect(resumirHistorico({ dias: loja(5, () => ({ semAds: true })), mudancas: [], agora: {}, hoje: dia(5) })).toBeNull(); });
 });
 
@@ -171,6 +177,13 @@ describe("preço cheio com o estoque acabando", () => {
     const x = indexar(loja(20, (i) => (i === 12 || i === 13 ? { un: 2, preco: 35, margem: 0.4 } : i > 13 ? { un: 0 } : {}))), [e, ...resto] = precosCheios(x);
     expect(resto).toEqual([]);
     expect(e).toMatchObject({ mlb: "MLB1", campanha: "c1", de: dia(12), ate: dia(13), precoAntes: 20, preco: 35, dias: 2, unidades: 4, porUnidade: 14, porUnidadeAntes: 3, margem: 40, margemAntes: 15 });
+  });
+  it("com o Ads ligado dos dois lados, mostra também o que a venda do clique deixou", () => {
+    const x = indexar(loja(20, (i) => (i === 12 || i === 13 ? { un: 2, preco: 35, margem: 0.4 } : i > 13 ? { un: 0 } : {})));
+    // Antes: 7 dias de R$ 100 com 15%, menos R$ 10 por dia. Cheio: 2 dias de R$ 70 com 40%, menos R$ 10 por dia.
+    expect(precosCheios(x)[0].clique).toEqual({ antes: { gasto: 70, venda: 700, lucro: 35 }, cheio: { gasto: 20, venda: 140, lucro: 36 } });
+    const sem = indexar(loja(20, (i) => (i === 12 || i === 13 ? { un: 2, preco: 35, margem: 0.4, gasto: 0 } : i > 13 ? { un: 0 } : {})));
+    expect(precosCheios(sem)[0].clique).toBeUndefined();
   });
   it("preço novo que ficou não é preço cheio de fim de estoque", () => { expect(precosCheios(indexar(loja(30, (i) => (i >= 12 ? { preco: 35, margem: 0.4 } : {}))))).toEqual([]); });
 });

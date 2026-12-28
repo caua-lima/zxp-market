@@ -12,7 +12,9 @@
  * A CONTA DO ROAS, que saiu daqui: a venda direta entrega uma fração quase fixa do ROAS
  * objetivo (`entrega`). Então a margem que a campanha tende a dar é a margem do produto
  * menos 100 ÷ (entrega × ROAS). Testada só com o que já se sabia em cada dia, ela erra bem
- * menos que o resultado dos últimos 5 dias, que com pouca venda é quase só sorte.
+ * menos que o resultado dos últimos 5 dias, que com pouca venda é quase só sorte. O mesmo
+ * teste escolheu a loja inteira para a entrega (a de cada campanha sozinha erra mais) e os
+ * últimos 7 dias para a margem do produto.
  *
  * Puro. Quem lê e guarda é lib/robo/historico.ts; quem fala é historico-falas.ts.
  */
@@ -190,9 +192,9 @@ export type Diagnostico = {
   produto: Patamar | null;
 };
 export type Patamar = { de: number; para: number; desde: string };
-export type HistoricoDaCampanha = { nome: string; fases: Fase[]; melhor: Fase | null; /** Últimos 15 dias. */ recente: Janela; diagnostico: Diagnostico | null };
+export type HistoricoDaCampanha = { nome: string; fases: Fase[]; melhor: Fase | null; /** Os últimos 7 dias, ou 15 se nada vendeu neles: quanto o produto deixa hoje. */ recente: Janela; diagnostico: Diagnostico | null };
 
-const DIAS_DE_REFERENCIA = 15;
+const DIAS_DE_REFERENCIA = 15, DIAS_DO_PRODUTO = 7;
 /** Uma fase serve de exemplo com pelo menos isto. */
 const FASE_BOA = { dias: 5, unidades: 8 };
 
@@ -247,12 +249,24 @@ export function diagnosticar(x: Indice, campanha: string, hoje: string, r: Regra
 // ── Preço cheio com o estoque acabando ─────────────────────────────────────
 
 /** Um período curto fora da promoção: quanto cada unidade deixou, contra os 7 dias de antes. */
-export type PrecoCheio = { mlb: string; /** Onde ele é anunciado. */ campanha?: string; de: string; ate: string; precoAntes: number; preco: number; dias: number; unidades: number; porUnidade: number; porUnidadeAntes: number; margem: number; margemAntes: number; porDia: number; porDiaAntes: number };
+export type PrecoCheio = { mlb: string; /** Onde ele é anunciado. */ campanha?: string; de: string; ate: string; precoAntes: number; preco: number; dias: number; unidades: number; porUnidade: number; porUnidadeAntes: number; margem: number; margemAntes: number; porDia: number; porDiaAntes: number; /** A venda do clique, quando o Ads estava ligado antes e no preço cheio. */ clique?: { antes: Clique; cheio: Clique } };
+/** Lucro já sem o gasto do Ads. */
+type Clique = { gasto: number; venda: number; lucro: number };
 const CHEIO = { subiu: 1.25, voltou: 1.12, maximo: 7 };
 
 export function precosCheios(x: Indice): PrecoCheio[] {
   const saida: PrecoCheio[] = [], anuncios = new Set(x.ordem.flatMap((d) => Object.keys(x.dias[d].v)));
-  const soma = (mlb: string, de: string, ate: string) => { let dias = 0, receita = 0, lucro = 0, un = 0; for (let d = de; d <= ate; d = somarDias(d, 1)) { if (!x.dias[d]) continue; dias++; const v = x.dias[d].v[mlb]; if (v?.[3]) { receita += v[0]; lucro += v[1]; un += v[2]; } } return { dias, receita, lucro, un }; };
+  const soma = (mlb: string, de: string, ate: string) => {
+    let dias = 0, receita = 0, lucro = 0, un = 0, gasto = 0, venda = 0;
+    for (let d = de; d <= ate; d = somarDias(d, 1)) {
+      const dia = x.dias[d], v = dia?.v[mlb], a = dia?.a[mlb];
+      if (!dia) continue;
+      dias++;
+      if (v?.[3]) { receita += v[0]; lucro += v[1]; un += v[2]; }
+      if (a) { gasto += a[1]; venda += a[2]; }
+    }
+    return { dias, receita, lucro, un, clique: { gasto: duas(gasto), venda: duas(venda), lucro: duas(receita > 0 ? venda * (lucro / receita) - gasto : -gasto) } };
+  };
   for (const mlb of anuncios) {
     const vendas = x.ordem.flatMap((dia) => { const v = x.dias[dia].v[mlb]; return v?.[2] && v[3] ? [{ dia, preco: v[0] / v[2] }] : []; });
     for (let i = 3; i < vendas.length; i++) {
@@ -264,7 +278,7 @@ export function precosCheios(x: Indice): PrecoCheio[] {
       i = f;
       // Mais que uma semana já é preço novo, e não estoque acabando.
       if (c.dias > CHEIO.maximo || c.un < 2 || !a.un) continue;
-      saida.push({ mlb, ...(x.campanhaDe.has(mlb) ? { campanha: x.campanhaDe.get(mlb) } : {}), de, ate, precoAntes: duas(base), preco: duas(c.receita / c.un), dias: c.dias, unidades: c.un, porUnidade: duas(c.lucro / c.un), porUnidadeAntes: duas(a.lucro / a.un), margem: duas((c.lucro / c.receita) * 100), margemAntes: duas((a.lucro / a.receita) * 100), porDia: duas(c.lucro / c.dias), porDiaAntes: duas(a.lucro / Math.max(a.dias, 1)) });
+      saida.push({ mlb, ...(x.campanhaDe.has(mlb) ? { campanha: x.campanhaDe.get(mlb) } : {}), de, ate, precoAntes: duas(base), preco: duas(c.receita / c.un), dias: c.dias, unidades: c.un, porUnidade: duas(c.lucro / c.un), porUnidadeAntes: duas(a.lucro / a.un), margem: duas((c.lucro / c.receita) * 100), margemAntes: duas((a.lucro / a.receita) * 100), porDia: duas(c.lucro / c.dias), porDiaAntes: duas(a.lucro / Math.max(a.dias, 1)), ...(a.clique.gasto > 0 && c.clique.gasto > 0 ? { clique: { antes: a.clique, cheio: c.clique } } : {}) });
     }
   }
   return saida.sort((a, b) => b.de.localeCompare(a.de));
@@ -317,7 +331,8 @@ export function resumirHistorico(d: { dias: Dias; mudancas: readonly Mudanca[]; 
     const dela = d.mudancas.filter((m) => m.campanha === id), verbas = dela.filter((m) => m.campo === "verba"), fases = fasesDe(x, id, dela, d.agora[id]?.roas ?? null, d.hoje);
     for (const k of comAds) { const g = x.dias[k].c[id]?.[0] ?? 0, v = g > 0 ? valorNoDia(verbas, d.agora[id]?.verba ?? null, k) : null; if (v) { limite.total++; if (g >= v * r.bateNoLimite) limite.dias++; } }
     const boas = fases.filter((f) => f.j.dias >= FASE_BOA.dias && f.j.unidades >= FASE_BOA.unidades && (f.j.lucro ?? 0) > 0).sort((a, b) => porDia(b.j, b.j.lucro) - porDia(a.j, a.j.lucro));
-    campanhas[id] = { nome: d.agora[id]?.nome ?? d.nomes?.[id] ?? dela.at(-1)?.nome ?? id, fases, melhor: boas[0] ?? null, recente: janelaDe(x, id, somarDias(d.hoje, -DIAS_DE_REFERENCIA), somarDias(d.hoje, -1)), diagnostico: diagnosticar(x, id, d.hoje, r) };
+    const ultimos = (n: number) => janelaDe(x, id, somarDias(d.hoje, -n), somarDias(d.hoje, -1)), semana = ultimos(DIAS_DO_PRODUTO);
+    campanhas[id] = { nome: d.agora[id]?.nome ?? d.nomes?.[id] ?? dela.at(-1)?.nome ?? id, fases, melhor: boas[0] ?? null, recente: semana.produto != null ? semana : ultimos(DIAS_DE_REFERENCIA), diagnostico: diagnosticar(x, id, d.hoje, r) };
   }
   const meses = [...new Set(comAds.map((k) => k.slice(0, 7)))].map((mes) => mesDaLoja(x, mes, d.hoje));
   return { de: comAds[0], ate: comAds.at(-1)!, entrega: entregaDoRoas(x, d.mudancas, d.agora, d.hoje), mudancas: [...medidas].reverse(), subir: padraoDeSubir(x, medidas, d.hoje, r), ritmo: ritmoDeSubir(x, medidas, d.hoje), verbaNoLimite: limite, campanhas, cheios: precosCheios(x), meses };
