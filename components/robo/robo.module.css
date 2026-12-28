@@ -63,6 +63,7 @@
 .faixa>span{flex:1 1 220px;line-height:1.45;min-width:0}
 
 /* O que funcionou: o histórico das mudanças de campanha. */
+.rotulo{font-size:.85rem;color:var(--text)}
 .meses{display:flex;flex-wrap:wrap;gap:8px}
 .meses>div{flex:1 1 110px;display:flex;flex-direction:column;gap:1px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2)}
 .meses b{font-size:1.1rem;font-variant-numeric:tabular-nums;color:var(--text)}

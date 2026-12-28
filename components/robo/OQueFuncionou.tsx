@@ -1,31 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { porDia, type MudancaMedida, type ResumoDoHistorico } from "@/lib/domain/robo/historico";
 import { contaDoRoas, falaDaConta, licoesDoHistorico, NOME_DA_FAIXA, nomeDoMes, PALAVRA_DO_TOM, reais, resultadoDa, tomDaFaixa } from "@/lib/domain/robo/historico-falas";
 import { diaCurto, pctBR, REGRAS_ADS, roasBR } from "@/lib/domain/robo/regras-ads";
 import { junto } from "./Fichas";
-import { lerHistorico, trazerAntigas, useHistorico } from "./historico";
+import { lerHistorico, useHistorico } from "./historico";
 import s from "./robo.module.css";
 
 const margem = (v: number | null) => (v == null ? "sem venda" : pctBR(v));
-
-/** Só até as mudanças de antes do Dash entrarem. Depois disso ela some. */
-function TrazerAntigas() {
-  const [texto, setTexto] = useState(""), [aviso, setAviso] = useState(""), [indo, setIndo] = useState(false);
-  const enviar = async () => { setIndo(true); setAviso(await trazerAntigas(texto)); setIndo(false); };
-  return (
-    <details className={s.contas}>
-      <summary>Trazer as mudanças de antes do Dash</summary>
-      <label className={s.campo}>
-        O histórico de alterações do Mercado Livre, uma mudança por linha
-        <textarea className="input" rows={5} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="23/12/2026 17:17 · Nome da campanha · ROAS · 12 → 13,5" />
-      </label>
-      <div className={s.acoes}><button type="button" className="btn btn-sm btn-primary" disabled={indo || !texto.trim()} onClick={() => void enviar()}>{indo ? "Guardando…" : "Guardar"}</button></div>
-      {aviso && <span className={s.aviso} role="alert">{aviso}</span>}
-    </details>
-  );
-}
 
 /** O ROAS de hoje de cada campanha, a margem que ele tende a dar e o que faltaria para a boa. */
 function PorCampanha({ h }: { h: ResumoDoHistorico }) {
@@ -52,7 +35,7 @@ function PorCampanha({ h }: { h: ResumoDoHistorico }) {
 
 /** O que cada mudança de campanha fez, medido no diário do Ads. Só Master: mostra margem. */
 export default function OQueFuncionou() {
-  const { h, antigas, faltam, lendo, erro } = useHistorico();
+  const { h, faltam, lendo, erro } = useHistorico();
   useEffect(() => { void lerHistorico(); }, []);
   if (!h) return <div className="panel" aria-live="polite"><span className="panel-title">O que funcionou</span><p className={s.regra}>{erro || (lendo ? <span className={s.pensando}>Lendo o histórico das campanhas…</span> : "Ainda não há dias de Ads guardados.")}</p></div>;
   const faixas = h.subir.filter((f) => f.vezes > 0);
@@ -63,11 +46,14 @@ export default function OQueFuncionou() {
         <span className="panel-sub">{h.mudancas.length} mudanças medidas desde {diaCurto(h.de)}{faltam ? ` · lendo mais ${faltam} dias` : ""}</span>
       </div>
       <div className={s.bloco} style={{ gap: 14 }}>
-        <div className={s.meses}>
-          {h.meses.filter((m) => m.dias >= 5).map((m) => (
-            <div key={m.mes}><span className={s.regra}>{nomeDoMes(m.mes)}</span><b>{margem(m.margem)}</b><span className={s.regra}>{junto(`${reais(m.lucro / m.dias)} por dia`)}</span></div>
-          ))}
-        </div>
+        <section className={s.bloco}>
+          <b className={s.rotulo}>Margem da venda direta do Ads, mês a mês</b>
+          <div className={s.meses}>
+            {h.meses.filter((m) => m.dias >= 5).map((m) => (
+              <div key={m.mes}><span className={s.regra}>{nomeDoMes(m.mes)}</span><b>{margem(m.margem)}</b><span className={s.regra}>{junto(`${reais(m.lucro / m.dias)} por dia`)}</span></div>
+            ))}
+          </div>
+        </section>
         <ul className={s.licoes}>
           {licoesDoHistorico(h).map((l) => <li key={l.id} data-tom={l.tom}><b>{l.titulo}</b><span>{junto(l.texto)}</span></li>)}
         </ul>
@@ -90,8 +76,7 @@ export default function OQueFuncionou() {
           </div>
         )}
         <PorCampanha h={h} />
-        <span className={s.regra}>Comparo os {REGRAS_ADS.dias} dias antes com os {REGRAS_ADS.dias} dias depois, só a venda direta do clique. Deu certo é a margem subir sem o lucro por dia cair.</span>
-        {!antigas && <TrazerAntigas />}
+        <span className={s.regra}>Comparo os {REGRAS_ADS.dias} dias antes com os {REGRAS_ADS.dias} dias depois, só a venda direta do clique. Deu certo é a margem subir sem o lucro por dia cair. Se a tarifa ou o custo mudou no meio, eu tiro da conta. Se o preço mudou junto, a mudança fica de fora.</span>
         {erro && <span className={s.aviso}>{erro}</span>}
       </div>
     </div>

@@ -4,11 +4,10 @@
  *
  * O Dash registra sozinho desde 23/12/2026 (lib/ml/ads-alteracoes-auto.ts). As de antes
  * vieram do "Histórico de alterações" que o Mercado Livre mostra dentro de cada campanha
- * (90 dias, sem API): coladas uma vez, uma por linha.
+ * (90 dias, sem API), uma vez só.
  *
  * Puro.
  */
-import { normalizar } from "../busca-texto";
 import { hojeNaOperacao } from "../periodos";
 import type { AdsAlteracao } from "../types";
 
@@ -45,20 +44,6 @@ export function mudancasDe(alteracoes: readonly AdsAlteracao[]): Mudanca[] {
 // ── As de antes do Dash ────────────────────────────────────────────────────
 
 export type MudancaColada = { campanha: string; nome: string; em: number; campo: CampoDaMudanca; de: number; para: number };
-/** "23/12/2026 17:17 · Nome da campanha · verba · 30 → 20" */
-const LINHA = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})\s*·\s*(.+?)\s*·\s*(ROAS|verba)\s*·\s*(\d+(?:,\d+)?)\s*(?:→|->|para)\s*(\d+(?:,\d+)?)\s*$/i;
-
-export function lerColadas(texto: string, campanhas: Readonly<Record<string, string>>): { mudancas: MudancaColada[]; naoEntendi: string[] } {
-  const porNome = new Map(Object.entries(campanhas).map(([id, nome]) => [normalizar(nome), { id, nome }]));
-  const mudancas: MudancaColada[] = [], naoEntendi: string[] = [];
-  for (const linha of texto.split("\n").map((l) => l.trim()).filter(Boolean)) {
-    const m = linha.match(LINHA), c = m && porNome.get(normalizar(m[6])), em = m ? Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00-03:00`) : NaN;
-    const de = numeroBR(m?.[8]), para = numeroBR(m?.[9]);
-    if (!m || !c || !Number.isFinite(em) || de <= 0 || para <= 0) { naoEntendi.push(linha); continue; }
-    mudancas.push({ campanha: c.id, nome: c.nome, em, campo: m[7].toLowerCase() === "roas" ? "roas" : "verba", de, para });
-  }
-  return { mudancas, naoEntendi };
-}
 
 const roas = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`, verba = (v: number) => `R$ ${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}/dia`;
 

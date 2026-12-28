@@ -5,7 +5,7 @@ import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { log } from "@/lib/log";
 import { completarDiario, lerDiario } from "@/lib/ml/ads-diario";
-import { COMECO_DO_DIARIO, guardarAntigas, historicoDoRobo } from "@/lib/robo/historico";
+import { COMECO_DO_DIARIO, historicoDoRobo } from "@/lib/robo/historico";
 
 /**
  * O que cada mudança de campanha fez, desde setembro (lib/robo/historico.ts). Só Master:
@@ -14,11 +14,8 @@ import { COMECO_DO_DIARIO, guardarAntigas, historicoDoRobo } from "@/lib/robo/hi
  *   GET                  → o resultado pronto, e quantos dias faltam ler
  *   GET ?cru=1           → o diário como está guardado, para conferir a conta à mão
  *   POST                 → lê no Mercado Livre os dias que faltam, um pedaço por vez
- *   POST { mudancas }    → guarda as mudanças de antes do Dash, uma por linha
  */
 export const maxDuration = 120;
-/** Um ano de mudanças cabe com folga. */
-const MAX_TEXTO = 60_000;
 
 export async function GET(req: Request) {
   const gate = await requireAccess(req, { capacidade: "administrar" });
@@ -33,13 +30,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const gate = await requireAccess(req, { capacidade: "administrar" });
   if (gate instanceof NextResponse) return gate;
-  const corpo = (await req.json().catch(() => null)) as { mudancas?: unknown } | null, db = getAdminDb(), hoje = hojeNaOperacao();
+  const db = getAdminDb(), hoje = hojeNaOperacao();
   try {
-    if (typeof corpo?.mudancas === "string") {
-      if (corpo.mudancas.length > MAX_TEXTO) return erro(400, "texto_grande", "É texto demais de uma vez.");
-      const i = await guardarAntigas(db, corpo.mudancas);
-      return i.guardadas ? ok({ ...i, ...(await historicoDoRobo(db, { hoje, refazer: true })) }) : erro(400, "nao_entendi", i.naoEntendi.length ? `Não entendi ${i.naoEntendi.length} linha(s). A primeira: "${i.naoEntendi[0].slice(0, 120)}"` : "Não vi nenhuma mudança no texto.");
-    }
     const r = await completarDiario(db, { de: COMECO_DO_DIARIO, hoje });
     // Refaz só no último pedaço: no meio, o resultado mudaria a cada volta.
     return ok({ lidos: r.lidos, ...(r.lidos && !r.faltam ? await historicoDoRobo(db, { hoje, refazer: true }) : { faltam: r.faltam }) });

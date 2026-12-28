@@ -9,12 +9,12 @@ vi.mock("@/lib/api-auth", () => ({
   requireAccess: async (_req: Request, o: { capacidade: Capacidade }) =>
     podeCapacidade(quem.papel, undefined, o.capacidade) ? { email: "a@x.com", papel: quem.papel, tenantId: "t" } : NextResponse.json({ error: "forbidden" }, { status: 403 }),
 }));
-const lerPromocoes = vi.fn(), lerMargem = vi.fn(), lerAds = vi.fn(), completar = vi.fn(), historicoPronto = vi.fn(), antigas = vi.fn();
+const lerPromocoes = vi.fn(), lerMargem = vi.fn(), lerAds = vi.fn(), completar = vi.fn(), historicoPronto = vi.fn();
 vi.mock("@/lib/robo/promocoes", () => ({ lerPromocoesDoRobo: (...a: unknown[]) => lerPromocoes(...a) }));
 vi.mock("@/lib/robo/margem", () => ({ lerMargemDoRobo: (...a: unknown[]) => lerMargem(...a) }));
 vi.mock("@/lib/robo/ads", () => ({ lerAdsDoRobo: (...a: unknown[]) => lerAds(...a) }));
 vi.mock("@/lib/ml/ads-diario", () => ({ completarDiario: (...a: unknown[]) => completar(...a), lerDiario: async () => ({ dias: {}, nomes: {} }) }));
-vi.mock("@/lib/robo/historico", () => ({ COMECO_DO_DIARIO: "2026-09-01", historicoDoRobo: (...a: unknown[]) => historicoPronto(...a), guardarAntigas: (...a: unknown[]) => antigas(...a) }));
+vi.mock("@/lib/robo/historico", () => ({ COMECO_DO_DIARIO: "2026-09-01", historicoDoRobo: (...a: unknown[]) => historicoPronto(...a) }));
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => ({}) }));
 vi.mock("@/lib/log", () => ({ log: { error: () => {} } }));
 const promocoes = (await import("./promocoes/route")).GET, margem = (await import("./margem/route")).GET, ads = (await import("./ads/route")).GET, historico = await import("./historico/route");
@@ -34,23 +34,17 @@ describe("rotas do robô", () => {
     expect(lerPromocoes).not.toHaveBeenCalled(); expect(completar).not.toHaveBeenCalled();
   });
   describe("histórico", () => {
-    const mandar = (corpo: object) => historico.POST(new Request("http://x/api/robo/historico", { method: "POST", body: JSON.stringify(corpo) }));
-    beforeEach(() => { historicoPronto.mockResolvedValue({ hoje: "2026-12-28", faltam: 0, antigas: 0, h: null }); });
+    const mandar = () => historico.POST(new Request("http://x/api/robo/historico", { method: "POST" }));
+    beforeEach(() => { historicoPronto.mockResolvedValue({ hoje: "2026-12-28", faltam: 0, h: null }); });
     it("só refaz o resultado no último pedaço, e não quando nada foi lido", async () => {
       completar.mockResolvedValueOnce({ lidos: 7, faltam: 3, falhas: [] });
-      expect(await (await mandar({})).json()).toEqual({ lidos: 7, faltam: 3 });
+      expect(await (await mandar()).json()).toEqual({ lidos: 7, faltam: 3 });
       completar.mockResolvedValueOnce({ lidos: 0, faltam: 0, falhas: [] });
-      await mandar({});
+      await mandar();
       expect(historicoPronto).not.toHaveBeenCalled();
       completar.mockResolvedValueOnce({ lidos: 3, faltam: 0, falhas: [] });
-      expect(await (await mandar({})).json()).toMatchObject({ lidos: 3, faltam: 0, h: null });
+      expect(await (await mandar()).json()).toMatchObject({ lidos: 3, faltam: 0, h: null });
       expect(historicoPronto.mock.calls[0][1]).toMatchObject({ refazer: true });
-    });
-    it("linha que não deu para entender vira uma frase, e nada é refeito", async () => {
-      antigas.mockResolvedValue({ naoEntendi: ["oi"], guardadas: 0 });
-      const r = await mandar({ mudancas: "oi" });
-      expect([r.status, (await r.json()).details]).toEqual([400, 'Não entendi 1 linha(s). A primeira: "oi"']);
-      expect(historicoPronto).not.toHaveBeenCalled(); expect(completar).not.toHaveBeenCalled();
     });
     it("o diário cru só vem quando pedem", async () => {
       expect(await (await pedir(historico.GET, "?cru=1")).json()).toEqual({ dias: {}, nomes: {} });
@@ -58,7 +52,7 @@ describe("rotas do robô", () => {
     });
     it("falha vira uma frase", async () => {
       completar.mockRejectedValue(new Error("sem token")); historicoPronto.mockRejectedValue(new Error("sem banco"));
-      expect([(await mandar({})).status, (await pedir(historico.GET)).status]).toEqual([502, 502]);
+      expect([(await mandar()).status, (await pedir(historico.GET)).status]).toEqual([502, 502]);
     });
   });
   it("promoções: preço sem produto e preço inválido não leem nada", async () => {

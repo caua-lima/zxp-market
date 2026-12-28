@@ -7,7 +7,7 @@ vi.mock("@/lib/ml/ads", () => ({}));
 vi.mock("@/lib/ml/getToken", () => ({}));
 vi.mock("@/lib/ml/orders", () => ({}));
 vi.mock("@/lib/ml/vendas-por-anuncio", () => ({}));
-const { guardarAntigas, historicoDoRobo } = await import("./historico");
+const { historicoDoRobo } = await import("./historico");
 const { somarDias } = await import("@/lib/domain/periodos");
 
 /** Uma loja inventada: 40 dias de Ads, e a campanha teve o ROAS subido no dia 20. */
@@ -48,16 +48,10 @@ describe("o histórico pronto do robô", () => {
     const { h } = await historicoDoRobo(db, { hoje: HOJE, agora: agora + 2000 });
     expect(h!.mudancas.map((m) => [m.de, m.para, m.veredito])).toEqual([[12, 14, "certo"]]);
   });
-  it("traz as de antes do Dash, e colar de novo não repete", async () => {
-    const [a, m, d] = SUBIU.split("-"), linha = `${d}/${m}/${a} 20:00 · Chá - Full · ROAS · 12 → 14`;
-    for (let i = 0; i < 2; i++) expect(await guardarAntigas(db, linha)).toEqual({ naoEntendi: [], guardadas: 1 });
-    const r = await historicoDoRobo(db, { hoje: HOJE, agora, refazer: true });
-    expect(r.antigas).toBe(1);
+  it("traz as de antes do Dash", async () => {
+    await db.collection("ads_diario").doc("antigas").set({ json: JSON.stringify([{ campanha: "c1", nome: "Chá - Full", em: em(SUBIU), campo: "roas", de: 12, para: 14 }]) });
+    const r = await historicoDoRobo(db, { hoje: HOJE, agora });
     expect(r.h!.mudancas).toHaveLength(1);
     expect(r.h!.campanhas.c1.fases.map((f) => f.roas)).toEqual([12, 14]);
-  });
-  it("uma linha que não dá para entender e nada é guardado", async () => {
-    expect(await guardarAntigas(db, "21/09/2030 20:00 · Chá - Full · ROAS · 12 → 14\n22/09/2030 20:00 · Outra · ROAS · 12 → 14")).toEqual({ naoEntendi: ["22/09/2030 20:00 · Outra · ROAS · 12 → 14"], guardadas: 0 });
-    expect((await historicoDoRobo(db, { hoje: HOJE, agora })).antigas).toBe(0);
   });
 });
