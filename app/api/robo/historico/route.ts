@@ -1,41 +1,46 @@
 import { NextResponse } from "next/server";
 import { erro, ok } from "@/lib/anuncio-novo/resposta";
 import { requireAccess } from "@/lib/api-auth";
-import { hojeNaOperacao, somarDias } from "@/lib/domain/periodos";
-import { blocosQueFaltam } from "@/lib/domain/robo/diario";
-import { ehDia } from "@/lib/domain/robo/saber";
-import type { AdsAlteracao } from "@/lib/domain/types";
+import { hojeNaOperacao } from "@/lib/domain/periodos";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { log } from "@/lib/log";
-import { completarDiario, lerDiario } from "@/lib/ml/ads-diario";
+import { completarDiario } from "@/lib/ml/ads-diario";
+import { COMECO_DO_DIARIO, guardarAntigas, historicoDoRobo } from "@/lib/robo/historico";
 
 /**
- * O diário do Ads desde setembro (lib/domain/robo/diario.ts), para medir o que cada mudança
- * de campanha fez. Só Master: mostra margem e lucro.
+ * O que cada mudança de campanha fez, desde setembro (lib/robo/historico.ts). Só Master:
+ * mostra margem e lucro.
  *
- *   GET  → os dias guardados e as mudanças registradas
- *   POST → lê no Mercado Livre os dias que faltam, um pedaço por vez
+ *   GET                  → o resultado pronto, e quantos dias faltam ler
+ *   POST                 → lê no Mercado Livre os dias que faltam, um pedaço por vez
+ *   POST { mudancas }    → guarda as mudanças de antes do Dash, uma por linha
  */
 export const maxDuration = 120;
-
-/** Até onde o diário vai para trás. */
-const COMECO = "2026-09-01";
-const comecoDe = (v: unknown) => (ehDia(v) && v > COMECO ? v : COMECO);
+/** Um ano de mudanças cabe com folga. */
+const MAX_TEXTO = 60_000;
 
 export async function GET(req: Request) {
   const gate = await requireAccess(req, { capacidade: "administrar" });
   if (gate instanceof NextResponse) return gate;
-  const de = comecoDe(new URL(req.url).searchParams.get("de")), hoje = hojeNaOperacao(), db = getAdminDb();
-  const [diario, alteracoes] = await Promise.all([lerDiario(db, de, hoje), db.collection("ads_alteracoes").where("createdAt", ">=", Date.parse(`${de}T00:00:00-03:00`)).get()]);
-  return ok({ hoje, faltam: blocosQueFaltam(de, hoje, diario.dias).flat().length, ...diario, alteracoes: alteracoes.docs.map((d) => ({ ...(d.data() as AdsAlteracao), id: d.id })) });
+  try { return ok(await historicoDoRobo(getAdminDb(), { hoje: hojeNaOperacao() })); } catch (e) {
+    log.error("robo", { mensagem: "não montou o histórico das campanhas", erro: e });
+    return erro(502, "historico_sem_leitura", "Não consegui ler o histórico agora. Tente de novo em um minuto.");
+  }
 }
 
 export async function POST(req: Request) {
   const gate = await requireAccess(req, { capacidade: "administrar" });
   if (gate instanceof NextResponse) return gate;
-  const corpo = (await req.json().catch(() => null)) as { de?: unknown } | null;
+  const corpo = (await req.json().catch(() => null)) as { mudancas?: unknown } | null, db = getAdminDb(), hoje = hojeNaOperacao();
   try {
-    return ok(await completarDiario(getAdminDb(), { de: comecoDe(corpo?.de ?? somarDias(hojeNaOperacao(), -120)), hoje: hojeNaOperacao() }));
+    if (typeof corpo?.mudancas === "string") {
+      if (corpo.mudancas.length > MAX_TEXTO) return erro(400, "texto_grande", "É texto demais de uma vez.");
+      const i = await guardarAntigas(db, corpo.mudancas);
+      return i.guardadas ? ok({ ...i, ...(await historicoDoRobo(db, { hoje, refazer: true })) }) : erro(400, "nao_entendi", i.naoEntendi.length ? `Não entendi ${i.naoEntendi.length} linha(s). A primeira: "${i.naoEntendi[0].slice(0, 120)}"` : "Não vi nenhuma mudança no texto.");
+    }
+    const r = await completarDiario(db, { de: COMECO_DO_DIARIO, hoje });
+    // Refaz só no último pedaço: no meio, o resultado mudaria a cada volta.
+    return ok({ lidos: r.lidos, ...(r.lidos && !r.faltam ? await historicoDoRobo(db, { hoje, refazer: true }) : { faltam: r.faltam }) });
   } catch (e) {
     log.error("robo", { mensagem: "o diário do Ads parou", erro: e });
     return erro(502, "diario_sem_leitura", "Não consegui ler o histórico no Mercado Livre agora. Tente de novo em um minuto.");
