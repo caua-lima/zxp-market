@@ -309,6 +309,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Diário do Ads: gasto, venda e lucro de cada campanha e anúncio, dia a dia
+    // (lib/ml/ads-diario.ts). Tem margem: só o servidor, e só pra Master.
+    match /ads_diario/{docId} {
+      allow read, write: if false;
+    }
+
     // Remessas do Full marcadas como resolvidas (sem gerar baixa)
     match /full_remessas/{docId} {
       allow read: if veOperacao();
@@ -933,6 +939,9 @@ service cloud.firestore {
         allow write: if escritaLiberadaT() && (podeEditarT('ads'));
       }
       match /ads_campanhas_foto/{docId} {
+        allow read: if false; allow write: if escritaLiberadaT() && (false);
+      }
+      match /ads_diario/{docId} {
         allow read: if false; allow write: if escritaLiberadaT() && (false);
       }
       match /full_remessas/{docId} {

@@ -212,6 +212,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "A aba relê o ML e o Mercado Pago no próximo \"Atualizar\"; só a marca manual de avariado se perde.",
   },
   {
+    colecao: "ads_diario",
+    classe: "irrecuperavel",
+    conteudo: "Gasto, venda e lucro de cada campanha e anúncio, dia a dia, com o preço da manhã.",
+    perda: "O ML só devolve 90 dias de Ads: o que é mais antigo que isso não volta, e o robô perde a comparação de antes e depois.",
+  },
+  {
     colecao: "ads_campanhas_foto",
     classe: "efemero",
     conteudo: "Última configuração lida de cada campanha de Ads (orçamento, ROAS, status, data da alteração).",
@@ -424,6 +430,7 @@ export const ORDEM_DE_RESTAURACAO: readonly string[] = [
   "metasHistorico",
   "dias",
   "ads_alteracoes",
+  "ads_diario",
   "tarefas",
   "alertasDispensados",
   "rascunho",

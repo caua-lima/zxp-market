@@ -59,7 +59,7 @@ export function bancoDeMemoria(inicial: Record<string, Record<string, Doc>>) {
   const foto = (c: string, id: string) => {
     leituras++;
     const d = col(c).get(id);
-    return { id, exists: !!d, data: () => (d ? clonar(d) : undefined), ref: ref(c, id) };
+    return { id, exists: !!d, data: () => (d ? clonar(d) : undefined), get: (campo: string) => (d ? clonar(d)[campo] : undefined), ref: ref(c, id) };
   };
   const aplicarUpdate = (c: string, id: string, p: Doc) => {
     const d = col(c).get(id);
