@@ -39,7 +39,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "subir-verba", assunto: "ads", pergunta: "Quando eu aumento a verba?",
       termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento", "verba ideal", "qual verba"],
-      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta.`,
+      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta. Acima disso e sem bater no limite, é o ROAS que baixa ${roasBR(r.descida)}.`,
     },
     {
       id: "cortar-verba", assunto: "ads", pergunta: "Quando eu corto a verba?",
@@ -59,7 +59,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "rotina", assunto: "ads", pergunta: "Quantas vezes por dia eu olho o Ads?",
       termos: ["quantas vezes", "vezes por dia", "que horas", "todo dia", "todos os dias", "olhar todo dia", "quando olho de novo", "de quanto em quanto tempo"],
-      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nPode mexer no mesmo dia em todas que a lista mandar. Campanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
+      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nFicou um dia sem olhar? Siga a lista de hoje.\n\nPode mexer no mesmo dia em todas que a lista mandar. Campanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
     },
     {
       id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
@@ -122,6 +122,16 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       resposta: `Nenhum deles decide sozinho. Quem decide é a margem da venda direta dos últimos ${r.dias} dias: com ${r.margemRuim}% ou menos, sobe o ROAS.\n\nEles explicam por que a margem mudou. Pergunte com o nome da campanha: por que a margem dela caiu?`,
     },
     {
+      id: "como-mudar", assunto: "ads", pergunta: "Onde eu mudo o ROAS e a verba no Mercado Livre?",
+      termos: ["como mudar o roas", "onde muda o roas", "onde mudar a verba", "como mexer na campanha", "onde fica o roas"],
+      resposta: "Na Central de vendedores, abra Publicidade e toque em Ir para campanhas. Na linha da campanha:\n\n• ROAS: toque no lápis ao lado do ROAS Objetivo\n• Verba: toque no lápis ao lado do Orçamento diário\n\nEu vejo a mudança sozinho. Se não aparecer, toque em Atualizar daqui a pouco.",
+    },
+    {
+      id: "grupos-da-lista", assunto: "ads", definicao: true, pergunta: "O que quer dizer “Mexer agora”, “Esperar” e “Não mexer”?",
+      termos: ["mexer agora", "esperar", "conferir antes", "nao mexer", "grupos da lista"],
+      resposta: `É o que a regra manda para cada campanha hoje.\n\n• Mexer agora: mude hoje. A ficha diz o quê e para quanto\n• Esperar: ainda não é hora. Ela foi mudada há menos de ${r.espera} dias, ou falta chegar estoque ou venda\n• Conferir antes: falta um dado, ou é assunto do Cauã. A ficha diz qual\n• Não mexer: está como tem que estar. Só acompanhe`,
+    },
+    {
       id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",
       termos: ["roas", "roas objetivo"],
       resposta: "É quanto a publicidade vendeu para cada R$ 1 gasto. ROAS 10 são R$ 10 de venda para cada R$ 1.\n\nO ROAS objetivo é o que a gente pede na campanha. Mais alto, ela aparece menos e gasta menos. Mais baixo, ela aparece mais e gasta mais.\n\nROAS alto não quer dizer lucro. Quem diz isso é a margem da venda direta.",
@@ -150,6 +160,11 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",
       termos: ["posso confiar", "confiar em voce", "voce erra", "voce pode errar", "caua concorda", "caua faria isso", "e isso que o caua faz"],
       resposta: "No Ads, nas promoções e na margem do dia, sim: a resposta sai das regras que o Cauã ditou e dos números de agora.\n\nO que ele não ditou eu não decido: digo que não sei e pergunto para ele.\n\nSe uma resposta parecer estranha, não mexa e mande para ele.",
+    },
+    {
+      id: "quem-mexe", assunto: "geral", pergunta: "O robô muda a campanha sozinho?",
+      termos: ["voce mexe sozinho", "voce muda sozinho", "robo mexe", "robo muda", "mexe pra mim", "faz pra mim"],
+      resposta: "Não. Eu digo o que fazer e para quanto, e quem muda é você, no Mercado Livre.\n\nDepois eu vejo a mudança sozinho e conto os dias de espera.",
     },
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
