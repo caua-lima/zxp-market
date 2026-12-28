@@ -19,7 +19,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "o-que-olhar", assunto: "ads", pergunta: "Que número eu olho no Ads?",
       termos: ["que numero", "qual numero", "o que olhar", "qual margem olho", "margem direta", "venda direta", "como analisar", "como analiso", "margem do anuncio inteiro", "analisar"],
-      resposta: `A margem da venda direta da publicidade nos últimos ${r.dias} dias, contando hoje. Venda direta é a de quem clicou no anúncio e comprou aquele produto.\n\nA margem do anúncio inteiro não entra na decisão: ela esconde a campanha que não se paga.`,
+      resposta: `A margem da venda direta da publicidade nos últimos ${r.dias} dias, contando hoje. Venda direta é a de quem clicou no anúncio e comprou aquele produto.\n\nA margem do anúncio inteiro não entra na decisão, nem a venda indireta: elas escondem a campanha que não se paga.${r.dias === r.espera ? `\n\nSão sempre ${r.dias} dias porque é o mesmo tempo que se espera depois de mudar o ROAS. Assim a conta fica toda com o ROAS novo.` : ""}`,
     },
     {
       id: "subir-roas", assunto: "ads", pergunta: "Quando eu subo o ROAS, e quanto?",
@@ -59,7 +59,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "rotina", assunto: "ads", pergunta: "Quantas vezes por dia eu olho o Ads?",
       termos: ["quantas vezes", "vezes por dia", "que horas", "todo dia", "todos os dias", "olhar todo dia", "quando olho de novo", "de quanto em quanto tempo"],
-      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nCampanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
+      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nPode mexer no mesmo dia em todas que a lista mandar. Campanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
     },
     {
       id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
@@ -89,7 +89,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "reativar", assunto: "ads", pergunta: "Posso ativar uma campanha pausada?",
       termos: ["ativar", "reativar", "despausar", "ligar de novo", "voltar campanha", "pausada", "campanha pausada"],
-      resposta: "Só depois de falar com o Cauã. Se ela foi pausada, teve um motivo.\n\nSe foi por falta de estoque e ele já chegou, diga isso para ele.",
+      resposta: "Só depois de falar com o Cauã. Se ela foi pausada, teve um motivo.\n\nSe foi por falta de estoque e ele já chegou, diga isso para ele. O produto já pode voltar para uma promoção que deixe " + metas.liquida + "% ou mais.",
     },
     {
       id: "promocao", assunto: "promocao", pergunta: "Quando eu entro numa promoção?",
@@ -104,7 +104,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "metas-de-margem", assunto: "margem", pergunta: "Qual margem é boa?",
       termos: ["qual margem boa", "margem boa", "meta de margem", "margem minima", "margem bruta", "margem liquida", "diferenca margem", "margem ideal"],
-      resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.`,
+      resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.\n\nAs duas já descontam a tarifa, o envio, o custo do produto e o imposto.`,
     },
     {
       id: "margem-do-mes", assunto: "margem", pergunta: "Onde eu vejo a margem do mês?",
@@ -115,6 +115,11 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       id: "roas-ideal", assunto: "ads", pergunta: "Qual é o ROAS ideal?",
       termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "roas maximo", "maximo de roas", "qual roas", "melhor roas"],
       resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nPara passar de ${roasBR(r.roasMaximo)}, fale com o Cauã antes.\n\nPara saber o de uma campanha, pergunte com o nome dela: qual o melhor ROAS da campanha tal? Eu olho o que já deu certo nela.`,
+    },
+    {
+      id: "outros-numeros", assunto: "ads", pergunta: "O CPC, o CTR ou a conversão mudou. O que eu faço?",
+      termos: ["cpc alto", "cpc caro", "ctr baixo", "conversao baixa", "conversao caiu", "cpc subiu"],
+      resposta: `Nenhum deles decide sozinho. Quem decide é a margem da venda direta dos últimos ${r.dias} dias: com ${r.margemRuim}% ou menos, sobe o ROAS.\n\nEles explicam por que a margem mudou. Pergunte com o nome da campanha: por que a margem dela caiu?`,
     },
     {
       id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",
@@ -149,7 +154,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
       termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "que posso fazer sozinha"],
-      resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.",
+      resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.",
     },
   ];
 }
