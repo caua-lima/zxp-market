@@ -29,6 +29,7 @@ describe("o que está acabando", () => {
     expect(fichas[0].porque).toBe("O estoque do Full dá para 1 dia (5 un) e a reposição só chega em 15/03. Hoje está a R$ 20,00 na promoção, e o preço cheio é R$ 30,00. No preço cheio, se vender, a margem é bem maior. Se não vender, o estoque dura até chegar mais.");
     expect(fichas[0].avisos).toEqual(["No Ads, pause a campanha Tigela - Full."]);
   });
+  it("um só, e já no preço cheio", () => { expect(perguntar({}, [PRATO, CANECA]).texto).toBe("1 produto acaba antes de chegar mais. Ele não está em promoção."); });
   it("só os de tirar da promoção", () => {
     expect(perguntar({ tirar: true })).toMatchObject({ texto: "1 produto para tirar da promoção: o estoque acaba antes de chegar mais.", fichas: [{ nome: "Tigela - Full" }] });
     expect(perguntar({ tirar: true }, [PRATO, CANECA])).toMatchObject({ texto: "Nenhum produto para tirar da promoção agora. Só se tira quando o estoque acaba antes de chegar mais.", fichas: [] });

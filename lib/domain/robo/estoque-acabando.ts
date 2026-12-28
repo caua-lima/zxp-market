@@ -64,5 +64,5 @@ export function responderAcabando(e: Extract<Entendimento, { assunto: "acabando"
     ? { texto: `${contar(tirar.length, "produto", "produtos")} para tirar da promoção: o estoque acaba antes de chegar mais.${nota}`, fichas }
     : { texto: `Nenhum produto para tirar da promoção agora. Só se tira quando o estoque acaba antes de chegar mais.${nota}`, seguintes: ["Quais promoções valem a pena?"] };
   if (!acabam.length) return { texto: `Nenhum produto acaba antes de a reposição chegar.${nota}` };
-  return { texto: `${contar(acabam.length, "produto acaba", "produtos acabam")} antes de chegar mais. ${tirar.length ? `${tirar.length === acabam.length ? (tirar.length === 1 ? "Ele está" : "Todos estão") : `${tirar.length} ${tirar.length === 1 ? "está" : "estão"}`} em promoção: tire e deixe no preço cheio.` : "Nenhum deles está em promoção."}${nota}`, fichas };
+  return { texto: `${contar(acabam.length, "produto acaba", "produtos acabam")} antes de chegar mais. ${tirar.length ? `${tirar.length === acabam.length ? (tirar.length === 1 ? "Ele está" : "Todos estão") : `${tirar.length} ${tirar.length === 1 ? "está" : "estão"}`} em promoção: tire e deixe no preço cheio.` : acabam.length === 1 ? "Ele não está em promoção." : "Nenhum deles está em promoção."}${nota}`, fichas };
 }
