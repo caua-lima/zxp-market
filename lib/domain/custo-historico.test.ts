@@ -34,7 +34,7 @@ const RAIZ = process.cwd();
 
 /** Rotas que transformam venda em lucro. Todas precisam datar o custo. */
 const ROTAS_FINANCEIRAS = [
-  "app/api/ml/ads/route.ts",
+  "lib/ml/vendas-por-anuncio.ts",
   "app/api/ml/metrics/route.ts",
   "lib/ml/order-finance.ts",
 ];
@@ -57,6 +57,13 @@ describe("custo e imposto históricos", () => {
     // hoje voltou a ser aplicado em venda antiga.
     expect(s).not.toMatch(/\bprod\.custo\s*\*/);
     expect(s).not.toMatch(/\bprod\.imposto\s*\//);
+  });
+
+  it("a aba Ads usa a conta compartilhada, e não uma cópia dela", () => {
+    const s = fonte("app/api/ml/ads/route.ts");
+    expect(s).toContain('from "@/lib/ml/vendas-por-anuncio"');
+    expect(s).toContain("vendasPorItem(");
+    expect(s).not.toContain("custoNaData(");
   });
 });
 

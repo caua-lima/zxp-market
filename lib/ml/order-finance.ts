@@ -53,7 +53,7 @@ const normId = (s: string) => s.trim().toUpperCase().replace(/^MLB/, "");
 /**
  * Estimativa de lucro/margem de UM pedido, no momento em que ele chega —
  * mesma lógica de custo/imposto/taxa que o resto do app usa (ver
- * vendasPorItem em app/api/ml/ads/route.ts), só que pra um pedido isolado em
+ * vendasPorItem em lib/ml/vendas-por-anuncio.ts), só que pra um pedido isolado em
  * vez de agregar um período inteiro.
  *
  * `financialState` é sempre "estimated" quando dá pra calcular: mesmo com
