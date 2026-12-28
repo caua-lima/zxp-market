@@ -108,6 +108,19 @@ describe("quem deu prejuízo, lucro e venda no dia", () => {
     expect(r.texto).toMatch(/^2 produtos deram prejuízo hoje, até agora, somando R\$\s43,00\.$/);
     expect(quemNoDia(diaDe([l("Caneca", 500)]), "prejuizo")).toEqual({ texto: "Nenhum produto deu prejuízo hoje, até agora. A margem do dia está em 17,0%." });
   });
+  it("a ficha diz quanto cada um perdeu, mesmo de quem não puxou a margem para baixo", () => {
+    // Na semana o Copo gastava muito mais sem vender: hoje ele ajudou a margem, e ainda assim perdeu.
+    const d = explicarMargem("2026-03-20", true, lado([l("Caneca", 500), l("Copo", 0, { custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 2 })]), lado([l("Caneca", 5000), l("Copo", 0, { custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 400 })], 400));
+    expect(d.produtos.find((p) => p.nome === "Copo")!.pontos).toBeGreaterThan(0);
+    const [copo] = fichasDaMargem(d, { produtos: ["Copo"], perdas: true, noAds: () => "Suba o ROAS" });
+    expect(copo).toMatchObject({ titulo: expect.stringMatching(/^Perdeu R\$\s2,00$/), avisos: ["No Ads: Suba o ROAS"], grupo: "mexer" });
+    // Vendeu e perdeu: a perda já está no título, então não repete.
+    const [prato] = fichasDaMargem(m, { produtos: ["Prato"], perdas: true });
+    expect(prato.titulo).toMatch(/^Perdeu R\$\s38,00$/);
+    expect(prato.porque).toMatch(/^Vendeu 5 un, R\$\s100,00 no total\. O Ads levou/);
+    // Perguntou só do produto: continua o peso na margem.
+    expect(fichasDaMargem(d, { produtos: ["Copo"] })[0].titulo).toMatch(/^Somou .* na margem do dia$/);
+  });
   it("lucro e venda: a lista, sem ficha", () => {
     expect(quemNoDia(m, "lucro")).toEqual({ texto: expect.stringMatching(/^Quem mais deu lucro hoje, até agora:\n\n1\. Caneca: R\$\s85,00, 17,0% de margem$/) });
     expect(quemNoDia(m, "venda").texto).toMatch(/1\. Caneca: R\$\s500,00, 25 un\n2\. Prato: R\$\s100,00, 5 un$/);

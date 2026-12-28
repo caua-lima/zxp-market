@@ -204,14 +204,14 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
   const produtos = quem?.produtos ? quem.produtos : e.produto ? campanhasCitadas(e.produto, { produtos: ctx.produtos, campanhas: nomes.map((n) => ({ id: n, nome: n, produtos: [n], canal: null })) }) : [];
   // Só lê o Ads quando a causa é ele: a ficha já diz o que fazer na campanha.
   const olhar = produtos.length ? m.produtos.filter((p) => produtos.includes(p.nome)) : m.baixaram.slice(0, 3);
-  const ads = olhar.some((p) => p.pontos < 0 && (p.causa === "ads" || p.causa === "so_ads")) ? (dizer("Vendo o Ads de quem puxou…"), await lerAds()) : null;
+  const ads = olhar.some((p) => (p.pontos < 0 || quem) && (p.causa === "ads" || p.causa === "so_ads")) ? (dizer("Vendo o Ads de quem puxou…"), await lerAds()) : null;
   const noAds = (produto: string) => {
     const delas = ads?.campanhas.filter((c) => c.produtos.includes(produto)).flatMap((c) => ads.analise.decisoes.filter((d) => d.id === c.id)) ?? [];
     return delas.length ? delas.map((d) => (delas.length > 1 ? `${d.nome}: ${d.titulo}` : d.titulo)).join(". ") : null;
   };
   return {
     texto: quem ? quem.texto : `${textoDaMargem(m, ctx.metas.liquida)}${e.produto && !produtos.length ? "\n\nNão achei venda desse produto no dia nem na semana. Estes foram os que mais pesaram:" : ""}`,
-    fichas: fichasDaMargem(m, { produtos, noAds }), seguintes: seguintesDaMargem(m),
+    fichas: fichasDaMargem(m, { produtos, noAds, perdas: Boolean(quem) }), seguintes: seguintesDaMargem(m),
   };
 }
 

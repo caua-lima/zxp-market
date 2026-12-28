@@ -215,7 +215,7 @@ describe("pensar", () => {
     rede.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ margem }), { status: 200 })));
     const r = await pensar("qual produto deu prejuízo ontem?", { ...base, ia: false });
     expect(r.texto).toMatch(/^1 produto deu prejuízo em 19\/03, somando R\$\s15,00\.$/);
-    expect(r.fichas?.map((f) => f.nome)).toEqual(["Tigela"]);
+    expect(r.fichas?.map((f) => `${f.nome}: ${f.titulo}`)).toEqual([expect.stringMatching(/^Tigela: Perdeu R\$\s15,00$/)]);
     const lucro = await pensar("quem deu mais lucro ontem?", { ...base, ia: false });
     expect(lucro.texto).toMatch(/1\. Garfo: R\$\s35,00/);
     expect(lucro.fichas).toBeUndefined();

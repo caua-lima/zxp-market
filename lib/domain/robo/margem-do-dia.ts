@@ -157,24 +157,25 @@ const QUANTOS = 3;
  * As fichas de quem puxou a margem. `noAds` dá a decisão do Ads para o produto, porque
  * a causa mais comum é ele, e é a única que se resolve ali mesmo.
  */
-export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta citou algum. */ produtos?: readonly string[]; noAds?: (produto: string) => string | null } = {}): FichaDoRobo[] {
+export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta citou algum. */ produtos?: readonly string[]; /** Perguntou quem deu prejuízo: o título é quanto cada um perdeu, e não o peso na margem. */ perdas?: boolean; noAds?: (produto: string) => string | null } = {}): FichaDoRobo[] {
   const pedidos = e.produtos?.length ? m.produtos.filter((p) => e.produtos!.includes(p.nome)) : null;
   const subiu = (m.diferenca ?? 0) >= 0.1;
   const escolhidos = pedidos ?? (subiu ? [...m.subiram.slice(0, 2), ...m.baixaram.slice(0, 2)] : m.baixaram.slice(0, QUANTOS));
   // Citou o produto: antes do motivo, quanto ele vendeu e deixou.
-  const vendeu = (p: EfeitoDoProduto) => (pedidos && p.retorno > 0 ? `Vendeu ${p.qty} un, ${fmtBRL(p.retorno)} no total, e ${p.lucro < 0 ? "deu prejuízo de" : "deixou"} ${fmtBRL(Math.abs(p.lucro))}. ` : "");
+  const vendeu = (p: EfeitoDoProduto) => (pedidos && p.retorno > 0 ? `Vendeu ${p.qty} un, ${fmtBRL(p.retorno)} no total${e.perdas ? ". " : `, e ${p.lucro < 0 ? "deu prejuízo de" : "deixou"} ${fmtBRL(Math.abs(p.lucro))}. `}` : "");
+  const tituloDe = (p: EfeitoDoProduto) => (e.perdas ? `Perdeu ${fmtBRL(Math.abs(p.lucro))}` : Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p));
   return escolhidos.map((p): FichaDoRobo => {
-    const queima = p.pontos < 0 ? recorteDoProduto(p.nome, m.dia)?.motivo : undefined;
-    if (queima) return { id: p.nome, nome: p.nome, titulo: tituloDoEfeito(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: [`Este produto está em ${queima}, por decisão do Cauã. Deixe como está.`], grupo: "deixar" };
+    const ruim = e.perdas || p.pontos < 0, queima = ruim ? recorteDoProduto(p.nome, m.dia)?.motivo : undefined;
+    if (queima) return { id: p.nome, nome: p.nome, titulo: tituloDe(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: [`Este produto está em ${queima}, por decisão do Cauã. Deixe como está.`], grupo: "deixar" };
     const ads = p.causa === "ads" || p.causa === "so_ads" ? e.noAds?.(p.nome) ?? null : null;
-    const oQueFazer = p.pontos >= 0 ? "" : {
+    const oQueFazer = !ruim ? "" : {
       ads: ads ? `No Ads: ${ads}` : "", so_ads: ads ? `No Ads: ${ads}` : "",
       preco: `Confira a promoção dele: só vale a que deixa pelo menos 10%.`,
       custo: "Confira se o custo dele no Estoque está certo. Se subiu mesmo, fale com o Cauã sobre o preço.",
       taxa: `Pode ser o fim de uma promoção em que o Mercado Livre pagava parte. Veja se tem outra que deixa pelo menos 10%.`,
       envio: "", vendeu_mais: "", vendeu_menos: "", novo: "", melhorou: "",
     }[p.causa];
-    return { id: p.nome, nome: p.nome, titulo: Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: p.pontos >= 0 ? "deixar" : oQueFazer ? "mexer" : "conferir" };
+    return { id: p.nome, nome: p.nome, titulo: tituloDe(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: !ruim ? "deixar" : oQueFazer ? "mexer" : "conferir" };
   });
 }
 
