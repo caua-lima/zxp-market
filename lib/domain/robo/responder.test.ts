@@ -23,6 +23,11 @@ describe("sim ou não, e sempre a decisão da regra", () => {
     expect(camp("ruim", "mexer").texto).toMatch(/^Sim\. Suba/);
     expect(camp("ruim", null).texto).toBe("Suba o ROAS objetivo de 15,0 para 15,5.");
   });
+  it("sem estoque, com mais chegando: ainda não, e o porquê é o estoque", () => {
+    const l = pronta([c("zerada", { estoque: { unidades: 0, dias: 0, chegando: { dia: "2026-03-28", unidades: 40 } } })]), pedir = (x: object) => responderCampanha({ assunto: "campanha", alvos: ["zerada"], acao: "subir_roas", jaFez: false, certeza: true, ...x }, l).texto;
+    expect(pedir({})).toBe("Ainda não. Espere o estoque chegar em 28/03.");
+    expect(pedir({ porque: true })).toBe("Porque o estoque acabou, e sem estoque ela nem aparece.");
+  });
   it("pediu outra coisa: diz por que não e o que fazer", () => {
     const r = camp("ruim", "pausar");
     expect(r.texto).toMatch(/^Não pause\. Só se pausa por estoque/);

@@ -15,6 +15,8 @@ const LINHAS = 3, CASOS = 4;
 const FORA_DO_NORMAL = 5;
 
 export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: CampanhaDoRobo, r: RegrasAds = REGRAS_ADS): string[] {
+  // Sem unidade para vender, preço e ROAS não explicam nada.
+  if (c.estoque && c.estoque.unidades <= 0) return [];
   const conta = (roas: number | null) => (roas ? contaDoRoas(h, c.id, roas, r) : null), agora = conta(c.roasAlvo);
   const faixa = faixaDe({ margem: c.margemDireta, venda: c.receitaDireta }, r), f = h.subir.find((x) => x.id === faixa);
   const porque = falaDoMotivo(h.campanhas[c.id]);

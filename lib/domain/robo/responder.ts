@@ -116,6 +116,7 @@ const MOTIVO: Record<AcaoAds, string> = {
 };
 /** "Por quê?": o motivo do que a regra mandou, ou de não poder o que ela queria. */
 function porqueDaRegra(acao: AcaoPedida | null, d: DecisaoAds, r: RegrasAds): string {
+  if (d.titulo.startsWith("Espere o estoque")) return "Porque o estoque acabou, e sem estoque ela nem aparece.";
   if (!acao || acao === "mexer" || acao === "ativar" || acao === d.acao || d.grupo === "esperar" || d.acao === "falar") return MOTIVO[d.acao];
   return `${porQueNao(acao, r)}${d.grupo === "mexer" ? ` Agora ela pede outra coisa: ${minuscula(d.titulo)}.` : ""}`;
 }

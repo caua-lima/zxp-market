@@ -196,7 +196,15 @@ describe("pausar só por estoque acabando", () => {
   });
 
   it("estoque zerado: o ML já parou, ninguém mexe", () => {
-    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir" });
+    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "deixar", grupo: "deixar", titulo: "O estoque deste canal acabou", regra: "Não mexa na campanha. Quando o estoque voltar, ela volta junto." });
+    // Com mais chegando, tem dia para olhar. Com unidade em casa e nada marcado, alguém precisa mandar.
+    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: { dia: "2026-03-28", unidades: 40 }, emCasa: 40 } }), agora)).toMatchObject({ acao: "esperar", titulo: "Espere o estoque chegar em 28/03", porque: expect.stringMatching(/^Não tem unidade no Full, e chegam 40 un em 28\/03\./), olharDeNovo: "2026-03-28", avisos: [] });
+    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null, emCasa: 40 } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir", avisos: ["Tem 40 un em casa para mandar ao Full. Avise o Cauã."] });
+  });
+  it("campanha vazia: diz se foi por falta de estoque ou se o anúncio saiu dela", () => {
+    expect(decidir(c({ anuncios: 0, estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "deixar", regra: "Não mexa na campanha. Quando o estoque voltar, confira se o anúncio voltou para dentro dela." });
+    expect(decidir(c({ anuncios: 0 }), agora)).toMatchObject({ acao: "conferir", porque: expect.stringMatching(/Não é falta de estoque: tem \d+ un no Full\.$/), regra: "O anúncio saiu da campanha. Fale com o Cauã." });
+    expect(decidir(c({ anuncios: 0, estoque: null }), agora).porque).toMatch(/O motivo mais comum é o produto ter ficado sem estoque\.$/);
   });
 });
 

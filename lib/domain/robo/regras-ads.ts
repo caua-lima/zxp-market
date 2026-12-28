@@ -252,21 +252,26 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
       regra: "Só ative de novo depois de falar com o Cauã.",
     });
   }
-  if (c.anuncios === 0) {
+  const e = c.estoque, onde = c.canal === "full" ? "no Full" : "nas agências";
+  if (c.anuncios === 0 && !(e && e.unidades <= 0)) {
     return saida({
       acao: "conferir", grupo: "conferir", titulo: "Está sem nenhum anúncio dentro",
-      porque: "Sem anúncio dentro, a campanha não aparece para ninguém. O motivo mais comum é o produto ter ficado sem estoque.",
-      regra: "Veja o estoque deste produto. Se tem estoque e o anúncio saiu da campanha, fale com o Cauã.",
+      porque: `Sem anúncio dentro, a campanha não aparece para ninguém. ${e ? `Não é falta de estoque: tem ${e.unidades} un ${onde}.` : "O motivo mais comum é o produto ter ficado sem estoque."}`,
+      regra: e ? "O anúncio saiu da campanha. Fale com o Cauã." : "Veja o estoque deste produto. Se tem estoque e o anúncio saiu da campanha, fale com o Cauã.",
     });
   }
 
   // ── Estoque acabando: o único motivo para pausar ─────────────────────────
-  const e = c.estoque;
   if (e && e.unidades <= 0) {
+    const paraMandar = c.canal === "full" && !e.chegando && e.emCasa ? e.emCasa : 0, chega = e.chegando;
+    if (paraMandar) avisos.push(`Tem ${paraMandar} un em casa para mandar ao Full. Avise o Cauã.`);
+    // Com mais chegando é só esperar o dia. Sem nada a fazer, ninguém precisa conferir isto todo dia.
+    const grupo = chega ? "esperar" : paraMandar ? "conferir" : "deixar";
     return saida({
-      acao: "conferir", grupo: "conferir", titulo: "O estoque deste canal acabou",
-      porque: `Não tem unidade ${c.canal === "full" ? "no Full" : "nas agências"}. O Mercado Livre para o anúncio sozinho, então a campanha não gasta.`,
-      regra: "Não mexa na campanha. Quando o estoque voltar, ela volta junto.",
+      acao: grupo, grupo, titulo: chega ? `Espere o estoque chegar em ${diaCurto(chega.dia)}` : "O estoque deste canal acabou",
+      porque: `Não tem unidade ${onde}${chega ? `, e chegam ${chega.unidades} un em ${diaCurto(chega.dia)}` : ""}. O Mercado Livre para o anúncio sozinho, então a campanha não gasta.`,
+      regra: `Não mexa na campanha. ${c.anuncios === 0 ? "Quando o estoque voltar, confira se o anúncio voltou para dentro dela." : "Quando o estoque voltar, ela volta junto."}`,
+      olharDeNovo: chega?.dia ?? null,
     });
   }
   const acabando = e && acabandoSemReposicao(e, c.canal, m.hoje, r);
