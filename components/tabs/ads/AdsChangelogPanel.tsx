@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { AdsAlteracao, AdsAlteracaoTipo, Product } from "@/lib/domain/types";
 import { ADS_ALTERACAO_TIPO_LABEL } from "@/lib/domain/types";
 import { deleteAdsAlteracao } from "@/lib/firebase/data";
 import { useAccess } from "@/components/tabs/AccessGuard";
 import { ADS_ALTERACAO_TIPOS, formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
+import { hojeNaOperacao } from "@/lib/domain/periodos";
 
 type Campanha = { id: string; name: string; status: string };
 
@@ -23,13 +24,15 @@ function fmtQuando(ts: number): string {
  * mão antes continua na lista.
  */
 export default function AdsChangelogPanel({
-  campanhas, products, entries, initialCampaignId,
+  campanhas, products, entries, initialCampaignId, resultadoDe,
 }: {
   campanhas: Campanha[]; products: Product[];
   /** Assinado uma vez em AdsTab.tsx (não aqui) — evita 2 listeners simultâneos na mesma coleção. */
   entries: AdsAlteracao[];
   /** Já filtra pela campanha ao vir do painel de um anúncio ("Ver alterações"). */
   initialCampaignId?: string;
+  /** O que a mudança fez, medido pelo robô. Só Master recebe. */
+  resultadoDe?: (e: AdsAlteracao) => ReactNode;
 }) {
   const { canEditTab } = useAccess();
   const canEdit = canEditTab("ads");
@@ -47,7 +50,7 @@ export default function AdsChangelogPanel({
     if (filtroProduto && e.productId !== filtroProduto) return false;
     if (filtroCampanha && e.campaignId !== filtroCampanha) return false;
     if (filtroTipo && e.tipo !== filtroTipo) return false;
-    const dia = new Date(e.createdAt).toISOString().slice(0, 10);
+    const dia = hojeNaOperacao(e.createdAt);
     if (filtroDesde && dia < filtroDesde) return false;
     if (filtroAte && dia > filtroAte) return false;
     return true;
@@ -137,8 +140,9 @@ export default function AdsChangelogPanel({
                   <div style={{ fontSize: ".75rem", color: "var(--muted)", marginTop: 4 }}>
                     {fmtQuando(e.createdAt)} · {e.createdByName || e.createdBy}
                   </div>
+                  {resultadoDe?.(e)}
                 </div>
-                {canEdit && (
+                {canEdit && e.origem !== "historico_ml" && (
                   <button
                     type="button" className="btn btn-ghost btn-xs"
                     onClick={() => { if (confirm("Excluir este registro?")) deleteAdsAlteracao(e.id).catch(() => {}); }}

@@ -29,7 +29,9 @@ import TelaHeader from "@/components/TelaHeader";
 import { ORDEM_INICIAL, type OrdemAds } from "@/lib/domain/ads-ordenacao";
 import AdDetailDrawer from "@/components/tabs/ads/AdDetailDrawer";
 import AvisoDoRobo from "@/components/robo/AvisoDoRobo";
-import OQueFuncionou from "@/components/robo/OQueFuncionou";
+import OQueFuncionou, { ResultadoDaMudanca } from "@/components/robo/OQueFuncionou";
+import { useHistorico } from "@/components/robo/historico";
+import { comAsAntigas } from "@/lib/domain/robo/mudancas";
 import { useLeituraDoAds } from "@/components/robo/leitura";
 import { num, type AdItem, type LinhaAds, type Modo, type StatusAnuncio } from "@/components/tabs/ads/ads-types";
 
@@ -211,6 +213,11 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
   const [changelogCampanhaInicial, setChangelogCampanhaInicial] = useState<string | undefined>(undefined);
   const [changelog, setChangelog] = useState<AdsAlteracao[]>([]);
   useEffect(() => watchAdsAlteracoes((lista) => setChangelog(lista.filter((e) => !ehToqueDaMadrugada(e)))), []);
+
+  const { h: historico } = useHistorico();
+  /** A lista da tela, com as mudanças de antes do Dash no lugar. Só Master lê o histórico. */
+  const alteracoes = useMemo(() => (comRobo && historico ? comAsAntigas(changelog, historico.mudancas) : changelog), [comRobo, historico, changelog]);
+  const medidas = useMemo(() => new Map((historico?.mudancas ?? []).map((m) => [m.id, m])), [historico]);
 
   /** Campanhas alteradas há menos de 7 dias no ML (lib/domain/ads-aprendizado.ts), contadas da hora da leitura. */
   const aprendizadoPorCampanha = useMemo(() => {
@@ -507,8 +514,9 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
         <>
           {comRobo && <OQueFuncionou />}
           <AdsChangelogPanel
-            campanhas={campanhasResumo} products={products} entries={changelog}
+            campanhas={campanhasResumo} products={products} entries={alteracoes}
             initialCampaignId={changelogCampanhaInicial}
+            resultadoDe={comRobo ? (e) => { const m = medidas.get(e.id); return m ? <ResultadoDaMudanca m={m} /> : null; } : undefined}
           />
         </>
       ) : (
