@@ -26,13 +26,16 @@ export type Dias = Readonly<Record<string, DiaDoAds>>;
 /** Um período de uma campanha. Margens em %, dinheiro em reais, tudo só da venda direta. */
 export type Janela = { dias: number; gasto: number; cliques: number; venda: number; unidades: number; /** Margem do produto antes do Ads. */ produto: number | null; lucro: number | null; margem: number | null };
 
-type Indice = { dias: Dias; ordem: string[]; produtoDe: Map<string, string> };
+type Indice = { dias: Dias; ordem: string[]; produtoDe: Map<string, string>; /** A última campanha em que cada anúncio rodou. */ campanhaDe: Map<string, string> };
 const duas = (v: number) => Math.round(v * 100) / 100 || 0;
 
 export function indexar(dias: Dias): Indice {
-  const ordem = Object.keys(dias).sort(), produtoDe = new Map<string, string>();
-  for (const d of ordem) for (const [mlb, v] of Object.entries(dias[d].v)) if (v[3]) produtoDe.set(mlb, v[3]);
-  return { dias, ordem, produtoDe };
+  const ordem = Object.keys(dias).sort(), produtoDe = new Map<string, string>(), campanhaDe = new Map<string, string>();
+  for (const d of ordem) {
+    for (const [mlb, v] of Object.entries(dias[d].v)) if (v[3]) produtoDe.set(mlb, v[3]);
+    for (const [mlb, a] of Object.entries(dias[d].a)) if (a[0]) campanhaDe.set(mlb, a[0]);
+  }
+  return { dias, ordem, produtoDe, campanhaDe };
 }
 
 type Conta = { receita: number; lucro: number };
@@ -127,6 +130,20 @@ export function padraoDeSubir(x: Indice, medidas: readonly MudancaMedida[], hoje
       antes: juntar(s.map((m) => m.antes)), depois: juntar(s.map((m) => m.depois)), parada: p.length ? { vezes: p.length, antes: juntar(p.map((w) => w.antes)), depois: juntar(p.map((w) => w.depois)) } : null,
     };
   });
+}
+
+/** Quanto tempo a subida leva para aparecer: a margem antes (dias 0) e em cada trecho depois. */
+export type Trecho = { de: number; ate: number; vezes: number; margem: number | null };
+const TRECHOS: readonly [number, number][] = [[1, 2], [3, 5], [6, 7], [8, 10]];
+
+export function ritmoDeSubir(x: Indice, medidas: readonly MudancaMedida[], hoje: string): Trecho[] {
+  const subidas = medidas.filter((m) => m.campo === "roas" && m.para > m.de && m.antes.gasto > 0);
+  const proxima = (m: MudancaMedida) => medidas.filter((o) => o.campanha === m.campanha && o.campo === "roas" && o.dia > m.dia).map((o) => o.dia).sort()[0] ?? hoje;
+  return [{ de: 0, ate: 0, vezes: subidas.length, margem: juntar(subidas.map((m) => m.antes)).margem }, ...TRECHOS.map(([de, ate]) => {
+    // Só o trecho inteiro, antes de mexer de novo: senão mistura duas mudanças.
+    const js = subidas.filter((m) => somarDias(m.dia, ate) < proxima(m)).map((m) => janelaDe(x, m.campanha, somarDias(m.dia, de), somarDias(m.dia, ate)));
+    return { de, ate, vezes: js.length, margem: juntar(js).margem };
+  })];
 }
 
 // ── A conta do ROAS ────────────────────────────────────────────────────────
@@ -224,7 +241,7 @@ export function diagnosticar(x: Indice, campanha: string, hoje: string, r: Regra
 // ── Preço cheio com o estoque acabando ─────────────────────────────────────
 
 /** Um período curto fora da promoção: quanto cada unidade deixou, contra os 7 dias de antes. */
-export type PrecoCheio = { mlb: string; de: string; ate: string; precoAntes: number; preco: number; dias: number; unidades: number; porUnidade: number; porUnidadeAntes: number; margem: number; margemAntes: number; porDia: number; porDiaAntes: number };
+export type PrecoCheio = { mlb: string; /** Onde ele é anunciado. */ campanha?: string; de: string; ate: string; precoAntes: number; preco: number; dias: number; unidades: number; porUnidade: number; porUnidadeAntes: number; margem: number; margemAntes: number; porDia: number; porDiaAntes: number };
 const CHEIO = { subiu: 1.25, voltou: 1.12, maximo: 7 };
 
 export function precosCheios(x: Indice): PrecoCheio[] {
@@ -241,7 +258,7 @@ export function precosCheios(x: Indice): PrecoCheio[] {
       i = f;
       // Mais que uma semana já é preço novo, e não estoque acabando.
       if (c.dias > CHEIO.maximo || c.un < 2 || !a.un) continue;
-      saida.push({ mlb, de, ate, precoAntes: duas(base), preco: duas(c.receita / c.un), dias: c.dias, unidades: c.un, porUnidade: duas(c.lucro / c.un), porUnidadeAntes: duas(a.lucro / a.un), margem: duas((c.lucro / c.receita) * 100), margemAntes: duas((a.lucro / a.receita) * 100), porDia: duas(c.lucro / c.dias), porDiaAntes: duas(a.lucro / Math.max(a.dias, 1)) });
+      saida.push({ mlb, ...(x.campanhaDe.has(mlb) ? { campanha: x.campanhaDe.get(mlb) } : {}), de, ate, precoAntes: duas(base), preco: duas(c.receita / c.un), dias: c.dias, unidades: c.un, porUnidade: duas(c.lucro / c.un), porUnidadeAntes: duas(a.lucro / a.un), margem: duas((c.lucro / c.receita) * 100), margemAntes: duas((a.lucro / a.receita) * 100), porDia: duas(c.lucro / c.dias), porDiaAntes: duas(a.lucro / Math.max(a.dias, 1)) });
     }
   }
   return saida.sort((a, b) => b.de.localeCompare(a.de));
@@ -257,6 +274,7 @@ export type ResumoDoHistorico = {
   entrega: number | null;
   mudancas: MudancaMedida[];
   subir: Faixa[];
+  ritmo: Trecho[];
   /** Em quantos dias de campanha com gasto a verba foi mesmo o limite (90% dela ou mais). */
   verbaNoLimite: { dias: number; total: number };
   campanhas: Record<string, HistoricoDaCampanha>;
@@ -276,5 +294,5 @@ export function resumirHistorico(d: { dias: Dias; mudancas: readonly Mudanca[]; 
     campanhas[id] = { nome: d.agora[id]?.nome ?? d.nomes?.[id] ?? dela.at(-1)?.nome ?? id, fases, melhor: boas[0] ?? null, recente: janelaDe(x, id, somarDias(d.hoje, -DIAS_DE_REFERENCIA), somarDias(d.hoje, -1)), diagnostico: diagnosticar(x, id, d.hoje, r) };
   }
   const meses = [...new Set(comAds.map((k) => k.slice(0, 7)))].map((mes) => { const doMes = comAds.filter((k) => k.startsWith(mes)); return { mes, j: { ...juntar(ids.map((id) => janelaDe(x, id, doMes[0], doMes.at(-1)!))), dias: doMes.length } }; });
-  return { de: comAds[0], ate: comAds.at(-1)!, entrega: entregaDoRoas(x, d.mudancas, d.agora, d.hoje), mudancas: [...medidas].reverse(), subir: padraoDeSubir(x, medidas, d.hoje, r), verbaNoLimite: limite, campanhas, cheios: precosCheios(x), meses };
+  return { de: comAds[0], ate: comAds.at(-1)!, entrega: entregaDoRoas(x, d.mudancas, d.agora, d.hoje), mudancas: [...medidas].reverse(), subir: padraoDeSubir(x, medidas, d.hoje, r), ritmo: ritmoDeSubir(x, medidas, d.hoje), verbaNoLimite: limite, campanhas, cheios: precosCheios(x), meses };
 }

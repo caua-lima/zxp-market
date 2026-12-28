@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { somarDias } from "../periodos";
 import type { DiaDoAds } from "./diario";
-import { diagnosticar, entregaDoRoas, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, roasPara, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
+import { diagnosticar, entregaDoRoas, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, ritmoDeSubir, roasPara, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
 import type { Mudanca } from "./mudancas";
 
 /** Uma loja inventada: a campanha "c1" anuncia MLB1 (produto p1), que vende a R$ 20 com 15% antes do Ads. */
@@ -82,6 +82,17 @@ describe("o padrão de subir o ROAS", () => {
   });
 });
 
+describe("quanto tempo leva", () => {
+  // Subiu no dia 10. Nos dois primeiros dias piora, e do 3º em diante melhora.
+  const x = indexar(loja(30, (i) => (i === 11 || i === 12 ? { gasto: 30 } : i > 12 ? { gasto: 5 } : { gasto: 10 })));
+  it("mostra a margem de antes e de cada trecho depois", () => {
+    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14)], dia(30)), dia(30)).map((t) => [t.de, t.ate, t.vezes, t.margem])).toEqual([[0, 0, 1, 5], [1, 2, 1, -15], [3, 5, 1, 10], [6, 7, 1, 10], [8, 10, 1, 10]]);
+  });
+  it("para na mudança seguinte, para não medir as duas juntas", () => {
+    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14), mudou(16, 14, 15)], dia(18)), dia(18)).map((t) => t.vezes)).toEqual([2, 1, 1, 0, 0]);
+  });
+});
+
 describe("a conta do ROAS", () => {
   const m = [mudou(10, 10, 12), mudou(20, 12, 16)];
   it("sabe que ROAS valia em cada dia, e no dia da mudança não escolhe", () => {
@@ -139,7 +150,7 @@ describe("preço cheio com o estoque acabando", () => {
   it("acha os poucos dias fora da promoção e quanto cada unidade deixou", () => {
     const x = indexar(loja(20, (i) => (i === 12 || i === 13 ? { un: 2, preco: 35, margem: 0.4 } : i > 13 ? { un: 0 } : {}))), [e, ...resto] = precosCheios(x);
     expect(resto).toEqual([]);
-    expect(e).toMatchObject({ mlb: "MLB1", de: dia(12), ate: dia(13), precoAntes: 20, preco: 35, dias: 2, unidades: 4, porUnidade: 14, porUnidadeAntes: 3, margem: 40, margemAntes: 15 });
+    expect(e).toMatchObject({ mlb: "MLB1", campanha: "c1", de: dia(12), ate: dia(13), precoAntes: 20, preco: 35, dias: 2, unidades: 4, porUnidade: 14, porUnidadeAntes: 3, margem: 40, margemAntes: 15 });
   });
   it("preço novo que ficou não é preço cheio de fim de estoque", () => { expect(precosCheios(indexar(loja(30, (i) => (i >= 12 ? { preco: 35, margem: 0.4 } : {}))))).toEqual([]); });
 });
