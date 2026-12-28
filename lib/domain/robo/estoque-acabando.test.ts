@@ -42,15 +42,26 @@ describe("o que está acabando", () => {
   });
   it("o que já acabou: na lista e na pergunta do produto, com o dia em que chega mais", () => {
     const zerado = (produto: string, x: Partial<NonNullable<EstoqueNoCanal["estoque"]>> = {}) => e(produto, { estoque: { unidades: 0, dias: 0, chegando: null, ...x }, promocao: undefined }), MEIA = zerado("Meia", { chegando: { dia: "2030-03-13", unidades: 45 }, emCasa: 50 }), MEIA_AG = e("Meia", { canal: "agencias", estoque: { unidades: 50, dias: null, chegando: null } });
-    expect(perguntar({}, [PRATO, CANECA, MEIA]).texto).toBe("1 produto acaba antes de chegar mais. Ele não está em promoção.\n\nJá acabou:\n\n• Meia - Full: já acabou, e chegam 45 un em 13/03.");
-    expect(perguntar({}, [PRATO, zerado("Garfo"), zerado("Faca", { emCasa: 8 })]).texto).toBe("Nenhum produto acaba antes de a reposição chegar.\n\nJá acabaram:\n\n• Garfo - Full: já acabou, e não vi nada a caminho.\n• Faca - Full: já acabou, e não vi nada a caminho. Tem 8 un em casa para mandar ao Full.");
-    expect(perguntar({}, Array.from({ length: 8 }, (_, i) => zerado(`Item${i}`))).texto).toMatch(/• E mais 2\.$/);
+    expect(perguntar({}, [PRATO, CANECA, MEIA]).texto).toBe("1 produto acaba antes de chegar mais. Ele não está em promoção.\n\nJá acabou:\n\n• Meia - Full: chegam 45 un em 13/03.");
+    // Primeiro o que chega antes. O que não tem nada a caminho fica numa linha só.
+    expect(perguntar({}, [PRATO, zerado("Garfo"), MEIA, zerado("Faca", { emCasa: 8 }), zerado("Pires", { chegando: { dia: "2030-03-12", unidades: 9 } }), zerado("Bule")]).texto).toBe("Nenhum produto acaba antes de a reposição chegar.\n\nJá acabaram:\n\n• Pires - Full: chegam 9 un em 12/03.\n• Meia - Full: chegam 45 un em 13/03.\n• Faca - Full: tem 8 un em casa para mandar ao Full.\n• Sem nada a caminho: Garfo - Full e Bule - Full.");
+    expect(perguntar({}, Array.from({ length: 8 }, (_, i) => zerado(`Item${i}`))).texto).toMatch(/Item4 - Full, Item5 - Full e mais 2\.$/);
     expect(perguntar({ produto: "meia" }, [PRATO, MEIA, MEIA_AG]).texto).toBe("Já acabou no Full.\n\n• Meia - Full: já acabou, e chegam 45 un em 13/03.\n• Meia - Agências: tem 50 un e não vendeu nos últimos 30 dias.");
     expect(perguntar({ produto: "meia" }, [MEIA]).texto).toMatch(/^Já acabou\.\n/);
     // Só os de tirar da promoção: o que acabou não tem o que tirar.
     expect(perguntar({ tirar: true }, [TIGELA, MEIA]).texto).toBe("1 produto para tirar da promoção: o estoque acaba antes de chegar mais.");
     expect(acabaramDe("meia", [PRATO, MEIA, MEIA_AG]).map((x) => x.canal)).toEqual(["full"]);
     expect(acabaramDe("meia", [PRATO, MEIA], "agencias")).toEqual([]);
+    // Uma palavra em comum não basta: a meia fina não tem anúncio no ar, e não é esta.
+    expect(acabaramDe("meia fina", [PRATO, MEIA], null, ["Meia", "Meia Fina"])).toEqual([]);
+  });
+  it("quando chega: o dia, e o que eu não vejo", () => {
+    const zerada = (chegando: { dia: string; unidades: number } | null) => e("Meia", { estoque: { unidades: 0, dias: 0, chegando }, promocao: undefined }), chega = (x: EstoqueNoCanal[]) => perguntar({ produto: "meia", chega: true }, x);
+    expect(chega([PRATO, zerada({ dia: "2030-03-13", unidades: 45 })])).toMatchObject({ texto: "Chega em 13/03.\n\n• Meia - Full: já acabou, e chegam 45 un em 13/03.\n\nEu só vejo os envios para o Full. Compra do fornecedor, pergunte para o Cauã." });
+    expect(chega([PRATO, zerada(null)]).texto).toMatch(/^Não vi envio a caminho\.\n\n• Meia - Full: já acabou\.\n/);
+    expect(responderAcabando({ assunto: "acabando", produto: "meia", chega: true }, leitura([zerada(null)])).perguntarAoDono).toBe(true);
+    // Acabando de verdade: além do dia, o que fazer.
+    expect(perguntar({ produto: "tigela", chega: true }, [TIGELA]).fichas?.map((f) => f.titulo)).toEqual(["Tire da promoção e deixe no preço cheio"]);
   });
   it("o que o dono está queimando fica na promoção, e o que não deu para ler é dito", () => {
     expect(perguntar({}, [{ ...TIGELA, queima: "queima de estoque" }]).fichas[0]).toMatchObject({ titulo: "Deixe a promoção como está", regra: "Este produto está em queima de estoque, por decisão do Cauã." });

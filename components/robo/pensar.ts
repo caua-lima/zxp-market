@@ -99,14 +99,14 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
     case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : {}) };
     case "campanha": return leitura ? responderCampanha(e, leitura) : { texto: SEM_LEITURA };
     case "lista": return leitura ? responderLista(e, leitura) : { texto: SEM_LEITURA };
-    case "acabando": return leitura ? responderAcabando(e, leitura) : { texto: SEM_LEITURA };
+    case "acabando": return leitura ? responderAcabando(e, leitura, ctx.produtos) : { texto: SEM_LEITURA };
     case "historico": if (!historicoAgora().h) dizer("Lendo o histórico das campanhas…");
       await lerHistorico();
       return responderHistorico(e, historicoAgora().h, leitura);
     // Só o nome: a busca do Estoque quer todas as palavras no produto, e "quanto tempo dura a…" não achava nada.
     case "estoque": { const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }); return estoque(nome ? `estoque de ${nome}` : pergunta); }
     case "margem_do_dia": return margem(e, ctx, dizer);
-    case "promocao": return promocao(e, dizer);
+    case "promocao": return promocao(e, ctx, dizer);
     case "faixa": return { texto: `No Ads: ${oQueFazerComMargem(e.margem)[0].toLowerCase()}${oQueFazerComMargem(e.margem).slice(1)} Me diga a campanha que eu confiro o resto.\n\nNuma promoção: ${margemVisivel(e.margem) >= ctx.metas.liquida ? "pode entrar" : "não entre"}. O mínimo é ${ctx.metas.liquida}%.` };
     case "conversa": if (e.qual === "errou") return naoConcorda(ctx);
       return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
@@ -191,7 +191,7 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
   };
 }
 
-async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer: Dizer): Promise<RespostaDoRobo> {
+async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
   if (!e.produto && !e.todos) return { texto: "De qual produto? Escreva o nome junto com o preço. Por exemplo: posso vender o Menta Limão a R$ 19,90?" };
   dizer(e.todos ? "Lendo as promoções de todos os anúncios. Leva uns 20 segundos…" : "Lendo as promoções no Mercado Livre…");
   const v = new URLSearchParams({ ...(e.produto ? { q: e.produto } : {}), ...(e.canal ? { canal: e.canal } : {}), ...(e.preco != null ? { preco: String(e.preco) } : {}) });
@@ -199,8 +199,8 @@ async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer
   if (!r.ok) return { texto: r.texto };
   // Nenhum anúncio no ar: o mais comum é ter acabado, e aí é isso que ela precisa saber.
   if (!r.j.fichas.length && e.produto) {
-    const fora = acabaramDe(e.produto, (await lerAds())?.estoques, e.canal);
-    return { texto: fora.length ? `${fora.map(comoEsta).join("\n")}\n\nCom o anúncio fora do ar não tem promoção para mexer.` : r.j.texto };
+    const fora = acabaramDe(e.produto, (await lerAds())?.estoques, e.canal, ctx.produtos);
+    return { texto: fora.length ? `${fora.map((x) => comoEsta(x)).join("\n")}\n\nCom o anúncio fora do ar não tem promoção para mexer.` : r.j.texto };
   }
   // Nem está em promoção nem tem onde entrar: o estoque não muda a resposta.
   if (!r.j.fichas.some((f) => f.grupo === "mexer" || f.emPromocao)) return e.sair && r.j.fichas.length ? { texto: "Ele não está em promoção agora: já está no preço cheio.", promocoes: r.j.fichas } : { texto: r.j.texto, promocoes: r.j.fichas };

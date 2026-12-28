@@ -157,6 +157,13 @@ describe("produto sem campanha, para onde ele vai e quando chega", () => {
     for (const [p, ids] of [["o que eu faço com a caneca preta?", ["cp-f", "mix"]], ["e a tigela?", ["mix"]], ["mexo na CP, TG?", ["mix"]], ["tigela preta funda ou prato e faca?", ["pf"]]] as [string, string[]][]) expect(campanhasCitadas(p, com), p).toEqual(ids);
     expect(nas2("o que eu faço com a tigela preta funda?")[0]).toMatchObject({ assunto: "campanha", alvos: [] });
   });
+  it("quando chega é do estoque, e voltar para a campanha não é", () => {
+    for (const p of ["quando chega a tigela?", "a tigela vai voltar?", "vai chegar mais tigela?", "tem tigela a caminho?", "chega quando a tigela?"]) for (const e of nas2(p)) if (p !== "chega quando a tigela?") expect(e, p).toEqual({ assunto: "acabando", produto: "tigela", chega: true });
+    expect(nas2("quando a tigela volta para a campanha?")[0]).toMatchObject({ assunto: "campanha" });
+    expect(nas2("quando a tigela volta para a promoção?")[0].assunto).not.toBe("acabando");
+    // Logo depois de falar de um produto, é o dele.
+    for (const antes of [{ assunto: "acabando", produto: "tigela" }, { assunto: "campanha", alvos: ["pf"], acao: null, jaFez: false, certeza: true }] as Entendimento[]) expect(nas2("e quando chega mais?", { antes })[0]).toEqual({ assunto: "acabando", produto: antes.assunto === "campanha" ? "prato e faca" : "tigela", chega: true });
+  });
 });
 
 describe("a pergunta que ele já respondeu", () => {

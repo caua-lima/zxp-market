@@ -39,8 +39,8 @@ export type Entendimento =
   | { assunto: "margem_do_dia"; dia: string; produto: string }
   /** "4% de margem, o que eu faço?": ela dá o número, sem dizer de qual campanha. */
   | { assunto: "faixa"; margem: number }
-  /** O que acaba antes de chegar mais. `tirar`: só o que é para tirar da promoção. Sem `produto`, a loja toda. */
-  | { assunto: "acabando"; produto: string; tirar?: true }
+  /** O que acaba antes de chegar mais. `tirar`: só o que é para tirar da promoção. `chega`: quer o dia em que chega mais. Sem `produto`, a loja toda. */
+  | { assunto: "acabando"; produto: string; tirar?: true; chega?: true }
   /** `todos`: quer a lista de todos os anúncios. `sair`: quer tirar da promoção em que ele está. */
   | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean; sair?: true }
   | { assunto: "estoque" }
@@ -264,6 +264,8 @@ const PARECE_E_NAO_E: readonly RegExp[] = [
   /\bpaginas?\b/, /\b(quanto|quanta|saldo)\b.*\b(caixa|banco|cofrinho|conta)\b/,
   /\b(mand|envi|lev|tir|pass|transfer)(o|a|e|ar|amos)\b.*\b(full|agencias?)\b/, /\b(que horas|cedo|tarde)\b.*\b(entr|sai|cheg|trabalh)\w*|\b(entr|sai|cheg|trabalh)\w* .*\b(que horas|cedo|tarde)\b/,
 ];
+/** "Quando chega o garfo?", "a tigela vai voltar?": quer o dia da reposição. Voltar para a campanha ou para a promoção é outra coisa. */
+const VAI_CHEGAR = /\b(vai|vao|quando|que dia|falta)\b( \w+){0,7} (cheg(a|am|ar|ando)|volt(a|am|ar)|vem|vir)\b|\bcheg(a|am|ando)\b( \w+){0,5} (quando|que dia)\b|\b(a caminho|chegando)\b/;
 const PERIODO = /\b(mes|mensal|semana|semanal|ano|anual|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/;
 const DEFINICAO = /^(o )?que (e|sao|significa\w*|quer dizer)\b|\b(significa\w*|quer dizer|diferencas?|diferente)\b/;
 const O_QUE_FACO = /^(e |entao )?(o )?que (eu |a gente |o caua |voce )?(faco|faria|fazer|devo fazer|preciso fazer|tenho que fazer|vou fazer|tem para fazer|tem pra fazer)( hoje| agora| primeiro| aqui)*$/;
@@ -319,7 +321,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
 
   const dias = Number(t.match(/\bultimos (\d+) dias\b/)?.[1] ?? REGRAS_ADS.dias), outroPeriodo = PERIODO.test(t) || dias !== REGRAS_ADS.dias;
   const lista = (recorte: RecorteDaLista): Extract<Entendimento, { assunto: "lista" }> => ({ assunto: "lista", recorte, dia: dia.disse && !PERIODO.test(t) && (recorte === "total" || dia.dia !== ctx.hoje) ? dia.dia : null, ...(outroPeriodo ? { periodo: true as const } : {}) });
-  const semNome = !alvos.length && !doProduto, porque = /^(mas |e )?por ?que\b|\bmotivo\b/.test(t);
+  const semNome = !alvos.length && !doProduto, porque = /^(mas |e )?por ?que\b|\bmotivo\b/.test(t), falaDePromocao = /\b(promoc\w*|ofertas?|descontos?)\b/.test(t);
 
   const seguinte = ctx.antes && continuar(ctx.antes, { t, pergunta, alvos, acao, doProduto, soltas, preco, dia, canal, campanhas: ctx.campanhas });
   if (seguinte) return seguinte;
@@ -333,6 +335,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (historico) return historico;
 
   if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && !TIRA_DA_PROMOCAO.test(t) && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
+  // "Quando chega o garfo?", mesmo que a campanha dele exista: a data é do estoque.
+  if (doProduto && !acao && !falaDeAds && !falaDePromocao && preco == null && !ACABANDO.test(t) && VAI_CHEGAR.test(t)) return { assunto: "acabando", produto: doProduto, chega: true };
 
   // O estoque que não chega até a reposição: a lista, ou o que fazer com um deles.
   const tira = TIRA_DA_PROMOCAO.test(t);
@@ -456,6 +460,11 @@ type Pistas = { t: string; pergunta: string; alvos: string[]; acao: AcaoPedida |
  * uma coisa trocada. `null` = a pergunta se explica sozinha.
  */
 function continuar(antes: Entendimento, p: Pistas): Entendimento | null {
+  // "Quando chega?", logo depois de falar de um produto: é o dele.
+  if (!p.doProduto && !p.alvos.length && !p.acao && !p.soltas.length && VAI_CHEGAR.test(p.t) && !/\b(promoc\w*|campanhas?|ads)\b/.test(p.t)) {
+    const daCampanha = antes.assunto === "campanha" && antes.alvos.length === 1 ? p.campanhas.find((c) => c.id === antes.alvos[0]) : undefined, produto = antes.assunto === "acabando" ? antes.produto : normalizar(daCampanha?.produtos[0] ?? "");
+    if (produto) return { assunto: "acabando", produto, chega: true };
+  }
   if (antes.assunto === "campanha" && antes.alvos.length && POR_QUE.test(p.t)) return { assunto: "campanha", alvos: antes.alvos, acao: antes.acao, jaFez: false, certeza: true, porque: true };
   if ((antes.assunto === "campanha" || antes.assunto === "lista") && /^(e|mas e|entao e) depois$/.test(p.t)) return { assunto: "regra", id: "esperar" };
   // Uma ação sem dizer de quem, logo depois de falar de uma campanha: é dela.
