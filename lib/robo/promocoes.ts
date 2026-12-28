@@ -34,7 +34,7 @@ const PROMOCOES_VALEM = 10 * 60_000;
 const CUSTO_MINIMO = 0.1;
 const promocoesLidas = new Map<string, { ate: number; lista: PromocaoLida[] }>();
 
-type AnuncioML = { id: string; price?: number; status?: string; category_id?: string; listing_type_id?: string; shipping?: { logistic_type?: string; free_shipping?: boolean } };
+type AnuncioML = { id: string; price?: number; original_price?: number | null; status?: string; category_id?: string; listing_type_id?: string; shipping?: { logistic_type?: string; free_shipping?: boolean } };
 type Produto = { id: string; nome: string; /** O produto, sem o canal. */ produto: string; canal: Canal | null; mlbs: string[]; custo: number; impostoPct: number };
 
 async function promocoesDe(token: string, mlb: string, forcar: boolean, agora: number): Promise<PromocaoLida[] | null> {
@@ -64,7 +64,7 @@ export async function lerPromocoesDoRobo(tenantId: string | null | undefined, p:
 
   const mlbs = [...dono.keys()], blocos = Array.from({ length: Math.ceil(mlbs.length / 20) }, (_, i) => mlbs.slice(i * 20, i * 20 + 20));
   const [lotes, fretes] = await Promise.all([
-    emTurnos(blocos, 3, (b) => chamar(token, caminhoDeItens(b, "id,price,status,category_id,listing_type_id,shipping"), "GET", undefined, 2)),
+    emTurnos(blocos, 3, (b) => chamar(token, caminhoDeItens(b, "id,price,original_price,status,category_id,listing_type_id,shipping"), "GET", undefined, 2)),
     fretesPorPreco(db, tenantId ?? "raiz", hoje, agora).catch((): Record<string, PontoDeFrete[]> => ({})),
   ]);
   if (lotes.some((r) => !deuCerto(r))) return { ok: false, texto: "Não consegui ler os anúncios no Mercado Livre agora. Tente de novo em um minuto." };
@@ -78,8 +78,8 @@ export async function lerPromocoesDoRobo(tenantId: string | null | undefined, p:
     const x = dono.get(a.id)!, semCusto = !(x.custo >= CUSTO_MINIMO), temCanal = /\b(full|ag[eê]ncias?)\b/i.test(x.nome), queima = recorteDoProduto(x.nome, hoje)?.motivo;
     const promocoes = await promocoesDe(token, a.id, p.forcar === true, agora);
     const ativa = (promocoes ?? []).filter((y) => y.situacao === "ativa" && y.preco != null).sort((y, z) => y.preco! - z.preco!)[0];
-    const precoAtual = ativa?.preco ?? Number(a.price ?? 0);
-    const base = { mlb: a.id, nome: temCanal ? x.nome : `${x.nome} - ${ROTULO_CANAL[a.canal]}`, produto: x.produto, canal: a.canal, precoAtual, semCusto, ...(queima ? { queima } : {}), ...(promocoes ? {} : { semLeitura: true }) };
+    const precoAtual = ativa?.preco ?? Number(a.price ?? 0), cheio = Math.max(Number(a.original_price ?? 0) || 0, Number(a.price ?? 0), precoAtual);
+    const base = { mlb: a.id, nome: temCanal ? x.nome : `${x.nome} - ${ROTULO_CANAL[a.canal]}`, produto: x.produto, canal: a.canal, precoAtual, cheio, semCusto, ...(queima ? { queima } : {}), ...(promocoes ? {} : { semLeitura: true }) };
     const crua = { ...base, hoje: null, valem: [], perguntado: null, promocoes: (promocoes ?? []).map((y) => ({ ...y, conta: null })) };
     if (semCusto) return crua;
 
@@ -100,8 +100,10 @@ export async function lerPromocoesDoRobo(tenantId: string | null | undefined, p:
     // Preço perguntado igual ao de uma oferta: vale a conta dela, que pode ter ajuda do ML.
     const daOferta = p.preco != null ? contas.find((y) => y.preco != null && Math.abs(y.preco - p.preco!) < 0.015) : undefined;
 
+    // Quanto dá no preço cheio: é o que se ganha ao sair da promoção. Só do produto perguntado, para não ler a tarifa da loja inteira.
+    const noCheio = p.q && cheio - precoAtual > 0.009 ? await contaEm(cheio) : null;
     const valem = await faixasDePreco(precoAtual, x.custo, await comissaoDe(token, { ...pergunta, preco: precoAtual }).catch(() => null), async (preco) => vendido(preco) ?? (await daTabela(preco)), x.impostoPct, contaEm);
-    return { ...base, hoje: await contaEm(precoAtual, ativa?.ajudaDoML), valem, promocoes: contas, perguntado: p.preco == null ? null : daOferta?.conta ?? (await contaEm(p.preco)), ...(daOferta ? { promocaoPerguntada: daOferta.nome } : {}) };
+    return { ...base, noCheio, hoje: await contaEm(precoAtual, ativa?.ajudaDoML), valem, promocoes: contas, perguntado: p.preco == null ? null : daOferta?.conta ?? (await contaEm(p.preco)), ...(daOferta ? { promocaoPerguntada: daOferta.nome } : {}) };
   });
   return { ok: true, anuncios };
 }

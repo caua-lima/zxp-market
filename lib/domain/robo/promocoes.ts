@@ -4,8 +4,10 @@
  * Mercado Livre é lib/robo/promocoes.ts, e o robô só recomenda.
  */
 import { fmtBRL } from "../calc";
+import { acabando, regraDoCheio } from "./estoque-acabando";
 import type { FichaDoRobo } from "./ficha";
-import { acabandoSemReposicao, diaCurto, margemVisivel, pctBR, type CampanhaDoRobo } from "./regras-ads";
+import type { EstoqueNoCanal } from "./montar-ads";
+import { diaCurto, falaDoCheio, margemVisivel, pctBR } from "./regras-ads";
 
 export const MARGEM_DA_PROMOCAO = 10;
 /** Perto demais dos 10% para afirmar quando o frete é estimado. */
@@ -57,6 +59,9 @@ export type AnuncioNaPromocao = {
   /** Os preços que deixam 10%, sem ajuda do ML, do mais alto para o mais baixo. Vazio = nenhum chega lá, ou não deu para calcular. */
   valem: FaixaDePreco[];
   semCusto: boolean;
+  /** O preço sem promoção, e a conta nele. A conta só vem quando ele está em promoção e a pergunta é deste produto. */
+  cheio?: number;
+  noCheio?: ContaDaPromocao | null;
   /** O dono está vendendo barato de propósito, e por quê ("queima de preço e estoque"). */
   queima?: string;
   /** O ML não respondeu as promoções dele. */
@@ -69,7 +74,14 @@ export type AnuncioNaPromocao = {
 };
 
 /** A ficha do anúncio e as contas que a pessoa pode abrir. */
-export type FichaDePromocao = FichaDoRobo & { produto: string; canal: AnuncioNaPromocao["canal"]; contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null; /** Sem conta: a loja escolhe o preço (e não falha de leitura). */ aberta?: boolean }[] };
+export type FichaDePromocao = FichaDoRobo & {
+  produto: string; canal: AnuncioNaPromocao["canal"];
+  /** Está em promoção agora: qual, por quanto, e quanto dá no preço cheio. */
+  emPromocao?: { nome: string; preco: number; cheio: number; noCheio: ContaDaPromocao | null; queima?: string };
+  /** É para sair da promoção: o estoque acaba antes de chegar mais. */
+  tirar?: true;
+  contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null; /** Sem conta: a loja escolhe o preço (e não falha de leitura). */ aberta?: boolean }[];
+};
 export type Veredicto = "pode" | "nao" | "limite";
 
 const NOMES: Record<string, string> = {
@@ -144,7 +156,11 @@ const REGRA = `Só entra em promoção que deixa pelo menos ${MARGEM_DA_PROMOCAO
 const CONFERIR = "Confira a marca da extensão nessa promoção, na aba de promoções do Mercado Livre, antes de entrar: lá aparece a margem exata.";
 const ate = (p: PromocaoLida) => (p.fim ? ` até ${diaCurto(p.fim)}` : "");
 
-const daFicha = (a: AnuncioNaPromocao) => ({ id: a.mlb, nome: a.nome, produto: a.produto, canal: a.canal, regra: REGRA, avisos: [] as string[] });
+function promocaoAtiva(a: AnuncioNaPromocao): FichaDePromocao["emPromocao"] {
+  const ativa = a.promocoes.filter((p) => p.situacao === "ativa" && p.preco != null).sort((x, y) => x.preco! - y.preco!)[0], cheio = a.cheio ?? a.precoAtual;
+  return ativa || cheio - a.precoAtual > 0.009 ? { nome: ativa?.nome ?? "", preco: ativa?.preco ?? a.precoAtual, cheio, noCheio: a.noCheio ?? null, ...(a.queima ? { queima: a.queima } : {}) } : undefined;
+}
+const daFicha = (a: AnuncioNaPromocao) => { const emPromocao = promocaoAtiva(a); return { id: a.mlb, nome: a.nome, produto: a.produto, canal: a.canal, regra: REGRA, avisos: [] as string[], ...(emPromocao ? { emPromocao } : {}) }; };
 
 /** A pessoa disse o preço: entra ou não entra. */
 function doPreco(a: AnuncioNaPromocao, c: ContaDaPromocao): FichaDePromocao {
@@ -224,26 +240,37 @@ export function decidirPromocoes(anuncios: readonly AnuncioNaPromocao[]): FichaD
 }
 
 /**
- * Promoção vende mais rápido. Com o estoque acabando e nada chegando a tempo, "pode
- * entrar" vira conversa com o dono: a régua é a mesma que manda pausar o Ads.
+ * O estoque antes da promoção: acabando sem nada chegando a tempo, quem está sai e quem não
+ * está não entra (estoque-acabando.ts). Só a queima de estoque decidida pelo dono fica.
  */
-export function segurarPorEstoque(fichas: readonly FichaDePromocao[], campanhas: readonly CampanhaDoRobo[], hoje: string): FichaDePromocao[] {
-  return fichas.map((f) => {
-    const c = f.grupo === "mexer" ? campanhas.find((x) => x.canal === f.canal && x.estoque && x.produtos.length === 1 && x.produtos[0] === f.produto) : undefined;
-    const acabando = c?.estoque && acabandoSemReposicao(c.estoque, c.canal, hoje);
-    return acabando ? { ...f, grupo: "conferir" as const, titulo: "A conta fecha, mas o estoque está acabando", avisos: [...f.avisos, `${acabando} Promoção vende mais rápido: fale com o Cauã antes de entrar.`] } : f;
-  }).sort((x, y) => ORDEM[x.grupo] - ORDEM[y.grupo]);
+export function segurarPorEstoque(fichas: readonly FichaDePromocao[], estoques: readonly EstoqueNoCanal[], hoje: string): FichaDePromocao[] {
+  return fichas.map((f): FichaDePromocao => {
+    const e = estoques.find((x) => x.canal === f.canal && x.produto === f.produto), porque = e && acabando(e, hoje), p = f.emPromocao;
+    if (!e || !porque || e.queima || p?.queima) return f;
+    if (p) {
+      return {
+        ...f, grupo: "mexer", tirar: true, titulo: "Tire da promoção e deixe no preço cheio", regra: regraDoCheio(), avisos: [],
+        porque: `${porque} Hoje ele está ${p.nome ? `em "${p.nome}"` : "em promoção"}, a ${fmtBRL(p.preco)}. ${p.noCheio ? `No preço cheio, ${fmtBRL(p.cheio)}, ${sobra(p.noCheio)}. Se não vender, o estoque dura ${e.estoque!.chegando ? "até chegar mais" : "mais tempo"}.` : `O preço cheio é ${fmtBRL(p.cheio)}. ${falaDoCheio(e.estoque!)}`}`,
+      };
+    }
+    // Já não valia pela conta: o "não" de antes explica melhor.
+    if (f.grupo === "deixar" || !f.contas) return f;
+    return { ...f, grupo: "deixar", titulo: "Não entre agora", porque: `${porque} Promoção vende mais rápido, e ele acaba antes. Deixe no preço cheio até chegar mais.`, regra: regraDoCheio(), avisos: [] };
+  }).sort((x, y) => ordemDe(x) - ordemDe(y));
 }
+const ordemDe = (f: FichaDePromocao) => (f.tirar ? -1 : ORDEM[f.grupo]);
 
 export function textoDasPromocoes(fichas: readonly FichaDePromocao[], preco: number | null): string {
-  const n = (g: FichaDePromocao["grupo"]) => fichas.filter((f) => f.grupo === g).length, pode = n("mexer"), conferir = n("conferir"), nao = n("deixar");
+  const n = (g: FichaDePromocao["grupo"]) => fichas.filter((f) => f.grupo === g && !f.tirar).length, pode = n("mexer"), conferir = n("conferir"), nao = n("deixar"), tirar = fichas.filter((f) => f.tirar).length;
   if (!fichas.length) return "Não achei anúncio ativo deste produto.";
+  if (tirar === fichas.length) return `${preco != null ? "Não. " : ""}O estoque está acabando: tire da promoção e deixe no preço cheio.`;
   if (preco != null) {
     if (fichas.length === 1) return pode ? "Pode entrar." : conferir ? "Está no limite. Confira antes." : "Não entre.";
     if (!pode && !conferir) return "Não entre em nenhum dos anúncios.";
-    if (!nao && !conferir) return "Pode entrar.";
+    if (!nao && !conferir && !tirar) return "Pode entrar.";
     return "Depende do anúncio. Veja cada um:";
   }
   if (fichas.length === 1) return pode ? "Tem promoção que vale." : conferir ? "Confira antes de mexer." : "Não tem promoção para entrar agora.";
-  return `${pode ? `${pode} ${pode === 1 ? "anúncio pode" : "anúncios podem"} entrar em promoção` : "Nenhum anúncio tem promoção nova que valha"}${conferir ? `, ${conferir} para conferir` : ""} e ${nao} para deixar como está.`;
+  const doEstoque = tirar ? `${tirar} para tirar da promoção, porque o estoque está acabando. ` : "";
+  return `${doEstoque}${pode ? `${pode} ${pode === 1 ? "anúncio pode" : "anúncios podem"} entrar em promoção` : "Nenhum anúncio tem promoção nova que valha"}${conferir ? `, ${conferir} para conferir` : ""} e ${nao} para deixar como está.`;
 }

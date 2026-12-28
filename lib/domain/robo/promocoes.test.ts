@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contaNoPreco, decidirPromocoes, faixasQueDeixam, lerPromocoes, segurarPorEstoque, textoDasPromocoes, veredictoDaMargem, type AnuncioNaPromocao, type CustosNoPreco, type FichaDePromocao, type PromocaoLida } from "./promocoes";
-import type { CampanhaDoRobo } from "./regras-ads";
+import type { EstoqueNoCanal } from "./montar-ads";
 
 /** Números inventados. */
 const custos = (x: Partial<CustosNoPreco> = {}): CustosNoPreco => ({ comissao: 2.8, frete: 2.5, freteReal: true, custo: 10, impostoPct: 4, ...x });
@@ -118,17 +118,36 @@ describe("entrar ou não", () => {
 });
 
 describe("o estoque antes da promoção", () => {
-  const ficha = (x: Partial<FichaDePromocao> = {}): FichaDePromocao => ({ id: "MLB1", nome: "Caneca - Full", produto: "Caneca", canal: "full", titulo: "Pode entrar", porque: "", regra: "", avisos: [], grupo: "mexer", ...x });
-  const campanha = (estoque: CampanhaDoRobo["estoque"], x: Partial<CampanhaDoRobo> = {}) => ({ canal: "full", produtos: ["Caneca"], estoque, ...x }) as CampanhaDoRobo;
-  it("acabando e nada a caminho: fala com o dono antes", () => {
-    const [f] = segurarPorEstoque([ficha()], [campanha({ unidades: 6, dias: 3.2, chegando: null })], "2026-03-20");
-    expect(f).toMatchObject({ grupo: "conferir", titulo: "A conta fecha, mas o estoque está acabando" });
-    expect(f.avisos[0]).toBe("O estoque do Full dá para 3 dias (6 un) e não vi nada a caminho. Promoção vende mais rápido: fale com o Cauã antes de entrar.");
+  const noCanal = (estoque: EstoqueNoCanal["estoque"], x: Partial<EstoqueNoCanal> = {}): EstoqueNoCanal => ({ produto: "Caneca", canal: "full", estoque, ...x });
+  const curto = noCanal({ unidades: 6, dias: 3.2, chegando: { dia: "2026-03-28", unidades: 40 } });
+  const texto = (f: FichaDePromocao) => `${f.titulo}. ${f.porque}`.replace(/\u00a0/g, " ");
+  const ativa = { ...promo({ situacao: "ativa", nome: "Atual" }), conta: conta(12, 20) };
+  it("está em promoção e o estoque acaba antes: sai e fica no preço cheio, com a conta dele", () => {
+    const [f] = segurarPorEstoque(decidirPromocoes([anuncio({ precoAtual: 20, cheio: 30, noCheio: conta(35, 30), promocoes: [ativa] })]), [curto], "2026-03-20");
+    expect(f).toMatchObject({ grupo: "mexer", tirar: true });
+    expect(texto(f)).toBe('Tire da promoção e deixe no preço cheio. O estoque do Full dá para 3 dias (6 un) e a reposição só chega em 28/03. Hoje ele está em "Atual", a R$ 20,00. No preço cheio, R$ 30,00, sobram R$ 10,50 por venda, 35,0% de margem. Se não vender, o estoque dura até chegar mais.');
+    expect(textoDasPromocoes([f], null)).toBe("O estoque está acabando: tire da promoção e deixe no preço cheio.");
+    expect(textoDasPromocoes([f], 18)).toMatch(/^Não\. O estoque está acabando/);
   });
-  it("com estoque, com reposição a tempo ou em outro canal, segue valendo", () => {
-    for (const c of [campanha({ unidades: 60, dias: 30, chegando: null }), campanha({ unidades: 6, dias: 3.2, chegando: { dia: "2026-03-22", unidades: 40 } }), campanha({ unidades: 6, dias: 3.2, chegando: null }, { canal: "agencias" })]) {
-      expect(segurarPorEstoque([ficha()], [c], "2026-03-20")[0].grupo).toBe("mexer");
+  it("vale mesmo com a promoção abaixo de 10% e sem o ML dizer qual é ela", () => {
+    const fraca = decidirPromocoes([anuncio({ precoAtual: 17, cheio: 30, promocoes: [{ ...ativa, preco: 17, conta: conta(5, 17) }] }), anuncio({ mlb: "MLB2", nome: "Caneca 2 - Full", precoAtual: 20, cheio: 30, semLeitura: true })]);
+    expect(fraca.map((f) => f.grupo)).toEqual(["conferir", "conferir"]);
+    const depois = segurarPorEstoque(fraca, [curto], "2026-03-20");
+    expect(depois.map((f) => [f.tirar, f.avisos.length])).toEqual([[true, 0], [true, 0]]);
+    expect(texto(depois[1])).toContain("Hoje ele está em promoção, a R$ 20,00. O preço cheio é R$ 30,00.");
+  });
+  it("não está em promoção: não entra agora", () => {
+    const [f] = segurarPorEstoque(decidirPromocoes([anuncio({ promocoes: [{ ...promo(), conta: conta(15) }] })]), [noCanal({ unidades: 6, dias: 3.2, chegando: null })], "2026-03-20");
+    expect(f).toMatchObject({ grupo: "deixar", titulo: "Não entre agora" });
+    expect(f.porque).toBe("O estoque do Full dá para 3 dias (6 un) e não vi nada a caminho. Promoção vende mais rápido, e ele acaba antes. Deixe no preço cheio até chegar mais.");
+  });
+  it("com estoque, com reposição a tempo, em outro canal ou em queima do dono, segue como estava", () => {
+    const entra = decidirPromocoes([anuncio({ promocoes: [{ ...promo(), conta: conta(15) }] })]), esta = decidirPromocoes([anuncio({ precoAtual: 20, cheio: 30, promocoes: [ativa] })]);
+    for (const e of [noCanal({ unidades: 60, dias: 30, chegando: null }), noCanal({ unidades: 6, dias: 3.2, chegando: { dia: "2026-03-22", unidades: 40 } }), { ...curto, canal: "agencias" as const }, noCanal(null)]) {
+      expect(segurarPorEstoque(entra, [e], "2026-03-20")).toEqual(entra);
+      expect(segurarPorEstoque(esta, [e], "2026-03-20")).toEqual(esta);
     }
+    expect(segurarPorEstoque(esta, [{ ...curto, queima: "queima" }], "2026-03-20")).toEqual(esta);
   });
 });
 
@@ -140,5 +159,6 @@ describe("a frase de cima", () => {
     expect(textoDasPromocoes([f("mexer", "a"), f("deixar", "b")], 20)).toBe("Depende do anúncio. Veja cada um:");
     expect(textoDasPromocoes([f("mexer", "a"), f("deixar", "b"), f("deixar", "c")], null)).toBe("1 anúncio pode entrar em promoção e 2 para deixar como está.");
     expect(textoDasPromocoes([], 20)).toBe("Não achei anúncio ativo deste produto.");
+    expect(textoDasPromocoes([{ ...f("mexer", "a"), tirar: true }, f("mexer", "b"), f("deixar", "c")], null)).toBe("1 para tirar da promoção, porque o estoque está acabando. 1 anúncio pode entrar em promoção e 1 para deixar como está.");
   });
 });
