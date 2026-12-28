@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { somarDias } from "../periodos";
 import type { DiaDoAds } from "./diario";
-import { diagnosticar, entregaDoRoas, mesDaLoja, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, ritmoDeSubir, roasPara, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
+import { comAjudaDoML, diagnosticar, entregaDoRoas, mesDaLoja, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, ritmoDeSubir, roasPara, soOClique, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
 import type { Mudanca } from "./mudancas";
 
 /** Uma loja inventada: a campanha "c1" anuncia MLB1 (produto p1), que vende a R$ 20 com 15% antes do Ads. */
-type Ajuste = { gasto?: number; cliques?: number; un?: number; preco?: number; margem?: number; semAds?: boolean; organicas?: number };
+type Ajuste = { gasto?: number; cliques?: number; un?: number; preco?: number; margem?: number; semAds?: boolean; organicas?: number; /** Em % da venda. */ tarifa?: number };
 const COMECO = "2030-01-01";
 function loja(quantos: number, ajuste: (i: number) => Ajuste = () => ({})): Dias {
   const dias: Record<string, DiaDoAds> = {};
   for (let i = 0; i < quantos; i++) {
-    const { gasto = 10, cliques = 40, un = 5, preco = 20, margem = 0.15, semAds, organicas = 0 } = ajuste(i), venda = un * preco, total = (un + organicas) * preco;
-    dias[somarDias(COMECO, i)] = { em: 1, c: semAds ? {} : { c1: [gasto, cliques, 1000, venda, un, venda, un] }, a: semAds ? {} : { MLB1: ["c1", gasto, venda] }, v: total ? { MLB1: [total, total * margem, un + organicas, "p1"] } : {}, f: {}, ...(semAds ? { semAds: true as const } : {}) };
+    const { gasto = 10, cliques = 40, un = 5, preco = 20, margem = 0.15, semAds, organicas = 0, tarifa } = ajuste(i), venda = un * preco, total = (un + organicas) * preco, v: DiaDoAds["v"][string] = [total, total * margem, un + organicas, "p1"];
+    if (tarifa != null) v[4] = (total * tarifa) / 100;
+    dias[somarDias(COMECO, i)] = { em: 1, c: semAds ? {} : { c1: [gasto, cliques, 1000, venda, un, venda, un] }, a: semAds ? {} : { MLB1: ["c1", gasto, venda] }, v: total ? { MLB1: v } : {}, f: {}, ...(semAds ? { semAds: true as const } : {}) };
   }
   return dias;
 }
@@ -29,6 +30,9 @@ describe("a conta de um período", () => {
   it("gastou e não vendeu: o prejuízo é o gasto, e a margem não existe", () => {
     expect(janelaDe(indexar(loja(5, () => ({ un: 0 }))), "c1", dia(0), dia(4))).toMatchObject({ venda: 0, lucro: -50, margem: null });
   });
+  it("a tarifa é a fatia da venda que o ML cobrou, só dos dias em que se sabe", () => {
+    expect(janelaDe(indexar(loja(5, (i) => (i < 3 ? { tarifa: i ? 14 : 4 } : {}))), "c1", dia(0), dia(4)).tarifa).toBeCloseTo(10.67, 2);
+  });
   it("sem o custo do produto não inventa lucro, e dia sem Ads não conta como dia", () => {
     const dias = loja(5, (i) => ({ semAds: i < 2 }));
     expect(janelaDe(indexar(dias), "c1", dia(0), dia(4)).dias).toBe(3);
@@ -45,6 +49,7 @@ describe("deu certo ou não", () => {
   it("parou de vender depois: não deu certo, mesmo sem margem para comparar", () => { expect(vereditoDe(antes, j({ venda: 0, unidades: 0, margem: null, lucro: -20 }))).toBe("nao"); });
   it("não vendia e passou a vender", () => { expect(vereditoDe(j({ venda: 0, unidades: 0, margem: null, lucro: -20 }), j({ margem: 3, lucro: 9 }))).toBe("certo"); });
   it("com pouca venda não diz nada", () => { expect(vereditoDe(j({ unidades: 2 }), j({ unidades: 3, margem: 30, lucro: 40 }))).toBe("poucas"); });
+  it("o preço mudou junto: não dá para saber de quem foi", () => { expect([vereditoDe(antes, j({ margem: 8, lucro: 12 }), 7), vereditoDe(j({ unidades: 2 }), j({ unidades: 3 }), 7)]).toEqual(["preco", "poucas"]); });
   it("campanha que não gastava antes não tem com o que comparar", () => { expect(vereditoDe(j({ gasto: 0 }), j({}))).toBe("sem_base"); });
 });
 
@@ -64,6 +69,17 @@ describe("cada mudança", () => {
     const [a, b] = medir(x, [mudou(10, 12, 14), mudou(12, 14, 15)], dia(30));
     expect([a.junto, b.junto]).toEqual([true, undefined]);
   });
+  it("a tarifa voltou ao normal no meio: julga só o clique, e guarda os dois números", () => {
+    // Antes: 15% do produto e gasto de 20. Depois: 5% do produto, pela tarifa, e gasto de 15.
+    const [m] = medir(indexar(loja(30, (i) => (i > 10 ? { gasto: 15, margem: 0.05, tarifa: 14 } : { gasto: 20, tarifa: 4 }))), [mudou(10, 12, 14)], dia(30));
+    expect([m.antes.margem, m.depois.margem, m.clique!.margem, m.veredito]).toEqual([-5, -10, 0, "certo"]);
+    expect([m.antes.tarifa, m.depois.tarifa, m.preco]).toEqual([4, 14, undefined]);
+    expect(soOClique(m)).toBe(m.clique);
+  });
+  it("o preço mudou junto: fica de fora, para mais ou para menos", () => {
+    const com = (preco: number) => medir(indexar(loja(30, (i) => (i > 10 ? { gasto: 5, preco } : { gasto: 20 }))), [mudou(10, 12, 14)], dia(30))[0];
+    expect([com(22), com(18), com(20.8)].map((m) => [m.veredito, m.preco])).toEqual([["preco", 10], ["preco", -10], ["certo", undefined]]);
+  });
 });
 
 describe("o padrão de subir o ROAS", () => {
@@ -76,6 +92,10 @@ describe("o padrão de subir o ROAS", () => {
     expect(grande.parada!.depois.margem).toBe(-5);
     expect(f.find((q) => q.id === "boa")!.vezes).toBe(0);
   });
+  it("a vez em que o preço mudou junto aparece no total, e não no placar", () => {
+    const x = indexar(loja(60, (i) => (i > 40 ? { gasto: 5, preco: 24 } : i > 20 ? { gasto: 10 } : { gasto: 20 }))), hoje = dia(60), f = padraoDeSubir(x, medir(x, [mudou(20, 10, 12), mudou(40, 12, 14)], hoje), hoje);
+    expect(f.filter((q) => q.vezes).map((q) => [q.id, q.vezes, q.medidas, q.certo])).toEqual([["prejuizo", 1, 1, 1], ["pouca", 1, 0, 0]]);
+  });
   it("as faixas são as do dono: até 6% é pouca, acima é boa", () => {
     expect([-8, -5, -0.1, 0, 0.1, 6, 6.1].map((margem) => faixaDe({ margem, venda: 1 }))).toEqual(["prejuizo", "prejuizo", "zero", "zero", "pouca", "pouca", "boa"]);
     expect(faixaDe({ margem: null, venda: 0 })).toBe("sem_venda");
@@ -86,10 +106,11 @@ describe("quanto tempo leva", () => {
   // Subiu no dia 10. Nos dois primeiros dias piora, e do 3º em diante melhora.
   const x = indexar(loja(30, (i) => (i === 11 || i === 12 ? { gasto: 30 } : i > 12 ? { gasto: 5 } : { gasto: 10 })));
   it("mostra a margem de antes e de cada trecho depois", () => {
-    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14)], dia(30)), dia(30)).map((t) => [t.de, t.ate, t.vezes, t.margem])).toEqual([[0, 0, 1, 5], [1, 2, 1, -15], [3, 5, 1, 10], [6, 7, 1, 10], [8, 10, 1, 10]]);
+    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14)], dia(30)), dia(30)).map((t) => [t.de, t.ate, t.vezes, t.antes, t.margem])).toEqual([[1, 2, 1, 5, -15], [3, 5, 1, 5, 10]]);
   });
-  it("para na mudança seguinte, para não medir as duas juntas", () => {
-    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14), mudou(16, 14, 15)], dia(18)), dia(18)).map((t) => t.vezes)).toEqual([2, 1, 1, 0, 0]);
+  it("para na mudança seguinte, e o \"antes\" é só das que entraram", () => {
+    // A do dia 14 chega antes de a primeira fechar o segundo trecho.
+    expect(ritmoDeSubir(x, medir(x, [mudou(10, 12, 14), mudou(14, 14, 15)], dia(30)), dia(30)).map((t) => [t.vezes, t.antes])).toEqual([[2, 1.5], [1, -2]]);
   });
 });
 
@@ -152,6 +173,11 @@ describe("por que a margem mudou", () => {
     expect(diagnosticar(indexar(loja(20, (i) => ({ margem: i >= 13 ? 0.1 : 0.16 }))), "c1", dia(20))).toMatchObject({ preco: null, produto: { de: 16, para: 10, desde: dia(13) } });
     expect(diagnosticar(indexar(loja(20, (i) => ({ margem: i >= 13 ? 0.14 : 0.16 }))), "c1", dia(20))!.produto).toBeNull();
   });
+  it("a tarifa voltou ao normal: diz de quanto para quanto, e desde quando", () => {
+    const d = diagnosticar(indexar(loja(20, (i) => (i >= 13 ? { margem: 0.05, tarifa: 14 } : { tarifa: 4 }))), "c1", dia(20))!;
+    expect(d).toMatchObject({ preco: null, produto: { de: 15, para: 5 }, tarifa: { de: 4, para: 14, desde: dia(13) } });
+    expect(diagnosticar(indexar(loja(20, () => ({ tarifa: 14 }))), "c1", dia(20))!.tarifa).toBeNull();
+  });
   it("uma venda a menos em poucos cliques é acaso", () => {
     expect(diagnosticar(indexar(loja(20, (i) => ({ cliques: 10, un: i === 19 ? 0 : 1 }))), "c1", dia(20))!.conversao).toBeNull();
   });
@@ -186,4 +212,24 @@ describe("preço cheio com o estoque acabando", () => {
     expect(precosCheios(sem)[0].clique).toBeUndefined();
   });
   it("preço novo que ficou não é preço cheio de fim de estoque", () => { expect(precosCheios(indexar(loja(30, (i) => (i >= 12 ? { preco: 35, margem: 0.4 } : {}))))).toEqual([]); });
+});
+
+describe("promoção em que o ML paga parte", () => {
+  // Sete dias a R$ 18 com tarifa de 4%, vendendo o dobro. Antes e depois, R$ 20 com 14%.
+  const ajuda = (i: number): Ajuste => (i >= 10 && i <= 16 ? { preco: 18, un: 10, margem: 0.2, tarifa: 4 } : { tarifa: 14 });
+  it("acha o período pela tarifa menor e compara o lucro por dia, antes do Ads", () => {
+    expect(comAjudaDoML(indexar(loja(30, ajuda)))).toEqual([{
+      mlb: "MLB1", campanha: "c1", de: dia(10), ate: dia(16), tarifa: 4, normal: 14, antes: { preco: 20, unidades: 5, lucro: 15 }, durante: { preco: 18, unidades: 10, lucro: 36 }, depois: { preco: 20, unidades: 5, lucro: 15 },
+    }]);
+  });
+  it("ainda valendo, ou acabou há pouco: não há depois", () => {
+    expect([17, 19].map((n) => comAjudaDoML(indexar(loja(n, ajuda)))[0].depois)).toEqual([null, null]);
+  });
+  it("dois dias, pouca venda, tarifa sempre igual ou desconhecida não contam", () => {
+    const nenhum = (f: (i: number) => Ajuste) => expect(comAjudaDoML(indexar(loja(30, f)))).toEqual([]);
+    nenhum((i) => (i === 10 || i === 11 ? { tarifa: 4 } : { tarifa: 14 }));
+    nenhum((i) => (i >= 10 && i <= 16 ? { tarifa: 4, un: i === 10 || i === 16 ? 1 : 0 } : { tarifa: 14 }));
+    nenhum(() => ({ tarifa: 4 }));
+    nenhum(() => ({}));
+  });
 });

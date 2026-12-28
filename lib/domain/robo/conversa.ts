@@ -82,7 +82,7 @@ const ACOES: readonly AcaoPedida[] = ["subir_roas", "baixar_roas", "subir_verba"
 const RECORTES: readonly RecorteDaLista[] = ["tudo", "mexer", "esperar", "deixar", "conferir", "prejuizo", "lucro", "boas", "total", "situacao", "mudancas"];
 const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "historico", "margem_do_dia", "promocao", "estoque", "acabando", "ajuda"] as const;
 /** O que dá para perguntar do histórico. As três primeiras só existem de uma campanha. */
-const SOBRE: readonly SobreOHistorico[] = ["melhor", "porque", "roas_para", "geral", "subir", "baixar", "verba", "tempo", "cheio", "quem", "mes", "mudancas"], SO_DE_CAMPANHA: readonly SobreOHistorico[] = ["melhor", "porque"];
+const SOBRE: readonly SobreOHistorico[] = ["melhor", "porque", "roas_para", "geral", "subir", "baixar", "verba", "tempo", "cheio", "ajuda", "preco", "quem", "mes", "mudancas"], SO_DE_CAMPANHA: readonly SobreOHistorico[] = ["melhor", "porque"];
 const opcoes = (description: string, valores: readonly string[]): Esquema => ({ type: "string", description, enum: [...valores] });
 
 export const ESQUEMA_DA_CONVERSA: Esquema = objeto({
@@ -126,7 +126,7 @@ ESCOLHA UM TIPO
    - campanha: o que fazer numa ou mais campanhas, ou se pode subir, baixar, cortar, pausar ou ativar. Preencha codigos e acao.
    - lista: uma visão de várias campanhas. Preencha recorte (tudo, mexer, esperar, deixar, conferir, prejuizo, lucro, boas, total, situacao = quantas ativas e pausadas, mudancas = o que foi mudado).
    - regra: a pergunta é sobre a regra em si. Preencha codigo com R.
-   - historico: o que já foi feito e o que deu certo. Preencha sobre (geral = o que deu certo até hoje, subir, baixar ou verba = se essa mudança costuma funcionar, tempo = quanto demora para aparecer, cheio = tirar da promoção com o estoque acabando, melhor = o melhor ROAS de uma campanha, roas_para = que ROAS dá a margem boa, porque = por que a margem de uma campanha mudou, quem = quem melhorou, mes = como foi um mês, mudancas = o resultado de cada mudança) e, se citou campanha, codigos.
+   - historico: o que já foi feito e o que deu certo. Preencha sobre (geral = o que deu certo até hoje, subir, baixar ou verba = se essa mudança costuma funcionar, tempo = quanto demora para aparecer, cheio = tirar da promoção com o estoque acabando, ajuda = se promoção em que o Mercado Livre paga parte rende mais, preco = em quais campanhas o problema é o preço ou o custo e não o ROAS, melhor = o melhor ROAS de uma campanha, roas_para = que ROAS dá a margem boa, porque = por que a margem de uma campanha mudou, quem = quem melhorou, mes = como foi um mês, mudancas = o resultado de cada mudança) e, se citou campanha, codigos.
    - ensinado: o Cauã já respondeu exatamente isso. Preencha codigo com S. Parecido não serve.
    - margem_do_dia: por que a margem ou o lucro de um dia caiu ou subiu. Preencha dia e, se citou, produto.
    - promocao: entrar ou não numa promoção, sair dela, ou vender por um preço. Preencha produto, preco e sair.

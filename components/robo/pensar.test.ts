@@ -45,7 +45,7 @@ describe("pensar", () => {
   });
   it("o que já deu certo sai do histórico guardado, sem ler o Ads nem gastar com IA", async () => {
     const subir = ["prejuizo", "zero", "pouca", "boa", "sem_venda"].map((id) => ({ id, vezes: 0, medidas: 0, certo: 0, nao: 0, antes: {}, depois: {}, parada: null }));
-    const h = { de: "2026-01-01", ate: "2026-03-19", entrega: 0.6, mudancas: [], subir, ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, campanhas: { "2": { nome: "Tigela - Full", fases: [{ roas: 12, de: "2026-01-01", ate: "2026-03-19", j: {} }], melhor: null, recente: {}, diagnostico: null } }, cheios: [], meses: [{ mes: "2026-02", dias: 28, gasto: 100, venda: 1000, lucro: 50, margem: 5 }] };
+    const h = { de: "2026-01-01", ate: "2026-03-19", entrega: 0.6, mudancas: [], subir, ritmo: [], ajudas: [], verbaNoLimite: { dias: 0, total: 0 }, campanhas: { "2": { nome: "Tigela - Full", fases: [{ roas: 12, de: "2026-01-01", ate: "2026-03-19", j: {} }], melhor: null, recente: {}, diagnostico: null } }, cheios: [], meses: [{ mes: "2026-02", dias: 28, gasto: 100, venda: 1000, lucro: 50, margem: 5 }] };
     rede.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ h, faltam: 0, antigas: 0 }), { status: 200 })));
     const mes = await pensar("como foi o ads em fevereiro?", { ...base, aba: "dashboard" });
     expect(mes.texto.replace(/\u00a0/g, " ")).toBe("Em fevereiro, o Ads gastou R$ 100,00 e vendeu R$ 1.000,00 pelo clique. Deu lucro de R$ 50,00, margem de 5,0%.");
@@ -71,6 +71,11 @@ describe("pensar", () => {
     expect((await tirar(ficha, null)).texto).toMatch(/^Não consegui ler o estoque dele agora/);
     expect((await tirar({ ...ficha, emPromocao: { ...ficha.emPromocao, queima: "queima de estoque" } }, 1)).texto).toBe("Não. Este produto está em queima de estoque, por decisão do Cauã.");
     expect((await tirar({ ...ficha, emPromocao: undefined }, 1)).texto).toBe("Ele não está em promoção agora: já está no preço cheio.");
+    // O outro anúncio dele acaba e já está no preço cheio: diz qual é qual.
+    const agencias = { ...ficha, id: "MLB2", nome: "Tigela - Agências", canal: "agencias" }, full = { ...ficha, emPromocao: undefined };
+    rede.mockResolvedValue(new Response(JSON.stringify({ texto: "", fichas: [full, agencias] }), { status: 200 }));
+    lerAds.mockResolvedValue({ ...LEITURA, estoques: [...comEstoque(1), { produto: "Tigela", canal: "agencias", estoque: { unidades: 90, dias: 40, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } }] });
+    expect((await pensar("tiro a tigela da promoção?", base)).texto).toBe("Tigela - Full: o estoque está acabando, e ele já está no preço cheio. Deixe assim.\n\nO estoque de Tigela - Agências não está acabando, e a regra só manda tirar da promoção nesse caso. Para tirar por outro motivo, fale com o Cauã.");
     // Sem perguntar de sair: a promoção que estava boa também cai quando o estoque acaba.
     expect(await tirar(ficha, 1, "promoção da tigela")).toMatchObject({ texto: "O estoque está acabando: tire da promoção e deixe no preço cheio.", promocoes: [{ tirar: true }] });
   });

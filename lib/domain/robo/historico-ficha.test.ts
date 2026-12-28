@@ -12,7 +12,7 @@ const camp = (o: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
 const j = (o: Partial<Janela> = {}): Janela => ({ dias: 5, gasto: 50, cliques: 100, venda: 500, unidades: 25, produto: 18, lucro: 25, margem: 5, ...o });
 const faixa = (o: Partial<Faixa>): Faixa => ({ id: "pouca", vezes: 10, medidas: 10, certo: 4, nao: 5, antes: j(), depois: j(), parada: null, ...o });
 const h = (o: Partial<ResumoDoHistorico> = {}, produto = 18): ResumoDoHistorico => ({
-  de: "2030-01-01", ate: "2030-03-09", entrega: 0.625, mudancas: [], ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, cheios: [], meses: [],
+  de: "2030-01-01", ate: "2030-03-09", entrega: 0.625, mudancas: [], ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, cheios: [], ajudas: [], meses: [],
   subir: [faixa({ id: "prejuizo", certo: 7 }), faixa({ id: "zero" }), faixa({}), faixa({ id: "boa", certo: 0, nao: 9 }), faixa({ id: "sem_venda", vezes: 1, medidas: 0, certo: 0, nao: 0 })],
   campanhas: { c1: { nome: "Chá - Full", fases: [], melhor: null, recente: j({ produto }), diagnostico: null } }, ...o,
 });
@@ -25,11 +25,15 @@ describe("o histórico na ficha da campanha", () => {
     expect(ficha(camp())).toEqual({ acao: "subir_roas", linhas: ["Com margem de 0% a 6%, subir o ROAS deu certo em 4 de 10 vezes.", "Com ROAS 15,5 ela tende a dar 7,7%."] });
   });
   it("quando só com ROAS não chega, manda avisar o dono do preço, uma vez só", () => {
-    const d = { antes: j({ unidades: 30, cliques: 200 }), agora: j({ unidades: 6, cliques: 100 }), efeitos: { produto: 0, clique: 0, conversao: -9, preco: 1 }, conversao: "caiu" as const, preco: { de: 20, para: 22, desde: "2030-02-28" }, produto: null };
+    const d = { antes: j({ unidades: 30, cliques: 200 }), agora: j({ unidades: 6, cliques: 100 }), efeitos: { produto: 0, clique: 0, conversao: -9, preco: 1 }, conversao: "caiu" as const, preco: { de: 20, para: 22, desde: "2030-02-28" }, produto: null, tarifa: null };
     const { linhas } = ficha(camp(), h({ campanhas: { c1: { nome: "Chá - Full", fases: [], melhor: null, recente: j({ produto: 12 }), diagnostico: d } } }));
     expect(linhas[0]).toContain("Está vendendo menos por clique");
     expect(linhas[2]).toBe("Com ROAS 15,5 ela tende a dar 1,7%. Só com ROAS não chega a 10%: o produto deixa 12,0% antes do Ads. É preço ou custo. Avise o Cauã.");
     expect(linhas.join(" ").match(/Avise o Cauã/g)).toHaveLength(1);
+    // A tarifa subiu: antes de falar em preço, a saída é outra promoção em que o ML paga parte.
+    const tarifa = ficha(camp(), h({ campanhas: { c1: { nome: "Chá - Full", fases: [], melhor: null, recente: j({ produto: 12 }), diagnostico: { ...d, conversao: null, preco: null, tarifa: { de: 4, para: 14, desde: "2030-02-27" } } } } })).linhas;
+    expect(tarifa[0]).toMatch(/^A tarifa do ML foi de 4,0% para 14,0% da venda em 27\/02\./);
+    expect(tarifa[2]).toContain("o produto deixa 12,0% antes do Ads. Veja se tem outra promoção em que o ML paga parte. Se não tiver, é preço ou custo.");
   });
   it("com pouca venda e longe do normal, diz que pode ser sorte ou azar", () => {
     // O normal com ROAS 15 é 7,3%.
@@ -41,12 +45,16 @@ describe("o histórico na ficha da campanha", () => {
     const l = ficha(camp({ margemDireta: 12, lucroDireto: 48 }), h({ mudancas: [muda({}), muda({}), muda({ veredito: "nao" }), muda({ veredito: "nao" })] })).linhas;
     expect(l).toEqual(["Com ROAS 14,5 ela tende a dar 7,0%.", "Baixar o ROAS deu certo em 2 de 4 vezes."]);
   });
+  it("baixar para o produto novo aparecer: não promete lucro", () => {
+    const c = camp({ diasDoProduto: 20, gasto: 3, cliques: 4, impressoes: 300, receitaDireta: 0, vendasDiretas: 0, lucroDireto: -3, margemDireta: null });
+    expect(ficha(c)).toMatchObject({ acao: "baixar_roas", linhas: [expect.stringMatching(/^Quando vender, com ROAS 14,5 ela tende a dar 7,0%\. A baixa é para o produto novo aparecer, e não para dar lucro agora\.$/), expect.any(String)] });
+  });
   it("não mexer entre 6% e 10%: o histórico confirma", () => {
     expect(ficha(camp({ margemDireta: 8, lucroDireto: 32 }))).toEqual({ acao: "deixar", linhas: ["Com margem acima de 6%, subir o ROAS não deu certo em nenhuma das 10 vezes."] });
   });
-  it("esperando depois de subir: os primeiros dias costumam piorar", () => {
-    const ritmo = [[0, 0, 1], [1, 2, -2], [3, 5, 2], [6, 7, 5], [8, 10, 4]].map(([de, ate, margem]) => ({ de, ate, vezes: 12, margem })), c = camp({ mudouRoas: { dia: "2030-03-08", de: 14, para: 15 } });
-    expect(ficha(c, h({ ritmo }))).toEqual({ acao: "esperar", linhas: ["Nos 2 primeiros dias depois de subir o ROAS a margem costuma piorar. Ela melhora do 6º dia em diante."] });
+  it("esperando depois de subir: nos primeiros dias quase nada muda", () => {
+    const ritmo = [{ de: 1, ate: 2, vezes: 12, antes: 1, margem: 0.5 }, { de: 3, ate: 5, vezes: 12, antes: 0, margem: 3 }], c = camp({ mudouRoas: { dia: "2030-03-08", de: 14, para: 15 } });
+    expect(ficha(c, h({ ritmo }))).toEqual({ acao: "esperar", linhas: ["Nos 2 primeiros dias depois de subir o ROAS quase nada muda. A melhora costuma aparecer do 3º ao 5º dia."] });
     // Baixou, ou o histórico não mostra isso: não fala.
     expect(ficha({ ...c, mudouRoas: { dia: "2030-03-08", de: 16, para: 15 } }, h({ ritmo })).linhas).toEqual([]);
     expect(ficha(c).linhas).toEqual([]);

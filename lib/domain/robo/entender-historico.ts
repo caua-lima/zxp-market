@@ -12,7 +12,7 @@ import { normalizar } from "../busca-texto";
 import { MESES } from "../periodos";
 import { RE_DESCE, RE_ROAS, RE_SOBE, RE_VERBA } from "./vocabulario";
 
-export type SobreOHistorico = "geral" | "subir" | "baixar" | "verba" | "tempo" | "cheio" | "melhor" | "roas_para" | "porque" | "quem" | "mes" | "mudancas";
+export type SobreOHistorico = "geral" | "subir" | "baixar" | "verba" | "tempo" | "cheio" | "ajuda" | "preco" | "melhor" | "roas_para" | "porque" | "quem" | "mes" | "mudancas";
 export type PerguntaDeHistorico = {
   assunto: "historico"; sobre: SobreOHistorico;
   /** As campanhas citadas. Vazio = a loja inteira. */
@@ -49,6 +49,14 @@ const DA_REGRA = /\b(espero|esperar|mexer de novo|mexo de novo|nao aparec\w*|ven
 const MELHOR_ROAS = /\b(melhor(es)?|ideal|certo|bom) roas\b|\b(qual|que) (\w+ ){0,2}roas (\w+ ){0,3}(ideal|melhor|certo|bom)\b|\bmelhor(es)? (fase|resultado|momento)\b|\broas (que )?(mais )?(deu|deram|rend\w*|vend\w*|lucr\w*|funcion\w*)\b/;
 const CAIU = /\b(ca(iu|indo|i)|baixou|pior\w*|rui(m|ns)|prejuizo|negativ\w*|perdendo|parou|menos|sub(iu|indo)|melhorou|melhorando|nao (esta |ta )?(vend\w*|d(a|ando) lucro))\b/;
 const ACONTECEU = /\bo que (aconteceu|houve) (com|na|no)\b/;
+/**
+ * Dois assuntos com palavras que o resto do robô não conhece, e que por isso só valem dentro deles:
+ * a promoção em que o Mercado Livre paga parte (a tarifa cai), e onde o problema é o preço ou o custo.
+ */
+const PROMOCAO = /\b(promoc\w*|ofertas?|descontos?)\b/, O_ML_PAGA = /\b(ajud(a|ando|ou)|pag(a|am|ando|ou|o)|banc(a|am|ando|ou)|contribui\w*|bonific\w*|tarifas?|taxas?)\b/, RENDE = /\b(vale a pena|rend\w*|compens\w*|vend\w* mais)\b/;
+const DA_AJUDA = /^(ml|partes?|metade|tarifas?|taxas?|pag\w*|banc\w*|contribui\w*|bonific\w*)$/;
+const PRECO_OU_CUSTO = /\b(precos?|custos?)\b/, SO_COM_ROAS = /\b(nao (resolv\w*|adianta\w*|cheg\w*|basta\w*|ajud\w*|da conta)|nao (e |eh |o |so )*roas)\b/, ONDE = /\b(onde|quais|qual|quem|em que)\b/, PROBLEMA = /\b(problemas?|culpa)\b/;
+const DO_PRECO = /^(custos?|problemas?|culpa|bast\w*|onde|conta|culpad[oa]s?)$/, SEM_MARGEM = /\bnao tem margem (para|pra)\b/, OU_ROAS = /\b(ou|nao) (e |eh |o |so |no )*roas\b|\broas ou\b/;
 const SAIR_DA_PROMOCAO = /\b(tir\w*|sa(ir|io|i)|fora)\b.*\bpromoc\w*\b/, ACABANDO = /\b(estoque|acab\w*|no fim|zerando)\b/;
 
 /** O alvo que ela quer: "para 10%", "dar 10%", "chegar em 10%". "Margem de 4%, qual ROAS eu ponho?" conta como está, não aonde quer chegar. */
@@ -77,7 +85,14 @@ export type PistasDoHistorico = {
 };
 
 export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
-  const { t, alvos } = p, efeito = EFEITO.test(t), daLoja = !alvos.length;
+  const { t, alvos } = p, efeito = EFEITO.test(t), daLoja = !alvos.length, soSobra = (re: RegExp) => p.soltas.every((x) => palavraDoHistorico(x) || re.test(x));
+  if (!(daLoja && p.doProduto)) {
+    // "Quais promoções valem a pena?" quer as de agora. Aqui é se esse tipo costuma render.
+    if (PROMOCAO.test(t) && O_ML_PAGA.test(t) && (efeito || RENDE.test(t)) && !/\b(qual|quais)\b/.test(t) && soSobra(DA_AJUDA)) return { assunto: "historico", sobre: "ajuda", alvos };
+    const falaDoPreco = PRECO_OU_CUSTO.test(t), daConta = daLoja ? ONDE.test(t) && (SEM_MARGEM.test(t) || (SO_COM_ROAS.test(t) ? RE_ROAS.test(t) || falaDoPreco : falaDoPreco && PROBLEMA.test(t))) : falaDoPreco && !p.acao && (PROBLEMA.test(t) || OU_ROAS.test(t));
+    if (daConta && !PROMOCAO.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "preco", alvos };
+    if (!daLoja && !p.diaDito && PROBLEMA.test(t) && /\b(qual|o que)\b/.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "porque", alvos };
+  }
   // Produto fora do Ads (ou campanhas ainda não lidas): responder pela loja inteira seria responder outra coisa.
   if ((daLoja && p.doProduto) || p.soltas.some((x) => !palavraDoHistorico(x))) return null;
   const e = (sobre: SobreOHistorico, x: Partial<PerguntaDeHistorico> = {}): PerguntaDeHistorico => ({ assunto: "historico", sobre, alvos, ...x });

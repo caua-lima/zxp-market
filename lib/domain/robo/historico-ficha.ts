@@ -6,7 +6,7 @@
  * No máximo três linhas, da que mais importa para a que menos importa. Puro.
  */
 import { faixaDe, type ResumoDoHistorico } from "./historico";
-import { contaDoRoas, falaDaFaixa, falaDoMotivo, falaDosCheios, resumoDosCheios, tomDaFaixa } from "./historico-falas";
+import { contaDoRoas, demoraParaAparecer, falaDaFaixa, falaDoMotivo, falaDosCheios, resumoDosCheios, tomDaFaixa } from "./historico-falas";
 import { placarDe, POUCA_VENDA, subidas } from "./historico-respostas";
 import { diaCurto, pctBR, REGRAS_ADS, roasBR, unidades, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type RegrasAds } from "./regras-ads";
 
@@ -26,22 +26,22 @@ export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: Campanh
   const linhas = (): (string | null | undefined | false)[] => {
     switch (d.acao) {
       case "subir_roas": {
-        const nova = conta(d.para);
+        const nova = conta(d.para), t = h.campanhas[c.id]?.diagnostico?.tarifa, outra = t && t.para > t.de ? "Veja se tem outra promoção em que o ML paga parte. Se não tiver, é preço ou custo." : "É preço ou custo.";
         // O preço ou o custo é que manda: subir o ROAS segura o prejuízo, mas não leva à margem boa.
-        const depois = nova && `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.${nova.margem >= r.margemBoa ? "" : !nova.chega ? ` Só com ROAS não chega a ${r.margemBoa}%: o produto deixa ${pctBR(nova.produto)} antes do Ads. É preço ou custo.` : nova.margem <= r.margemRuim ? " Deve precisar subir de novo depois." : ""}`;
+        const depois = nova && `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.${nova.margem >= r.margemBoa ? "" : !nova.chega ? ` Só com ROAS não chega a ${r.margemBoa}%: o produto deixa ${pctBR(nova.produto)} antes do Ads. ${outra}` : nova.margem <= r.margemRuim ? " Deve precisar subir de novo depois." : ""}`;
         return [porque, costuma, sorte ?? depois, sorte && depois];
       }
       case "baixar_roas": {
         const p = placarDe(subidas(h, "roas", "baixo")), nova = conta(d.para);
         return [
-          sorte, nova && !sorte && `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.`,
+          sorte, nova && !sorte && (c.vendasDiretas ? `Com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}.` : `Quando vender, com ROAS ${roasBR(nova.roas)} ela tende a dar ${pctBR(nova.margem)}. A baixa é para o produto novo aparecer, e não para dar lucro agora.`),
           p.medidas >= CASOS ? `Baixar o ROAS deu certo em ${p.certo} de ${p.medidas} vezes.` : !p.medidas && `Baixar o ROAS é novidade na loja: não foi feito desde ${diaCurto(h.de)}. Olhe o resultado em ${r.espera} dias.`,
         ];
       }
       case "deixar": return [d.titulo === "Não mexa" && faixa === "boa" && f && tomDaFaixa(f) === "ruim" && costuma, sorte, porque];
       case "esperar": {
-        const [antes, comeco, , fim] = h.ritmo, subiu = d.titulo.startsWith("Espere até") && c.mudouRoas?.de != null && c.mudouRoas.para != null && c.mudouRoas.para > c.mudouRoas.de;
-        return [subiu && antes?.margem != null && comeco?.margem != null && fim?.margem != null && fim.vezes >= CASOS && comeco.margem < antes.margem && fim.margem > antes.margem + 1 && "Nos 2 primeiros dias depois de subir o ROAS a margem costuma piorar. Ela melhora do 6º dia em diante."];
+        const t = demoraParaAparecer(h.ritmo), subiu = d.titulo.startsWith("Espere até") && c.mudouRoas?.de != null && c.mudouRoas.para != null && c.mudouRoas.para > c.mudouRoas.de;
+        return [subiu && t && `Nos ${t.comeco.ate} primeiros dias depois de subir o ROAS quase nada muda. A melhora costuma aparecer do ${t.depois.de}º ao ${t.depois.ate}º dia.`];
       }
       case "subir_verba": case "cortar_verba": {
         const p = placarDe(subidas(h, "verba", d.acao === "subir_verba" ? "cima" : "baixo"));
