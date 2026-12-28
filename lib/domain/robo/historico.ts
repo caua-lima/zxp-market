@@ -155,7 +155,7 @@ export function valorNoDia(dela: readonly Mudanca[], agora: number | null, dia: 
 }
 
 export type Configuracao = Readonly<Record<string, { roas: number; verba: number; nome?: string }>>;
-const DIAS_DA_ENTREGA = 45, VENDAS_PARA_A_ENTREGA = 30;
+const DIAS_DA_ENTREGA = 30, VENDAS_PARA_A_ENTREGA = 30;
 
 /** Que fração do ROAS objetivo a venda direta entrega, na loja inteira. null = ainda não há venda para dizer. */
 export function entregaDoRoas(x: Indice, mudancas: readonly Mudanca[], agora: Configuracao, hoje: string): number | null {
@@ -185,8 +185,11 @@ export type Diagnostico = {
   /** A conversão saiu do normal mais do que o acaso explica. */
   conversao: "caiu" | "subiu" | null;
   /** O preço de venda mudou de patamar. */
-  preco: { de: number; para: number; desde: string } | null;
+  preco: Patamar | null;
+  /** Com o mesmo preço, o produto passou a deixar outra margem antes do Ads: custo, tarifa ou frete. */
+  produto: Patamar | null;
 };
+export type Patamar = { de: number; para: number; desde: string };
 export type HistoricoDaCampanha = { nome: string; fases: Fase[]; melhor: Fase | null; /** Últimos 15 dias. */ recente: Janela; diagnostico: Diagnostico | null };
 
 const DIAS_DE_REFERENCIA = 15;
@@ -206,13 +209,22 @@ export function fasesDe(x: Indice, campanha: string, dela: readonly Mudanca[], a
 }
 
 const meio = (l: number[]) => (l.length ? [...l].sort((a, b) => a - b)[l.length >> 1] : null);
-/** O preço em que o anúncio principal da campanha saiu, dia a dia. */
-function precosDaCampanha(x: Indice, campanha: string, de: string, ate: string): { dia: string; preco: number }[] {
+type VendaDoDia = { dia: string; preco: number; margem: number | null };
+/** O preço e a margem antes do Ads em que o anúncio principal da campanha saiu, dia a dia. */
+function vendasDoPrincipal(x: Indice, campanha: string, de: string, ate: string): VendaDoDia[] {
   const venda = new Map<string, number>();
   for (let d = de; d <= ate; d = somarDias(d, 1)) for (const [mlb, a] of Object.entries(x.dias[d]?.a ?? {})) if (a[0] === campanha) venda.set(mlb, (venda.get(mlb) ?? 0) + a[2] + a[1] / 100);
-  const principal = [...venda].sort((a, b) => b[1] - a[1])[0]?.[0], precos: { dia: string; preco: number }[] = [];
-  for (let d = de; principal && d <= ate; d = somarDias(d, 1)) { const v = x.dias[d]?.v[principal]; if (v?.[2]) precos.push({ dia: d, preco: v[0] / v[2] }); }
-  return precos;
+  const principal = [...venda].sort((a, b) => b[1] - a[1])[0]?.[0], dias: VendaDoDia[] = [];
+  for (let d = de; principal && d <= ate; d = somarDias(d, 1)) { const v = x.dias[d]?.v[principal]; if (v?.[2] && v[0] > 0) dias.push({ dia: d, preco: v[0] / v[2], margem: v[3] ? (v[1] / v[0]) * 100 : null }); }
+  return dias;
+}
+/** Mudou de patamar entre antes e depois do corte? `desde` anda para trás enquanto o valor for o de agora. */
+function patamar(l: readonly { dia: string; v: number }[], corte: string, mudou: (de: number, para: number) => boolean, igual: (v: number, agora: number) => boolean): Patamar | null {
+  const de = meio(l.filter((p) => p.dia < corte).map((p) => p.v)), para = meio(l.filter((p) => p.dia >= corte).map((p) => p.v));
+  if (de == null || para == null || !mudou(de, para)) return null;
+  let i = l.length;
+  while (i > 0 && igual(l[i - 1].v, para)) i--;
+  return { de: duas(de), para: duas(para), desde: l[Math.min(i, l.length - 1)].dia };
 }
 
 export function diagnosticar(x: Indice, campanha: string, hoje: string, r: RegrasAds = REGRAS_ADS): Diagnostico | null {
@@ -224,17 +236,11 @@ export function diagnosticar(x: Indice, campanha: string, hoje: string, r: Regra
   // Troca uma coisa por vez, do período de antes para o de agora. Sem venda nenhuma, meia unidade evita dividir por zero.
   const c1 = Math.max(agora.unidades, 0.5) / agora.cliques, t1 = agora.unidades ? ticket(agora) : ticket(antes), acos = (cl: number, cv: number, tk: number) => (cl / (cv * tk)) * 100;
   const base = acos(clique(antes), conv(antes), ticket(antes)), comClique = acos(clique(agora), conv(antes), ticket(antes)), comConversao = acos(clique(agora), c1, ticket(antes)), comPreco = acos(clique(agora), c1, t1);
-  const precos = precosDaCampanha(x, campanha, de, ate), pa = meio(precos.filter((p) => p.dia < corte).map((p) => p.preco)), pd = meio(precos.filter((p) => p.dia >= corte).map((p) => p.preco));
-  let preco: Diagnostico["preco"] = null;
-  if (pa && pd && Math.abs(pd / pa - 1) >= 0.04) {
-    // Desde quando está no patamar de agora: anda para trás enquanto o preço for este.
-    let i = precos.length;
-    while (i > 0 && Math.abs(precos[i - 1].preco / pd - 1) < 0.03) i--;
-    preco = { de: duas(pa), para: duas(pd), desde: precos[Math.min(i, precos.length - 1)].dia };
-  }
+  const vendas = vendasDoPrincipal(x, campanha, de, ate), preco = patamar(vendas.map((v) => ({ dia: v.dia, v: v.preco })), corte, (a, d) => Math.abs(d / a - 1) >= 0.04, (v, d) => Math.abs(v / d - 1) < 0.03);
+  const produto = preco ? null : patamar(vendas.flatMap((v) => (v.margem == null ? [] : [{ dia: v.dia, v: v.margem }])), corte, (a, d) => Math.abs(d - a) >= 3, (v, d) => Math.abs(v - d) < 2);
   return {
     antes, agora, efeitos: { produto: duas((agora.produto ?? antes.produto) - antes.produto), clique: duas(base - comClique), conversao: duas(comClique - comConversao), preco: duas(comConversao - comPreco) },
-    conversao: desvio <= -2 ? "caiu" : desvio >= 2 ? "subiu" : null, preco,
+    conversao: desvio <= -2 ? "caiu" : desvio >= 2 ? "subiu" : null, preco, produto,
   };
 }
 
@@ -267,7 +273,27 @@ export function precosCheios(x: Indice): PrecoCheio[] {
 // ── Tudo junto ─────────────────────────────────────────────────────────────
 
 /** Um mês da loja no Ads, só a venda direta. */
-export type Mes = { mes: string; j: Janela };
+export type Mes = { mes: string; dias: number; gasto: number; venda: number; lucro: number; margem: number | null };
+
+/**
+ * A loja inteira soma pelos ANÚNCIOS, e não pelas campanhas: a campanha apagada some da lista
+ * do Mercado Livre, e o que ela gastou some junto. O anúncio continua lá.
+ */
+export function mesDaLoja(x: Indice, mes: string, hoje: string): Mes {
+  const dias = x.ordem.filter((d) => d.startsWith(mes) && d < hoje && !x.dias[d].semAds), porAnuncio = new Map<string, Conta>(), porProduto = new Map<string, Conta>(), ads = new Map<string, [number, number]>();
+  for (const d of dias) {
+    for (const [mlb, v] of Object.entries(x.dias[d].v)) if (v[3]) { somar(porAnuncio, mlb, v[0], v[1]); somar(porProduto, v[3], v[0], v[1]); }
+    for (const [mlb, a] of Object.entries(x.dias[d].a)) { const s = ads.get(mlb) ?? [0, 0]; ads.set(mlb, [s[0] + a[1], s[1] + a[2]]); }
+  }
+  let gasto = 0, venda = 0, lucro = 0;
+  // Venda de produto sem custo cadastrado fica de fora dos dois lados: não há margem a afirmar.
+  for (const [mlb, [g, v]] of ads) {
+    const m = porAnuncio.get(mlb) ?? porProduto.get(x.produtoDe.get(mlb) ?? "");
+    if (v > 0 && !(m && m.receita > 0)) continue;
+    gasto += g; venda += v; lucro += (v > 0 ? v * (m!.lucro / m!.receita) : 0) - g;
+  }
+  return { mes, dias: dias.length, gasto: duas(gasto), venda: duas(venda), lucro: duas(lucro), margem: venda > 0 ? duas((lucro / venda) * 100) : null };
+}
 export type ResumoDoHistorico = {
   /** O primeiro dia com Ads e o último lido. */
   de: string; ate: string;
@@ -293,6 +319,6 @@ export function resumirHistorico(d: { dias: Dias; mudancas: readonly Mudanca[]; 
     const boas = fases.filter((f) => f.j.dias >= FASE_BOA.dias && f.j.unidades >= FASE_BOA.unidades && (f.j.lucro ?? 0) > 0).sort((a, b) => porDia(b.j, b.j.lucro) - porDia(a.j, a.j.lucro));
     campanhas[id] = { nome: d.agora[id]?.nome ?? d.nomes?.[id] ?? dela.at(-1)?.nome ?? id, fases, melhor: boas[0] ?? null, recente: janelaDe(x, id, somarDias(d.hoje, -DIAS_DE_REFERENCIA), somarDias(d.hoje, -1)), diagnostico: diagnosticar(x, id, d.hoje, r) };
   }
-  const meses = [...new Set(comAds.map((k) => k.slice(0, 7)))].map((mes) => { const doMes = comAds.filter((k) => k.startsWith(mes)); return { mes, j: { ...juntar(ids.map((id) => janelaDe(x, id, doMes[0], doMes.at(-1)!))), dias: doMes.length } }; });
+  const meses = [...new Set(comAds.map((k) => k.slice(0, 7)))].map((mes) => mesDaLoja(x, mes, d.hoje));
   return { de: comAds[0], ate: comAds.at(-1)!, entrega: entregaDoRoas(x, d.mudancas, d.agora, d.hoje), mudancas: [...medidas].reverse(), subir: padraoDeSubir(x, medidas, d.hoje, r), ritmo: ritmoDeSubir(x, medidas, d.hoje), verbaNoLimite: limite, campanhas, cheios: precosCheios(x), meses };
 }

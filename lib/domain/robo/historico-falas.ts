@@ -82,6 +82,7 @@ export function falaDoMotivo(c: HistoricoDaCampanha | undefined): string | null 
   const preco = d.preco ? `o preço foi de ${fmtBRL(d.preco.de)} para ${fmtBRL(d.preco.para)} em ${diaCurto(d.preco.desde)}` : "";
   if (d.conversao === "caiu") return `Está vendendo menos por clique: ${conversao}.${d.preco && d.preco.para > d.preco.de ? ` Isso veio junto com o preço: ${preco}.` : ""}`;
   if (d.conversao === "subiu") return `Está vendendo mais por clique: ${conversao}.${d.preco && d.preco.para < d.preco.de ? ` Isso veio junto com o preço: ${preco}.` : ""}`;
+  if (d.produto && d.produto.para < d.produto.de) return `Com o mesmo preço, o produto deixa menos desde ${diaCurto(d.produto.desde)}: de ${pctBR(d.produto.de)} para ${pctBR(d.produto.para)} antes do Ads. Confira o custo, a tarifa e o frete.`;
   if (d.efeitos.produto <= -3) return `O produto está deixando menos antes do Ads: de ${pctBR(d.antes.produto!)} para ${pctBR(d.agora.produto ?? d.antes.produto!)}.${d.preco ? ` ${preco[0].toUpperCase()}${preco.slice(1)}.` : ""}`;
   if (d.efeitos.clique <= -3) return `O clique ficou mais caro: de ${fmtBRL(d.antes.gasto / d.antes.cliques)} para ${fmtBRL(d.agora.gasto / d.agora.cliques)}.`;
   return null;

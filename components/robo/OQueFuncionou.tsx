@@ -64,8 +64,8 @@ export default function OQueFuncionou() {
       </div>
       <div className={s.bloco} style={{ gap: 14 }}>
         <div className={s.meses}>
-          {h.meses.filter((m) => m.j.dias >= 5).map((m) => (
-            <div key={m.mes}><span className={s.regra}>{nomeDoMes(m.mes)}</span><b>{margem(m.j.margem)}</b><span className={s.regra}>{junto(`${reais(porDia(m.j, m.j.lucro))} por dia`)}</span></div>
+          {h.meses.filter((m) => m.dias >= 5).map((m) => (
+            <div key={m.mes}><span className={s.regra}>{nomeDoMes(m.mes)}</span><b>{margem(m.margem)}</b><span className={s.regra}>{junto(`${reais(m.lucro / m.dias)} por dia`)}</span></div>
           ))}
         </div>
         <ul className={s.licoes}>

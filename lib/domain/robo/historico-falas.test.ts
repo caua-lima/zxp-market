@@ -57,10 +57,13 @@ describe("a conta do ROAS de uma campanha", () => {
 });
 
 describe("por que a margem mudou", () => {
-  const d = { antes: j({ unidades: 30, cliques: 200, produto: 17 }), agora: j({ unidades: 6, cliques: 100, produto: 14 }), efeitos: { produto: -3, clique: 0, conversao: -9, preco: 1 }, conversao: "caiu" as const, preco: { de: 20, para: 22, desde: "2030-02-18" } };
+  const d = { antes: j({ unidades: 30, cliques: 200, produto: 17 }), agora: j({ unidades: 6, cliques: 100, produto: 14 }), efeitos: { produto: -3, clique: 0, conversao: -9, preco: 1 }, conversao: "caiu" as const, preco: { de: 20, para: 22, desde: "2030-02-18" }, produto: null };
   it("junta a conversão com o preço quando os dois mudaram para o lado que explica", () => {
     expect(nbsp(falaDoMotivo(camp({ diagnostico: d }))!)).toBe("Está vendendo menos por clique: 15,0% dos cliques viravam venda, e agora 6,0%. Isso veio junto com o preço: o preço foi de R$ 20,00 para R$ 22,00 em 18/02.");
     expect(falaDoMotivo(camp({ diagnostico: { ...d, preco: { de: 22, para: 20, desde: "2030-02-18" } } }))).not.toContain("preço");
+  });
+  it("o mesmo preço deixando menos manda olhar o custo, e não o ROAS", () => {
+    expect(falaDoMotivo(camp({ diagnostico: { ...d, conversao: null, preco: null, produto: { de: 16, para: 11, desde: "2030-02-20" } } }))).toBe("Com o mesmo preço, o produto deixa menos desde 20/02: de 16,0% para 11,0% antes do Ads. Confira o custo, a tarifa e o frete.");
   });
   it("sem motivo claro, não diz nada", () => {
     expect(falaDoMotivo(camp({ diagnostico: { ...d, conversao: null, efeitos: { produto: -1, clique: 0, conversao: -2, preco: 0 } } }))).toBeNull();

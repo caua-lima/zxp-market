@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { somarDias } from "../periodos";
 import type { DiaDoAds } from "./diario";
-import { diagnosticar, entregaDoRoas, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, ritmoDeSubir, roasPara, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
+import { diagnosticar, entregaDoRoas, mesDaLoja, faixaDe, fasesDe, indexar, janelaDe, margemNormal, medir, padraoDeSubir, precosCheios, resumirHistorico, ritmoDeSubir, roasPara, valorNoDia, vereditoDe, type Dias, type Janela } from "./historico";
 import type { Mudanca } from "./mudancas";
 
 /** Uma loja inventada: a campanha "c1" anuncia MLB1 (produto p1), que vende a R$ 20 com 15% antes do Ads. */
@@ -135,15 +135,35 @@ describe("por que a margem mudou", () => {
     const x = indexar(loja(20, (i) => (i >= 15 ? { un: 2, preco: 22, cliques: 50 } : { un: 8, cliques: 50 }))), d = diagnosticar(x, "c1", dia(20))!;
     expect(d.conversao).toBe("caiu");
     expect(d.preco).toEqual({ de: 20, para: 22, desde: dia(15) });
+    // Com o preço novo, a margem nova é do preço: não acusa o custo.
+    expect(d.produto).toBeNull();
     expect(d.efeitos.conversao).toBeLessThan(-10);
     // As quatro partes somam a mudança inteira da margem.
     const soma = d.efeitos.produto + d.efeitos.clique + d.efeitos.conversao + d.efeitos.preco;
     expect(soma).toBeCloseTo(d.agora.margem! - d.antes.margem!, 1);
   });
+  it("o mesmo preço passou a deixar menos: é custo, tarifa ou frete, e diz desde quando", () => {
+    expect(diagnosticar(indexar(loja(20, (i) => ({ margem: i >= 13 ? 0.1 : 0.16 }))), "c1", dia(20))).toMatchObject({ preco: null, produto: { de: 16, para: 10, desde: dia(13) } });
+    expect(diagnosticar(indexar(loja(20, (i) => ({ margem: i >= 13 ? 0.14 : 0.16 }))), "c1", dia(20))!.produto).toBeNull();
+  });
   it("uma venda a menos em poucos cliques é acaso", () => {
     expect(diagnosticar(indexar(loja(20, (i) => ({ cliques: 10, un: i === 19 ? 0 : 1 }))), "c1", dia(20))!.conversao).toBeNull();
   });
   it("sem venda bastante antes, não diagnostica", () => { expect(diagnosticar(indexar(loja(20, () => ({ un: 0 }))), "c1", dia(20))).toBeNull(); });
+});
+
+describe("o mês da loja", () => {
+  it("conta também o anúncio de campanha apagada, que some da lista de campanhas", () => {
+    const dias = loja(10);
+    // A outra campanha foi apagada: o anúncio dela ainda aparece, e a campanha não.
+    for (const d of Object.values(dias)) { d.a.MLB9 = ["apagada", 10, 40]; d.v.MLB9 = [40, 8, 2, "p9"]; }
+    expect(mesDaLoja(indexar(dias), "2030-01", dia(10))).toEqual({ mes: "2030-01", dias: 10, gasto: 200, venda: 1400, lucro: 30, margem: 2.14 });
+  });
+  it("venda sem custo cadastrado fica de fora, e gasto sem venda é prejuízo", () => {
+    const dias = loja(4);
+    for (const d of Object.values(dias)) { d.a.SEMCUSTO = ["c1", 5, 50]; d.v.SEMCUSTO = [50, 50, 1, ""]; d.a.PARADO = ["c1", 1, 0]; }
+    expect(mesDaLoja(indexar(dias), "2030-01", dia(4))).toMatchObject({ gasto: 44, venda: 400, lucro: 16 });
+  });
 });
 
 describe("preço cheio com o estoque acabando", () => {
