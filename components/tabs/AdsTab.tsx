@@ -29,6 +29,7 @@ import TelaHeader from "@/components/TelaHeader";
 import { ORDEM_INICIAL, type OrdemAds } from "@/lib/domain/ads-ordenacao";
 import AdDetailDrawer from "@/components/tabs/ads/AdDetailDrawer";
 import AvisoDoRobo from "@/components/robo/AvisoDoRobo";
+import OQueFuncionou from "@/components/robo/OQueFuncionou";
 import { useLeituraDoAds } from "@/components/robo/leitura";
 import { num, type AdItem, type LinhaAds, type Modo, type StatusAnuncio } from "@/components/tabs/ads/ads-types";
 
@@ -503,10 +504,13 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
       <AdsModeDescription modo={modo} />
 
       {modo === "log" ? (
-        <AdsChangelogPanel
-          campanhas={campanhasResumo} products={products} entries={changelog}
-          initialCampaignId={changelogCampanhaInicial}
-        />
+        <>
+          {comRobo && <OQueFuncionou />}
+          <AdsChangelogPanel
+            campanhas={campanhasResumo} products={products} entries={changelog}
+            initialCampaignId={changelogCampanhaInicial}
+          />
+        </>
       ) : (
         <>
           {!pub && conta && conta.receita > 0 && (

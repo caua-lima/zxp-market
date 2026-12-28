@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { erro, ok } from "@/lib/anuncio-novo/resposta";
 import { requireAccess } from "@/lib/api-auth";
 import { hojeNaOperacao, somarDias } from "@/lib/domain/periodos";
+import { blocosQueFaltam } from "@/lib/domain/robo/diario";
 import { ehDia } from "@/lib/domain/robo/saber";
 import type { AdsAlteracao } from "@/lib/domain/types";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
   if (gate instanceof NextResponse) return gate;
   const de = comecoDe(new URL(req.url).searchParams.get("de")), hoje = hojeNaOperacao(), db = getAdminDb();
   const [diario, alteracoes] = await Promise.all([lerDiario(db, de, hoje), db.collection("ads_alteracoes").where("createdAt", ">=", Date.parse(`${de}T00:00:00-03:00`)).get()]);
-  return ok({ hoje, ...diario, alteracoes: alteracoes.docs.map((d) => ({ ...(d.data() as AdsAlteracao), id: d.id })) });
+  return ok({ hoje, faltam: blocosQueFaltam(de, hoje, diario.dias).flat().length, ...diario, alteracoes: alteracoes.docs.map((d) => ({ ...(d.data() as AdsAlteracao), id: d.id })) });
 }
 
 export async function POST(req: Request) {
