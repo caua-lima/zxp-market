@@ -17,7 +17,7 @@ const p: PedidoDeConversa = {
   pergunta: "por que a caneca está pior que o prato?", aba: "ads", hoje: HOJE, conversa: [], ads, produtos: ["Caneca Grande", "Prato Fundo", "Garfo"], regras: regrasEscritas(REGRAS_ADS, { liquida: 10, bruta: 15 }),
   saber: [{ id: "s1", pergunta: "Posso fazer kit?", resposta: "Não. A loja não vende kit.", por: "Dono", em: 1 }], ajuda: [{ id: "dre", pergunta: "O que a aba DRE mostra?", resposta: "O resultado do mês." }],
 };
-const VAZIO = { tipo: "resposta", assunto: "nenhum", codigos: [], codigo: "", acao: "nenhuma", recorte: "nenhum", dia: "", produto: "", preco: 0, texto: "" };
+const VAZIO = { tipo: "resposta", assunto: "nenhum", codigos: [], codigo: "", acao: "nenhuma", recorte: "nenhum", sobre: "nenhum", mes: "", dia: "", produto: "", sair: false, preco: 0, texto: "" };
 const ler = (x: object, q: PedidoDeConversa = p) => lerConversa({ ...VAZIO, ...x }, q);
 const encaminhar = (x: object, q?: PedidoDeConversa) => ler({ tipo: "encaminhar", ...x }, q);
 
@@ -67,6 +67,12 @@ describe("encaminhar: a resposta sai da conta de sempre", () => {
     expect(encaminhar({ assunto: "estoque", produto: "Garfo" })).toEqual({ ok: true, r: { tipo: "encaminhar", e: { assunto: "estoque" }, produto: "Garfo" } });
     expect(ler({ tipo: "nao_sei" })).toEqual({ ok: true, r: { tipo: "nao_sei" } });
   });
+  it("sair da promoção e o que está acabando", () => {
+    expect(encaminhar({ assunto: "promocao", produto: "Garfo", sair: true })).toMatchObject({ ok: true, r: { e: { assunto: "promocao", produto: "garfo", sair: true } } });
+    expect(encaminhar({ assunto: "acabando" })).toEqual({ ok: true, r: { tipo: "encaminhar", e: { assunto: "acabando", produto: "" } } });
+    expect(encaminhar({ assunto: "acabando", sair: true })).toMatchObject({ ok: true, r: { e: { tirar: true } } });
+    expect(encaminhar({ assunto: "acabando" }, { ...p, ads: null })).toEqual({ ok: true, r: { tipo: "falta_ads" } });
+  });
   it("do histórico: diz o quê, de qual campanha e de qual mês", () => {
     expect(encaminhar({ assunto: "historico", sobre: "subir" })).toEqual({ ok: true, r: { tipo: "encaminhar", e: { assunto: "historico", sobre: "subir", alvos: [] } } });
     expect(encaminhar({ assunto: "historico", sobre: "melhor", codigos: ["C2"] })).toMatchObject({ ok: true, r: { e: { sobre: "melhor", alvos: ["2"] } } });
@@ -109,6 +115,17 @@ describe("resposta escrita pela IA: só passa o que está nos fatos", () => {
     passa("Suba o ROAS quando a margem ficar em 6% ou menos.");
     passa("Não suba o ROAS do Prato Fundo.");
     for (const t of ["Suba o ROAS do Prato Fundo.", "Baixe o ROAS da Caneca Grande.", "Pause a Caneca Grande.", "Pode pausar o Prato Fundo.", "Aumente a verba da Caneca Grande.", "Não suba o ROAS da Caneca Grande.", "Não mexa na Caneca Grande.", "Pode mexer no Prato Fundo.", "Espere mais um pouco na Caneca Grande.", "Pause ela.", "Reative a Caneca Grande."]) recusa(t);
+  });
+  it("promoção: não manda entrar sem a conta, e só manda sair onde a regra do estoque mandou", () => {
+    for (const t of ["Pode entrar na promoção.", "Coloque a Caneca Grande numa promoção.", "Tire a Caneca Grande da promoção.", "Pode tirar o Prato Fundo da promoção."]) recusa(t);
+    passa("Só entre numa promoção se ela deixar 10% ou mais.");
+    passa("Com o estoque acabando, tire da promoção e deixe no preço cheio.");
+    passa("Não entre em promoção agora.");
+    const curta = [CAMPANHAS[0], campanha("2", "Prato Fundo - Full", { estoque: { unidades: 4, dias: 2, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } })];
+    const q = { ...p, ads: fatosDoAds({ campanhas: curta, analise: analisarAds(curta, momentoDe(HOJE, 14), REGRAS_ADS), regras: REGRAS_ADS, hoje: HOJE, de: "2026-03-16", ate: HOJE }) };
+    expect(q.ads.campanhas[1].numeros.replace(/\u00a0/g, " ")).toContain("em promoção a R$ 20,00, preço cheio R$ 30,00");
+    expect(conferir("Tire o Prato Fundo da promoção e pause a campanha. O preço cheio é R$ 30,00.", [], q)).toBeNull();
+    expect(conferir("Não tire o Prato Fundo da promoção.", [], q)).toContain("Prato Fundo");
   });
   it("não promete mexer, não manda link nem código, e não se alonga", () => {
     for (const t of ["Eu vou subir o ROAS para você.", "Já fiz: eu subi o ROAS.", "Veja em https://exemplo.com.", "A C1 está pior.", "a ".repeat(700)]) recusa(t);

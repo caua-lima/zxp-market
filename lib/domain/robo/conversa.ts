@@ -63,6 +63,7 @@ export function fatosDoAds(l: LeituraPronta, h: ResumoDoHistorico | null = null)
           c.margemAntesAds != null && `margem do produto antes do Ads ${pctBR(c.margemAntesAds)}`, c.lucroDeUmaVenda != null && `uma venda deixa ${fmtBRL(c.lucroDeUmaVenda)} antes do Ads`,
           c.roasAlvo > 0 && `ROAS objetivo ${roasBR(c.roasAlvo)}`, c.verba > 0 && `verba ${verbaBR(c.verba)} por dia`, mexida("ROAS", c.mudouRoas), c.mudouVerba && `verba mudou em ${diaCurto(c.mudouVerba.dia)}`,
           c.diasDoProduto != null && `produto à venda há ${c.diasDoProduto} dias`,
+          c.promocao ? (c.promocao.varios ? `${c.promocao.anuncios} anúncios em promoção` : `em promoção a ${fmtBRL(c.promocao.preco)}, preço cheio ${fmtBRL(c.promocao.cheio)}`) : c.promocao === null && "no preço cheio, sem promoção",
           e && `estoque do canal ${e.unidades} un${e.dias != null ? ` (dá para ${e.dias < 1 ? "menos de 1 dia" : `${Math.floor(e.dias)} dias`})` : ""}${e.chegando ? `, chegam ${e.chegando.unidades} un em ${diaCurto(e.chegando.dia)}` : ", nada a caminho"}`,
         ].filter(Boolean).join("; "),
         ...(historico ? { historico } : {}),
@@ -79,7 +80,7 @@ const citadasNaConversa = (p: PedidoDeConversa) => acharCampanhas([p.pergunta, p
 const ACOES: readonly AcaoPedida[] = ["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar", "ativar", "mexer"];
 /** O ranking fica de fora: comparar números a própria IA faz, e a conferência olha cada um. */
 const RECORTES: readonly RecorteDaLista[] = ["tudo", "mexer", "esperar", "deixar", "conferir", "prejuizo", "lucro", "boas", "total", "situacao", "mudancas"];
-const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "historico", "margem_do_dia", "promocao", "estoque", "ajuda"] as const;
+const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "historico", "margem_do_dia", "promocao", "estoque", "acabando", "ajuda"] as const;
 /** O que dá para perguntar do histórico. As três primeiras só existem de uma campanha. */
 const SOBRE: readonly SobreOHistorico[] = ["melhor", "porque", "roas_para", "geral", "subir", "baixar", "verba", "tempo", "cheio", "quem", "mes", "mudancas"], SO_DE_CAMPANHA: readonly SobreOHistorico[] = ["melhor", "porque"];
 const opcoes = (description: string, valores: readonly string[]): Esquema => ({ type: "string", description, enum: [...valores] });
@@ -94,7 +95,8 @@ export const ESQUEMA_DA_CONVERSA: Esquema = objeto({
   sobre: opcoes("Assunto historico: o quê", ["nenhum", ...SOBRE]),
   mes: texto("Assunto historico, sobre mes: o mês, em AAAA-MM. Vazio se é mês a mês, ou se não for o caso"),
   dia: texto("Assunto margem_do_dia: o dia, em AAAA-MM-DD. Vazio se não for o caso"),
-  produto: texto("Assuntos promocao, estoque e margem_do_dia: o nome do produto como está na lista. Vazio se é de todos"),
+  produto: texto("Assuntos promocao, estoque, acabando e margem_do_dia: o nome do produto como está na lista. Vazio se é de todos"),
+  sair: { type: "boolean", description: "Assuntos promocao e acabando: true se a pessoa quer tirar da promoção ou voltar ao preço cheio" },
   preco: { type: "number", description: "Assunto promocao: o preço citado. 0 se nenhum" },
   texto: texto("Só para resposta: o que dizer. Vazio nos outros tipos"),
 });
@@ -127,8 +129,9 @@ ESCOLHA UM TIPO
    - historico: o que já foi feito e o que deu certo. Preencha sobre (geral = o que deu certo até hoje, subir, baixar ou verba = se essa mudança costuma funcionar, tempo = quanto demora para aparecer, cheio = tirar da promoção com o estoque acabando, melhor = o melhor ROAS de uma campanha, roas_para = que ROAS dá a margem boa, porque = por que a margem de uma campanha mudou, quem = quem melhorou, mes = como foi um mês, mudancas = o resultado de cada mudança) e, se citou campanha, codigos.
    - ensinado: o Cauã já respondeu exatamente isso. Preencha codigo com S. Parecido não serve.
    - margem_do_dia: por que a margem ou o lucro de um dia caiu ou subiu. Preencha dia e, se citou, produto.
-   - promocao: entrar ou não numa promoção, ou vender por um preço. Preencha produto e preco.
+   - promocao: entrar ou não numa promoção, sair dela, ou vender por um preço. Preencha produto, preco e sair.
    - estoque: quanto tem ou quanto dura um produto. Preencha produto.
+   - acabando: o que fazer com o que está acabando, quais produtos estão acabando, ou quais tirar da promoção. Preencha produto, se citou um, e sair.
    - ajuda: como usar o sistema. Preencha codigo com H.
 2. resposta: a pergunta pede explicação ou comparação que nenhum assunto acima resolve, e tudo que você precisa está escrito aqui embaixo.
 3. nao_sei: falta informação, ou a pergunta é de algo que as regras e o que o Cauã ensinou não cobrem. Na dúvida, é este. A pergunta vai para ele.
@@ -177,6 +180,9 @@ const ORDENS: readonly [Exclude<AcaoPedida, "mexer">, RegExp][] = [
 ];
 /** As ações que são mexer na campanha: "não mexa" numa delas contraria a regra. */
 const MEXER: ReadonlySet<AcaoAds> = new Set(["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar"]);
+/** Promoção: a IA não tem o preço nem a margem de nenhuma, então não manda entrar. Sair, só onde a regra do estoque mandou. */
+const SAIR = /\b(tire|saia|retire|remova|(?:pode|deve|tem que|precisa|vale) (?:tirar|sair|retirar|remover))\b[^,;:]{0,60}\bpromoc/, ENTRAR = /\b(entre (?:em|n[ao]s?|ness[ae]|num|numa)|participe|aceite|ponha|coloque|(?:pode|deve|vale) (?:entrar|participar|aceitar|colocar|por))\b[^,;:]{0,40}\bpromoc/;
+const mandaSair = (c: FatoDeCampanha) => /\btire (so ele )?da promocao\b/.test(normalizar(c.decisao));
 const NEGA = /\b(nao|nunca|nem|evite|jamais)\b(?:\s+\w+){0,2}\s*$/;
 function ordensDe(frase: string): { acao: AcaoPedida; nega: boolean }[] {
   // Pontuação vira vírgula: "não. Suba o ROAS" não é negação.
@@ -209,7 +215,11 @@ export function conferir(resposta: string, declaradas: readonly string[], p: Ped
       if (!o.nega && !manda && !(CONDICAO.test(normalizar(frase)) && !naFrase.length)) return `mandou fazer uma mudança que a regra não mandou${citadas.length ? ` em ${citadas[0].nome}` : ""}.`;
       if (o.nega && manda) return `disse para não fazer o que a regra manda em ${citadas.find((c) => c.acao === o.acao)!.nome}.`;
     }
-    const t = normalizar(frase), mexer = citadas.length > 0 && citadas.every((c) => MEXER.has(c.acao));
+    const t = normalizar(frase), sair = SAIR.exec(t), entrar = ENTRAR.exec(t), nega = (m: RegExpExecArray) => NEGA.test(t.slice(0, m.index)), condicao = CONDICAO.test(t) || /\bestoque\b.*\bacab/.test(t);
+    if (sair && !nega(sair) && !condicao && !citadas.some(mandaSair)) return "mandou tirar da promoção sem a regra mandar. Encaminhe para promocao.";
+    if (sair && nega(sair) && citadas.some(mandaSair)) return `disse para não tirar da promoção, e a regra manda tirar em ${citadas.find(mandaSair)!.nome}.`;
+    if (entrar && !nega(entrar) && !condicao) return "mandou entrar numa promoção sem a conta dela. Encaminhe para promocao.";
+    const mexer = citadas.length > 0 && citadas.every((c) => MEXER.has(c.acao));
     if (/\bnao (mexa|mexe|mexer|toque)\b(?! n[oa] (roas|verba|orcamento))/.test(t) && mexer) return `disse para não mexer em ${citadas[0].nome}, e a regra manda mexer.`;
     if (/(?<!nao )\b(mexa|(?:pode|deve) mexer)\b/.test(t) && !CONDICAO.test(t) && !citadas.some((c) => MEXER.has(c.acao))) return "disse que pode mexer numa campanha que a regra não manda mexer.";
     if (/\b(espere|aguarde)\b/.test(t) && !/\bdepois\b/.test(t) && mexer) return `disse para esperar em ${citadas[0].nome}, e a regra manda mexer agora.`;
@@ -240,7 +250,7 @@ export function lerConversa(json: unknown, p: PedidoDeConversa): Leitura {
   const produto = t("produto"), conhecido = !produto || [...p.produtos, ...campanhas.flatMap((c) => c.produtos)].some((n) => normalizar(n) === normalizar(produto));
   if (!conhecido) return nao(`o produto "${produto.slice(0, 60)}" não está na lista.`);
   const vai = (e: Exclude<Entendimento, { assunto: "outro" }>, x: { produto?: string } = {}): Leitura => ({ ok: true, r: { tipo: "encaminhar", e, ...x } });
-  if (!p.ads && (j.assunto === "campanha" || j.assunto === "lista")) return { ok: true, r: { tipo: "falta_ads" } };
+  if (!p.ads && (j.assunto === "campanha" || j.assunto === "lista" || j.assunto === "acabando")) return { ok: true, r: { tipo: "falta_ads" } };
   switch (j.assunto) {
     case "campanha": return alvos.length ? vai({ assunto: "campanha", alvos, acao: ACOES.find((a) => a === j.acao) ?? null, jaFez: false, certeza: true }) : nao("não disse de qual campanha.");
     case "lista": { const recorte = RECORTES.find((x) => x === j.recorte); return recorte ? vai({ assunto: "lista", recorte, dia: null }) : nao("não disse qual lista."); }
@@ -257,7 +267,8 @@ export function lerConversa(json: unknown, p: PedidoDeConversa): Leitura {
     case "ajuda": { const h = pelo(t("codigo"), "H", p.ajuda); return h ? { ok: true, r: { tipo: "ajuda", id: h.id } } : nao("não disse qual ajuda."); }
     case "estoque": return vai({ assunto: "estoque" }, produto ? { produto } : {});
     case "margem_do_dia": { const dia = t("dia") || p.hoje; return /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= p.hoje && !Number.isNaN(Date.parse(dia)) ? vai({ assunto: "margem_do_dia", dia, produto: normalizar(produto) }) : nao("o dia não existe."); }
-    case "promocao": { const preco = Number(j.preco); return vai({ assunto: "promocao", preco: preco > 0 ? preco : null, produto: normalizar(produto), canal: null, todos: !produto && !(preco > 0) }); }
+    case "promocao": { const preco = Number(j.preco); return vai({ assunto: "promocao", preco: preco > 0 ? preco : null, produto: normalizar(produto), canal: null, todos: !produto && !(preco > 0), ...(j.sair === true && produto && !(preco > 0) ? { sair: true as const } : {}) }); }
+    case "acabando": return vai({ assunto: "acabando", produto: normalizar(produto), ...(j.sair === true ? { tirar: true as const } : {}) });
     default: return nao("não disse o assunto.");
   }
 }
