@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { blocosQueFaltam, DIAS_DO_ML, FOLGA_DO_ML, mesesDe, montarDia, type DiaDasCampanhas, type DiaDoAds } from "@/lib/domain/robo/diario";
+import { blocosQueFaltam, comTarifas, DIAS_DO_ML, emBlocos, FOLGA_DO_ML, mesesDe, montarDia, precisaLer, semTarifa, type DiaDasCampanhas, type DiaDoAds } from "@/lib/domain/robo/diario";
 import { diasEntre } from "@/lib/domain/robo/regras-ads";
 import type { AnuncioSnapshot } from "@/lib/domain/snapshot-diff";
 import { log } from "@/lib/log";
@@ -64,7 +64,18 @@ async function adsDoDia(dia: string, x: Contexto): Promise<DiaDasCampanhas | nul
   }
 }
 
-async function lerBloco(dias: string[], x: Contexto): Promise<{ dias: Record<string, DiaDoAds>; nomes: Record<string, string>; falhas: Falha[] }> {
+type Bloco = { dias: Record<string, DiaDoAds>; nomes: Record<string, string>; falhas: Falha[] };
+const semPedidos = (dias: readonly string[]): Bloco => ({ dias: {}, nomes: {}, falhas: dias.map((dia) => ({ dia, motivo: "o Mercado Livre não devolveu os pedidos" })) });
+
+/** Dias que já estão no diário e só não têm a tarifa: bastam os pedidos. */
+async function lerTarifas(dias: string[], guardados: Readonly<Record<string, DiaDoAds>>, token: string): Promise<Bloco> {
+  const pedidos = await fetchOrdersLive(token, `${dias[0]}T00:00:00.000-03:00`, `${dias.at(-1)}T23:59:59.999-03:00`);
+  if (!pedidos) return semPedidos(dias);
+  const vendidos = itensVendidos(pedidos, new Map(), new Map(), new Set(), new Set());
+  return { dias: Object.fromEntries(dias.map((dia) => [dia, comTarifas(guardados[dia], vendidos.filter((v) => v.dia === dia).map((v) => ({ mlb: v.mlb, receita: v.receita, tarifa: v.taxaML - v.cupom })))])), nomes: {}, falhas: [] };
+}
+
+async function lerBloco(dias: string[], x: Contexto): Promise<Bloco> {
   const de = dias[0], ate = dias.at(-1)!, inicio = `${de}T00:00:00.000-03:00`, fim = `${ate}T23:59:59.999-03:00`;
   const [pedidos, baixas, fotos, ads] = await Promise.all([
     fetchOrdersLive(x.token, inicio, fim),
@@ -72,7 +83,7 @@ async function lerBloco(dias: string[], x: Contexto): Promise<{ dias: Record<str
     x.db.getAll(...dias.map((d) => x.db.collection("snapshots_diarios").doc(d))),
     Promise.all(dias.map((d) => adsDoDia(d, x).then((r) => ({ ok: true as const, r }), (e) => ({ ok: false as const, motivo: String(e).slice(0, 160) })))),
   ]);
-  if (!pedidos) return { dias: {}, nomes: {}, falhas: dias.map((dia) => ({ dia, motivo: "o Mercado Livre não devolveu os pedidos" })) };
+  if (!pedidos) return semPedidos(dias);
 
   // Frete e cupom moram nos pedidos gravados. O que faltar é perguntado ao ML: frete zero infla a margem.
   const { frete, cupom } = await lerCustosGravados(x.db, pedidos.map((o) => String(o.order_id ?? "")));
@@ -95,7 +106,7 @@ async function lerBloco(dias: string[], x: Contexto): Promise<{ dias: Record<str
     for (const c of a.r?.campanhas ?? []) if (c.nome) nomes[c.id] = c.nome.trim();
     saida[dia] = montarDia({
       em: x.agora, ads: a.r, fotos: (fotos[i].data()?.anuncios as AnuncioSnapshot[] | undefined) ?? [], semFrete: semFrete.get(dia),
-      vendas: vendidos.filter((v) => v.dia === dia).map((v) => ({ mlb: v.mlb, produtoId: v.produtoId, receita: v.receita, unidades: v.unidades, lucro: lucroAntesDoAds(v) })),
+      vendas: vendidos.filter((v) => v.dia === dia).map((v) => ({ mlb: v.mlb, produtoId: v.produtoId, receita: v.receita, unidades: v.unidades, lucro: lucroAntesDoAds(v), tarifa: v.taxaML - v.cupom })),
     });
   });
   return { dias: saida, nomes, falhas };
@@ -106,15 +117,19 @@ const JUNTOS = 2;
 
 /** Lê o que falta desde `de`, do mais novo para o mais antigo, até acabar ou até `prazoMs`. */
 export async function completarDiario(db: Firestore, { de, hoje, prazoMs = 40_000, agora = Date.now() }: { de: string; hoje: string; prazoMs?: number; agora?: number }): Promise<{ lidos: number; faltam: number; falhas: Falha[] }> {
-  const comeco = Date.now(), { dias: guardados } = await lerDiario(db, de, hoje), blocos = blocosQueFaltam(de, hoje, guardados);
-  const total = blocos.reduce((s, b) => s + b.length, 0);
+  const comeco = Date.now(), { dias: guardados } = await lerDiario(db, de, hoje), inteiros = blocosQueFaltam(de, hoje, guardados);
+  const soTarifa = emBlocos(de, hoje, (dia) => semTarifa(guardados[dia]) && !precisaLer(dia, hoje, guardados[dia])), total = [...inteiros, ...soTarifa].flat().length;
   if (!total) return { lidos: 0, faltam: 0, falhas: [] };
 
-  const [token, lerAds, estoque] = await Promise.all([getValidMlAccessToken(), leitorDoAdsPorDia(), db.collection("estoque").get()]);
-  const x: Contexto = { db, token, lerAds, produtos: indexarProdutos(estoque.docs), hoje, agora }, falhas: Falha[] = [];
+  const token = await getValidMlAccessToken(), falhas: Falha[] = [], ler: (() => Promise<Bloco>)[] = [];
+  if (inteiros.length) {
+    const [lerAds, estoque] = await Promise.all([leitorDoAdsPorDia(), db.collection("estoque").get()]), x: Contexto = { db, token, lerAds, produtos: indexarProdutos(estoque.docs), hoje, agora };
+    ler.push(...inteiros.map((b) => () => lerBloco(b, x)));
+  }
+  ler.push(...soTarifa.map((b) => () => lerTarifas(b, guardados, token)));
   let lidos = 0;
-  while (blocos.length && Date.now() - comeco < prazoMs) {
-    const prontos = await Promise.all(blocos.splice(0, JUNTOS).map((b) => lerBloco(b, x)));
+  while (ler.length && Date.now() - comeco < prazoMs) {
+    const prontos = await Promise.all(ler.splice(0, JUNTOS).map((f) => f()));
     for (const p of prontos) {
       if (Object.keys(p.dias).length) await guardar(db, p.dias, p.nomes);
       lidos += Object.keys(p.dias).length; falhas.push(...p.falhas);

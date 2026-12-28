@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { FotoCampanha } from "@/lib/domain/ads-aprendizado";
-import { blocosQueFaltam } from "@/lib/domain/robo/diario";
+import { blocosQueFaltam, semTarifa } from "@/lib/domain/robo/diario";
 import { resumirHistorico, type Configuracao, type ResumoDoHistorico } from "@/lib/domain/robo/historico";
 import { lerColadas, mudancasDe, registrosDasColadas, type MudancaColada } from "@/lib/domain/robo/mudancas";
 import type { AdsAlteracao } from "@/lib/domain/types";
@@ -36,7 +36,8 @@ export async function historicoDoRobo(db: Firestore, { hoje, agora = Date.now(),
   const doDash = registros.docs.map((d) => ({ ...(d.data() as AdsAlteracao), id: d.id })), antigas = lerAntigas(a.data());
   const campanhas = (foto.data()?.campanhas ?? {}) as Record<string, FotoCampanha>, config: Configuracao = Object.fromEntries(Object.entries(campanhas).map(([id, c]) => [id, { roas: c.roas, verba: c.orcamento, nome: c.nome }]));
   const h = resumirHistorico({ dias: diario.dias, mudancas: mudancasDe([...doDash, ...registrosDasColadas(antigas, doDash)]), agora: config, hoje, nomes: diario.nomes });
-  const lidos = Object.fromEntries(Object.entries(diario.dias).map(([d, v]) => [d, v.em])), novo: Guardado = { versao: VERSAO, dia: hoje, em: agora, lidos, antigas: antigas.length, json: JSON.stringify(h) };
+  // Dia sem a tarifa conta como nunca lido: é assim que a tela sabe que ainda falta completar.
+  const lidos = Object.fromEntries(Object.entries(diario.dias).map(([d, v]) => [d, semTarifa(v) ? 0 : v.em])), novo: Guardado = { versao: VERSAO, dia: hoje, em: agora, lidos, antigas: antigas.length, json: JSON.stringify(h) };
   await r.resumo.set(novo);
   return { hoje, faltam: faltam(hoje, lidos), antigas: antigas.length, h };
 }

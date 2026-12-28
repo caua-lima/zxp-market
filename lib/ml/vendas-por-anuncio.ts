@@ -68,7 +68,7 @@ export type VendaItem = {
 };
 
 /** Um item vendido que vale, com tudo o que ele custou. `produtoId` null = sem vínculo no Estoque: custo e imposto desconhecidos. */
-export type ItemVendido = { dia: string; mlb: string; produtoId: string | null } & Omit<VendaItem, "semCusto">;
+export type ItemVendido = { dia: string; mlb: string; produtoId: string | null; /** A parte de `taxaML` que é cupom da loja, e não tarifa. */ cupom: number } & Omit<VendaItem, "semCusto">;
 
 /**
  * Os itens vendidos de verdade, um a um, a partir dos MESMOS pedidos que o
@@ -141,11 +141,11 @@ export function itensVendidos(
       if (!id) continue;
       const qty = Number(it.quantity ?? 1);
       const receita = Number(it.unit_price ?? 0) * qty;
-      const prod = porMlb.get(normId(id)) ?? porSku.get(normSku(String(it.sku ?? "")));
+      const prod = porMlb.get(normId(id)) ?? porSku.get(normSku(String(it.sku ?? ""))), cupom = cupomDoItem(Number(o.cupom_vendedor ?? 0), receita, brutoDoPedido);
       vendidos.push({
-        dia: diaPedido, mlb: id, produtoId: prod?.produtoId ?? null, receita, unidades: qty,
+        dia: diaPedido, mlb: id, produtoId: prod?.produtoId ?? null, receita, unidades: qty, cupom,
         // Tarifa de venda + a fatia do cupom cobrado do vendedor.
-        taxaML: Number(it.sale_fee ?? 0) * qty + cupomDoItem(Number(o.cupom_vendedor ?? 0), receita, brutoDoPedido),
+        taxaML: Number(it.sale_fee ?? 0) * qty + cupom,
         envio: envioPerUnit * qty,
         // Custo e alíquota VIGENTES NO DIA DA VENDA, não os de hoje. Sem vínculo no
         // Estoque o custo é desconhecido: fica zero aqui e `produtoId` null avisa.

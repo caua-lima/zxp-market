@@ -19,7 +19,7 @@ beforeEach(async () => {
   const meses: Record<string, Record<string, string>> = {};
   for (let i = 0; i < 40; i++) {
     const dia = somarDias(COMECO, i), gasto = i > 20 ? 5 : 20;
-    (meses[dia.slice(0, 7)] ??= {})[dia] = JSON.stringify({ em: agora, c: { c1: [gasto, 40, 900, 100, 5, 100, 5] }, a: { MLB1: ["c1", gasto, 100] }, v: { MLB1: [100, 15, 5, "p1"] }, f: {} });
+    (meses[dia.slice(0, 7)] ??= {})[dia] = JSON.stringify({ em: agora, c: { c1: [gasto, 40, 900, 100, 5, 100, 5] }, a: { MLB1: ["c1", gasto, 100] }, v: { MLB1: [100, 15, 5, "p1", 14] }, f: {} });
   }
   for (const [mes, dias] of Object.entries(meses)) await db.collection("ads_diario").doc(mes).set({ dias, nomes: { c1: "Chá - Full" } });
   await db.collection("ads_campanhas_foto").doc("atual").set({ em: em(SUBIU), campanhas: { c1: { nome: "Chá - Full", orcamento: 30, roas: 14, status: "active", estrategia: "", atualizadaEm: 0 } } });
@@ -32,6 +32,12 @@ describe("o histórico pronto do robô", () => {
     const antes = banco.leituras();
     expect(await historicoDoRobo(db, { hoje: HOJE, agora })).toEqual(h);
     expect(banco.leituras() - antes).toBe(2);
+  });
+  it("dia sem a tarifa ainda falta completar, mas já serve para o resto", async () => {
+    const antes = (await historicoDoRobo(db, { hoje: HOJE, agora })).faltam, mes = db.collection("ads_diario").doc(HOJE.slice(0, 7)), { dias } = (await mes.get()).data() as { dias: Record<string, string> }, ontem = somarDias(HOJE, -1);
+    await mes.set({ dias: { ...dias, [ontem]: JSON.stringify({ ...JSON.parse(dias[ontem]), v: { MLB1: [100, 15, 5, "p1"] } }) }, nomes: {} });
+    const r = await historicoDoRobo(db, { hoje: HOJE, agora, refazer: true });
+    expect([r.faltam, r.h!.ate]).toEqual([antes + 1, ontem]);
   });
   it("campanha mudou depois do resumo: refaz na hora", async () => {
     await historicoDoRobo(db, { hoje: HOJE, agora });

@@ -20,8 +20,12 @@ export type DiaDoAds = {
   c: Record<string, number[]>;
   /** Por anúncio dentro do Ads: campanha, gasto, venda direta. */
   a: Record<string, [string, number, number]>;
-  /** Por anúncio vendido: receita, lucro antes do Ads, unidades, produto do Estoque ("" = sem custo, então o lucro não vale). */
-  v: Record<string, [number, number, number, string]>;
+  /**
+   * Por anúncio vendido: receita, lucro antes do Ads, unidades, produto do Estoque ("" = sem custo,
+   * então o lucro não vale) e a tarifa do ML em reais, sem cupom. É nela que o ML paga a parte dele
+   * numa promoção. Sem a tarifa, o dia foi guardado antes de ela existir aqui; null = não deu para saber.
+   */
+  v: Record<string, [number, number, number, string, (number | null)?]>;
   /** A foto da manhã de cada anúncio: preço, em promoção (1/0), estoque, no ar (1/0). */
   f: Record<string, [number, number, number, number]>;
   /** O ML não entrega mais o Ads deste dia (passou dos 90). A venda e o preço valem. */
@@ -36,7 +40,7 @@ export type DiaDasCampanhas = {
   /** Em qual campanha cada anúncio rodou. */
   anuncios: { itemId: string; campaignId: string; cost: number; directSales: number }[];
 };
-export type VendaNoDia = { mlb: string; produtoId: string | null; receita: number; lucro: number; unidades: number };
+export type VendaNoDia = { mlb: string; produtoId: string | null; receita: number; lucro: number; unidades: number; tarifa: number };
 
 /** O ML guarda métrica de Ads por 90 dias. A folga é para ele não recusar por poucas horas. */
 export const DIAS_DO_ML = 90, FOLGA_DO_ML = 5;
@@ -53,24 +57,42 @@ export function precisaLer(dia: string, hoje: string, guardado: Pick<DiaDoAds, "
   return RELEITURAS.some((d) => idade >= d && quando < d);
 }
 
-/** Os dias de `de` até ontem que faltam, do mais novo para o mais antigo, em sequências seguidas de até `tamanho`. */
-export function blocosQueFaltam(de: string, hoje: string, guardados: Readonly<Record<string, Pick<DiaDoAds, "em">>>, tamanho = 7): string[][] {
+/** Os dias de `de` até ontem em que `falta` é verdade, do mais novo para o mais antigo, em sequências seguidas de até `tamanho`. */
+export function emBlocos(de: string, hoje: string, falta: (dia: string) => boolean, tamanho = 7): string[][] {
   const blocos: string[][] = [];
   for (let dia = somarDias(hoje, -1); dia >= de; dia = somarDias(dia, -1)) {
-    if (!precisaLer(dia, hoje, guardados[dia])) continue;
+    if (!falta(dia)) continue;
     const ultimo = blocos.at(-1);
     if (ultimo && ultimo.length < tamanho && ultimo[0] === somarDias(dia, 1)) ultimo.unshift(dia);
     else blocos.push([dia]);
   }
   return blocos;
 }
+export const blocosQueFaltam = (de: string, hoje: string, guardados: Readonly<Record<string, Pick<DiaDoAds, "em">>>, tamanho?: number) => emBlocos(de, hoje, (dia) => precisaLer(dia, hoje, guardados[dia]), tamanho);
+
+/** O dia tem venda guardada sem a tarifa: é de antes de 28/12/2026. */
+export const semTarifa = (d: DiaDoAds | undefined) => Object.values(d?.v ?? {}).some((v) => v[4] === undefined);
+
+/**
+ * Põe a tarifa nas vendas de um dia já guardado. Vai pela fatia da venda, e não pelo valor: um
+ * pedido cancelado depois tira venda dos dois lados, e a fatia continua a mesma. O Ads não é
+ * relido, porque de dia velho o Mercado Livre já não entrega.
+ */
+export function comTarifas(d: DiaDoAds, vendas: readonly Pick<VendaNoDia, "mlb" | "receita" | "tarifa">[]): DiaDoAds {
+  const v: DiaDoAds["v"] = {};
+  for (const [mlb, x] of Object.entries(d.v)) {
+    const delas = vendas.filter((y) => y.mlb === mlb), receita = delas.reduce((s, y) => s + y.receita, 0), tarifa = delas.reduce((s, y) => s + y.tarifa, 0);
+    v[mlb] = [x[0], x[1], x[2], x[3], receita > 0 ? centavos((tarifa / receita) * x[0]) : null];
+  }
+  return { ...d, v };
+}
 
 export function montarDia(d: { em: number; ads: DiaDasCampanhas | null; vendas: readonly VendaNoDia[]; fotos: readonly AnuncioSnapshot[]; semFrete?: number }): DiaDoAds {
   const v: DiaDoAds["v"] = {};
   for (const x of d.vendas) {
-    const [receita, lucro, unidades, produto] = v[x.mlb] ?? [0, 0, 0, x.produtoId ?? ""];
+    const [receita, lucro, unidades, produto, tarifa] = v[x.mlb] ?? [0, 0, 0, x.produtoId ?? "", 0];
     // Uma venda sem custo estraga o lucro do anúncio inteiro naquele dia: melhor não ter do que inflar.
-    v[x.mlb] = [centavos(receita + x.receita), centavos(lucro + x.lucro), unidades + x.unidades, x.produtoId == null ? "" : produto];
+    v[x.mlb] = [centavos(receita + x.receita), centavos(lucro + x.lucro), unidades + x.unidades, x.produtoId == null ? "" : produto, centavos((tarifa ?? 0) + x.tarifa)];
   }
   return {
     em: d.em,

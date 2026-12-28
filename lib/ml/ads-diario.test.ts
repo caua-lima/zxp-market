@@ -37,13 +37,25 @@ describe("o diário do Ads", () => {
     expect(Object.keys(dias)).toHaveLength(21);
     expect(nomes).toEqual({ 1: "Caneca - Full" });
     // 40 − 12 de custo − 4 de imposto − 5 de tarifa − o envio gravado do pedido.
-    expect(dias["2026-03-18"]).toEqual({ em: AGORA, c: { 1: [5, 10, 500, 45, 1, 55, 2] }, a: { MLB1: ["1", 5, 45] }, v: { MLB1: [40, 13, 1, "caneca"] }, f: { MLB1: [40, 0, 9, 1] } });
+    expect(dias["2026-03-18"]).toEqual({ em: AGORA, c: { 1: [5, 10, 500, 45, 1, 55, 2] }, a: { MLB1: ["1", 5, 45] }, v: { MLB1: [40, 13, 1, "caneca", 5] }, f: { MLB1: [40, 0, 9, 1] } });
     expect(dias["2026-03-19"].v.MLB1[1]).toBe(12);
     expect([...banco.col("ads_diario").keys()].sort()).toEqual(["2026-02", "2026-03"]);
 
     lerDia.mockClear(); pedidos.mockClear();
     expect(await completarDiario(banco.db, { de: "2026-02-27", hoje: HOJE, agora: AGORA })).toEqual({ lidos: 0, faltam: 0, falhas: [] });
     expect(lerDia).not.toHaveBeenCalled(); expect(pedidos).not.toHaveBeenCalled();
+  });
+  it("dia guardado sem a tarifa: lê só os pedidos, e o Ads fica como estava", async () => {
+    const banco = loja(), velho = { em: AGORA, c: { 1: [5, 10, 500, 45, 1, 55, 2] }, a: { MLB1: ["1", 5, 45] }, v: { MLB1: [40, 13, 1, "caneca"] }, f: {} };
+    await banco.db.collection("ads_diario").doc("2026-03").set({ dias: { "2026-03-18": JSON.stringify(velho), "2026-03-19": JSON.stringify({ ...velho, v: {} }) }, nomes: {} });
+    expect(await completarDiario(banco.db, { de: "2026-03-18", hoje: HOJE, agora: AGORA })).toEqual({ lidos: 1, faltam: 0, falhas: [] });
+    expect(lerDia).not.toHaveBeenCalled(); expect(pedidos).toHaveBeenCalledTimes(1);
+    expect((await lerDiario(banco.db, "2026-03-18", HOJE)).dias["2026-03-18"]).toEqual({ ...velho, v: { MLB1: [40, 13, 1, "caneca", 5] } });
+    // O Mercado Livre recusou: fica para a próxima, e nada muda.
+    await banco.db.collection("ads_diario").doc("2026-03").set({ dias: { "2026-03-18": JSON.stringify(velho), "2026-03-19": JSON.stringify({ ...velho, v: {} }) }, nomes: {} });
+    pedidos.mockResolvedValue(null);
+    expect(await completarDiario(banco.db, { de: "2026-03-18", hoje: HOJE, agora: AGORA })).toMatchObject({ lidos: 0, faltam: 1 });
+    expect((await lerDiario(banco.db, "2026-03-18", HOJE)).dias["2026-03-18"]).toEqual(velho);
   });
   it("no dia seguinte lê ontem e relê só os que ainda podiam mudar", async () => {
     const banco = loja();
