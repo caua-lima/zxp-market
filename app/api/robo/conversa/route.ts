@@ -27,10 +27,10 @@ const nomes = (v: unknown, maximo: number) => lista(v, maximo).map((x) => limpar
 
 function lerAds(v: unknown): FatosDoAds | null {
   const a = obj(v), campanhas = lista(a.campanhas, 80).flatMap((x): FatoDeCampanha[] => {
-    const c = obj(x), id = limparTexto(c.id, 64), nome = limparTexto(c.nome, 120), acao = ACOES.find((y) => y === c.acao);
-    return id && nome && acao ? [{ id, nome, produtos: nomes(c.produtos, 20), canal: c.canal === "full" || c.canal === "agencias" ? c.canal : null, acao, decisao: limparTexto(c.decisao, 1500), numeros: limparTexto(c.numeros, 1200) }] : [];
+    const c = obj(x), id = limparTexto(c.id, 64), nome = limparTexto(c.nome, 120), acao = ACOES.find((y) => y === c.acao), historico = limparTexto(c.historico, 1200);
+    return id && nome && acao ? [{ id, nome, produtos: nomes(c.produtos, 20), canal: c.canal === "full" || c.canal === "agencias" ? c.canal : null, acao, decisao: limparTexto(c.decisao, 1500), numeros: limparTexto(c.numeros, 1200), ...(historico ? { historico } : {}) }] : [];
   });
-  return campanhas.length ? { campanhas, geral: limparTexto(a.geral, 800) } : null;
+  return campanhas.length ? { campanhas, geral: limparTexto(a.geral, 2500) } : null;
 }
 const margemOu = (v: unknown, padrao: number) => (typeof v === "number" && v > 0 && v < 100 ? v : padrao);
 

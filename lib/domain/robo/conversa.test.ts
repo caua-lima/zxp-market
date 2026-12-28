@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ResumoDoHistorico } from "./historico";
 import { conferir, fatosDoAds, lerConversa, montarPedido, saberDaPergunta, type PedidoDeConversa } from "./conversa";
 import { analisarAds, momentoDe, REGRAS_ADS, type CampanhaDoRobo } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
@@ -30,6 +31,16 @@ describe("o que vai para a IA", () => {
     // Sem citar nenhuma, vão os números das duas.
     expect(montarPedido({ ...p, pergunta: "por que piorou?" })).toContain("margem da venda direta 8,0%");
   });
+  it("leva o que o histórico mostra, e o número dele vale na resposta daquela campanha só", () => {
+    const j = { dias: 10, gasto: 50, cliques: 100, venda: 500, unidades: 25, produto: 16, lucro: 45, margem: 9 }, faixa = { id: "boa" as const, vezes: 7, medidas: 7, certo: 0, nao: 7, antes: j, depois: j, parada: null };
+    const h: ResumoDoHistorico = { de: "2026-01-05", ate: "2026-03-19", entrega: 0.6, mudancas: [], subir: [{ ...faixa, id: "prejuizo", vezes: 0, medidas: 0 }, { ...faixa, id: "zero", medidas: 0 }, { ...faixa, id: "pouca", medidas: 0 }, faixa, { ...faixa, id: "sem_venda", medidas: 0 }], ritmo: [], verbaNoLimite: { dias: 0, total: 0 }, cheios: [], meses: [], campanhas: { "1": { nome: "Caneca Grande - Full", fases: [], recente: j, diagnostico: null, melhor: { roas: 13.5, de: "2026-02-01", ate: "2026-02-10", j } } } };
+    const com = { ...p, pergunta: "e a caneca grande?", ads: fatosDoAds({ campanhas: CAMPANHAS, analise, regras: REGRAS_ADS, hoje: HOJE, de: "2026-03-16", ate: HOJE }, h) }, t = montarPedido(com);
+    expect(t).toContain("Acima de 6%, não suba o ROAS: não deu certo em nenhuma das 7 vezes.");
+    expect(t).toContain("Histórico: O melhor ROAS dela até hoje foi 13,5, de 01/02 a 10/02, com margem de 9,0%");
+    expect(conferir("A Caneca Grande já deu 9,0% com ROAS 13,5.", ["1"], com)).toBeNull();
+    expect(conferir("O Prato Fundo já deu 9,0%.", ["2"], com)).toContain("9%");
+    expect(conferir("A Caneca Grande já deu 9,0% com ROAS 13,5.", ["1"], p)).not.toBeNull();
+  });
   it("leva as regras, o que ele ensinou e o motivo da recusa anterior", () => {
     const t = montarPedido(p, "o número 3 não está nos fatos.");
     for (const x of ["R1. ", "S1. Posso fazer kit? → Não. A loja não vende kit.", "H1. O que a aba DRE mostra?", "recusada: o número 3"]) expect(t).toContain(x);
@@ -55,6 +66,13 @@ describe("encaminhar: a resposta sai da conta de sempre", () => {
     expect(encaminhar({ assunto: "promocao" })).toMatchObject({ ok: true, r: { e: { todos: true, preco: null } } });
     expect(encaminhar({ assunto: "estoque", produto: "Garfo" })).toEqual({ ok: true, r: { tipo: "encaminhar", e: { assunto: "estoque" }, produto: "Garfo" } });
     expect(ler({ tipo: "nao_sei" })).toEqual({ ok: true, r: { tipo: "nao_sei" } });
+  });
+  it("do histórico: diz o quê, de qual campanha e de qual mês", () => {
+    expect(encaminhar({ assunto: "historico", sobre: "subir" })).toEqual({ ok: true, r: { tipo: "encaminhar", e: { assunto: "historico", sobre: "subir", alvos: [] } } });
+    expect(encaminhar({ assunto: "historico", sobre: "melhor", codigos: ["C2"] })).toMatchObject({ ok: true, r: { e: { sobre: "melhor", alvos: ["2"] } } });
+    expect(encaminhar({ assunto: "historico", sobre: "mes", mes: "2026-02" })).toMatchObject({ ok: true, r: { e: { sobre: "mes", mes: "2026-02" } } });
+    for (const x of [{ sobre: "nenhum" }, { sobre: "melhor" }, { sobre: "mes", mes: "fevereiro" }]) expect(encaminhar({ assunto: "historico", ...x }).ok, JSON.stringify(x)).toBe(false);
+    expect(encaminhar({ assunto: "historico", sobre: "porque" }, { ...p, ads: null })).toEqual({ ok: true, r: { tipo: "falta_ads" } });
   });
   it("código, produto ou dia que não existe é recusado", () => {
     for (const x of [{ assunto: "campanha", codigos: ["C9"] }, { assunto: "campanha", codigos: [] }, { assunto: "regra", codigo: "R99" }, { assunto: "ensinado", codigo: "C1" }, { assunto: "estoque", produto: "Bicicleta" }, { assunto: "margem_do_dia", dia: "2026-03-21" }, { assunto: "margem_do_dia", dia: "ontem" }, { assunto: "nenhum" }]) expect(encaminhar(x).ok, JSON.stringify(x)).toBe(false);
