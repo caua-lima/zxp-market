@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entendimento } from "./entender";
 import { analisarAds, momentoDe, REGRAS_ADS, type CampanhaDoRobo } from "./regras-ads";
-import { responderCampanha, responderLista, resumoDaAnalise, totaisDoAds, type LeituraPronta } from "./responder";
+import { responderCampanha, responderFaixa, responderLista, resumoDaAnalise, totaisDoAds, type LeituraPronta } from "./responder";
 
 const HOJE = "2026-03-20";
 const c = (id: string, x: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
@@ -165,5 +165,26 @@ describe("a lista dos 5 dias", () => {
   });
   it("outro período: avisa que são sempre os 5 dias", () => {
     expect(responderLista({ assunto: "lista", recorte: "total", dia: null, periodo: true }, pronta()).texto).toContain("Eu olho sempre os últimos 5 dias. Para outro período, escolha as datas no alto da aba Ads.");
+  });
+});
+
+describe("uma margem solta, sem o nome da campanha", () => {
+  const metas = { liquida: 10, bruta: 15 };
+  const faixa = (x: object, nosPedidos = false) => responderFaixa({ assunto: "faixa", margem: 10, ...x }, metas, nosPedidos);
+  it("10% não é o mesmo que mais de 10%", () => {
+    expect(faixa({})).toMatch(/^No Ads: com 10,0% de margem na venda direta dos últimos 5 dias, não mexa\./);
+    expect(faixa({ lado: "acima" })).toMatch(/^No Ads: com mais de 10,0% de margem na venda direta dos últimos 5 dias, dá para baixar o ROAS objetivo 0,5/);
+    expect(faixa({ lado: "acima" })).toContain("Numa promoção: pode entrar.");
+  });
+  it("na aba Pedidos ela avisa que a margem dali é a bruta", () => {
+    expect(faixa({ margem: 12 }, true)).toMatch(/^Aqui nos Pedidos a margem é a bruta, antes do Ads, e a meta dela é 15%\./);
+    expect(faixa({ margem: 12 })).not.toContain("bruta");
+  });
+  it("a margem que uma promoção deixa responde só da promoção", () => {
+    expect(faixa({ margem: 9, promocao: true })).toBe("Não entre. O mínimo é 10%.");
+    expect(faixa({ margem: 12, promocao: true })).toMatch(/^Pode entrar\. O mínimo é 10%, depois da tarifa/);
+    expect(faixa({ lado: "abaixo", promocao: true })).toBe("Não entre. O mínimo é 10%.");
+    // "Mais de 8%" pode ser 9% ou 12%, e "menos de 15%" também.
+    for (const x of [{ margem: 8, lado: "acima" }, { margem: 15, lado: "abaixo" }]) expect(faixa({ ...x, promocao: true })).toMatch(/^Só entre se sobrar 10% ou mais/);
   });
 });

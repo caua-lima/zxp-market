@@ -8,7 +8,7 @@ import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
 import type { AcaoPedida, Entendimento, Medida, ValorPedido } from "./entender";
 import type { EstoqueNoCanal } from "./montar-ads";
-import { diaCurto, diasEntre, margemVisivel, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
+import { diaCurto, diasEntre, margemVisivel, oQueFazerComMargem, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -33,6 +33,18 @@ const janelaDe = (l: LeituraPronta) => `nos últimos ${l.regras.dias} dias (${di
 
 /** O lucro da venda direta de uma campanha. Gastou e não vendeu: o prejuízo é o gasto. null = não dá para saber. */
 export const lucroDaCampanha = (c: CampanhaDoRobo): number | null => (c.receitaDireta <= 0 ? -c.gasto : c.lucroDireto);
+
+/** "Margem de 4%, o que eu faço?": o que a regra manda no Ads e numa promoção, sem saber de qual produto. */
+export function responderFaixa(e: Extract<Entendimento, { assunto: "faixa" }>, metas: { liquida: number; bruta: number }, nosPedidos = false): string {
+  const minimo = `O mínimo é ${metas.liquida}%`, conta = "depois da tarifa, do envio, do custo e do imposto", passa = e.lado !== "abaixo" && margemVisivel(e.margem) >= metas.liquida;
+  if (e.promocao) {
+    // "Mais de 8%" pode ser 9% ou 12%.
+    if (e.lado && !passa && (e.lado === "acima" || e.margem > metas.liquida)) return `Só entre se sobrar ${metas.liquida}% ou mais, ${conta}. Se me disser o produto, eu confiro.`;
+    return passa ? `Pode entrar. ${minimo}, ${conta}. Se me disser o produto, eu confiro essa conta e o estoque.` : `Não entre. ${minimo}.`;
+  }
+  const ads = oQueFazerComMargem(e.margem, undefined, e.lado === "acima");
+  return `${nosPedidos ? `Aqui nos Pedidos a margem é a bruta, antes do Ads, e a meta dela é ${metas.bruta}%.\n\n` : ""}No Ads: ${ads[0].toLowerCase()}${ads.slice(1)} Me diga a campanha que eu confiro o resto.\n\nNuma promoção: ${passa ? "pode entrar" : "não entre"}. ${minimo}.`;
+}
 
 export function totaisDoAds(campanhas: readonly CampanhaDoRobo[]) {
   const t = { gasto: 0, vendas: 0, receita: 0, lucro: 0, semLucro: 0 };

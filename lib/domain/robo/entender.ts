@@ -38,7 +38,8 @@ export type Entendimento =
   | { assunto: "saber"; id: string }
   | { assunto: "margem_do_dia"; dia: string; produto: string }
   /** "4% de margem, o que eu faço?": ela dá o número, sem dizer de qual campanha. */
-  | { assunto: "faixa"; margem: number }
+  /** `lado`: "acima de 10%" não é 10%. `promocao`: a margem é a que uma promoção deixa, e o Ads não entra na resposta. */
+  | { assunto: "faixa"; margem: number; lado?: "acima" | "abaixo"; promocao?: true }
   /** O que acaba antes de chegar mais. `tirar`: só o que é para tirar da promoção. `chega`: quer o dia em que chega mais. Sem `produto`, a loja toda. */
   | { assunto: "acabando"; produto: string; tirar?: true; chega?: true }
   /** `todos`: quer a lista de todos os anúncios. `sair`: quer tirar da promoção em que ele está. */

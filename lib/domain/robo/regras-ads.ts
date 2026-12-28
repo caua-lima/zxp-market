@@ -184,11 +184,11 @@ export function passoDaSubida(margem: number, r: RegrasAds = REGRAS_ADS): number
   return m <= r.margemRuim ? r.subida.ruim : 0;
 }
 
-/** O que a regra manda para uma margem solta, sem saber de qual campanha: "4%, o que eu faço?". */
-export function oQueFazerComMargem(margem: number, r: RegrasAds = REGRAS_ADS): string {
-  const passo = passoDaSubida(margem, r), m = pctBR(margem);
+/** O que a regra manda para uma margem solta, sem saber de qual campanha: "4%, o que eu faço?". `passou`: é mais que isso. */
+export function oQueFazerComMargem(margem: number, r: RegrasAds = REGRAS_ADS, passou = false): string {
+  const passo = passoDaSubida(margem, r), m = `${passou ? "mais de " : ""}${pctBR(margem)}`;
   if (passo) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, suba o ROAS objetivo ${roasBR(passo)} e espere ${r.espera} dias.`;
-  if (margemVisivel(margem) <= r.margemBoa) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, não mexa. Só acompanhe.`;
+  if (margemVisivel(margem) + (passou ? 0.1 : 0) <= r.margemBoa) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, não mexa. Só acompanhe.`;
   return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, dá para baixar o ROAS objetivo ${roasBR(r.descida)}, se tiver pelo menos ${r.estoqueParaSoltar} dias de estoque. Se a campanha bate no limite do dia, aumente a verba ${verbaBR(r.passoDaVerba)} em vez disso.`;
 }
 

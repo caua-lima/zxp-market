@@ -13,9 +13,9 @@ import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
 import { acabando, acabaramDe, comoEsta, jaAcabou, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
-import { margemVisivel, oQueFazerComMargem, REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
+import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
-import { NAO_SEI, responderCampanha, responderLista, type LeituraPronta, type Resposta } from "@/lib/domain/robo/responder";
+import { NAO_SEI, responderCampanha, responderFaixa, responderLista, type LeituraPronta, type Resposta } from "@/lib/domain/robo/responder";
 import { diaDe, type Saber } from "@/lib/domain/robo/saber";
 import { historicoAgora, lerHistorico } from "./historico";
 import { lerAds } from "./leitura";
@@ -116,7 +116,7 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
     case "estoque": { const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }); return estoque(nome ? `estoque de ${nome}` : pergunta); }
     case "margem_do_dia": return margem(e, ctx, dizer);
     case "promocao": return promocao(e, ctx, dizer);
-    case "faixa": return { texto: `No Ads: ${oQueFazerComMargem(e.margem)[0].toLowerCase()}${oQueFazerComMargem(e.margem).slice(1)} Me diga a campanha que eu confiro o resto.\n\nNuma promoção: ${margemVisivel(e.margem) >= ctx.metas.liquida ? "pode entrar" : "não entre"}. O mínimo é ${ctx.metas.liquida}%.` };
+    case "faixa": return { texto: responderFaixa(e, ctx.metas, ctx.aba === "pedidos") };
     case "conversa": if (e.qual === "errou") return naoConcorda(ctx);
       return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
     case "incompleta": return { texto: "Escreva a pergunta inteira, com o nome da campanha ou do produto. Por exemplo: por que não posso subir a verba do Menta Limão?" };
