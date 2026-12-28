@@ -8,9 +8,10 @@
  */
 import { normalizar, pareceMesmaPalavra, pontuar, VAZIAS } from "../busca-texto";
 import { somarDias } from "../periodos";
+import { doHistorico, type PerguntaDeHistorico } from "./entender-historico";
 import { REGRAS_ADS, type AcaoAds } from "./regras-ads";
 import type { RegraEscrita } from "./regras-escritas";
-import { conhecida, corrigir, DO_ASSUNTO, doNome } from "./vocabulario";
+import { conhecida, corrigir, DO_ASSUNTO, doNome, RE_DESCE, RE_ROAS, RE_SOBE, RE_VERBA } from "./vocabulario";
 
 /** O que a pessoa está querendo fazer na campanha. "mexer" = não disse o quê. */
 export type AcaoPedida = Extract<AcaoAds, "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba" | "pausar"> | "ativar" | "mexer";
@@ -41,6 +42,8 @@ export type Entendimento =
   /** `todos`: quer a lista de todos os anúncios. `sair`: quer tirar da promoção em que ele está. */
   | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean; sair?: true }
   | { assunto: "estoque" }
+  /** O que as mudanças já feitas ensinaram: entender-historico.ts. */
+  | PerguntaDeHistorico
   /** `errou`: ela não concorda com a resposta. */
   | { assunto: "conversa"; qual: "oi" | "obrigado" | "errou" }
   /** Só faz sentido com o que veio antes: "por quê?". */
@@ -90,9 +93,6 @@ export function acharCampanhas(pergunta: string, campanhas: readonly CampanhaCon
   return achadas.map((f) => f.c.id);
 }
 
-const RE_ROAS = /\broas\b/, RE_VERBA = /\b(verbas?|orcamentos?|limite|budget|dinheiro|grana|investimento|invist[oa]|investir)\b/;
-const RE_SOBE = /\b(sub\w*|sob[ea]\w*|aument\w*|levant\w*|coloc\w* mais|bot\w* mais|por mais|inv[ei]st\w* mais)\b/;
-const RE_DESCE = /\b(baix[aeo]\w*|abaix\w*|diminu\w*|reduz\w*|cort\w*|desc(o|er|e|a)|tir\w* (a |o )?(verba|dinheiro|grana)|menos (verba|dinheiro|grana)|inv[ei]st\w* menos)\b/;
 /** Mexeu e se arrependeu. */
 const ENGANO = /\b(errei|enganei|engano|sem querer|(mexi|fiz|coloquei|subi|baixei|botei) errado)\b/;
 
@@ -289,6 +289,9 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (semNome && TERMINOU.test(t)) return { ...lista("tudo"), reler: true };
   if (semNome && (MAIS_ALGO.test(t) || (E_AGORA.test(t) && (noAds || !ctx.antes || ctx.antes.assunto === "lista" || ctx.antes.assunto === "campanha")))) return lista("tudo");
 
+  const historico = doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
+  if (historico) return historico;
+
   if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
 
   // Promoção: a palavra, um preço junto de "posso", "margem", "vender por", ou o nome do produto e um preço.
@@ -404,6 +407,11 @@ function continuar(antes: Entendimento, p: Pistas): Entendimento | null {
   if (antes.assunto === "campanha" && antes.alvos.length && !p.alvos.length && !p.doProduto && !p.soltas.length && !/\b(quais|qual|quando|tod[ao]s|campanhas|regra)\b/.test(p.t)) {
     const jaFez = contouQueFez(p.pergunta), valor = valorPedido(p.pergunta);
     if (jaFez || p.acao || valor || /^e (a|o) (verba|orcamento|roas)$/.test(p.t)) return { assunto: "campanha", alvos: antes.alvos, acao: jaFez ? null : p.acao, jaFez, certeza: true, ...(valor ? { valor } : {}) };
+  }
+  // "E a verba?", "e o Boldo?", "e em outubro?": a mesma pergunta do histórico, de outra coisa.
+  if (antes.assunto === "historico" && /^(e|mas e|entao e)\b/.test(p.t)) {
+    if (p.alvos.length) return { ...antes, alvos: p.alvos };
+    if (!p.soltas.length && !p.doProduto && /^(mas |entao )?e (se )?((eu )?(subir|baixar|cortar|aumentar) )?(o |a |de )?(roas|verba|orcamento|subir|baixar)$/.test(p.t)) return { ...antes, sobre: RE_VERBA.test(p.t) ? "verba" : RE_DESCE.test(p.t) ? "baixar" : "subir" };
   }
   if (!/^(e|mas e|entao e)\b/.test(p.t) || /\b(promoc\w*|ofertas?|campanhas?|ads|roas|verba|orcamento|margem|lucro|prejuizo|estoque|precos?|regra)\b/.test(p.t)) return null;
   switch (antes.assunto) {

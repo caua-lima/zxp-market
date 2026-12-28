@@ -8,11 +8,11 @@
  * Puro.
  */
 import { fmtBRL } from "../calc";
+import { MESES } from "../periodos";
 import { margemNormal, porDia, roasPara, type Faixa, type FaixaId, type HistoricoDaCampanha, type MudancaMedida, type ResumoDoHistorico } from "./historico";
 import { diaCurto, pctBR, REGRAS_ADS, roasBR, verbaBR, type RegrasAds } from "./regras-ads";
 
-export const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-export const nomeDoMes = (mes: string) => MES[Number(mes.slice(5, 7)) - 1];
+export const nomeDoMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1];
 /** R$ com o sinal na frente, para o prejuízo não passar despercebido. */
 export const reais = (v: number) => `${v < -0.004 ? "−" : ""}${fmtBRL(Math.abs(v))}`;
 const vezes = (n: number, t: number) => `${n} de ${t} ${t === 1 ? "vez" : "vezes"}`;
@@ -90,30 +90,30 @@ export function falaDoMotivo(c: HistoricoDaCampanha | undefined): string | null 
 
 // ── As conclusões ──────────────────────────────────────────────────────────
 
-export type Licao = { id: string; tom: Tom; titulo: string; texto: string };
+export type Licao = { id: string; tom: Tom; titulo: string; texto: string; /** O número que prova, em uma linha: a resposta do robô. */ curto: string };
 
 export function licoesDoHistorico(h: ResumoDoHistorico, r: RegrasAds = REGRAS_ADS): Licao[] {
   const saida: Licao[] = [], faixa = (id: FaixaId) => h.subir.find((f) => f.id === id)!;
   const grande = faixa("prejuizo"), boa = faixa("boa"), meio = [faixa("zero"), faixa("pouca")], certo = soma(meio.map((f) => f.certo)), medidas = soma(meio.map((f) => f.medidas));
-  if (grande.medidas >= CASOS) saida.push({ id: "prejuizo", tom: tomDaFaixa(grande), titulo: tomDaFaixa(grande) === "bom" ? "Com prejuízo grande, subir o ROAS funciona" : "Com prejuízo grande, subir o ROAS nem sempre resolve", texto: `${falaDaFaixa(grande)} ${efeitoDaFaixa(grande)}` });
+  if (grande.medidas >= CASOS) saida.push({ id: "prejuizo", tom: tomDaFaixa(grande), titulo: tomDaFaixa(grande) === "bom" ? "Com prejuízo grande, subir o ROAS funciona" : "Com prejuízo grande, subir o ROAS nem sempre resolve", texto: `${falaDaFaixa(grande)} ${efeitoDaFaixa(grande)}`, curto: `${vezes(grande.certo, grande.medidas)}.` });
   if (medidas >= CASOS) {
     const tom = tomDaFaixa({ certo, medidas });
-    saida.push({ id: "meio", tom, titulo: tom === "meio" ? "Perto do zero, subir o ROAS é meio a meio" : tom === "bom" ? "Perto do zero, subir o ROAS também funciona" : "Perto do zero, subir o ROAS quase não ajuda", texto: `Com margem de −5% a ${r.margemRuim}%, deu certo em ${vezes(certo, medidas)}. Nessa faixa, olhe também o preço e o custo.` });
+    saida.push({ id: "meio", tom, titulo: tom === "meio" ? "Perto do zero, subir o ROAS é meio a meio" : tom === "bom" ? "Perto do zero, subir o ROAS também funciona" : "Perto do zero, subir o ROAS quase não ajuda", texto: `Com margem de −5% a ${r.margemRuim}%, deu certo em ${vezes(certo, medidas)}. Nessa faixa, olhe também o preço e o custo.`, curto: `${vezes(certo, medidas)}.` });
   }
-  if (boa.medidas >= CASOS) saida.push({ id: "boa", tom: tomDaFaixa(boa), titulo: tomDaFaixa(boa) === "ruim" ? `Acima de ${r.margemRuim}%, não suba o ROAS` : `Acima de ${r.margemRuim}%, subir o ROAS`, texto: `${falaDaFaixa(boa)} ${efeitoDaFaixa(boa)}` });
+  if (boa.medidas >= CASOS) saida.push({ id: "boa", tom: tomDaFaixa(boa), titulo: tomDaFaixa(boa) === "ruim" ? `Acima de ${r.margemRuim}%, não suba o ROAS` : `Acima de ${r.margemRuim}%, subir o ROAS`, texto: `${falaDaFaixa(boa)} ${efeitoDaFaixa(boa)}`, curto: boa.certo ? `deu certo em ${vezes(boa.certo, boa.medidas)}.` : `não deu certo em nenhuma das ${boa.medidas} vezes.` });
   const [antes, comeco, , fim] = h.ritmo;
   if (antes?.margem != null && comeco?.margem != null && fim?.margem != null && fim.vezes >= CASOS && fim.margem > antes.margem + 1) {
-    saida.push({ id: "tempo", tom: "meio", titulo: "O resultado demora a aparecer", texto: `A margem era ${pctBR(antes.margem)}. Nos 2 primeiros dias depois de subir o ROAS ela ficou em ${pctBR(comeco.margem)}, e do 6º dia em diante em ${pctBR(fim.margem)}. Não volte atrás nos primeiros dias.` });
+    saida.push({ id: "tempo", tom: "meio", titulo: "O resultado demora a aparecer", texto: `A margem era ${pctBR(antes.margem)}. Nos 2 primeiros dias depois de subir o ROAS ela ficou em ${pctBR(comeco.margem)}, e do 6º dia em diante em ${pctBR(fim.margem)}. Não volte atrás nos primeiros dias.`, curto: `era ${pctBR(antes.margem)}, ficou em ${pctBR(comeco.margem)} nos 2 primeiros dias e em ${pctBR(fim.margem)} do 6º dia em diante.` });
   }
   if (h.entrega) {
     const usados = Object.values(h.campanhas).flatMap((c) => (c.fases.length ? [c.fases.at(-1)!.roas] : [])).sort((a, b) => a - b), roas = usados[usados.length >> 1];
-    if (roas) { const clique = 100 / (h.entrega * roas); saida.push({ id: "produto", tom: "meio", titulo: "Quem manda na margem é o produto", texto: `A venda do clique entrega ${Math.round(h.entrega * 100)}% do ROAS objetivo. Com ROAS ${roasBR(roas)}, o Ads leva ${pctBR(clique)} da venda: para sobrar ${r.margemBoa}%, o produto precisa deixar ${pctBR(clique + r.margemBoa)} antes do Ads.` }); }
+    if (roas) { const clique = 100 / (h.entrega * roas); saida.push({ id: "produto", tom: "meio", titulo: "Quem manda na margem é o produto", texto: `A venda do clique entrega ${Math.round(h.entrega * 100)}% do ROAS objetivo. Com ROAS ${roasBR(roas)}, o Ads leva ${pctBR(clique)} da venda: para sobrar ${r.margemBoa}%, o produto precisa deixar ${pctBR(clique + r.margemBoa)} antes do Ads.`, curto: `com ROAS ${roasBR(roas)}, para sobrar ${r.margemBoa}% ele precisa deixar ${pctBR(clique + r.margemBoa)} antes do Ads.` }); }
   }
   const cheios = resumoDosCheios(h);
-  if (cheios && cheios.vezes >= CASOS) saida.push({ id: "cheio", tom: "bom", titulo: "Estoque acabando: preço cheio rende mais", texto: `${falaDosCheios(cheios)} ${falaDoCliqueNoCheio(cheios)}`.trim() });
+  if (cheios && cheios.vezes >= CASOS) saida.push({ id: "cheio", tom: "bom", titulo: "Com o estoque acabando, o preço cheio rende mais", texto: `${falaDosCheios(cheios)} ${falaDoCliqueNoCheio(cheios)}`.trim(), curto: `cada unidade deixou ${fmtBRL(cheios.porUnidade)}, e não ${fmtBRL(cheios.porUnidadeAntes)}.` });
   if (h.verbaNoLimite.total >= 100) {
     const pct = (h.verbaNoLimite.dias / h.verbaNoLimite.total) * 100;
-    if (pct < 20) saida.push({ id: "verba", tom: "pouco", titulo: "A verba quase nunca é o que segura", texto: `Só em ${Math.round(pct)}% dos dias uma campanha chegou perto do limite. Mudar a verba fora desses dias não faz diferença.` });
+    if (pct < 20) saida.push({ id: "verba", tom: "pouco", titulo: "A verba quase nunca é o que segura", texto: `Só em ${Math.round(pct)}% dos dias uma campanha chegou perto do limite. Mudar a verba fora desses dias não faz diferença.`, curto: `uma campanha só chegou perto do limite em ${Math.round(pct)}% dos dias.` });
   }
   return saida;
 }

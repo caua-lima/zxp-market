@@ -10,6 +10,10 @@ export const DO_ASSUNTO = new Set(["campanha", "campanhas", "roas", "verba", "or
   "produto", "produtos", "preco", "promocao", "promocoes", "estoque", "devo", "deveria", "pode", "acho", "acha", "melhor", "pior", "porque", "esta", "gastando", "gasto", "gastou", "nada", "ainda", "cada", "dias", "dia", "semana", "caua",
   "entrar", "entro", "participar", "aceitar", "oferta", "desconto", "minimo", "menor", "maior", "quanto", "quanta", "reais", "cobrar", "colocar", "coloco", "deixar", "deixo", "caiu", "ruim", "bom", "boa"]);
 
+export const RE_ROAS = /\broas\b/, RE_VERBA = /\b(verbas?|orcamentos?|limite|budget|dinheiro|grana|investimento|invist[oa]|investir)\b/;
+export const RE_SOBE = /\b(sub\w*|sob[ea]\w*|aument\w*|levant\w*|coloc\w* mais|bot\w* mais|por mais|inv[ei]st\w* mais)\b/;
+export const RE_DESCE = /\b(baix[aeo]\w*|abaix\w*|diminu\w*|reduz\w*|cort\w*|desc(o|er|e|a)|tir\w* (a |o )?(verba|dinheiro|grana)|menos (verba|dinheiro|grana)|inv[ei]st\w* menos)\b/;
+
 /** O resto do vocabulário de quem pergunta de Ads. O que não está aqui nem é produto é assunto que eu não conheço. */
 const CONHECIDAS = new Set([...DO_ASSUNTO, "resumo", "ultimos", "dando", "analise", "analisar", "analisa", "sugestao", "sugestoes", "sugere", "primeiro", "comecar", "comeco", "todas", "todos", "lista", "mostra", "mostre", "ver", "vejo", "preciso", "tenho",
   "gastei", "investi", "vendi", "lucrei", "total", "situacao", "indo", "estao", "quero", "fica", "ficou", "caso", "dela", "dele", "nela", "nele", "essa", "esse", "dessa", "desse", "nessa", "nesse", "agencia", "agencias", "full", "canal", "alto", "alta", "muito",
@@ -23,7 +27,7 @@ const CONHECIDAS = new Set([...DO_ASSUNTO, "resumo", "ultimos", "dando", "analis
   "tempo", "dura", "duram", "quem", "ajuda", "entendi", "explica", "explique", "compara", "comparar", "jeito", "aparece", "aparecer", "aparecendo", "nenhum", "nenhuma", "zero", "robo", "mandou", "manda", "disse", "falou", "ideal", "verbas", "sair", "saio", "saiu"]);
 
 /** O que apareceu em pergunta de verdade e a lista não tinha. "Custo" e "sobra" ficam de fora: é outra conta. */
-const DO_DIA_A_DIA = new Set(["aos", "pouco", "poucos", "ponto", "pontos", "exato", "exatos", "todo", "toda", "inteiro", "inteira", "fim", "final", "mim", "vez", "vezes", "horas", "hora", "amanha", "maximo", "maxima", "minima", "proximo", "proxima", "passo", "passos", "mudanca", "mudancas",
+const DO_DIA_A_DIA = new Set(["aos", "gente", "pouco", "poucos", "ponto", "pontos", "exato", "exatos", "todo", "toda", "inteiro", "inteira", "fim", "final", "mim", "vez", "vezes", "horas", "hora", "amanha", "maximo", "maxima", "minima", "proximo", "proxima", "passo", "passos", "mudanca", "mudancas",
   "ponho", "pus", "poe", "botei", "boto", "botar", "fiz", "fizemos", "fizeram", "fez", "feito", "paro", "parou", "parei", "parando", "parece", "mantenho", "dinheiro", "grana", "investimento", "invisto", "invista", "paga", "pagam", "pagando", "pagou", "desde", "menos", "mais", "logo", "sempre", "nunca",
   "significa", "aprendendo", "aprendizado", "aprende", "fase", "selo", "estabilizar", "estabiliza", "quais", "ranking", "top", "faria", "errei", "errado", "engano", "enganei", "querer", "confiar", "confiavel", "concorda", "cuidado", "resultados", "desempenho", "continua", "antigo", "antiga", "anterior", "velho"]);
 
