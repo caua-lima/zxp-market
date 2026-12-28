@@ -231,12 +231,12 @@ export const QUASE_IGUAL = 0.6;
 /**
  * Quanto a pergunta parece uma que o dono já respondeu. A dele inteira dentro da que ela fez
  * também conta ("vale a pena montar kit?" e "Posso fazer kit?"), se tiver uma palavra só dela:
- * "Posso mexer na campanha?" está dentro de quase tudo.
+ * "Posso mexer na campanha?" está dentro de quase tudo. Uma palavra só é parecida, e não quase igual.
  */
 function notaDoSaber(pergunta: string, ensinada: string): number {
   const nota = semelhanca(pergunta, ensinada), x = queImportam(pergunta), y = queImportam(ensinada);
   const dentro = y.length > 0 && y.some((p) => p !== "mandar" && !conhecida(p)) && y.every((p) => x.some((q) => pareceMesmaPalavra(q, p)));
-  return dentro ? Math.max(nota, QUASE_IGUAL) : nota;
+  return dentro ? Math.max(nota, y.length > 1 ? QUASE_IGUAL : 0.5) : nota;
 }
 /** O que ele já respondeu de parecido, para mostrar sem afirmar que serve. */
 export const parecidas = (pergunta: string, saber: readonly SaberConhecido[], minimo = 0.45): string[] =>

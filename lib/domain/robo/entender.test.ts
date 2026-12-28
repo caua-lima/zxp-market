@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acaoPedida, acharCampanhas, campanhasCitadas, citamOProduto, diaNaPergunta, entender, falamDisso, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, respostaGuardada, valorPedido, type Entendimento } from "./entender";
+import { acaoPedida, acharCampanhas, campanhasCitadas, citamOProduto, diaNaPergunta, entender, falamDisso, mesmaPergunta, palavrasSoltas, parecidas, precoNaPergunta, QUASE_IGUAL, respostaGuardada, valorPedido, type Entendimento } from "./entender";
 import { REGRAS_ADS } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
 
@@ -188,6 +188,9 @@ describe("a palavra do dono vem antes da regra que casou por acaso", () => {
   });
   it("a pergunta dele inteira dentro da que ela fez é parecida, se tiver uma palavra só dela", () => {
     expect(parecidas("vale a pena montar um kit?", saber)).toEqual(["k"]);
+    // Com uma palavra só, é parecida e não quase igual: não passa na frente de regra nem de campanha.
+    expect(parecidas("vale a pena montar um kit?", saber, QUASE_IGUAL)).toEqual([]);
+    expect(parecidas("vale a pena montar um kit de natal?", [{ id: "n", pergunta: "Posso fazer kit de Natal?" }], QUASE_IGUAL)).toEqual(["n"]);
     expect(parecidas("posso mexer na verba da tigela?", [{ id: "x", pergunta: "Posso mexer?" }])).toEqual([]);
     expect(mesmaPergunta("Devolução que o Mercado Livre pagou é prejuízo?", "devolução que o ml pagou é prejuízo?")).toBe(true);
     expect(mesmaPergunta("Devolução que o Mercado Livre pagou é prejuízo?", "devolução que o cliente pagou é prejuízo?")).toBe(false);
