@@ -97,6 +97,11 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra.\n\nCom o estoque acabando e nada chegando a tempo, também não: fica no preço cheio.\n\nCupom fica fora dessa conta.`,
     },
     {
+      id: "tarifa", assunto: "promocao", pergunta: "Por que a tarifa do Mercado Livre muda?",
+      termos: ["tarifa do ml", "tarifa mudou", "tarifa subiu", "taxa do mercado livre", "taxa subiu", "comissao subiu"],
+      resposta: `Quase sempre é promoção. Em algumas, o Mercado Livre paga parte do desconto, e faz isso cobrando menos tarifa. Enquanto ela vale, sobra mais em cada venda.\n\nQuando acaba, a tarifa volta ao normal e a margem cai com o mesmo preço. Não é culpa do ROAS.\n\nSe foi isso, veja se tem outra promoção que deixa ${metas.liquida}% ou mais.`,
+    },
+    {
       id: "metas-de-margem", assunto: "margem", pergunta: "Qual margem é boa?",
       termos: ["qual margem boa", "margem boa", "meta de margem", "margem minima", "margem bruta", "margem liquida", "diferenca margem", "margem ideal"],
       resposta: `São duas margens, e elas não se misturam:\n\n• Bruta, na aba Pedidos, antes do Ads: a meta é ${metas.bruta}%.\n• Líquida, no Dashboard, no Ads e nas promoções, depois do Ads: a meta é ${metas.liquida}%.`,

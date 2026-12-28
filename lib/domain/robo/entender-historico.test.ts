@@ -57,6 +57,30 @@ describe("o que já deu certo", () => {
   });
 });
 
+describe("a promoção que o ML ajuda a pagar, e onde é preço", () => {
+  it("se esse tipo de promoção rende", () => {
+    historico([
+      ["promoção com ajuda do ML funciona?", { sobre: "ajuda" }], ["promoção que o ML paga parte vale a pena?", { sobre: "ajuda" }], ["promoção em que o mercado livre paga parte rende mais?", { sobre: "ajuda" }], ["vale a pena promoção com tarifa reduzida?", { sobre: "ajuda" }],
+      ["quando o ML ajuda na promoção vende mais?", { sobre: "ajuda" }], ["promoção que o ML ajuda a pagar rende?", { sobre: "ajuda" }], ["promoção com ajuda do ML deu certo na tigela?", { sobre: "ajuda", alvos: ["tg-f"] }],
+    ], ["ads", "dashboard"]);
+  });
+  it("em quais campanhas o ROAS não resolve", () => {
+    historico([
+      ["onde é preço, e não ROAS?", { sobre: "preco" }], ["onde o problema é preço ou custo?", { sobre: "preco" }], ["quais campanhas o ROAS não resolve?", { sobre: "preco" }], ["em quais campanhas subir o ROAS não adianta?", { sobre: "preco" }],
+      ["quais campanhas não chegam a 10% só com ROAS?", { sobre: "preco" }], ["quais campanhas não têm margem pra 10%?", { sobre: "preco" }], ["quais produtos o problema é o custo?", { sobre: "preco" }],
+      ["o preço da tigela é o problema?", { sobre: "preco", alvos: ["tg-f"] }], ["na tigela é preço ou ROAS?", { sobre: "preco", alvos: ["tg-f"] }], ["qual o problema da tigela?", { sobre: "porque", alvos: ["tg-f"] }],
+    ], ["ads", "dashboard"]);
+  });
+  it("as promoções de agora, o preço e o custo continuam onde estavam", () => {
+    for (const p of ["qual promoção vale a pena?", "quais promoções valem a pena?", "vale a pena entrar na promoção?", "quais promoções o ML paga parte?"]) expect(ler(p), p).toMatchObject({ assunto: "promocao", todos: true });
+    for (const p of ["onde eu mudo o preço?", "onde vejo o custo do produto?", "qual o custo da tigela?", "posso baixar o preço?", "quais produtos estão sem custo?", "o que é tarifa?", "qual a taxa do boleto?", "por que a taxa do boleto subiu?"]) expect(ler(p), p).toEqual({ assunto: "outro" });
+    for (const p of ["o ROAS não resolve, o que faço?", "subir o ROAS não adianta?"]) expect(ler(p), p).toMatchObject({ assunto: "historico", sobre: "subir" });
+  });
+  it("por que a tarifa mudou é regra", () => {
+    for (const p of ["por que a tarifa subiu?", "a taxa do ML aumentou?", "por que a tarifa do mercado livre mudou?", "a tarifa subiu, por quê?", "por que o ML tá cobrando mais tarifa?"]) for (const aba of ["ads", "dashboard"]) expect(ler(p, aba), `${aba}: ${p}`).toEqual({ assunto: "regra", id: "tarifa" });
+  });
+});
+
 describe("de uma campanha", () => {
   const TG = { alvos: ["tg-f"] };
   it("o melhor ROAS, o que falta para uma margem e quanto dá com outro", () => {

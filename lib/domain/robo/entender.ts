@@ -261,6 +261,8 @@ const MEDIDAS: readonly [Medida, RegExp][] = [
 /** Sair de uma promoção: "tiro da promoção?", "cancelo o desconto?". */
 const TIRA_DA_PROMOCAO = /\b(sair|saio|sai|tir(o|a|e|ar|amos)|cancel\w*|encerr\w*|remov\w*)\b(?=.*\b(promoc\w*|ofertas?|descontos?|relampago)\b)|\b(promoc\w*|ofertas?|descontos?)\b.*\b(sair|saio|tir(o|a|e|ar|amos)|cancel\w*|remov\w*)\b/;
 const ACABANDO = /\b(acaba(ndo|r|m)?|fim do estoque|(quase|pouco|baixo|ultimas|poucas)( \w+)? (estoque|unidades|pecas)|estoque (baixo|curto|no fim|pouco)|vai faltar|vao faltar|faltando estoque)\b/;
+/** "Por que a tarifa subiu?" A do anúncio, e não a do boleto ou a do cartão. */
+const TARIFA_MUDOU = /^(?!.*\b(boletos?|cartao|parcel\w*|devol\w*|imposto|frete)\b).*(\b(por ?que|quando|como)\b.*\b(tarifas?|taxas?|comiss(ao|oes))\b|\b(tarifas?|taxas?|comissao)\b( \w+){0,4} (sub(iu|indo)|aument(ou|ando)|mud(ou|a)|ca(iu|i)|baixou|voltou)\b)/;
 const PEDE_LISTA = /\b(quais|qual|o que|oque|que produtos?|produtos|algum|alguma|tem|lista\w*|mostr\w*|tod[ao]s?)\b/;
 /** "Qual campanha mais gasta?". "O que eu faço para vender mais?" não é ranking, e "qual o melhor ROAS?" quer o ideal. */
 function ranking(t: string): { por: Medida; menor?: true } | null {
@@ -321,6 +323,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     if (preco == null && !doProduto && !todos) return { assunto: "regra", id: "promocao" };
     return { assunto: "promocao", preco, produto: doProduto, canal, todos, ...(preco == null && doProduto && tira ? { sair: true as const } : {}) };
   }
+  if (semNome && TARIFA_MUDOU.test(t)) return { assunto: "regra", id: "tarifa" };
   // Preço fora de promoção (subir, "está bom?") e montagem de campanha: o dono não ditou regra, e a da campanha não serve no lugar.
   if (/\bprecos?\b/.test(t) && !falaDeAds) return { assunto: "outro" };
   if (!acao && !RE_ROAS.test(t) && !RE_VERBA.test(t) && ESTRUTURA.test(t)) return { assunto: "outro" };
@@ -362,7 +365,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (doProduto && /\bestoque\b/.test(t) && !acao && !falaDeAds && !querADecisao) return { assunto: "estoque" };
 
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".
-  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && !(doProduto && x.id === "estoque-acabando")).map((x) => ({ ...x }))) : [];
+  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && x.id !== "tarifa" && !(doProduto && x.id === "estoque-acabando")).map((x) => ({ ...x }))) : [];
   const perguntaDeRegra = /\b(quando|quantos?|regra|como (eu )?(sei|decido|analiso)|o que significa|por que nao|qual (e )?a regra)\b/.test(t);
   if (daRegra.length && daRegra[0].pontos >= 4 && (perguntaDeRegra || daRegra[0].pontos > (daRegra[1]?.pontos ?? 0)) && (daRegra[0].item.id === "vendas-de-ontem" || !/\b(hoje|ontem|caiu|agora|puxou|derrubou|piorou|baixou)\b/.test(t))) return { assunto: "regra", id: daRegra[0].item.id };
 
