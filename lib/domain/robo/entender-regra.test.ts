@@ -49,6 +49,62 @@ describe("a pergunta vai direto para a regra dela", () => {
   });
 });
 
+describe("onde clicar, quem mexe, e ROAS ou verba", () => {
+  it("como se muda no Mercado Livre não é a lista do dia", () => {
+    for (const p of ["como eu mudo o roas no mercado livre?", "onde eu mudo a verba?", "como altero o orçamento da campanha?"]) nasAbas(p, { assunto: "regra", id: "como-mudar" });
+    // "Como eu sei" quer a regra.
+    nasAbas("como eu sei quando subir o roas?", { assunto: "regra", id: "subir-roas" });
+    nasAbas("como eu subo o roas da caneca grande?", { assunto: "campanha", alvos: ["cg"] });
+  });
+  it("o robô não mexe sozinho", () => {
+    for (const p of ["você pode mexer pra mim?", "o robô muda sozinho?", "você mexe nas campanhas?"]) nasAbas(p, { assunto: "regra", id: "quem-mexe" });
+    nasAbas("o que você faria?", { assunto: "lista", recorte: "tudo" });
+  });
+  it("ROAS ou verba, e o tamanho do passo", () => {
+    nasAbas("é melhor subir o roas ou cortar a verba?", { assunto: "regra", id: "cortar-verba" });
+    nasAbas("é melhor baixar o roas ou aumentar a verba?", { assunto: "regra", id: "subir-verba" });
+    nasAbas("mexo no roas ou na verba?", { assunto: "regra", id: "roas-ideal" });
+    nasAbas("subo 0,5 ou 1?", { assunto: "regra", id: "subir-roas" });
+    nasAbas("baixo meio?", { assunto: "regra", id: "baixar-roas" });
+  });
+  it("gastou e vendeu, sem o nome: a regra, e não a lista das boas", () => {
+    nasAbas("gastou 50 reais e vendeu 1, tá bom?", { assunto: "regra", id: "roas-ideal" });
+    nasAbas("gastou 50 reais e não vendeu nada, o que eu faço?", { assunto: "regra", id: "sem-venda" });
+    for (const p of ["vendeu 3 no ads hoje, tá bom?", "o ads tá gastando demais hoje"]) nasAbas(p, { assunto: "lista", recorte: "total" });
+    nasAbas("quais campanhas estão sem vender?", { assunto: "lista", recorte: "prejuizo", semVenda: true });
+    nasAbas("vendeu pouco hoje, o que eu faço?", { assunto: "lista", recorte: "tudo" }, ["ads"]);
+  });
+  it("esqueceu, terminou, e o dia diferente", () => {
+    nasAbas("esqueci de mexer ontem, e agora?", { assunto: "regra", id: "rotina" });
+    for (const p of ["já fiz tudo da lista, e agora?", "fiz o que a lista mandou", "mexi em todas, e agora?"]) nasAbas(p, { assunto: "lista", recorte: "tudo", reler: true });
+    for (const p of ["no feriado eu mexo?", "ano novo muda alguma coisa nas campanhas?"]) nasAbas(p, { assunto: "outro" });
+    // Pausar tem regra em qualquer dia: só por estoque.
+    nasAbas("posso parar todas as campanhas no fim de semana?", { assunto: "regra", id: "pausar" });
+    nasAbas("o que significa mexer agora?", { assunto: "regra", id: "grupos-da-lista" });
+  });
+});
+
+describe("com o nome da campanha", () => {
+  it("a comparação e o limite não são um porém", () => {
+    nasAbas("a margem da caneca grande passou de 10%, o que eu faço?", { assunto: "campanha", alvos: ["cg"], certeza: true });
+    nasAbas("a caneca grande tá batendo no limite, aumento a verba?", { assunto: "campanha", alvos: ["cg"], acao: "subir_verba", certeza: true });
+    nasAbas("a caneca grande tá com margem de 3%, subo quanto?", { assunto: "campanha", alvos: ["cg"], certeza: true });
+    expect(ler("a caneca grande tá com margem de 3%, subo quanto?", "ads")).not.toHaveProperty("numeros");
+    nasAbas("o roas da caneca grande tá em quanto?", { assunto: "campanha", alvos: ["cg"], numeros: true });
+  });
+  it("colocou um número no lugar do outro: é engano, e não preço", () => {
+    nasAbas("coloquei 20 na caneca grande em vez de 19, tem problema?", { assunto: "campanha", alvos: ["cg"], jaFez: true, engano: true });
+    nasAbas("posso vender a caneca grande por 19,90?", { assunto: "promocao", preco: 19.9 });
+  });
+  it("por que não vende, ou caiu depois do preço: o que mudou na conta dela", () => {
+    for (const p of ["por que a margem da caneca grande tá baixa?", "por que a caneca grande não vendeu hoje?", "aumentei o preço da caneca grande e parou de vender"]) nasAbas(p, { assunto: "historico", sobre: "porque", alvos: ["cg"] }, ["ads"]);
+  });
+  it("um dia só: os números são dos 5 dias, e ele avisa", () => {
+    nasAbas("qual a margem da caneca grande ontem?", { assunto: "campanha", numeros: true, dia: "2026-03-19" }, ["ads"]);
+    nasAbas("quanto a gente vendeu ontem?", { assunto: "margem_do_dia", dia: "2026-03-19" });
+  });
+});
+
 describe("um número com % nem sempre é a margem do Ads", () => {
   it("o que o Mercado Livre paga, a tarifa e quanto falta", () => {
     nasAbas("o ml paga 3%, entro?", { assunto: "regra", id: "promocao" });

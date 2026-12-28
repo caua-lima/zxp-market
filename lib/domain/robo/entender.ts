@@ -124,7 +124,7 @@ export function campanhasCitadas(pergunta: string, ctx: Conhecidos): string[] {
 }
 
 /** Mexeu e se arrependeu. */
-const ENGANO = /\b(errei|enganei|engano|sem querer|(mexi|fiz|coloquei|subi|baixei|botei) errado)\b/;
+const ENGANO = /\b(errei|enganei|engano|sem querer|(mexi|fiz|coloquei|subi|baixei|botei) errado)\b|\b(coloquei|botei|pus|mudei|subi|baixei)\b.*\b(em vez|ao inves) d[eo]\b/;
 
 /** "Já subi o ROAS": contou o que fez. */
 export const contouQueFez = (pergunta: string): boolean => { const t = normalizar(pergunta); return ENGANO.test(t) || /\b(subi|aumentei|baixei|abaixei|diminui|reduzi|cortei|mexi|mudei|alterei|troquei|coloquei|botei|pus|pausei|desliguei|ativei|acabei de|ja (fiz|fizemos|foi))\b/.test(t); };
@@ -272,9 +272,9 @@ export function palavrasSoltas(pergunta: string, ctx: Conhecidos, nomes = nomesD
 }
 /** Palavras que o resto do robô não conhece, mas que esta resposta explica: aqui elas não são um porém. */
 const EXPLICADAS: Readonly<Record<string, RegExp>> = {
-  "regra tarifa": /^(tarifas?|taxas?|comiss(ao|oes)|cobr\w*)$/, "regra autonomia": /^(sozinh[oa]s?|recomend\w*|suger\w*|sugest\w*|painel)$/, "regra promocao": /^(cupo(m|ns)|contas?)$/, promocao: /^(partes?|metade)$/,
+  "regra tarifa": /^(tarifas?|taxas?|comiss(ao|oes)|cobr\w*)$/, "regra autonomia": /^(sozinh[oa]s?|recomend\w*|suger\w*|sugest\w*|painel)$/, "regra promocao": /^(cupo(m|ns)|contas?)$/, promocao: /^(partes?|metade|sobra\w*)$/, "regra como-mudar": /^(edit\w*|alter\w*|troc\w*|mercado|livre)$/, "regra quem-mexe": /^(sozinh[oa]|automatic\w*|aplic\w*|ajust\w*|direto|faz|fez)$/, "regra cortar-verba": /^melhor$/, "regra subir-verba": /^melhor$/,
   "regra outros-numeros": /^(car[oa]s?|decid\w*|import\w*)$/, "regra metas-de-margem": /^(metas?|bruta|liquida|impostos?|frete|envio|tarifas?|taxas?|comissao|custos?|desconta\w*|inclui\w*|dentro)$/, "regra reativar": /^relig\w*$/,
-  "regra acos-e-tacos": /^(t?acos)$/, "regra rotina": /^(manha|tarde|noite|horario|varias|muitas|juntas)$/, faixa: /^(sobra\w*|pass(a|ou|ando)|superior)$/, "regra roas-ideal": /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, "regra subir-roas": /^(pass(a|ou)|cheg(a|ou)|inferior)$/, lista: /^lugar$/, "regra o-que-olhar": /^(contam?|us(a|o|ar|amos)|organicas?|gera(l|is)|consider\w*|avali\w*|soma\w*)$/, 
+  "regra acos-e-tacos": /^(t?acos)$/, "regra rotina": /^(manha|tarde|noite|horario|varias|muitas|juntas|esqueci|faltei|abri|olhei|tempo)$/, faixa: /^(sobra\w*|pass(a|ou|ando)|superior)$/, "regra roas-ideal": /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, "regra subir-roas": /^(pass(a|ou)|cheg(a|ou)|inferior)$/, lista: /^lugar$/, "regra o-que-olhar": /^(contam?|us(a|o|ar|amos)|organicas?|gera(l|is)|consider\w*|avali\w*|soma\w*)$/, 
   "regra margem-do-mes": /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|mensal|anual)$/,
 };
 export const explicada = (p: string, e: Entendimento): boolean => EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false;
@@ -293,7 +293,9 @@ const AGRADECEU = /^(?:(?:muito )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|ok|okay|ta
 /** Palavras que, sozinhas, só fazem sentido com a resposta de antes: "por quê?", "e agora?", "tem certeza?". */
 const DEPENDE = new Set(["agora", "entao", "assim", "porque", "certeza", "mesmo", "disso", "nisso", "quanto", "quanta", "quantos", "motivo", "explica", "explique", "explicar", "melhor", "nao", "sim", "depois", "antes", "certo", "serio", "tudo", "bem", "entendi"]);
 
-const PEDE_NUMEROS = /\bcompens\w*|\bse pag(a|ando|ou)\b|\bvale a pena\b|\b(dando|da|deu) (de )?(lucro|prejuizo|dinheiro)\b|\bcompar\w*|\bqual (?:esta |ta |e )?(?:melhor|pior)\b|\b(?:margem|lucro|gasto|numeros) d[oae]s?\b|\bquant[oa]s?\b.*\b(gast|vend|lucr|rend|cliqu|invest|trouxe|deixou|perd)\w*|\bqual (?:(?:e|esta|ta|foi|o|a) )*(roas|verba|margem|gasto|lucro|orcamento|resultado)\b|\bcomo (?:esta|ta|vai|foi|anda)\b/;
+const PEDE_NUMEROS = /\bcompens\w*|\bse pag(a|ando|ou)\b|\bvale a pena\b|\b(dando|da|deu) (de )?(lucro|prejuizo|dinheiro)\b|\bcompar\w*|\bqual (?:esta |ta |e )?(?:melhor|pior)\b|\b(?:margem|lucro|gasto|numeros) d[oae]s?\b|\bquant[oa]s?\b.*\b(gast|vend|lucr|rend|cliqu|invest|trouxe|deixou|perd)\w*|\bqual (?:(?:e|esta|ta|foi|o|a) )*(roas|verba|margem|gasto|lucro|orcamento|resultado)\b|\bcomo (?:esta|ta|vai|foi|anda)\b|\b(?:roas|verba|orcamento|margem|gasto|lucro)\b.*\b(?:em|e|esta|ta) quanto$/;
+/** "Subo quanto?" quer o passo, e não os números da campanha. */
+const QUANTO_MEXER = /\b(sub|baix|aument|diminu|cort)\w* (pra |para |em )?quanto\b|\bquanto (eu )?(devo |posso |tenho que )?(subo|subir|baixo|baixar|aumento|aumentar|corto|cortar)\b/;
 /** Criar, juntar, apagar, trocar anúncio de campanha: não tem regra escrita, é com o dono. */
 const ESTRUTURA = /\b(cri(o|ar|e|amos)|junt(o|ar)|separ(o|ar)|mov(o|er)|troc(o|ar)|inclu(o|ir)|adicion(o|ar)|tir(o|ar)|coloc(o|ar)|bot(o|ar)|remov(o|er)|exclu(o|ir)|apag(o|ar)|delet(o|ar)|anunciar)\b.*\b(campanhas?|ads|publicidade)\b|\b(nova|outra) campanha\b|\bcampanha (nova|separada|propria)\b|\bestrategia\b/;
 /** O anúncio em si parado no Mercado Livre: não é a campanha pausada, e não tem regra. */
@@ -309,14 +311,16 @@ const VAI_PARA_O_CANAL = /\b(vai|vao|vou|ir|indo)\b( \w+){0,4} (pro|ao|(para|pra
 const VAI_CHEGAR = /\b(vai|vao|quando|que dia|falta)\b( \w+){0,7} (cheg(a|am|ar|ando)|volt(a|am|ar)|vem|vir)\b|\bcheg(a|am|ando)\b( \w+){0,5} (quando|que dia)\b|\b(a caminho|chegando)\b/;
 /** "Acima de 10%" não é 10%: um ponto para o lado já é outra faixa. */
 const ACIMA_DE = /\b(acima|mais|maior|superior|pass(a|ou|ando)) ((de|do|dos|que|a) )+\d/, ABAIXO_DE = /\b(abaixo|menos|menor|inferior|nao (chega|chegou|passa|passou)) ((de|do|dos|que|a|em) )+\d/;
-const DA_COMPARACAO = /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/;
+const DA_COMPARACAO = /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, DO_LIMITE = /^(bat(e|eu|endo)|teto|estour\w*|cheg(a|ou|ando))$/, DO_ENGANO = /^(vez|inves|problemas?)$/;
+/** Feriado e fim de semana: o dono não ditou se muda alguma coisa. */
+const DIA_DIFERENTE = /\b(feriados?|ano novo|natal|reveillon|carnaval|pascoa|black friday|fim de semana|fds|sabados?|domingos?)\b/;
 const PERIODO = /\b(mes|mensal|semana|semanal|ano|anual|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/;
 const DEFINICAO = /^(o )?que (e|sao|significa\w*|quer dizer)\b|\b(significa\w*|quer dizer|diferencas?|diferente)\b/;
 const O_QUE_FACO = /^(e |entao )?(o )?que (eu |a gente |o caua |voce )?(faco|faria|fazer|devo fazer|preciso fazer|tenho que fazer|vou fazer|tem para fazer|tem pra fazer)( hoje| agora| primeiro| aqui| no lugar d\w+( caua)?)*$/;
 /** Pedido da lista do robô, mesmo fora da aba Ads. */
 const DA_LISTA = /\b(suge\w*|sugest\w*|esperando|espero|nao mex(o|er)|que mexer|(para|pra) (fazer|mexer)|analise (de hoje|do dia)|a analise)\b|\b(quem|qual|quais)\b.*\b(prejuizo|lucro)\b/;
 /** "Terminei, e agora?" e "tem mais alguma coisa?": querem a lista de novo. */
-const TERMINOU = /^(ja |eu |pronto )*(terminei|acabei|fiz|fizemos)( (tudo|todas|todos|isso|as mudancas|o que (voce |o robo )?(pediu|mandou|falou)))*( e)?( (agora|o que mais|mais alguma coisa))*$/;
+const TERMINOU = /^(ja |eu |pronto )*(terminei|acabei|fiz|fizemos|mexi)( (tudo|todas|todos|isso|as mudancas|(em )?(tudo|todas)|o que (voce |o robo |a lista )?(pediu|mandou|falou)|(d?a lista)( toda| inteira)?))*( hoje)?( e)?( (agora|o que mais|mais alguma coisa|o que (eu )?faco))*$/;
 const MAIS_ALGO = /^(e |mas )?(e )?(so isso|acabou|(tem |falta )?mais (alguma coisa|algo|algum\w*)|falta (algo|alguma coisa|algum\w*)|(qual )?(e )?o proximo( passo)?)( (mais|hoje|agora|(para|pra) (fazer|mexer)))*$/;
 const E_AGORA = /^(e|mas e|entao e) agora$/;
 const DISCORDA = /\b(nao concordo|discordo|nao (ta|esta|e) (certo|correto)|nao e isso|resposta errada|(voce|robo|isso|isto|ta|esta|acho que) (\w+ ){0,3}(errou|errad[oa]))\b|^errou$/;
@@ -358,10 +362,12 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   const guardada = respostaGuardada(pergunta, ctx.saber);
   if (guardada) return { assunto: "saber", id: guardada };
 
-  const nomes = nomesDe(ctx), noAds = ctx.aba === "ads", preco = precoNaPergunta(pergunta), dia = diaNaPergunta(pergunta, ctx.hoje);
+  const nomes = nomesDe(ctx), noAds = ctx.aba === "ads", preco = ENGANO.test(t) ? null : precoNaPergunta(pergunta), dia = diaNaPergunta(pergunta, ctx.hoje);
   const pct = pergunta.match(/(^|\s)([-−]?\d{1,3}(?:[.,]\d{1,2})?)\s*%/), margem = Number(pct?.[2].replace("−", "-").replace(",", "."));
   const lado = !pct ? null : ABAIXO_DE.test(t) ? "abaixo" as const : ACIMA_DE.test(t) ? "acima" as const : null;
-  const alvos = campanhasCitadas(pergunta, ctx), acao = acaoPedida(pergunta), doProduto = produtoNaPergunta(pergunta, ctx, nomes), soltas = palavrasSoltas(pergunta, ctx, nomes);
+  const alvos = campanhasCitadas(pergunta, ctx), acao = acaoPedida(pergunta), doProduto = produtoNaPergunta(pergunta, ctx, nomes);
+  // "Passou de 10%", "não chega a 6%", "batendo no limite", "em vez de 19": é parte do número, e não um porém.
+  const fazemParte = [lado && DA_COMPARACAO, (acao === "subir_verba" || acao === "cortar_verba") && DO_LIMITE, ENGANO.test(t) && DO_ENGANO], soltas = palavrasSoltas(pergunta, ctx, nomes).filter((s) => !fazemParte.some((re) => re && re.test(s)));
   const falaDeAds = /\b(ads|campanhas?|roas|verbas?|orcamentos?|publicidade|cliques?|anuncio pago|ultimos \d+ dias)\b/.test(t);
   const full = /\bfull\b/.test(t), ag = /\bagencias?\b/.test(t), canal = full === ag ? null : full ? "full" as const : "agencias" as const;
 
@@ -379,7 +385,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (semNome && TERMINOU.test(t)) return { ...lista("tudo"), reler: true };
   if (semNome && (MAIS_ALGO.test(t) || (E_AGORA.test(t) && (noAds || !ctx.antes || ctx.antes.assunto === "lista" || ctx.antes.assunto === "campanha")))) return lista("tudo");
 
-  const historico = doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
+  const historico = !ENGANO.test(t) && doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
   if (historico) return historico;
 
   if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !falaDePromocao && (VAI_PARA_O_CANAL.test(t) || (!porque && PARECE_E_NAO_E.some((re) => re.test(t))))))) return { assunto: "outro" };
@@ -432,9 +438,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     if (/\bfalta(m)?\b/.test(t) && !acao && !soltas.length) return noAds || falaDeAds ? lista("total") : { assunto: "margem_do_dia", dia: dia.dia, produto: "" };
     // "A margem de hoje tá 8%": quem fala de um dia quer aquele dia, e não a faixa do Ads.
     if (/\bmargem\b/.test(t) && dia.disse && !acao && !falaDeAds && !soltas.length) return { assunto: "margem_do_dia", dia: dia.dia, produto: "" };
-    // "Passou de 10%", "não chega a 6%": o verbo é parte da comparação.
-    const semComparar = lado ? soltas.filter((s) => !DA_COMPARACAO.test(s)) : soltas;
-    if (!semComparar.length && !RE_VERBA.test(t) && !(porque && !/\bmargem\b/.test(t)) && !PCT_DE_OUTRA_COISA.test(t) && (/\bmargem\b/.test(t) || !RE_ROAS.test(t))) {
+    if (!soltas.length && !RE_VERBA.test(t) && !(porque && !/\bmargem\b/.test(t)) && !PCT_DE_OUTRA_COISA.test(t) && (/\bmargem\b/.test(t) || !RE_ROAS.test(t))) {
       // "Abaixo de 6%" pega três passos de uma vez, e "acima de 6%" tanto deixa quanto baixa: aí é a regra inteira.
       if (lado === "abaixo") return { assunto: "regra", id: margem <= REGRAS_ADS.margemRuim ? "subir-roas" : "roas-ideal" };
       return lado && margem < REGRAS_ADS.margemBoa ? { assunto: "regra", id: "roas-ideal" } : { assunto: "faixa", margem, ...(lado ? { lado } : {}) };
@@ -447,6 +451,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     // O selo "Aprendendo" do Mercado Livre. Citando a campanha, quem responde é a ficha dela.
     if (/\b(aprend(endo|izado|e|er)|estabiliz\w*)\b/.test(t) && !/\b(voce|robo)\b/.test(t)) return { assunto: "regra", id: "aprendizado" };
     if (/\bestoque\b/.test(t) && (acao === "pausar" || (falaDeAds && !acao))) return { assunto: "regra", id: "pausar" };
+    if (DIA_DIFERENTE.test(t) && !/\b(paus|deslig)\w*|\bpar(o|ar)\b/.test(t) && !/\b(margem|lucro|resultado|quanto|vend\w*)\b/.test(t)) return { assunto: "outro" };
+    if (!acao && (noAds || falaDeAds) && /\b(quais|qual|quem|que campanhas?|alguma|tem)\b.*\b(sem vend\w*|nao (esta |estao |ta |tao )?vend\w*|(nenhuma|zero|sem) vendas?)\b/.test(t) && !/\b(faco|fazer|regra|quando)\b/.test(t)) return { ...lista("prejuizo"), semVenda: true };
     const ordem = !acao && ranking(t);
     if (ordem) return noAds || falaDeAds ? { ...lista("ranking"), ...ordem } : { assunto: "outro" };
     if (!acao && soltas.length <= 1 && (noAds || falaDeAds || /\bmex(i|eu|eram|emos)\b/.test(t))) {
@@ -457,7 +463,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   }
   const soAMargem = /^(qual (e )?)?((a|minha|nossa) )*(margem|lucro)( agora| atual)?$/.test(t);
   if (!alvos.length && !doProduto && (falaDeAds || noAds || acao === "pausar" || /\bpor onde\b/.test(t)) && soltas.length <= 1 && !/\b(regra|quando)\b/.test(t)) {
-    if (soAMargem || /\bquanto (\w+ )?(gast|invest|vend|lucr)\w*/.test(t) || (/\b(ads|publicidade)\b/.test(t) && !acao && /\b(d(eu|a|ando) (de )?(lucro|prejuizo|dinheiro)|val(e|endo) a pena|compens\w*|se pag(a|ando|ou)|rend(e|eu|endo))\b/.test(t))) return lista("total");
+    if (soAMargem || /\bquanto (\w+ )?(gast|invest|vend|lucr)\w*/.test(t) || (/\b(ads|publicidade)\b/.test(t) && !acao && /\b(d(eu|a|ando) (de )?(lucro|prejuizo|dinheiro)|val(e|endo) a pena|compens\w*|se pag(a|ando|ou)|rend(e|eu|endo)|gast(a|ou|ando) (muito|demais|pouco))\b/.test(t)) || (!acao && !/\b(faco|fazer|devo)\b/.test(t) && /\bvend(eu|emos|i)\b.*\b(bom|boa|pouco|muito|ruim|normal|bastante)\b/.test(t))) return lista("total");
     // "Qual eu olho primeiro?", "quais eu pauso?", "subo o ROAS de todas?"
     if (/\b(qual|quais|onde|que)\b.*\b(primeiro|comec\w*)\b|\b(urgent\w*|prioridade)\b/.test(t)) return lista("mexer");
     const todas = /\b(tod[ao]s|tudo)\b/.test(t);
@@ -481,7 +487,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
 
   // Margem do dia: fora da aba Ads, ou quando fala do dia e não de campanha. "Quanto vendeu hoje?" também mora nela.
   const daMargem = soAMargem || /\b(margem|lucro|resultado|prejuizo)\b/.test(t) && (dia.disse || /\b(caiu|baixou|puxou|derrubou|piorou|do dia)\b/.test(t));
-  const daLoja = !acao && (dia.disse || /\bdo dia\b/.test(t)) && (noAds ? /\b(loja|pedidos?|fatur\w*|vendemos)\b/ : /\b(vend\w*|fatur\w*|lucr\w*|pedidos?|loja|resumo|bo[am]|ruim|como (foi|esta|ta|vai))\b/).test(t);
+  const daLoja = !acao && (dia.disse || /\bdo dia\b/.test(t)) && (noAds ? /\b(loja|pedidos?|fatur\w*|vendemos|a gente vend\w*)\b/ : /\b(vend\w*|fatur\w*|lucr\w*|pedidos?|loja|resumo|bo[am]|ruim|como (foi|esta|ta|vai))\b/).test(t);
   if (!falaDeAds && (daMargem || daLoja) && !(noAds && alvos.length)) return { assunto: "margem_do_dia", dia: dia.dia, produto: doProduto };
 
   if (/\b(estoque|repor|reposicao|quant[oa]s unidades|sobrou|sobraram|acaba\w*|dura\w*|em casa)\b|\bquant[oa]s?( \w+){0,2} (tem|tenho|temos|resta\w*)\b/.test(t) && !acao && !falaDeAds && !querADecisao) return { assunto: "estoque" };
@@ -498,7 +504,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     if (contouQueFez(pergunta)) return { ...base, acao: null, jaFez: true, ...(valor ? { valor } : {}), ...(ENGANO.test(t) ? { engano: true as const } : {}) };
     // "Qual ROAS eu ponho?" pede o número, não a permissão.
     const qualNumero = acao === "mexer" && /\b(qual|quanto)\b/.test(t);
-    return { ...base, acao: qualNumero ? null : acao, jaFez: false, ...(valor ? { valor } : {}), ...(!acao && !valor && PEDE_NUMEROS.test(t) ? { numeros: true as const } : {}) };
+    return { ...base, acao: qualNumero ? null : acao, jaFez: false, ...(valor ? { valor } : {}), ...(!acao && !valor && PEDE_NUMEROS.test(t) && !QUANTO_MEXER.test(t) && !/\b(faco|fazer)$/.test(t) ? { numeros: true as const, ...(dia.disse ? { dia: dia.dia } : {}) } : {}) };
   }
 
   // "Explica melhor" não é pedido das campanhas melhores.

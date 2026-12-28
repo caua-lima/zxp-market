@@ -49,7 +49,9 @@ const DEMORA = /\b(demor\w*|quanto tempo|quantos dias|em quanto tempo|quando|da 
 const DA_REGRA = /\b(espero|esperar|mexer de novo|mexo de novo|nao aparec\w*|vender|venda|vende)\b/;
 /** "Coloquei 20 no ROAS da caneca, tá certo?" pede para conferir, e não o melhor: só conta com "qual" ou "que" na frente. */
 const MELHOR_ROAS = /\b(melhor(es)?|ideal|certo|bom) roas\b|\b(qual|que) (\w+ ){0,2}roas (\w+ ){0,3}(ideal|melhor|certo|bom)\b|\bmelhor(es)? (fase|resultado|momento)\b|\broas (que )?(mais )?(deu|deram|rend\w*|vend\w*|lucr\w*|funcion\w*)\b/;
-const CAIU = /\b(ca(iu|indo|i)|baixou|pior\w*|rui(m|ns)|prejuizo|negativ\w*|perdendo|parou|menos|sub(iu|indo)|melhorou|melhorando|nao (esta |ta )?(vend\w*|d(a|ando) lucro))\b/;
+const CAIU = /\b(ca(iu|indo|i)|baixou|pior\w*|rui(m|ns)|prejuizo|negativ\w*|perdendo|parou|menos|sub(iu|indo)|melhorou|melhorando|nao (esta |ta )?(vend\w*|d(a|ando) lucro))\b|\b(margem|lucro)\b.*\bbaix[oa]\b/;
+/** "Aumentei o preço e parou de vender": o que mudou na conta dela diz o porquê. */
+const MEXI_NO_PRECO = /\b(aument(ei|amos)|sub(i|imos)|baix(ei|amos)|abaix(ei|amos)|mud(ei|amos)|mex(i|emos))\b.*\bprecos?\b/;
 const ACONTECEU = /\bo que (aconteceu|houve) (com|na|no)\b/;
 /**
  * Dois assuntos com palavras que o resto do robô não conhece, e que por isso só valem dentro deles:
@@ -135,7 +137,9 @@ export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
     // "Isso funciona?", logo depois de uma campanha: é o que a regra acabou de mandar nela.
     if (daLoja && p.antes?.alvos.length && !O_QUE_DEU.test(t)) return { ...e(p.antes.acao === "baixar_roas" ? "baixar" : /verba/.test(p.antes.acao ?? "") ? "verba" : "subir"), alvos: p.antes.alvos };
   }
-  if (alvos.length && !p.diaDito && (p.noAds || p.falaDeAds) && !p.acao && (ACONTECEU.test(t) || (/^(mas |e )?por ?que\b|\bmotivo\b/.test(t) && CAIU.test(t)))) return e("porque");
+  if (alvos.length && (p.noAds || p.falaDeAds) && MEXI_NO_PRECO.test(t) && CAIU.test(t.replace(MEXI_NO_PRECO, " "))) return e("porque");
+  // "Por que não vendeu hoje?" também: o que mudou nos últimos dias explica o dia parado.
+  if (alvos.length && (!p.diaDito || /\bnao (esta |ta )?vend\w*/.test(t)) && (p.noAds || p.falaDeAds) && !p.acao && (ACONTECEU.test(t) || (/^(mas |e )?por ?que\b|\bmotivo\b/.test(t) && CAIU.test(t)))) return e("porque");
 
   if (daLoja && !p.acao && (p.noAds || p.falaDeAds) && MES_CONTRA_MES.test(t)) return e("mes", { mes: "" });
   // Quem melhorou e quem piorou, campanha por campanha; sem falar em campanha, é a loja mês a mês.

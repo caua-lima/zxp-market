@@ -25,6 +25,18 @@ const HORARIO = /\b(de manha|de tarde|de noite|pela manha|a tarde|a noite|horari
 const NAO_GOSTOU = /\b(pior\w*|parou|ca(iu|i)|diminuiu|menos|nao vend\w*|gast(ou|ando)|prejuizo|sumiu|volt(o|ar))\b/;
 const DESCONTADO = /\b(ads|publicidade|imposto|frete|envio|tarifa|taxa|comissao|custo)\b.*\b(entra|entram|conta|contam|desconta\w*|inclui\w*|dentro)\b.*\bmargem\b|\bmargem\b.*\b(com|sem|inclui|desconta|considera|conta)\b.*\b(ads|publicidade|imposto|frete|envio|tarifa|taxa|custo)\b/;
 
+/** "Como eu mudo o ROAS no Mercado Livre?" quer saber onde clica. "Como eu sei quando subir" quer a regra. */
+const ONDE_CLICA = /^(mas |e )?(como|onde|aonde)\b( \w+){0,4} (mud|alter|troc|sub|baix|aument|diminu|edit|mex|cort)\w*\b.*\b(roas|verba|orcamento|campanhas?|mercado livre|ml)\b/, QUER_A_REGRA = /\b(sei|saber|decid\w*|analis\w*|quando|quanto|margem|lucro|vend\w*|precos?)\b/;
+/** "Você mexe pra mim?" O robô só diz. */
+const MEXE_POR_MIM = /\b(voce|vc|robo)\b( \w+){0,3} (mex|mud|alter|faz|fez|sub|baix|paus|aplic|ajust)\w*\b( \w+){0,4} (pra mim|para mim|por mim|sozinh[oa]|automatic\w*|direto)\b|^(o robo|voce|vc) (pode )?(mex|mud|alter)\w* (no roas|na verba|nas? campanhas?|no mercado livre|no ml|o roas|a verba)$/;
+/** ROAS ou verba? Cada uma tem a sua hora. */
+const AUMENTA_VERBA = /\b(aument|sub)\w* (\w+ )?(verba|orcamento)\b|\bmais (verba|orcamento)\b/, CORTA_VERBA = /\b(cort|diminu|baix|reduz)\w* (\w+ )?(verba|orcamento)\b|\bmenos (verba|orcamento)\b/;
+const FICOU_SEM_OLHAR = /\b(esqueci|faltei|nao (mexi|olhei|abri|fiz|vi|deu tempo))\b.*\b(ontem|hoje|dias?|lista|campanhas?)\b/;
+/** "Gastou 50 e vendeu 1, tá bom?" Sem o nome da campanha, só a regra. */
+const GASTOU_E_VENDEU = /\bgast\w+\b.*\bvend(eu|i|emos|endo)\b|\bvend(eu|i|emos|endo)\b.*\bgast(ou|ei|amos|ando)\b/;
+const SO_O_PASSO = /^(mas |e |entao )?(eu )?(posso |devo )?(subo|subir|sobe|aumento|aumentar|baixo|baixar|baixa|diminuo) (o roas |mais )?(em )?(0 5|meio|um|dois|1|2|3)\b/;
+const QUEM_DECIDE = /\b(quem|com quem)\b.*\b(aprova|autoriza|decide|resolve|falo|pergunto)\b/;
+
 /** A regra que responde esta frase, ou `null`. `contou`: ela disse que já mexeu. */
 export function regraDaFrase(t: string, p: { contou: boolean; temPct: boolean; porque: boolean }): string | null {
   if (O_ML_RECOMENDOU.test(t)) return "autonomia";
@@ -34,7 +46,14 @@ export function regraDaFrase(t: string, p: { contou: boolean; temPct: boolean; p
   if (/\b(tarifas?|taxas?|comissao)\b/.test(t) && p.temPct) return "tarifa";
   if (/\bbruta\b.*\bliquida\b|\bliquida\b.*\bbruta\b/.test(t) || (p.temPct && /\bmargem (bruta|liquida)\b/.test(t)) || DESCONTADO.test(t)) return "metas-de-margem";
   if (/\btem (mesmo )?certeza\b/.test(t)) return "confiar";
+  if (ONDE_CLICA.test(t) && !QUER_A_REGRA.test(t)) return "como-mudar";
+  if (MEXE_POR_MIM.test(t)) return "quem-mexe";
+  if (QUEM_DECIDE.test(t)) return "autonomia";
+  if (FICOU_SEM_OLHAR.test(t)) return "rotina";
+  if (/\bou\b/.test(t) && RE_ROAS.test(t) && RE_VERBA.test(t)) return AUMENTA_VERBA.test(t) ? "subir-verba" : CORTA_VERBA.test(t) ? "cortar-verba" : "roas-ideal";
+  if (GASTOU_E_VENDEU.test(t) && !/\bnao\b|\bnada\b|\bquant[oa]s?\b|\b(quem|qual|quais)\b/.test(t)) return "roas-ideal";
   if (RE_VERBA.test(t)) return null;
+  if (SO_O_PASSO.test(t)) return /\b(baix|diminu)\w*/.test(t) ? "baixar-roas" : "subir-roas";
   // "Quando volto a campanha que pausei?" conta que pausou, mas pergunta da volta.
   if (!RE_ROAS.test(t) && VOLTAR_A_CAMPANHA.test(t)) return "reativar";
   if (p.contou) return RE_ROAS.test(t) && NAO_GOSTOU.test(t) ? "esperar" : null;
