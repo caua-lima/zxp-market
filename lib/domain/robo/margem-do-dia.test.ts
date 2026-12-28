@@ -46,7 +46,10 @@ describe("a causa dentro do produto", () => {
   });
   it("envio e taxa", () => {
     expect(com(l("Caneca", 500, { envio: 100 }))).toMatchObject({ causa: "envio" });
+    const taxa = diaDe([l("Caneca", 500, { taxa: 120 })]);
     expect(com(l("Caneca", 500, { taxa: 120 }))).toMatchObject({ causa: "taxa" });
+    expect(fichasDaMargem(taxa)[0]).toMatchObject({ grupo: "mexer", avisos: ["Pode ser o fim de uma promoção em que o Mercado Livre pagava parte. Veja se tem outra que deixa pelo menos 10%."] });
+    expect(seguintesDaMargem(taxa)).toContain("Qual promoção vale para Caneca?");
   });
   it("a margem dele não mudou, mas vendeu demais o que deixa pouco", () => {
     const m = diaDe([l("Caneca", 100), l("Prato", 900), l("Copo", 0, { custo: 0, envio: 0, imposto: 0, taxa: 0, ads: 0, qty: 0 })]);

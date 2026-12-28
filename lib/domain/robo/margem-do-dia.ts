@@ -152,7 +152,8 @@ export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta
       ads: ads ? `No Ads: ${ads}` : "", so_ads: ads ? `No Ads: ${ads}` : "",
       preco: `Confira a promoção dele: só vale a que deixa pelo menos 10%.`,
       custo: "Confira se o custo dele no Estoque está certo. Se subiu mesmo, fale com o Cauã sobre o preço.",
-      envio: "", taxa: "", vendeu_mais: "", vendeu_menos: "", novo: "", melhorou: "",
+      taxa: `Pode ser o fim de uma promoção em que o Mercado Livre pagava parte. Veja se tem outra que deixa pelo menos 10%.`,
+      envio: "", vendeu_mais: "", vendeu_menos: "", novo: "", melhorou: "",
     }[p.causa];
     return { id: p.nome, nome: p.nome, titulo: Math.abs(p.pontos) < 0.05 ? "Não mexeu na margem do dia" : tituloDoEfeito(p), porque: `${vendeu(p)}${p.porque}`, regra: "", avisos: oQueFazer ? [oQueFazer] : [], grupo: p.pontos >= 0 ? "deixar" : oQueFazer ? "mexer" : "conferir" };
   });
@@ -160,7 +161,7 @@ export function fichasDaMargem(m: MargemDoDia, e: { /** Só estes, se a pergunta
 
 /** O que perguntar depois, pela causa de quem mais puxou. */
 export function seguintesDaMargem(m: MargemDoDia): string[] {
-  const causas = m.baixaram.slice(0, QUANTOS), preco = causas.find((p) => p.causa === "preco");
+  const causas = m.baixaram.slice(0, QUANTOS), preco = causas.find((p) => p.causa === "preco" || p.causa === "taxa");
   return [
     ...(causas.some((p) => p.causa === "ads" || p.causa === "so_ads") ? ["O que eu faço no Ads hoje?"] : []),
     ...(preco ? [`Qual promoção vale para ${preco.nome}?`] : []),
