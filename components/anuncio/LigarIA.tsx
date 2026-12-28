@@ -56,7 +56,7 @@ function Conteudo({ ia, aoFechar, aoMudar }: { ia: EstadoDaIA; aoFechar: () => v
         {trocando ? (
           <>
             <ol className={s.colar}>
-              <li><div><p>Entre em <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noreferrer">platform.openai.com, em Billing ↗</a> e ponha crédito. O Plus não inclui isso: a cobrança da API é separada. US$ 5 dão uns 8 anúncios.</p></div></li>
+              <li><div><p>Entre em <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noreferrer">platform.openai.com, em Billing ↗</a> e ponha crédito. Na hora de pagar, desligue a recarga automática (“Use auto-reload”), que já vem ligada. O Plus não inclui isso: a cobrança da API é separada. US$ 5 dão uns 8 anúncios.</p></div></li>
               <li><div><p>Crie uma chave em <a href="https://platform.openai.com/settings/organization/api-keys" target="_blank" rel="noreferrer">API keys ↗</a>. Ela só aparece uma vez, então copie na hora.</p></div></li>
               <li><div>
                 <form onSubmit={(e) => { e.preventDefault(); if (chave.trim()) void fazer("chave", () => api.configIA.salvar({ chave: chave.trim() }), "Funcionou. O automático está ligado."); }} className={s.coluna}>
