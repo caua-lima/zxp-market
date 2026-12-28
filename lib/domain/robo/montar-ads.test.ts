@@ -110,6 +110,25 @@ describe("em promoção ou no preço cheio", () => {
     // O que o ML não respondeu entra sem estoque, e não com zero.
     expect(montarEstoques(dados({ anuncios: { MLB1: full(20, 30) }, naoLidos: ["MLB2"] }))[0]).toMatchObject({ produto: "Caneca", estoque: null });
   });
+  it("o que acabou sai do ar no ML, mas continua na lista: é dele que se pergunta", () => {
+    const parado = (available: number, logistic: string): AnuncioDoRobo => ({ ...an(available, logistic), status: "paused" }), envios = [{ dia: "2026-03-25", itens: [{ mlb: "MLB1", unidades: 40 }] }];
+    const ler = (x: Partial<DadosDoAds>) => montarEstoques(dados({ anuncios: { MLB1: parado(0, "fulfillment"), MLB2: an(9, "xd_drop_off"), MLB3: parado(0, "xd_drop_off") }, ...x })).map((e) => [e.produto, e.canal, e.estoque?.unidades, e.estoque?.chegando?.dia]);
+    expect(ler({ envios })).toEqual([["Caneca", "full", 0, "2026-03-25"], ["Caneca", "agencias", 9, undefined], ["Prato", "agencias", 0, undefined]]);
+    // Não vende há um mês e não tem nada chegando: é anúncio velho.
+    const semVenda = { dias: 30, porProduto: { canecaAg: 90 }, porMlb: { MLB2: 90 }, financeiro: {} };
+    expect(ler({ vendas: semVenda })).toEqual([["Caneca", "agencias", 9, undefined]]);
+    expect(ler({ vendas: semVenda, envios }).map((x) => x[1])).toEqual(["full", "agencias"]);
+    // Parado com estoque não é falta de estoque.
+    expect(montarEstoques(dados({ anuncios: { MLB1: parado(5, "fulfillment"), MLB2: an(9, "xd_drop_off"), MLB3: an(3, "xd_drop_off") } })).map((e) => e.canal)).toEqual(["agencias", "agencias"]);
+  });
+  it("campanha que ficou vazia: o nome diz o produto, e o estoque dele diz por quê", () => {
+    const vazia = (name: string, x: Partial<DadosDoAds> = {}) => montarCampanhas(dados({ itens: [], campanhas: [{ id: "10", name, status: "active", anunciosCadastrados: 0, real: null }], anuncios: { MLB1: { ...an(0, "fulfillment"), status: "paused" }, MLB2: an(9, "xd_drop_off"), MLB3: an(30, "xd_drop_off") }, envios: [{ dia: "2026-03-25", itens: [{ mlb: "MLB1", unidades: 40 }] }], ...x }))[0];
+    const c = vazia("Caneca - Full");
+    expect(c).toMatchObject({ produtos: ["Caneca"], canal: "full", estoque: { unidades: 0, chegando: { dia: "2026-03-25", unidades: 40 } } });
+    expect(decidir(c, momentoDe(HOJE, 12))).toMatchObject({ acao: "esperar", titulo: "Espere o estoque chegar em 25/03" });
+    // Nome que não diz um produto só, ou sem o canal: não chuta.
+    for (const nome of ["Louças - Full", "Caneca Prato - Full", "Caneca"]) expect(vazia(nome), nome).toMatchObject({ produtos: [], estoque: null });
+  });
   it("campanha de vários produtos conta os anúncios em promoção, sem dar o preço de um só", () => {
     const c = montarCampanhas(dados({
       itens: [item({ itemId: "MLB2", campaignId: "11" }), item({ itemId: "MLB3", campaignId: "11" })], campanhas: [{ id: "11", name: "Louças - Agências", status: "active", roasTarget: 15 }],

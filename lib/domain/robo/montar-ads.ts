@@ -11,6 +11,7 @@ import { nomeDoGrupo, resumirGrupo, type AnuncioConsulta, type ProdutoConsulta }
 import { canalDaLogistica, type Canal } from "../grupo-produto";
 import { hojeNaOperacao, somarDias } from "../periodos";
 import type { AdsAlteracao } from "../types";
+import { acharCampanhas } from "./entender";
 import { ultimasMexidas } from "./mexidas";
 import { acabandoSemReposicao, diasEntre, type CampanhaDoRobo, type EmPromocao, type EstoqueDaCampanha } from "./regras-ads";
 
@@ -104,13 +105,18 @@ function leitorDeProdutos(d: DadosDoEstoque) {
   return { produtoPorMlb, grupos: [...mlbsDoGrupo.keys()], doGrupo, canalDe, estoqueDe, promocaoDe, queimaDe: (g: string) => recorteDoProduto(g, d.hoje)?.motivo };
 }
 
-/** Todos os produtos com anúncio no ar, canal por canal, mesmo os que não estão em campanha nenhuma. */
+/**
+ * Todos os produtos com anúncio no ar, canal por canal, mesmo os que não estão em campanha
+ * nenhuma. E os que acabaram: o ML tira o anúncio do ar, mas é deles que se pergunta.
+ */
 export function montarEstoques(d: DadosDoEstoque): EstoqueNoCanal[] {
   const p = leitorDeProdutos(d);
   return p.grupos.flatMap((g) => (["full", "agencias"] as const).flatMap((canal): EstoqueNoCanal[] => {
-    if (!p.doGrupo(g).some((m) => p.canalDe(m) === canal && d.anuncios?.[m]?.status === "active")) return [];
+    const dele = p.doGrupo(g).filter((m) => p.canalDe(m) === canal), noAr = dele.some((m) => d.anuncios?.[m]?.status === "active"), estoque = dele.length ? p.estoqueDe(g, canal) : null;
+    // Fora do ar só conta o que acabou agora: vendeu no mês, ou tem mais chegando. Anúncio parado há tempos não é notícia.
+    if (!noAr && !(estoque && estoque.unidades <= 0 && (estoque.dias != null || estoque.chegando))) return [];
     const queima = p.queimaDe(g);
-    return [{ produto: g, canal, estoque: p.estoqueDe(g, canal), promocao: p.promocaoDe(g, canal), ...(queima ? { queima } : {}) }];
+    return [{ produto: g, canal, estoque, promocao: p.promocaoDe(g, canal), ...(queima ? { queima } : {}) }];
   }));
 }
 
@@ -122,7 +128,12 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
   // A mesma conta da tela, no modo "Publicidade direta".
   const contas = new Map(agregarPorCampanha([...d.itens], "pub", reais, { campanhasDefasadas: d.faltaOntem }).map((c) => [c.campaignId, c]));
 
-  const { produtoPorMlb, doGrupo, canalDe, estoqueDe: doProduto, promocaoDe, queimaDe } = leitorDeProdutos(d);
+  const { produtoPorMlb, grupos, doGrupo, canalDe, estoqueDe: doProduto, promocaoDe, queimaDe } = leitorDeProdutos(d);
+  /** A campanha ficou vazia: de que produto ela era, pelo nome. Só vale quando dá um só. */
+  function produtoDoNome(nome: string): string | null {
+    const achados = canalPeloNome(nome) ? acharCampanhas(nome, grupos.map((g) => ({ id: g, nome: g, produtos: [], canal: null }))) : [];
+    return achados.length === 1 ? achados[0] : null;
+  }
   function estoqueDe(mlb: string): (EstoqueDaCampanha & { canal: Canal; produto: string }) | null {
     const p = produtoPorMlb.get(mlb), canal = canalDe(mlb), e = p && canal && doProduto(nomeDoGrupo(p), canal);
     return e ? { ...e, canal, produto: nomeDoGrupo(p) } : null;
@@ -153,13 +164,15 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       : daCampanha.length === 1 ? emPromocao[0] : { ...emPromocao[0], anuncios: emPromocao.reduce((s, p) => s + p.anuncios, 0), varios: true };
     const curtoEmPromocao = maisCurto && !queimaDe(maisCurto.produto) && acabandoSemReposicao(maisCurto, maisCurto.canal, d.hoje) ? promocaoDe(maisCurto.produto, maisCurto.canal) : null;
 
+    const era = mlbs.length ? null : produtoDoNome(c.name), sobrou = era ? doProduto(era, canalPeloNome(c.name)!) : null;
+
     const lucros = mlbs.map((m) => gastaram.find((i) => mlbDe(i.itemId) === m)?.lucroPorVenda ?? lucroMedioPorVenda(produtoPorMlb.get(m), d.vendas)).filter((v): v is number => v != null);
     const idades = mlbs.map(idadeDe).filter((v): v is number => v != null);
     const mexidas = ultimasMexidas(d.historico, id);
     const antes = conta?.margemAntesAds;
 
     return {
-      id, nome: c.name.trim(), produtos: [...new Set(mlbs.map((m) => produtoPorMlb.get(m)).filter((p) => p != null).map(nomeDoGrupo))], status: statusDe(c.status), canal: maisFolgado?.canal ?? canalPeloNome(c.name), anuncios: c.anunciosCadastrados ?? null,
+      id, nome: c.name.trim(), produtos: era ? [era] : [...new Set(mlbs.map((m) => produtoPorMlb.get(m)).filter((p) => p != null).map(nomeDoGrupo))], status: statusDe(c.status), canal: maisFolgado?.canal ?? canalPeloNome(c.name), anuncios: c.anunciosCadastrados ?? null,
       verba: c.dailyBudget || conta?.dailyBudget || 0, roasAlvo: c.roasTarget || conta?.roasTarget || 0,
       gasto: conta?.cost ?? 0, cliques: conta?.clicks ?? 0, impressoes: conta?.prints ?? 0,
       receitaDireta: conta?.receita ?? 0, vendasDiretas: conta?.unidades ?? 0, lucroDireto: conta?.lucroAposAds ?? null, margemDireta: conta?.margem ?? null,
@@ -174,7 +187,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       estoque: maisFolgado && maisCurto ? {
         unidades: maisFolgado.unidades, dias: maisFolgado.dias, chegando: maisFolgado.chegando, ...(maisFolgado.emCasa ? { emCasa: maisFolgado.emCasa } : {}),
         ...(maisCurto !== maisFolgado && folga(maisCurto) < Infinity ? { curto: { nome: maisCurto.produto, unidades: maisCurto.unidades, dias: maisCurto.unidades <= 0 ? 0 : maisCurto.dias, ...(curtoEmPromocao ? { tirar: curtoEmPromocao } : {}) } } : {}),
-      } : null,
+      } : sobrou,
       ...(promocao === undefined ? {} : { promocao }), ...(queima ? { queima } : {}),
     };
   });
