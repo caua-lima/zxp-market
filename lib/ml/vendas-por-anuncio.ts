@@ -67,23 +67,20 @@ export type VendaItem = {
   semCusto: boolean;
 };
 
+/** Um item vendido que vale, com tudo o que ele custou. `produtoId` null = sem vínculo no Estoque: custo e imposto desconhecidos. */
+export type ItemVendido = { dia: string; mlb: string; produtoId: string | null } & Omit<VendaItem, "semCusto">;
+
 /**
- * Vendas + lucro (antes de ads) por item MLB, a partir dos MESMOS pedidos que o
+ * Os itens vendidos de verdade, um a um, a partir dos MESMOS pedidos que o
  * dashboard usa (ao vivo do ML). Exclui cancelados e devolvidos, igual ao lucro
  * do dashboard — assim "vendas totais" e "lucro" batem com a tela principal.
  */
-export function vendasPorItem(
+export function itensVendidos(
   orders: FirebaseFirestore.DocumentData[],
   porMlb: Map<string, ProdutoData>, porSku: Map<string, ProdutoData>,
   cancelIds: Set<string>, devolIds: Set<string>,
-): { porItem: Map<string, VendaItem>; porProduto: Map<string, VendaItem> } {
-  const map = new Map<string, VendaItem>();
-  /**
-   * As mesmas somas, agrupadas por PRODUTO. Servem só pra calcular a MARGEM
-   * (uma taxa) quando o anúncio não tem venda própria — nunca pra somar
-   * receita, senão o mesmo dinheiro entraria duas vezes.
-   */
-  const porProduto = new Map<string, VendaItem>();
+): ItemVendido[] {
+  const vendidos: ItemVendido[] = [];
   // Separação de envio: o ML cancela o pedido e cria outros no mesmo pacote.
   // Sem isto o item apareceria com a receita contada duas vezes aqui.
   const substituidos = detectarPedidosSubstituidos(
@@ -145,41 +142,49 @@ export function vendasPorItem(
       const qty = Number(it.quantity ?? 1);
       const receita = Number(it.unit_price ?? 0) * qty;
       const prod = porMlb.get(normId(id)) ?? porSku.get(normSku(String(it.sku ?? "")));
-      const cur = map.get(id) ?? { receita: 0, unidades: 0, cmv: 0, imposto: 0, taxaML: 0, envio: 0, semCusto: false };
-      cur.receita += receita;
-      cur.unidades += qty;
-      // Tarifa de venda + a fatia do cupom cobrado do vendedor.
-      const taxaDoItem = Number(it.sale_fee ?? 0) * qty + cupomDoItem(Number(o.cupom_vendedor ?? 0), receita, brutoDoPedido);
-      cur.taxaML += taxaDoItem;
-      cur.envio += envioPerUnit * qty;
-      // Receita, taxa e frete são conhecidos mesmo sem vínculo — o que falta é
-      // o CUSTO. Somar zero no lugar dele não é estimar, é inventar pra cima.
-      if (prod) {
-        // Custo e alíquota VIGENTES NO DIA DA VENDA, não os de hoje.
-        cur.cmv += custoNaData(prod, diaPedido) * qty;
-        cur.imposto += receita * (impostoNaData(prod, diaPedido) / 100);
-      } else {
-        cur.semCusto = true;
-      }
-      map.set(id, cur);
-
-      // Mesmo acúmulo por produto — ver `porProduto` acima.
-      if (prod) {
-        const pk = prod.produtoId;
-        const acc = porProduto.get(pk)
-          ?? { receita: 0, unidades: 0, cmv: 0, imposto: 0, taxaML: 0, envio: 0, semCusto: false };
-        acc.receita += receita;
-        acc.unidades += qty;
-        acc.taxaML += taxaDoItem;
-        acc.envio += envioPerUnit * qty;
-        acc.cmv += custoNaData(prod, diaPedido) * qty;
-        acc.imposto += receita * (impostoNaData(prod, diaPedido) / 100);
-        porProduto.set(pk, acc);
-      }
+      vendidos.push({
+        dia: diaPedido, mlb: id, produtoId: prod?.produtoId ?? null, receita, unidades: qty,
+        // Tarifa de venda + a fatia do cupom cobrado do vendedor.
+        taxaML: Number(it.sale_fee ?? 0) * qty + cupomDoItem(Number(o.cupom_vendedor ?? 0), receita, brutoDoPedido),
+        envio: envioPerUnit * qty,
+        // Custo e alíquota VIGENTES NO DIA DA VENDA, não os de hoje. Sem vínculo no
+        // Estoque o custo é desconhecido: fica zero aqui e `produtoId` null avisa.
+        cmv: prod ? custoNaData(prod, diaPedido) * qty : 0,
+        imposto: prod ? receita * (impostoNaData(prod, diaPedido) / 100) : 0,
+      });
     }
   }
-  return { porItem: map, porProduto };
+  return vendidos;
 }
+
+const nada = (): VendaItem => ({ receita: 0, unidades: 0, cmv: 0, imposto: 0, taxaML: 0, envio: 0, semCusto: false });
+function somar(mapa: Map<string, VendaItem>, chave: string, x: ItemVendido) {
+  const acc = mapa.get(chave) ?? nada();
+  acc.receita += x.receita; acc.unidades += x.unidades; acc.cmv += x.cmv; acc.imposto += x.imposto; acc.taxaML += x.taxaML; acc.envio += x.envio;
+  // Receita, taxa e frete são conhecidos mesmo sem vínculo — o que falta é o CUSTO.
+  // Somar zero no lugar dele não é estimar, é inventar pra cima: quem lê vê `semCusto`.
+  if (x.produtoId == null) acc.semCusto = true;
+  mapa.set(chave, acc);
+}
+
+/** Vendas + lucro (antes de ads) por anúncio, no período inteiro. */
+export function vendasPorItem(...args: Parameters<typeof itensVendidos>): { porItem: Map<string, VendaItem>; porProduto: Map<string, VendaItem> } {
+  const porItem = new Map<string, VendaItem>();
+  /**
+   * As mesmas somas, agrupadas por PRODUTO. Servem só pra calcular a MARGEM
+   * (uma taxa) quando o anúncio não tem venda própria — nunca pra somar
+   * receita, senão o mesmo dinheiro entraria duas vezes.
+   */
+  const porProduto = new Map<string, VendaItem>();
+  for (const x of itensVendidos(...args)) {
+    somar(porItem, x.mlb, x);
+    if (x.produtoId != null) somar(porProduto, x.produtoId, x);
+  }
+  return { porItem, porProduto };
+}
+
+/** Lucro antes do Ads de uma soma de vendas. */
+export const lucroAntesDoAds = (v: Omit<VendaItem, "semCusto">) => v.receita - v.cmv - v.imposto - v.taxaML - v.envio;
 
 /** Produtos do Estoque (custo e imposto com vigência) pelo código do anúncio e pelo SKU. */
 export function indexarProdutos(docs: readonly FirebaseFirestore.QueryDocumentSnapshot[]) {

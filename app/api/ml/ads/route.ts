@@ -24,7 +24,7 @@ function statusLabel(campaignId: string, campaignStatus: string): "ativo" | "pau
 }
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { fetchOrdersLive, loadOrders, lerCustosGravados } from "@/lib/ml/orders";
-import { indexarProdutos, lerBaixas, normId, vendasPorItem } from "@/lib/ml/vendas-por-anuncio";
+import { indexarProdutos, lerBaixas, lucroAntesDoAds, normId, vendasPorItem } from "@/lib/ml/vendas-por-anuncio";
 
 export const maxDuration = 30;
 
@@ -169,7 +169,7 @@ export async function GET(req: Request) {
        * mandaria o vendedor colocar mais verba no anúncio.
        */
       const custoDisponivel = !v.semCusto;
-      const lucroAntesAds = v.receita - v.cmv - v.imposto - v.taxaML - v.envio;
+      const lucroAntesAds = lucroAntesDoAds(v);
       const lucroLiquido = lucroAntesAds - a.cost; // GERAL: todas as vendas − ads
 
       /**
@@ -212,9 +212,7 @@ export async function GET(req: Request) {
       // O produto do anuncio vem do mapa de MLB, que ja carrega a identidade.
       const produtoDoAnuncio = porMlb.get(normId(a.itemId))?.produtoId;
       const vProd = produtoDoAnuncio ? vendasProduto.get(produtoDoAnuncio) : undefined;
-      const lucroAntesAdsProd = vProd
-        ? vProd.receita - vProd.cmv - vProd.imposto - vProd.taxaML - vProd.envio
-        : 0;
+      const lucroAntesAdsProd = vProd ? lucroAntesDoAds(vProd) : 0;
 
       /** Margem do próprio anúncio quando ele vendeu; senão, a do produto. */
       const margemItem = custoDisponivel
@@ -317,7 +315,7 @@ export async function GET(req: Request) {
        * que sempre excluiu esses itens.
        */
       if (v.semCusto) { receitaSemCusto += v.receita; continue; }
-      lucroContaAntesAds += v.receita - v.cmv - v.imposto - v.taxaML - v.envio;
+      lucroContaAntesAds += lucroAntesDoAds(v);
     }
 
     /**
