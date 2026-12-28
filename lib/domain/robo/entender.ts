@@ -306,7 +306,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   const historico = doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
   if (historico) return historico;
 
-  if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
+  if (!falaDeAds && !/\brobo\b/.test(t) && (ANUNCIO_PARADO.test(t) || (!acao && !porque && !TIRA_DA_PROMOCAO.test(t) && PARECE_E_NAO_E.some((re) => re.test(t))))) return { assunto: "outro" };
 
   // O estoque que não chega até a reposição: a lista, ou o que fazer com um deles.
   const tira = TIRA_DA_PROMOCAO.test(t);
@@ -368,6 +368,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   // "Quanto tempo dura o estoque do boldo?" não é a espera depois de mexer.
   // E "a meia está acabando, o que eu faço?" quer a decisão da campanha, se ela existe.
   const querADecisao = Boolean(doProduto) && /\b(faco|fazer|devo)\b/.test(t) && (alvos.length > 0 || !ctx.campanhas.length);
+  // "A meia está acabando?" quer saber se é para tirar da promoção, e não só quantas tem.
+  if (doProduto && !acao && !falaDeAds && !querADecisao && (ACABANDO.test(t) || /\bacab(ou|aram)\b/.test(t))) return { assunto: "acabando", produto: doProduto };
   if (doProduto && /\bestoque\b/.test(t) && !acao && !falaDeAds && !querADecisao) return { assunto: "estoque" };
 
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".

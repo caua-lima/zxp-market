@@ -9,7 +9,7 @@ import { acharCampanhas, entender, explicada, palavrasSoltas, parecidas, produto
 import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
-import { acabando, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
+import { acabando, acabaramDe, comoEsta, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
 import { fichasDaMargem, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
 import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
 import { margemVisivel, oQueFazerComMargem, REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
@@ -101,7 +101,8 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
     case "historico": if (!historicoAgora().h) dizer("Lendo o histórico das campanhas…");
       await lerHistorico();
       return responderHistorico(e, historicoAgora().h, leitura);
-    case "estoque": return estoque(pergunta);
+    // Só o nome: a busca do Estoque quer todas as palavras no produto, e "quanto tempo dura a…" não achava nada.
+    case "estoque": { const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }); return estoque(nome ? `estoque de ${nome}` : pergunta); }
     case "margem_do_dia": return margem(e, ctx, dizer);
     case "promocao": return promocao(e, dizer);
     case "faixa": return { texto: `No Ads: ${oQueFazerComMargem(e.margem)[0].toLowerCase()}${oQueFazerComMargem(e.margem).slice(1)} Me diga a campanha que eu confiro o resto.\n\nNuma promoção: ${margemVisivel(e.margem) >= ctx.metas.liquida ? "pode entrar" : "não entre"}. O mínimo é ${ctx.metas.liquida}%.` };
@@ -194,6 +195,11 @@ async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, dizer
   const v = new URLSearchParams({ ...(e.produto ? { q: e.produto } : {}), ...(e.canal ? { canal: e.canal } : {}), ...(e.preco != null ? { preco: String(e.preco) } : {}) });
   const r = await pedir<{ texto: string; fichas: FichaDePromocao[] }>(`/api/robo/promocoes?${v}`);
   if (!r.ok) return { texto: r.texto };
+  // Nenhum anúncio no ar: o mais comum é ter acabado, e aí é isso que ela precisa saber.
+  if (!r.j.fichas.length && e.produto) {
+    const fora = acabaramDe(e.produto, (await lerAds())?.estoques, e.canal);
+    return { texto: fora.length ? `${fora.map(comoEsta).join("\n")}\n\nCom o anúncio fora do ar não tem promoção para mexer.` : r.j.texto };
+  }
   // Nem está em promoção nem tem onde entrar: o estoque não muda a resposta.
   if (!r.j.fichas.some((f) => f.grupo === "mexer" || f.emPromocao)) return e.sair && r.j.fichas.length ? { texto: "Ele não está em promoção agora: já está no preço cheio.", promocoes: r.j.fichas } : { texto: r.j.texto, promocoes: r.j.fichas };
   // O estoque decide antes da conta. A leitura é a mesma do Ads, que costuma já estar na mão.
@@ -211,8 +217,10 @@ function sairDaPromocao(fichas: FichaDePromocao[], ads: LeituraPronta | null): R
   const noCanal = (f: FichaDePromocao) => ads?.estoques?.find((x) => x.produto === f.produto && x.canal === f.canal), leu = nela.every((f) => noCanal(f)?.estoque);
   // O outro anúncio dele pode estar acabando, já no preço cheio: é desse que ela pode estar falando.
   const jaCheio = fichas.filter((f) => { const x = f.emPromocao ? undefined : noCanal(f); return x?.promocao === null && acabando(x, ads!.hoje, ads!.regras); }).map((f) => `${f.nome}: o estoque está acabando, e ele já está no preço cheio. Deixe assim.\n\n`).join("");
-  const estoque = nela.length === 1 && fichas.length > 1 ? `o estoque de ${nela[0].nome}` : "o estoque dele";
-  return { texto: `${jaCheio}${leu ? `${estoque[0].toUpperCase()}${estoque.slice(1)} não está acabando, e a regra só manda tirar da promoção nesse caso.` : `Não consegui ler ${estoque} agora. A regra só manda tirar da promoção quando o estoque está acabando.`} Para tirar por outro motivo, fale com o Cauã.`, promocoes: nela, perguntarAoDono: true };
+  // E o que acabou de vez nem aparece aqui.
+  const fora = [...new Set(fichas.map((f) => f.produto))].flatMap((p) => acabaramDe(p, ads?.estoques)).filter((x) => !fichas.some((f) => f.produto === x.produto && f.canal === x.canal)).map((x) => `${comoEsta(x)} Nesse não tem o que tirar.\n\n`).join("");
+  const estoque = nela.length === 1 && (fichas.length > 1 || fora) ? `o estoque de ${nela[0].nome}` : "o estoque dele";
+  return { texto: `${fora}${jaCheio}${leu ? `${estoque[0].toUpperCase()}${estoque.slice(1)} não está acabando, e a regra só manda tirar da promoção nesse caso.` : `Não consegui ler ${estoque} agora. A regra só manda tirar da promoção quando o estoque está acabando.`} Para tirar por outro motivo, fale com o Cauã.`, promocoes: nela, perguntarAoDono: true };
 }
 
 async function estoque(pergunta: string): Promise<RespostaDoRobo> {

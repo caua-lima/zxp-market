@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entender, palavrasSoltas, type Entendimento } from "./entender";
-import { responderAcabando } from "./estoque-acabando";
+import { acabaramDe, responderAcabando } from "./estoque-acabando";
 import type { EstoqueNoCanal } from "./montar-ads";
 import { analisarAds, momentoDe, REGRAS_ADS, type CampanhaDoRobo } from "./regras-ads";
 import { regrasEscritas } from "./regras-escritas";
@@ -40,6 +40,18 @@ describe("o que está acabando", () => {
     expect(perguntar({ produto: "prato" })).toEqual({ texto: "Não está acabando.\n\n• Prato - Full: dá para 30 dias (60 un).", fichas: [] });
     expect(perguntar({ produto: "garfo" }).texto).toBe("Não achei anúncio no ar desse produto.");
   });
+  it("o que já acabou: na lista e na pergunta do produto, com o dia em que chega mais", () => {
+    const zerado = (produto: string, x: Partial<NonNullable<EstoqueNoCanal["estoque"]>> = {}) => e(produto, { estoque: { unidades: 0, dias: 0, chegando: null, ...x }, promocao: undefined }), MEIA = zerado("Meia", { chegando: { dia: "2030-03-13", unidades: 45 }, emCasa: 50 }), MEIA_AG = e("Meia", { canal: "agencias", estoque: { unidades: 50, dias: null, chegando: null } });
+    expect(perguntar({}, [PRATO, CANECA, MEIA]).texto).toBe("1 produto acaba antes de chegar mais. Ele não está em promoção.\n\nJá acabou:\n\n• Meia - Full: já acabou, e chegam 45 un em 13/03.");
+    expect(perguntar({}, [PRATO, zerado("Garfo"), zerado("Faca", { emCasa: 8 })]).texto).toBe("Nenhum produto acaba antes de a reposição chegar.\n\nJá acabaram:\n\n• Garfo - Full: já acabou, e não vi nada a caminho.\n• Faca - Full: já acabou, e não vi nada a caminho. Tem 8 un em casa para mandar ao Full.");
+    expect(perguntar({}, Array.from({ length: 8 }, (_, i) => zerado(`Item${i}`))).texto).toMatch(/• E mais 2\.$/);
+    expect(perguntar({ produto: "meia" }, [PRATO, MEIA, MEIA_AG]).texto).toBe("Já acabou no Full.\n\n• Meia - Full: já acabou, e chegam 45 un em 13/03.\n• Meia - Agências: tem 50 un e não vendeu nos últimos 30 dias.");
+    expect(perguntar({ produto: "meia" }, [MEIA]).texto).toMatch(/^Já acabou\.\n/);
+    // Só os de tirar da promoção: o que acabou não tem o que tirar.
+    expect(perguntar({ tirar: true }, [TIGELA, MEIA]).texto).toBe("1 produto para tirar da promoção: o estoque acaba antes de chegar mais.");
+    expect(acabaramDe("meia", [PRATO, MEIA, MEIA_AG]).map((x) => x.canal)).toEqual(["full"]);
+    expect(acabaramDe("meia", [PRATO, MEIA], "agencias")).toEqual([]);
+  });
   it("o que o dono está queimando fica na promoção, e o que não deu para ler é dito", () => {
     expect(perguntar({}, [{ ...TIGELA, queima: "queima de estoque" }]).fichas[0]).toMatchObject({ titulo: "Deixe a promoção como está", regra: "Este produto está em queima de estoque, por decisão do Cauã." });
     expect(perguntar({ tirar: true }, [{ ...TIGELA, queima: "queima de estoque" }]).fichas).toEqual([]);
@@ -65,7 +77,8 @@ describe("as perguntas sobre estoque acabando", () => {
   });
   it("de um produto: a campanha dele, a promoção dele ou quanto tem", () => {
     const sair = { assunto: "promocao", preco: null, canal: null, todos: false, sair: true };
-    nas2([["tiro a tigela da promoção?", { ...sair, produto: "tigela" }], ["tira o garfo da promoção?", { ...sair, produto: "garfo" }], ["deixo a tigela no preço cheio?", { ...sair, produto: "tigela" }], ["a tigela vai acabar antes de chegar?", { assunto: "estoque" }], ["a tigela está acabando", { assunto: "estoque" }]]);
+    nas2([["tiro a tigela da promoção?", { ...sair, produto: "tigela" }], ["tira o garfo da promoção?", { ...sair, produto: "garfo" }], ["tiro a tigela do full da promoção?", { ...sair, produto: "tigela", canal: "full" }], ["tiro a tigela do full?", { assunto: "outro" }], ["deixo a tigela no preço cheio?", { ...sair, produto: "tigela" }], ["quanto tem da tigela?", { assunto: "estoque" }], ["quanto tempo dura o estoque da tigela?", { assunto: "estoque" }]]);
+    for (const q of ["a tigela vai acabar antes de chegar?", "a tigela está acabando", "o estoque da tigela tá acabando?", "a tigela acabou?", "a tigela full acabou?"]) nas2([[q, { assunto: "acabando", produto: "tigela" }]]);
     expect(ler("a tigela tá acabando, o que eu faço?")).toMatchObject({ assunto: "campanha", alvos: ["t"], certeza: true });
     expect(ler("tenho poucas unidades da tigela, o que faço?")).toMatchObject({ assunto: "campanha", alvos: ["t"], certeza: true });
     // Sem campanha, a ficha do produto.

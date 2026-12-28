@@ -77,8 +77,21 @@ describe("pensar", () => {
     rede.mockResolvedValue(new Response(JSON.stringify({ texto: "", fichas: [full, agencias] }), { status: 200 }));
     lerAds.mockResolvedValue({ ...LEITURA, estoques: [...comEstoque(1), { produto: "Tigela", canal: "agencias", estoque: { unidades: 90, dias: 40, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } }] });
     expect((await pensar("tiro a tigela da promoção?", base)).texto).toBe("Tigela - Full: o estoque está acabando, e ele já está no preço cheio. Deixe assim.\n\nO estoque de Tigela - Agências não está acabando, e a regra só manda tirar da promoção nesse caso. Para tirar por outro motivo, fale com o Cauã.");
+    // O do Full acabou de vez e saiu do ar: ele nem vem nas promoções, mas é dele que ela pode estar falando.
+    const zerado = { produto: "Tigela", canal: "full" as const, estoque: { unidades: 0, dias: 0, chegando: { dia: "2026-03-28", unidades: 45 } } }, comAg = [zerado, { produto: "Tigela", canal: "agencias" as const, estoque: { unidades: 50, dias: null, chegando: null }, promocao: null }];
+    rede.mockResolvedValue(new Response(JSON.stringify({ texto: "", fichas: [agencias] }), { status: 200 }));
+    lerAds.mockResolvedValue({ ...LEITURA, estoques: comAg });
+    expect((await pensar("tiro a tigela da promoção?", base)).texto).toMatch(/^Tigela - Full: já acabou, e chegam 45 un em 28\/03\. Nesse não tem o que tirar\.\n\nO estoque de Tigela - Agências não está acabando/);
+    rede.mockResolvedValue(new Response(JSON.stringify({ texto: "Não achei anúncio ativo deste produto.", fichas: [] }), { status: 200 }));
+    expect((await pensar("tiro a tigela do full da promoção?", base)).texto).toBe("Tigela - Full: já acabou, e chegam 45 un em 28/03.\n\nCom o anúncio fora do ar não tem promoção para mexer.");
+    rede.mockResolvedValue(new Response(JSON.stringify({ texto: "Não achei anúncio ativo deste produto.", fichas: [] }), { status: 200 }));
+    expect((await pensar("tiro o garfo da promoção?", base)).texto).toBe("Não achei anúncio ativo deste produto.");
     // Sem perguntar de sair: a promoção que estava boa também cai quando o estoque acaba.
     expect(await tirar(ficha, 1, "promoção da tigela")).toMatchObject({ texto: "O estoque está acabando: tire da promoção e deixe no preço cheio.", promocoes: [{ tirar: true }] });
+  });
+  it("quanto tem: manda para o Estoque só o nome do produto, que é o que ele sabe procurar", async () => {
+    rede.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ respostas: ["Tigela: 9 un no total"] }), { status: 200 })));
+    for (const p of ["quanto tempo dura o estoque da tigela?", "quantas unidades da tigela tem em casa?"]) { rede.mockClear(); expect((await pensar(p, { ...base, aba: "pedidos" })).texto, p).toBe("Tigela: 9 un no total"); expect(rede.mock.calls.map(([u]) => u), p).toEqual(["/api/estoque/consulta?q=estoque%20de%20tigela"]); }
   });
   it("texto da IA vem assinado e com a ficha da campanha; a próxima pergunta continua dela", async () => {
     rede.mockResolvedValue(daIA({ tipo: "resposta", texto: "A Tigela deixou 8,0%.", campanhas: ["2"] }));
