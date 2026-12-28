@@ -124,7 +124,9 @@ describe("resposta escrita pela IA: só passa o que está nos fatos", () => {
     const curta = [CAMPANHAS[0], campanha("2", "Prato Fundo - Full", { estoque: { unidades: 4, dias: 2, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } })];
     const q = { ...p, ads: fatosDoAds({ campanhas: curta, analise: analisarAds(curta, momentoDe(HOJE, 14), REGRAS_ADS), regras: REGRAS_ADS, hoje: HOJE, de: "2026-03-16", ate: HOJE }) };
     expect(q.ads.campanhas[1].numeros.replace(/\u00a0/g, " ")).toContain("em promoção a R$ 20,00, preço cheio R$ 30,00");
-    expect(conferir("Tire o Prato Fundo da promoção e pause a campanha. O preço cheio é R$ 30,00.", [], q)).toBeNull();
+    expect(conferir("Tire o Prato Fundo da promoção e deixe o Ads ligado. O preço cheio é R$ 30,00.", [], q)).toBeNull();
+    // Nem com o estoque acabando ela manda pausar.
+    for (const t of ["Tire o Prato Fundo da promoção e pause a campanha.", "Pause quando o estoque estiver acabando."]) expect(conferir(t, [], q), t).toEqual(expect.any(String));
     expect(conferir("Não tire o Prato Fundo da promoção.", [], q)).toContain("Prato Fundo");
   });
   it("não promete mexer, não manda link nem código, e não se alonga", () => {

@@ -24,7 +24,7 @@ beforeEach(() => { rede.mockReset(); lerAds.mockReset().mockResolvedValue(LEITUR
 describe("pensar", () => {
   it("o que tem regra sai na hora, sem gastar com IA", async () => {
     expect((await pensar("posso subir o roas da caneca grande?", base)).texto).toBe("Pode. Suba o ROAS objetivo de 15,0 para 15,5.");
-    expect((await pensar("quando eu pauso?", base)).texto).toMatch(/^Só por estoque/);
+    expect((await pensar("quando eu pauso?", base)).texto).toMatch(/^Você não pausa/);
     expect((await pensar("boto mais grana na tigela?", base)).texto).toMatch(/^Não aumente a verba\./);
     expect((await pensar("4% de margem, o que eu faço?", base)).texto).toBe("No Ads: com 4,0% de margem na venda direta dos últimos 5 dias, suba o ROAS objetivo 0,5 e espere 5 dias. Me diga a campanha que eu confiro o resto.\n\nNuma promoção: não entre. O mínimo é 10%.");
     expect((await pensar("obrigada!", base)).perguntarAoDono).toBeUndefined();
@@ -139,8 +139,8 @@ describe("pensar", () => {
   });
   it("uma palavra desconhecida fora de campanha: responde avisando que não entendeu tudo", async () => {
     const r = await pensar("quando eu pauso no feriado?", { ...base, ia: false });
-    expect(r).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda\. O que eu sei sobre isso:\n\nSó por estoque/), perguntarAoDono: true });
-    expect((await pensar("quando eu pauso?", { ...base, ia: false })).texto).toMatch(/^Só por estoque/);
+    expect(r).toMatchObject({ texto: expect.stringMatching(/^Não entendi a pergunta toda\. O que eu sei sobre isso:\n\nVocê não pausa/), perguntarAoDono: true });
+    expect((await pensar("quando eu pauso?", { ...base, ia: false })).texto).toMatch(/^Você não pausa/);
   });
   it("palavra estranha que a própria resposta explica não vira \"não entendi\"", async () => {
     const off = { ...base, ia: false, aba: "pedidos" };
@@ -207,7 +207,7 @@ describe("pensar", () => {
     const sem = { ...base, ia: false, aba: "dashboard", produtos: [] };
     for (const p of ["posso deixar a tigela sem promoção?", "entro na promoção da tigela a 19,90?"]) expect((await pensar(p, sem)).texto, p).toMatch(/Os produtos da loja ainda não carregaram aqui/);
     // Regra não precisa de produto nenhum.
-    expect((await pensar("quando eu pauso?", sem)).texto).toMatch(/^Só por estoque/);
+    expect((await pensar("quando eu pauso?", sem)).texto).toMatch(/^Você não pausa/);
   });
   it("quem deu prejuízo no dia: os nomes, com a ficha de cada um", async () => {
     const p = (nome: string, lucro: number, retorno: number) => ({ nome, lucro, retorno, qty: 2, pontos: lucro < 0 ? -1 : 1, ads: 0, margem: (lucro / retorno) * 100, margemAntes: 10, causa: "preco", porque: "Vendeu mais barato." });

@@ -147,32 +147,32 @@ describe("gastou e não vendeu pelo clique", () => {
   });
 });
 
-describe("pausar só por estoque acabando", () => {
+describe("estoque acabando: preço cheio, com o Ads ligado", () => {
   it("menos de 5 dias e nada a caminho", () => {
     const d = decidir(c({ estoque: { unidades: 12, dias: 4.8, chegando: null } }), agora);
-    expect(d).toMatchObject({ acao: "pausar", grupo: "mexer" });
+    expect(d).toMatchObject({ acao: "conferir", porEstoque: true });
     expect(d.porque).toContain("dá para 4 dias (12 un)");
     expect(decidir(c({ estoque: { unidades: 12, dias: 5, chegando: null } }), agora).acao).toBe("subir_roas");
   });
 
-  it("chegando a tempo não pausa, e avisa; chegando tarde pausa", () => {
+  it("chegando a tempo segue a regra da margem, e avisa; chegando tarde é estoque acabando", () => {
     const aTempo = decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-24", unidades: 80 } } }), agora);
     expect(aTempo.acao).toBe("subir_roas");
     expect(aTempo.avisos.join(" ")).toContain("80 un em 24/03");
-    expect(decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-25", unidades: 80 } } }), agora)).toMatchObject({ acao: "pausar" });
+    expect(decidir(c({ estoque: { unidades: 12, dias: 4, chegando: { dia: "2026-03-25", unidades: 80 } } }), agora)).toMatchObject({ porEstoque: true });
   });
 
-  it("em promoção: sai dela e fica no preço cheio, além de pausar", () => {
+  it("em promoção: sai dela e fica no preço cheio, sem pausar", () => {
     const curto = { unidades: 5, dias: 1.2, chegando: { dia: "2026-03-28", unidades: 50 } }, dizer = (x: Parameters<typeof c>[0]) => { const d = decidir(c({ estoque: curto, ...x }), agora); return { ...d, porque: d.porque.replace(/\u00a0/g, " ") }; };
     const d = dizer({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 1 } });
-    expect(d).toMatchObject({ acao: "pausar", grupo: "mexer", titulo: "Tire da promoção e pause esta campanha" });
+    expect(d).toMatchObject({ acao: "tirar_promocao", grupo: "mexer", titulo: "Tire da promoção e deixe o Ads ligado" });
     expect(d.porque).toBe("O estoque do Full dá para 1 dia (5 un) e a reposição só chega em 28/03. Hoje está a R$ 19,90 na promoção, e o preço cheio é R$ 29,90. No preço cheio, se vender, a margem é bem maior. Se não vender, o estoque dura até chegar mais.");
     expect(dizer({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 2 } }).porque).toContain("São 2 anúncios dele em promoção: tire todos.");
-    // Já no preço cheio: só pausa. Sem saber o preço, não afirma nada.
-    expect(dizer({ promocao: null })).toMatchObject({ titulo: "Pause esta campanha", porque: expect.stringMatching(/O preço já está cheio: deixe assim\.$/) });
-    expect(dizer({})).toMatchObject({ titulo: "Pause esta campanha", porque: expect.stringMatching(/ele acaba antes\.$/) });
+    // Já no preço cheio: fica como está, mesmo com margem ruim. Sem saber o preço, não afirma nada.
+    expect(dizer({ promocao: null })).toMatchObject({ acao: "deixar", titulo: "Não mexa: o preço já está cheio", porque: expect.stringMatching(/Deixe no preço cheio, com o Ads ligado\.$/) });
+    expect(dizer({})).toMatchObject({ acao: "conferir", titulo: "Veja se o produto está em promoção", porque: expect.stringMatching(/Não consegui ler o preço/) });
     // Queima do dono: a promoção fica.
-    expect(dizer({ promocao: { preco: 9, cheio: 20, anuncios: 1 }, queima: "queima de estoque" })).toMatchObject({ titulo: "Pause esta campanha", avisos: ["Este produto está em queima de estoque, por decisão do Cauã: deixe a promoção como está."] });
+    expect(dizer({ promocao: { preco: 9, cheio: 20, anuncios: 1 }, queima: "queima de estoque" })).toMatchObject({ acao: "deixar", titulo: "Não mexa", avisos: ["Este produto está em queima de estoque, por decisão do Cauã: deixe a promoção como está."] });
     // Com estoque, promoção não é assunto daqui.
     expect(decidir(c({ promocao: { preco: 19.9, cheio: 29.9, anuncios: 1 } }), agora).titulo).not.toContain("promoção");
   });
@@ -183,7 +183,7 @@ describe("pausar só por estoque acabando", () => {
     expect(aviso({ preco: 20, cheio: 30, anuncios: 1 })).toMatch(/tire só ele da promoção \(hoje a R\$ 20,00\), deixe no preço cheio \(R\$ 30,00\) e avise o Cauã\.$/);
   });
 
-  it("resultado ruim nunca pausa", () => {
+  it("nada na regra manda pausar", () => {
     for (const margemDireta of [-500, -60, -1]) expect(decidir(c({ margemDireta }), agora).acao).toBe("subir_roas");
   });
 
@@ -234,7 +234,7 @@ describe("a conta por dia e a lista", () => {
   it("primeiro o que mexer, e dentro disso quem gasta mais", () => {
     const a = analisarAds([
       c({ id: "ok", margemDireta: 8, gasto: 500 }), c({ id: "pouco", gasto: 10 }), c({ id: "muito", gasto: 60 }),
-      c({ id: "espera", mudouRoas: mudou("2026-03-18") }), c({ id: "pausa", gasto: 1, estoque: { unidades: 2, dias: 1, chegando: null } }), c({ id: "vazia", anuncios: 0 }),
+      c({ id: "espera", mudouRoas: mudou("2026-03-18") }), c({ id: "pausa", gasto: 1, estoque: { unidades: 2, dias: 1, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } }), c({ id: "vazia", anuncios: 0 }),
     ], agora);
     expect(a.decisoes.map((d) => d.id)).toEqual(["pausa", "muito", "pouco", "vazia", "espera", "ok"]);
     expect(a.porGrupo.mexer).toHaveLength(3);

@@ -22,12 +22,12 @@ const perguntar = (x: Partial<Extract<Entendimento, { assunto: "acabando" }>> = 
 };
 
 describe("o que está acabando", () => {
-  it("a lista: primeiro quem está em promoção, com o preço cheio e a campanha para pausar", () => {
+  it("a lista: primeiro quem está em promoção, com o preço cheio e o Ads ligado", () => {
     const { texto, fichas } = perguntar();
     expect(texto).toBe("2 produtos acabam antes de chegar mais. 1 está em promoção: tire e deixe no preço cheio.");
     expect(fichas.map((f) => [f.nome, f.titulo, f.grupo])).toEqual([["Tigela - Full", "Tire da promoção e deixe no preço cheio", "mexer"], ["Caneca - Agências", "Deixe no preço cheio", "deixar"]]);
     expect(fichas[0].porque).toBe("O estoque do Full dá para 1 dia (5 un) e a reposição só chega em 15/03. Hoje está a R$ 20,00 na promoção, e o preço cheio é R$ 30,00. No preço cheio, se vender, a margem é bem maior. Se não vender, o estoque dura até chegar mais.");
-    expect(fichas[0].avisos).toEqual(["No Ads, pause a campanha Tigela - Full."]);
+    expect(fichas[0].avisos).toEqual(["Deixe o Ads ligado, sem mexer na campanha Tigela - Full."]);
   });
   it("um só, e já no preço cheio", () => { expect(perguntar({}, [PRATO, CANECA]).texto).toBe("1 produto acaba antes de chegar mais. Ele não está em promoção."); });
   it("só os de tirar da promoção", () => {

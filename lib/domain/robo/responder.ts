@@ -74,11 +74,13 @@ function porQueNao(acao: Exclude<AcaoPedida, "mexer">, r: RegrasAds): string {
     baixar_roas: `O ROAS só baixa com margem acima de ${b}% e estoque, ou em produto novo que quase não aparece.`,
     subir_verba: `A verba só aumenta com margem acima de ${b}% e a campanha batendo no limite do dia.`,
     cortar_verba: `A verba só é cortada quando o ROAS foi mudado há menos de ${r.espera} dias, a margem está em ${m}% ou menos e o gasto está perto do limite.`,
-    pausar: `Só se pausa por estoque: menos de ${r.estoqueParaPausar} dias de venda e nada chegando antes. Por resultado ruim, nunca.`,
+    pausar: `Campanha não se pausa. Com o estoque acabando, o produto fica no preço cheio e o Ads continua ligado. Margem ruim se resolve subindo o ROAS.`,
     ativar: "",
   }[acao];
 }
 
+/** O estoque vem antes da margem: dizer "só sobe com 6% ou menos" para quem está com 2% seria o motivo errado. */
+const PELO_ESTOQUE = "O estoque acaba antes de dar para ver o resultado.";
 const minuscula = (t: string) => `${t[0].toLowerCase()}${t.slice(1)}`;
 const FAZER: Record<Exclude<AcaoPedida, "mexer">, string> = { subir_roas: "subir o ROAS", baixar_roas: "baixar o ROAS", subir_verba: "aumentar a verba", cortar_verba: "cortar a verba", pausar: "pausar", ativar: "ativar" };
 
@@ -104,7 +106,7 @@ export function veredito(pedida: AcaoPedida | null, c: CampanhaDoRobo, d: Decisa
   }
   if (d.grupo === "esperar") return `Ainda não. ${d.titulo}.`;
   const nao = { subir_roas: "Não suba o ROAS.", baixar_roas: "Não baixe o ROAS.", subir_verba: "Não aumente a verba.", cortar_verba: "Não corte a verba.", pausar: "Não pause." }[acao];
-  return `${nao} ${porQueNao(acao, r)}${d.grupo === "mexer" ? ` O certo agora é outra coisa: ${minuscula(d.titulo)}.` : ""}`;
+  return `${nao} ${d.porEstoque && acao !== "pausar" ? PELO_ESTOQUE : porQueNao(acao, r)}${d.grupo === "mexer" ? ` O certo agora é outra coisa: ${minuscula(d.titulo)}.` : ""}`;
 }
 
 /** "Quanto gastou?", "como está?": os números dos 5 dias, antes da decisão. */
@@ -120,7 +122,7 @@ const MOTIVO: Record<AcaoAds, string> = {
   baixar_roas: "Porque dá para ela aparecer mais. O ROAS mais baixo faz isso.",
   subir_verba: "Porque a margem está boa e é a verba do dia que está segurando a campanha.",
   cortar_verba: "Porque o ROAS mudou há pouco e ainda não é hora de mexer nele. A verba menor segura o gasto até lá.",
-  pausar: "Porque o estoque acaba antes de chegar mais. Vender barato agora só antecipa a falta.",
+  tirar_promocao: "Porque o estoque acaba antes de chegar mais. Vender barato agora só antecipa a falta.",
   esperar: "Porque os números ainda não servem para decidir.",
   deixar: "Porque nenhuma regra manda mexer nela agora.",
   conferir: "Porque falta conferir uma coisa antes.",
@@ -129,8 +131,9 @@ const MOTIVO: Record<AcaoAds, string> = {
 /** "Por quê?": o motivo do que a regra mandou, ou de não poder o que ela queria. */
 function porqueDaRegra(acao: AcaoPedida | null, d: DecisaoAds, r: RegrasAds): string {
   if (d.titulo.startsWith("Espere o estoque")) return "Porque o estoque acabou, e sem estoque ela nem aparece.";
+  if (d.porEstoque && d.acao !== "tirar_promocao" && acao !== "pausar") return `Porque ${minuscula(PELO_ESTOQUE)}`;
   if (!acao || acao === "mexer" || acao === "ativar" || acao === d.acao || d.grupo === "esperar" || d.acao === "falar") return MOTIVO[d.acao];
-  return `${porQueNao(acao, r)}${d.grupo === "mexer" ? ` Agora ela pede outra coisa: ${minuscula(d.titulo)}.` : ""}`;
+  return `${d.porEstoque && acao !== "pausar" ? PELO_ESTOQUE : porQueNao(acao, r)}${d.grupo === "mexer" ? ` Agora ela pede outra coisa: ${minuscula(d.titulo)}.` : ""}`;
 }
 
 type Mudanca = { c: CampanhaDoRobo; oQue: "ROAS" | "verba"; m: Mexida };

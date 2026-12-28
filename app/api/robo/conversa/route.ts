@@ -20,7 +20,7 @@ import { conversar } from "@/lib/robo/conversar";
  */
 export const maxDuration = 60;
 
-const ACOES: readonly AcaoAds[] = ["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar", "esperar", "deixar", "conferir", "falar"];
+const ACOES: readonly AcaoAds[] = ["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "tirar_promocao", "esperar", "deixar", "conferir", "falar"];
 const lista = (v: unknown, maximo: number): unknown[] => (Array.isArray(v) ? v.slice(0, maximo) : []);
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const nomes = (v: unknown, maximo: number) => lista(v, maximo).map((x) => limparTexto(x, 120)).filter(Boolean);

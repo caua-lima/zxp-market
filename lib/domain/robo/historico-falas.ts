@@ -176,5 +176,5 @@ export function resumoDasAjudas({ ajudas }: Pick<ResumoDoHistorico, "ajudas">): 
 }
 export const falaDasAjudas = (a: ResumoDasAjudas) => `Nas ${a.vezes} vezes em que a tarifa caiu por uma promoção assim, o lucro por dia de cada anúncio subiu em ${a.subiu}: de ${reais(a.antes)} para ${reais(a.durante)}, antes do Ads.${a.depois == null ? "" : ` Quando ela acabou, foi para ${reais(a.depois)}.`}`;
 export const falaDosCheios = (c: ResumoDosCheios) => `Em ${c.vezes === 1 ? "1 vez" : `${c.vezes} vezes`} que o preço voltou ao cheio por poucos dias, cada unidade deixou ${fmtBRL(c.porUnidade)} no lugar de ${fmtBRL(c.porUnidadeAntes)}.`;
-/** O preço cheio com o Ads ligado. É conversa de dono: a regra ainda manda pausar. */
+/** O preço cheio com o Ads ligado, que é o que a regra manda. */
 export const falaDoCliqueNoCheio = (c: ResumoDosCheios) => (c.clique && c.clique.vezes >= CASOS ? `Em ${c.clique.vezes} delas o Ads ficou ligado, e a venda do clique deu ${pctBR(c.clique.cheio)} de margem, contra ${pctBR(c.clique.antes)} antes.` : "");

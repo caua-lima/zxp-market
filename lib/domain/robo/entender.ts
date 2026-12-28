@@ -16,7 +16,7 @@ import type { RegraEscrita } from "./regras-escritas";
 import { conhecida, corrigir, DO_ASSUNTO, doNome, RE_DESCE, RE_ROAS, RE_SOBE, RE_VERBA } from "./vocabulario";
 
 /** O que a pessoa está querendo fazer na campanha. "mexer" = não disse o quê. */
-export type AcaoPedida = Extract<AcaoAds, "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba" | "pausar"> | "ativar" | "mexer";
+export type AcaoPedida = Extract<AcaoAds, "subir_roas" | "baixar_roas" | "subir_verba" | "cortar_verba"> | "pausar" | "ativar" | "mexer";
 export type RecorteDaLista = "tudo" | "mexer" | "esperar" | "deixar" | "conferir" | "prejuizo" | "lucro" | "boas" | "total" | "situacao" | "mudancas" | "ranking";
 /** "Qual campanha mais gasta?": o número que ordena. */
 export type Medida = "gasto" | "venda" | "lucro" | "margem" | "roas" | "verba" | "cliques";

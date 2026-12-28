@@ -4,7 +4,7 @@
  * Vender barato o que acaba antes de chegar mais só antecipa a falta. No preço cheio, se
  * vender, a margem é alta; se não vender, o estoque dura até a reposição.
  *
- * "Acabando" é a mesma régua que manda pausar o Ads (acabandoSemReposicao), para o robô não
+ * O Ads fica ligado. "Acabando" é a mesma régua da campanha (acabandoSemReposicao), para o robô não
  * dizer uma coisa na campanha e outra na promoção. Puro.
  */
 import { ROTULO_CANAL } from "../grupo-produto";
@@ -14,7 +14,7 @@ import type { EstoqueNoCanal } from "./montar-ads";
 import { acabandoSemReposicao, diaCurto, duracao, falaDaPromocao, falaDoCheio, REGRAS_ADS, type RegrasAds } from "./regras-ads";
 import type { LeituraPronta, Resposta } from "./responder";
 
-export const regraDoCheio = (r: RegrasAds = REGRAS_ADS) => `Estoque para menos de ${r.estoqueParaPausar} dias e nada chegando antes: sai da promoção e fica no preço cheio. Se você sabe de uma compra que chega a tempo, não mexa.`;
+export const regraDoCheio = (r: RegrasAds = REGRAS_ADS) => `Estoque para menos de ${r.estoqueAcabando} dias e nada chegando antes: sai da promoção e fica no preço cheio. Se você sabe de uma compra que chega a tempo, não mexa.`;
 const nomeDe = (e: EstoqueNoCanal) => `${e.produto} - ${ROTULO_CANAL[e.canal]}`;
 
 export const acabando = (e: EstoqueNoCanal, hoje: string, r: RegrasAds = REGRAS_ADS) => (e.estoque ? acabandoSemReposicao(e.estoque, e.canal, hoje, r) : null);
@@ -22,15 +22,15 @@ export const acabando = (e: EstoqueNoCanal, hoje: string, r: RegrasAds = REGRAS_
 const paraTirar = (e: EstoqueNoCanal) => Boolean(e.promocao) && !e.queima;
 
 function fichaDe(e: EstoqueNoCanal, porque: string, l: LeituraPronta): FichaDoRobo {
-  const campanhas = l.campanhas.filter((c) => c.canal === e.canal && c.status === "ativa" && c.produtos.includes(e.produto) && l.analise.decisoes.find((d) => d.id === c.id)?.acao === "pausar");
+  const campanhas = l.campanhas.filter((c) => c.canal === e.canal && c.status === "ativa" && c.produtos.includes(e.produto) && l.analise.decisoes.find((d) => d.id === c.id)?.porEstoque);
   const avisos = [
-    campanhas.length ? `No Ads, pause ${campanhas.length === 1 ? `a campanha ${campanhas[0].nome}` : `as campanhas ${campanhas.map((c) => c.nome).join(" e ")}`}.` : "",
+    campanhas.length ? `Deixe o Ads ligado, sem mexer ${campanhas.length === 1 ? `na campanha ${campanhas[0].nome}` : `nas campanhas ${campanhas.map((c) => c.nome).join(" e ")}`}.` : "",
     e.canal === "full" && !e.estoque!.chegando && e.estoque!.emCasa ? `Tem ${e.estoque!.emCasa} un em casa para mandar ao Full. Avise o Cauã.` : "",
   ].filter(Boolean);
   const base = { id: `${e.produto}|${e.canal}`, nome: nomeDe(e), avisos, regra: regraDoCheio(l.regras) };
   if (e.queima) return { ...base, grupo: "deixar", titulo: "Deixe a promoção como está", porque, regra: `Este produto está em ${e.queima}, por decisão do Cauã.` };
   if (e.promocao) return { ...base, grupo: "mexer", titulo: "Tire da promoção e deixe no preço cheio", porque: `${porque} ${falaDaPromocao(e.promocao)} ${falaDoCheio(e.estoque!)}` };
-  if (e.promocao === null) return { ...base, grupo: campanhas.length ? "mexer" : "deixar", titulo: "Deixe no preço cheio", porque: `${porque} Ele não está em promoção: não ponha em nenhuma até chegar mais.` };
+  if (e.promocao === null) return { ...base, grupo: "deixar", titulo: "Deixe no preço cheio", porque: `${porque} Ele não está em promoção: não ponha em nenhuma até chegar mais.` };
   return { ...base, grupo: "conferir", titulo: "Veja se ele está em promoção", porque: `${porque} Não consegui ler o preço dele agora. Se estiver em promoção, tire e deixe no preço cheio.` };
 }
 

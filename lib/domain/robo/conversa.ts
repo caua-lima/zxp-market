@@ -179,7 +179,7 @@ const ORDENS: readonly [Exclude<AcaoPedida, "mexer">, RegExp][] = [
   ["ativar", /\b(ative|reative|religue|(?:pode|deve|tem que|precisa|vale) (?:ativar|reativar|religar))\b/],
 ];
 /** As ações que são mexer na campanha: "não mexa" numa delas contraria a regra. */
-const MEXER: ReadonlySet<AcaoAds> = new Set(["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar"]);
+const MEXER: ReadonlySet<AcaoAds> = new Set(["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "tirar_promocao"]);
 /** Promoção: a IA não tem o preço nem a margem de nenhuma, então não manda entrar. Sair, só onde a regra do estoque mandou. */
 const SAIR = /\b(tire|saia|retire|remova|(?:pode|deve|tem que|precisa|vale) (?:tirar|sair|retirar|remover))\b[^,;:]{0,60}\bpromoc/, ENTRAR = /\b(entre (?:em|n[ao]s?|ness[ae]|num|numa)|participe|aceite|ponha|coloque|(?:pode|deve|vale) (?:entrar|participar|aceitar|colocar|por))\b[^,;:]{0,40}\bpromoc/;
 const mandaSair = (c: FatoDeCampanha) => /\btire (so ele )?da promocao\b/.test(normalizar(c.decisao));
@@ -212,7 +212,7 @@ export function conferir(resposta: string, declaradas: readonly string[], p: Ped
 
     for (const o of ordensDe(frase)) {
       const manda = citadas.some((c) => c.acao === o.acao);
-      if (!o.nega && !manda && !(CONDICAO.test(normalizar(frase)) && !naFrase.length)) return `mandou fazer uma mudança que a regra não mandou${citadas.length ? ` em ${citadas[0].nome}` : ""}.`;
+      if (!o.nega && !manda && !(o.acao !== "pausar" && CONDICAO.test(normalizar(frase)) && !naFrase.length)) return `mandou fazer uma mudança que a regra não mandou${citadas.length ? ` em ${citadas[0].nome}` : ""}.`;
       if (o.nega && manda) return `disse para não fazer o que a regra manda em ${citadas.find((c) => c.acao === o.acao)!.nome}.`;
     }
     const t = normalizar(frase), sair = SAIR.exec(t), entrar = ENTRAR.exec(t), nega = (m: RegExpExecArray) => NEGA.test(t.slice(0, m.index)), condicao = CONDICAO.test(t) || /\bestoque\b.*\bacab/.test(t);

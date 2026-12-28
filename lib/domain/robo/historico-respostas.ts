@@ -19,7 +19,7 @@ import type { LeituraPronta, Resposta } from "./responder";
 
 export const SEM_HISTORICO = "Não consegui ler o histórico das campanhas agora. Tente de novo em um minuto.";
 /** Tirar da promoção com o estoque no fim: a regra dita em 28/12/2026. */
-export const REGRA_DO_PRECO_CHEIO = "A regra: quando o estoque acaba antes de a reposição chegar, tire o anúncio da promoção, deixe no preço cheio e pause a campanha.";
+export const REGRA_DO_PRECO_CHEIO = "A regra: quando o estoque acaba antes de a reposição chegar, tire o anúncio da promoção, deixe no preço cheio e com o Ads ligado.";
 
 const vezes = (q: number) => (q === 1 ? "1 vez" : `${q} vezes`), itens = (l: readonly string[]) => l.map((x) => `• ${x}`).join("\n");
 const minuscula = (t: string) => `${t[0].toLowerCase()}${t.slice(1)}`, maiuscula = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}`;
@@ -142,7 +142,7 @@ function cheio({ h }: Dados): string {
   const c = resumoDosCheios(h);
   if (!c) return `Ainda não tem caso no histórico.\n\n${REGRA_DO_PRECO_CHEIO}`;
   const clique = falaDoCliqueNoCheio(c);
-  return `${c.porUnidade > c.porUnidadeAntes ? "Sim, quando o estoque está acabando. Se vender, a margem é alta. Se não vender, o estoque dura até chegar mais." : "Nem sempre."}\n\n${falaDosCheios(c)}${clique ? ` ${clique}` : ""}\n\n${REGRA_DO_PRECO_CHEIO}${clique ? " Para deixar o Ads ligado no preço cheio, fale com o Cauã." : ""}`;
+  return `${c.porUnidade > c.porUnidadeAntes ? "Sim, quando o estoque está acabando. Se vender, a margem é alta. Se não vender, o estoque dura até chegar mais." : "Nem sempre."}\n\n${falaDosCheios(c)}${clique ? ` ${clique}` : ""}\n\n${REGRA_DO_PRECO_CHEIO}`;
 }
 
 function ajuda({ h }: Dados): string {

@@ -50,7 +50,7 @@ describe("estoque do canal da campanha", () => {
     }));
     expect(cs[0].estoque).toEqual({ unidades: 60, dias: 30, chegando: null, emCasa: 9 });
     expect(cs[1].estoque).toEqual({ unidades: 9, dias: 3, chegando: null });
-    expect(decidir(cs[1], momentoDe(HOJE, 12)).acao).toBe("pausar");
+    expect(decidir(cs[1], momentoDe(HOJE, 12)).porEstoque).toBe(true);
   });
 
   it("anúncio que o ML não respondeu não vira estoque zerado", () => {
@@ -68,16 +68,16 @@ describe("estoque do canal da campanha", () => {
     expect(diaAVenda("2026-03-10", HOJE)).toBe("2026-03-21");
   });
 
-  it("campanha com dois produtos só pausa quando os dois estão acabando", () => {
+  it("campanha com dois produtos só está acabando quando os dois estão", () => {
     const dupla = (prato: number) => montarCampanhas(dados({
       itens: [item({ itemId: "MLB2", campaignId: "11" }), item({ itemId: "MLB3", campaignId: "11" })], campanhas: [{ id: "11", name: "Louças - Agências", status: "active", roasTarget: 15 }],
       anuncios: { MLB1: an(60, "fulfillment"), MLB2: an(9, "xd_drop_off"), MLB3: an(prato, "xd_drop_off") },
     }))[0];
     expect(dupla(30).estoque).toMatchObject({ unidades: 30, dias: 60, curto: { nome: "Caneca", unidades: 9, dias: 3 } });
     const d = decidir(dupla(30), momentoDe(HOJE, 12));
-    expect(d.acao).not.toBe("pausar");
+    expect(d.porEstoque).toBeUndefined();
     expect(d.avisos.join(" ")).toContain("Caneca só tem estoque para 3 dias");
-    expect(decidir(dupla(2), momentoDe(HOJE, 12)).acao).toBe("pausar");
+    expect(decidir(dupla(2), momentoDe(HOJE, 12)).porEstoque).toBe(true);
   });
 });
 
@@ -135,7 +135,7 @@ describe("em promoção ou no preço cheio", () => {
       anuncios: { MLB1: an(60, "fulfillment"), MLB2: em(an(9, "xd_drop_off"), 20, 30), MLB3: em(an(2, "xd_drop_off"), 40) },
     }))[0];
     expect(c.promocao).toEqual({ preco: 20, cheio: 30, anuncios: 1, varios: true });
-    expect(decidir(c, momentoDe(HOJE, 12))).toMatchObject({ titulo: "Tire da promoção e pause esta campanha", porque: expect.stringContaining("Tem 1 anúncio dela em promoção.") });
+    expect(decidir(c, momentoDe(HOJE, 12))).toMatchObject({ titulo: "Tire da promoção e deixe o Ads ligado", porque: expect.stringContaining("Tem 1 anúncio dela em promoção.") });
     // Com o outro folgado, só o curto sai da promoção.
     const solta = montarCampanhas(dados({
       itens: [item({ itemId: "MLB2", campaignId: "11" }), item({ itemId: "MLB3", campaignId: "11" })], campanhas: [{ id: "11", name: "Louças - Agências", status: "active", roasTarget: 15 }],

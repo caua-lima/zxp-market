@@ -6,7 +6,7 @@
  * No máximo três linhas, da que mais importa para a que menos importa. Puro.
  */
 import { faixaDe, type ResumoDoHistorico } from "./historico";
-import { contaDoRoas, demoraParaAparecer, falaDaFaixa, falaDoMotivo, falaDosCheios, resumoDosCheios, tomDaFaixa } from "./historico-falas";
+import { contaDoRoas, demoraParaAparecer, falaDaFaixa, falaDoCliqueNoCheio, falaDoMotivo, falaDosCheios, resumoDosCheios, tomDaFaixa } from "./historico-falas";
 import { placarDe, POUCA_VENDA, subidas } from "./historico-respostas";
 import { diaCurto, pctBR, REGRAS_ADS, roasBR, unidades, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type RegrasAds } from "./regras-ads";
 
@@ -26,6 +26,8 @@ export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: Campanh
   const costuma = f && f.medidas >= CASOS ? falaDaFaixa(f) : null;
 
   const linhas = (): (string | null | undefined | false)[] => {
+    // O estoque decidiu: o que ROAS e preço costumam dar não vem ao caso.
+    if (d.porEstoque && d.acao !== "tirar_promocao") return [];
     switch (d.acao) {
       case "subir_roas": {
         const nova = conta(d.para), t = h.campanhas[c.id]?.diagnostico?.tarifa, outra = t && t.para > t.de ? "Veja se tem outra promoção em que o ML paga parte. Se não tiver, é preço ou custo." : "É preço ou custo.";
@@ -49,15 +51,15 @@ export function historicoDaFicha(h: ResumoDoHistorico, d: DecisaoAds, c: Campanh
         const p = placarDe(subidas(h, "verba", d.acao === "subir_verba" ? "cima" : "baixo"));
         return [p.medidas >= CASOS && `${d.acao === "subir_verba" ? "Aumentar" : "Cortar"} a verba deu certo em ${p.certo} de ${p.medidas} vezes.`, porque];
       }
-      case "pausar": {
+      case "tirar_promocao": {
         const cheios = c.queima || !c.promocao ? null : resumoDosCheios(h);
-        return [cheios && cheios.vezes >= CASOS && cheios.porUnidade > cheios.porUnidadeAntes && falaDosCheios(cheios)];
+        return [cheios && cheios.vezes >= CASOS && cheios.porUnidade > cheios.porUnidadeAntes && `${falaDosCheios(cheios)} ${falaDoCliqueNoCheio(cheios)}`.trim()];
       }
       case "falar": return [porque];
       default: return [];
     }
   };
-  const ditas = linhas().filter((x): x is string => Boolean(x)).slice(0, LINHAS), doDono = d.acao === "pausar" ? -1 : ditas.findLastIndex((x) => /preço|custo/i.test(x));
+  const ditas = linhas().filter((x): x is string => Boolean(x)).slice(0, LINHAS), doDono = d.acao === "tirar_promocao" ? -1 : ditas.findLastIndex((x) => /preço|custo/i.test(x));
   // Preço e custo não são de quem toca o Ads: uma vez só, na última linha que fala deles. Voltar ao preço cheio, a regra já manda.
   return ditas.map((x, i) => (i === doDono ? `${x} Avise o Cauã.` : x));
 }

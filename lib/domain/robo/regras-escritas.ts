@@ -74,12 +74,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "pausar", assunto: "ads", pergunta: "Quando eu pauso uma campanha?",
       termos: ["quando pausar", "quando pauso", "pausar", "desligar", "parar campanha", "tirar do ar", "desativar", "acabou o estoque", "sem estoque"],
-      resposta: `Só por estoque: quando o estoque do canal dela (Full ou agências) dá para menos de ${r.estoqueParaPausar} dias de venda e não tem nada chegando antes de acabar.\n\nSe ele está em promoção, tire da promoção também e deixe no preço cheio.\n\nSe o estoque já acabou, não precisa pausar: o Mercado Livre para o anúncio sozinho, e a campanha volta junto com o estoque.\n\nPor resultado ruim não se pausa nunca. Margem ruim se resolve subindo o ROAS.`,
+      resposta: `Você não pausa.\n\n• Margem ruim: sobe o ROAS.\n• Estoque acabando: tira da promoção, deixa no preço cheio e o Ads continua ligado.\n• Estoque já acabou: o Mercado Livre para o anúncio sozinho, e a campanha volta junto com o estoque.\n\nSe achar que é caso de pausar, fale com o Cauã.`,
     },
     {
       id: "estoque-acabando", assunto: "promocao", pergunta: "O estoque está acabando. O que eu faço?",
       termos: ["estoque acabando", "acabando o estoque", "estoque baixo", "pouco estoque", "poucas unidades", "vai acabar", "preco cheio", "deixar no preco cheio", "tirar da promocao", "tiro da promocao", "sair da promocao", "voltar para a promocao"],
-      resposta: `Acabando é ter menos de ${r.estoqueParaPausar} dias de venda no canal (Full ou agências) e nada chegando antes de acabar.\n\n• Tire da promoção e deixe no preço cheio.\n• Pause a campanha dele no Ads.\n\nSe vender no preço cheio, a margem é bem alta. Se não vender, o estoque dura até chegar mais.\n\nQuando o estoque novo já estiver à venda, ele pode voltar para uma promoção que deixe ${metas.liquida}% ou mais.`,
+      resposta: `Acabando é ter menos de ${r.estoqueAcabando} dias de venda no canal (Full ou agências) e nada chegando antes de acabar.\n\n• Tire da promoção e deixe no preço cheio.\n• Deixe o Ads ligado, sem mexer no ROAS nem na verba.\n\nSe vender no preço cheio, a margem é bem alta. Se não vender, o estoque dura até chegar mais.\n\nQuando o estoque novo já estiver à venda, ele pode voltar para uma promoção que deixe ${metas.liquida}% ou mais.`,
     },
     {
       id: "vendas-de-ontem", assunto: "ads", pergunta: "As vendas de ontem ainda não entraram. Posso mexer?",

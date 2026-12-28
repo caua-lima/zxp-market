@@ -64,7 +64,7 @@ describe("o histórico na ficha da campanha", () => {
     expect(ficha(camp({ estoque: { unidades: 0, dias: 0, chegando: null } }))).toEqual({ acao: "deixar", linhas: [] });
     const c = camp({ estoque: { unidades: 5, dias: 1, chegando: null }, promocao: { preco: 20, cheio: 30, anuncios: 1 } });
     const { acao, linhas } = ficha(c, h({ cheios }));
-    expect([acao, linhas.map((x) => x.replace(/\u00a0/g, " "))]).toEqual(["pausar", ["Em 4 vezes que o preço voltou ao cheio por poucos dias, cada unidade deixou R$ 9,00 no lugar de R$ 3,00."]]);
+    expect([acao, linhas.map((x) => x.replace(/\u00a0/g, " "))]).toEqual(["tirar_promocao", ["Em 4 vezes que o preço voltou ao cheio por poucos dias, cada unidade deixou R$ 9,00 no lugar de R$ 3,00."]]);
     expect(ficha({ ...c, promocao: null }, h({ cheios })).linhas).toEqual([]);
     expect(ficha(c).linhas).toEqual([]);
   });

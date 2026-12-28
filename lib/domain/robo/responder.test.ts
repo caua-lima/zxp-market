@@ -28,9 +28,17 @@ describe("sim ou não, e sempre a decisão da regra", () => {
     expect(pedir({})).toBe("Ainda não. Espere o estoque chegar em 28/03.");
     expect(pedir({ porque: true })).toBe("Porque o estoque acabou, e sem estoque ela nem aparece.");
   });
+  it("estoque acabando no preço cheio: o motivo é o estoque, e não a margem", () => {
+    const l = pronta([c("curta", { margemDireta: 2, promocao: null, estoque: { unidades: 5, dias: 1, chegando: null } })]);
+    const pedir = (acao: Extract<Entendimento, { assunto: "campanha" }>["acao"], porque?: true) => responderCampanha({ assunto: "campanha", alvos: ["curta"], acao, jaFez: false, certeza: true, ...(porque ? { porque } : {}) }, l).texto;
+    expect(pedir("subir_roas")).toBe("Não suba o ROAS. O estoque acaba antes de dar para ver o resultado.");
+    expect(pedir("subir_roas", true)).toBe("Porque o estoque acaba antes de dar para ver o resultado.");
+    expect(pedir("pausar")).toMatch(/^Não pause\. .*o Ads continua ligado\./);
+    expect(pedir(null)).toBe("Não mexa: o preço já está cheio.");
+  });
   it("pediu outra coisa: diz por que não e o que fazer", () => {
     const r = camp("ruim", "pausar");
-    expect(r.texto).toMatch(/^Não pause\. Só se pausa por estoque/);
+    expect(r.texto).toMatch(/^Não pause\. Campanha não se pausa\./);
     expect(r.texto).toContain("O certo agora é outra coisa: suba o ROAS objetivo de 15,0 para 15,5.");
     expect(camp("ok", "subir_verba").texto).toBe("Não aumente a verba. A verba só aumenta com margem acima de 10% e a campanha batendo no limite do dia.");
     expect(camp("ok", "subir_roas").texto).toMatch(/^Não suba o ROAS\./);
@@ -93,7 +101,7 @@ describe("sim ou não, e sempre a decisão da regra", () => {
   });
   it("por quê: o motivo do que a regra manda, ou de não poder o que ela queria", () => {
     expect(camp("ruim", null, { porque: true }).texto).toBe("Porque a venda do clique deixa pouco ou dá prejuízo. Com o ROAS mais alto, a campanha gasta menos.");
-    expect(camp("ruim", "pausar", { porque: true }).texto).toMatch(/^Só se pausa por estoque.*Agora ela pede outra coisa: suba o ROAS objetivo de 15,0 para 15,5\.$/);
+    expect(camp("ruim", "pausar", { porque: true }).texto).toMatch(/^Campanha não se pausa\..*Agora ela pede outra coisa: suba o ROAS objetivo de 15,0 para 15,5\.$/);
     expect(camp("nova", "subir_roas", { porque: true }).texto).toBe("Porque os números ainda não servem para decidir.");
     expect(camp("ok", null, { porque: true }).texto).toBe("Porque nenhuma regra manda mexer nela agora.");
   });
@@ -142,7 +150,7 @@ describe("a lista dos 5 dias", () => {
     expect(por("subir_roas").texto).toBe("2 campanhas para subir o ROAS agora.");
     expect(por("subir_roas").decisoes?.every((d) => d.acao === "subir_roas")).toBe(true);
     expect(por("subir_roas", { todas: true }).texto).toMatch(/^Não faça igual em todas: cada campanha é decidida pela margem dela\. 2 campanhas/);
-    expect(por("pausar").texto).toBe("Nenhuma campanha para pausar agora. Só se pausa por estoque: menos de 5 dias de venda e nada chegando antes. Por resultado ruim, nunca.");
+    expect(por("pausar").texto).toBe("Nenhuma campanha para pausar agora. Campanha não se pausa. Com o estoque acabando, o produto fica no preço cheio e o Ads continua ligado. Margem ruim se resolve subindo o ROAS.");
     expect(por("ativar")).toMatchObject({ texto: "Ativar campanha pausada é só depois de falar com o Cauã.", decisoes: [{ id: "parada" }] });
   });
   it("quem deu lucro, e quem está na frente em cada número", () => {

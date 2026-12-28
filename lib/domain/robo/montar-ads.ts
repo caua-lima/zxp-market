@@ -3,7 +3,7 @@
  * Full) na ficha de cada campanha que o robô decide. Puro: quem lê é lib/robo/ads.ts.
  *
  * O que não deu para ler vira "não sei" (null), nunca zero: estoque que não veio não é
- * estoque zerado, e um zero aqui mandaria pausar campanha boa.
+ * estoque zerado, e um zero aqui mandaria parar de olhar campanha boa.
  */
 import { agregarPorCampanha, type ItemParaCampanha, type MetricasReais } from "../ads-campaigns";
 import { recorteDoProduto } from "../margem-sem-produtos";
@@ -151,7 +151,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
     const mlbs = [...new Set([...gastaram.map((i) => i.itemId), ...d.parados.filter((p) => String(p.campaignId) === id).map((p) => p.itemId)].map(mlbDe))];
 
     const estoques = mlbs.map(estoqueDe);
-    // Mais de um produto: pausar só faz sentido se TODOS estão acabando, e soltar só se nenhum está curto.
+    // Mais de um produto: a campanha só está acabando se TODOS estão, e soltar só se nenhum está curto.
     const lidos = estoques.filter((e) => e != null);
     const folga = (e: EstoqueDaCampanha) => (e.unidades <= 0 ? -1 : e.dias ?? Infinity);
     const completo = lidos.length > 0 && lidos.length === mlbs.length;
