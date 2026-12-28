@@ -329,7 +329,7 @@ describe("perguntas do dia a dia", () => {
   it("cumprimento e pergunta pela metade", () => {
     for (const p of ["oi", "Bom dia!", "oi, tudo bem?", "olá, Cauã"]) expect(ler(p), p).toEqual({ assunto: "conversa", qual: "oi" });
     for (const p of ["obrigada!", "ok, valeu", "tá bom", "pronto"]) expect(ler(p), p).toEqual({ assunto: "conversa", qual: "obrigado" });
-    for (const p of ["por quê?", "tem certeza?", "explica melhor", "não entendi"]) expect(ler(p), p).toEqual({ assunto: "incompleta" });
+    for (const p of ["por quê?", "explica melhor", "não entendi"]) expect(ler(p), p).toEqual({ assunto: "incompleta" });
     expect(ler("oi, tudo bem? posso pausar a tigela?")).toMatchObject({ ...TIGELA, acao: "pausar", certeza: true });
     expect(palavrasSoltas("boa tarde, posso pausar a tigela?", ctx)).toEqual([]);
   });

@@ -56,7 +56,7 @@ const ACONTECEU = /\bo que (aconteceu|houve) (com|na|no)\b/;
  * a promoção em que o Mercado Livre paga parte (a tarifa cai), e onde o problema é o preço ou o custo.
  */
 const PROMOCAO = /\b(promoc\w*|ofertas?|descontos?)\b/, O_ML_PAGA = /\b(ajud(a|ando|ou)|pag(a|am|ando|ou|o)|banc(a|am|ando|ou)|contribui\w*|bonific\w*|tarifas?|taxas?)\b/, RENDE = /\b(vale a pena|rend\w*|compens\w*|vend\w* mais)\b/;
-const DA_AJUDA = /^(ml|partes?|metade|tarifas?|taxas?|pag\w*|banc\w*|contribui\w*|bonific\w*)$/;
+const DA_AJUDA = /^(ml|propri[oa]|partes?|metade|tarifas?|taxas?|pag\w*|banc\w*|contribui\w*|bonific\w*)$/;
 const PRECO_OU_CUSTO = /\b(precos?|custos?)\b/, SO_COM_ROAS = /\b(nao (resolv\w*|adianta\w*|cheg\w*|basta\w*|ajud\w*|da conta)|nao (e |eh |o |so )*roas)\b/, ONDE = /\b(onde|quais|qual|quem|em que)\b/, PROBLEMA = /\b(problemas?|culpa)\b/;
 const DO_PRECO = /^(custos?|problemas?|culpa|bast\w*|onde|conta|culpad[oa]s?)$/, SEM_MARGEM = /\bnao tem margem (para|pra)\b/, OU_ROAS = /\b(ou|nao) (e |eh |o |so |no )*roas\b|\broas ou\b/;
 const SAIR_DA_PROMOCAO = /\b(tir\w*|sa(ir|io|i)|fora)\b.*\bpromoc\w*\b/, ACABANDO = /\b(estoque|acab\w*|no fim|zerando)\b/;
@@ -64,6 +64,10 @@ const SAIR_DA_PROMOCAO = /\b(tir\w*|sa(ir|io|i)|fora)\b.*\bpromoc\w*\b/, ACABAND
 /** O alvo que ela quer: "para 10%", "dar 10%", "chegar em 10%". "Margem de 4%, qual ROAS eu ponho?" conta como está, não aonde quer chegar. */
 const ALVO = /(?:^|\s)(?:para|pra|pro|dar|d[áa]|ter|deixar?|bater?|atingir|alcançar|chegar?(?: (?:em|a|nos?|aos?))?)\s+(?:os |uns |a |nos? |em )?(\d{1,2}(?:[.,]\d{1,2})?)\s*%/i;
 const COM_ROAS = /\b(com )?(?:o )?roas (?:em |de |a |objetivo )*(\d{1,3}(?:[.,]\d{1,2})?)(?!\s*(?:para|pra|%))/i;
+/** "Esse mês tá melhor que o passado?" */
+const MES_CONTRA_MES = /\bmes\b.*\b(melhor|pior)\b.*\b(passado|anterior)\b|\b(melhor|pior) (do )?que (o |no )?mes (passado|anterior)\b/;
+/** "A promoção do ML ou o desconto próprio?" */
+const DO_ML_OU_PROPRIA = /\b(ml|mercado livre)\b.*\bou\b.*\bpropri[oa]\b|\bpropri[oa]\b.*\bou\b.*\b(ml|mercado livre)\b/;
 const EVOLUCAO = /\b(melhor(ou|ando|amos|aram)|pior(ou|ando|amos|aram)|evolu\w*)\b/;
 const numero = (s: string | undefined) => (s ? Number(s.replace(",", ".")) : undefined);
 
@@ -90,6 +94,7 @@ export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
   const { t, alvos } = p, efeito = EFEITO.test(t), daLoja = !alvos.length, soSobra = (re: RegExp) => p.soltas.every((x) => palavraDoHistorico(x) || re.test(x));
   if (!(daLoja && p.doProduto)) {
     // "Quais promoções valem a pena?" quer as de agora. Aqui é se esse tipo costuma render.
+    if (PROMOCAO.test(t) && DO_ML_OU_PROPRIA.test(t) && soSobra(DA_AJUDA)) return { assunto: "historico", sobre: "ajuda", alvos };
     if (PROMOCAO.test(t) && O_ML_PAGA.test(t) && (efeito || RENDE.test(t)) && !/\b(qual|quais)\b/.test(t) && soSobra(DA_AJUDA)) return { assunto: "historico", sobre: "ajuda", alvos };
     const falaDoPreco = PRECO_OU_CUSTO.test(t), daConta = daLoja ? ONDE.test(t) && (SEM_MARGEM.test(t) || (SO_COM_ROAS.test(t) ? RE_ROAS.test(t) || falaDoPreco : falaDoPreco && PROBLEMA.test(t))) : falaDoPreco && !p.acao && (PROBLEMA.test(t) || OU_ROAS.test(t));
     if (daConta && !PROMOCAO.test(t) && soSobra(DO_PRECO)) return { assunto: "historico", sobre: "preco", alvos };
@@ -132,6 +137,7 @@ export function doHistorico(p: PistasDoHistorico): PerguntaDeHistorico | null {
   }
   if (alvos.length && !p.diaDito && (p.noAds || p.falaDeAds) && !p.acao && (ACONTECEU.test(t) || (/^(mas |e )?por ?que\b|\bmotivo\b/.test(t) && CAIU.test(t)))) return e("porque");
 
+  if (daLoja && !p.acao && (p.noAds || p.falaDeAds) && MES_CONTRA_MES.test(t)) return e("mes", { mes: "" });
   // Quem melhorou e quem piorou, campanha por campanha; sem falar em campanha, é a loja mês a mês.
   if (daLoja && !p.acao && !p.diaDito && (p.noAds || p.falaDeAds) && EVOLUCAO.test(t) && !NAO_DEU.test(t.replace(/\bpior(ou|aram)\b/g, ""))) {
     if (/\b(campanhas?|quem|quais|qual)\b/.test(t)) return e("quem", { tom: /\bpior/.test(t) ? "nao" : "certo" });
