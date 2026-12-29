@@ -1,0 +1,39 @@
+.tela{min-height:100vh;background:var(--bg);color:var(--text)}
+.marca{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 18px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.marca span{color:var(--link);font-weight:700}
+.miolo{width:100%;max-width:760px;margin:0 auto;padding:24px 16px 64px;display:grid;gap:18px}
+.miolo h1{font-size:1.6rem;line-height:1.25;margin:0;text-wrap:balance;outline:none}
+.leve{color:var(--muted);text-align:center;padding:60px 0}
+.cartao{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:clamp(18px,4vw,32px);display:grid;gap:18px;min-width:0}
+.cartao p,.cartao ul{margin:0;line-height:1.65}
+.cartao ul{padding-left:20px;display:grid;gap:8px;list-style:disc}
+.grande{min-height:52px;font-size:1rem}
+.andamento{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:.875rem;font-weight:700}
+.barra{height:8px;border-radius:8px;background:var(--surface2);overflow:hidden}
+.barra i{display:block;height:100%;background:var(--grad-progresso);border-radius:8px}
+.miolo .pergunta{font-size:1.2rem;line-height:1.5;font-weight:700;white-space:pre-line;text-wrap:pretty}
+.opcoes{display:grid;gap:10px}
+.opcoes label{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--border-field);border-radius:12px;background:var(--surface2);cursor:pointer;line-height:1.5}
+.opcoes label:hover{border-color:var(--link)}
+.opcoes label:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.opcoes input{margin:4px 0 0;width:18px;height:18px;flex:none;accent-color:var(--brand)}
+.opcoes .marcada{border-color:var(--brand);background:var(--surface-hover)}
+.botoes{display:flex;justify-content:space-between;gap:12px}
+.botoes button{min-height:48px;min-width:120px}
+.numeros{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:8px}
+.numeros button{height:48px;border-radius:10px;border:1px solid var(--brand);background:var(--surface-hover);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.numeros .vazia{border:1px dashed var(--yellow);background:transparent;color:var(--yellow)}
+.nota{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:clamp(18px,4vw,32px);display:grid;gap:18px}
+.nota p{margin:10px 0 0;line-height:1.65}
+.resultado{display:grid;gap:12px;min-width:0}
+.resultado h2{font-size:1.1rem;margin:12px 0 0}
+.resultado p{margin:0;line-height:1.65;white-space:pre-line}
+.resultado small{color:var(--muted);font-size:.8125rem}
+.errada,.certa{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;min-width:0}
+.errada{display:grid;gap:10px}
+.errada h3{font-size:1rem;line-height:1.5;margin:0;white-space:pre-line}
+.foi b{color:var(--red-text)}
+.era b{color:var(--green)}
+.certa summary{cursor:pointer;line-height:1.5;font-weight:600}
+.certa summary span{color:var(--green)}
+.certa p{margin-top:10px}

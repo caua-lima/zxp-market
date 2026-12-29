@@ -443,6 +443,10 @@ service cloud.firestore {
     match /ia_config/{docId} {
       allow read, write: if false;
     }
+    // Provas do treinamento: gabarito e nota só pelo servidor (a página de quem faz abre pelo código do link).
+    match /provas_treinamento/{docId} {
+      allow read, write: if false;
+    }
     // Robô do Cauã: o que ele ensinou, as dúvidas que esperam resposta e o frete
     // por preço. Tem margem e recado do dono: só o servidor, e só pra Master.
     match /robo_config/{docId} {

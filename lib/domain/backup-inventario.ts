@@ -272,6 +272,12 @@ export const INVENTARIO: readonly ItemDeBackup[] = [
     perda: "O robô volta a saber só as regras escritas: tudo que o dono respondeu tem que ser ensinado de novo. O frete se refaz sozinho.",
   },
   {
+    colecao: "provas_treinamento",
+    classe: "irrecuperavel",
+    conteudo: "As provas do treinamento da equipe, com as respostas e a nota de quem fez.",
+    perda: "As questões têm que ser criadas de novo, e a nota de quem já fez se perde.",
+  },
+  {
     colecao: "senhas_cofre",
     classe: "efemero",
     conteudo: "Cópia cifrada das senhas de acesso, pro \"Ver senha\" da aba Acesso.",
@@ -436,6 +442,7 @@ export const ORDEM_DE_RESTAURACAO: readonly string[] = [
   "rascunho",
   "anuncios_novos",
   "robo_config",
+  "provas_treinamento",
   "usuarios",
   "auditLog",
 ];
