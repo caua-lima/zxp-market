@@ -38,6 +38,15 @@ describe("a prova", () => {
     expect((await (await publica.POST(req({ respostas: { q1: 0, q2: 2 } }), ctx(id))).json()).prova.acertos).toBe(1);
     expect((await (await admin.GET(req())).json()).provas).toMatchObject([{ id, aluno: "Ana", entrega: { acertos: 1 } }]);
   });
+  it("corrige as questões sem mudar o link, só antes da entrega", async () => {
+    const id = await criar(), nova = { ...NOVA, questoes: [{ ...q(0), pergunta: "Mudou?" }, q(2)] };
+    expect((await admin.POST(req({ acao: "corrigir", id, prova: { ...nova, questoes: [] } }))).status).toBe(400);
+    expect((await admin.POST(req({ acao: "corrigir", id, prova: nova }))).status).toBe(200);
+    expect((await (await publica.GET(req(), ctx(id))).json()).prova.questoes[0].pergunta).toBe("Mudou?");
+    await publica.POST(req({ respostas: { q1: 0, q2: 2 } }), ctx(id));
+    expect((await admin.POST(req({ acao: "corrigir", id, prova: NOVA }))).status).toBe(409);
+    expect((await (await publica.GET(req(), ctx(id))).json()).prova).toMatchObject({ acertos: 2, questoes: [{ pergunta: "Mudou?" }, {}] });
+  });
   it("reabrir e apagar são só do Master; código errado não abre nada", async () => {
     const id = await criar();
     await publica.POST(req({ respostas: { q1: 0, q2: 2 } }), ctx(id));

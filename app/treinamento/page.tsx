@@ -36,6 +36,9 @@ function Tela() {
   /** "acao:id" esperando o segundo clique. */
   const [certeza, setCerteza] = useState<string | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
+  /** A prova que o próximo arquivo corrige. null = cria outra. */
+  const corrigindo = useRef<string | null>(null);
+  const escolher = (id: string | null) => { corrigindo.current = id; arquivo.current?.click(); };
 
   const ler = useCallback(() => chamar<{ provas: Linha[] }>().then((r) => setProvas(r.provas), (e: Error) => setAviso(e.message)), []);
   useEffect(() => { if (master) void ler(); }, [master, ler]);
@@ -46,10 +49,12 @@ function Tela() {
     try { await chamar(corpo); await ler(); setAviso(feito); } catch (e) { setAviso((e as Error).message); } finally { setOcupado(false); }
   }
   async function abrir(f: File | undefined) {
+    const id = corrigindo.current;
+    corrigindo.current = null;
     if (!f) return;
     let prova: unknown;
     try { prova = JSON.parse(await f.text()); } catch { setAviso("Este arquivo não é de uma prova."); return; }
-    await fazer({ acao: "criar", prova }, "Prova criada. O link está pronto para copiar.");
+    await (id ? fazer({ acao: "corrigir", id, prova }, "Questões corrigidas. O link continua o mesmo.") : fazer({ acao: "criar", prova }, "Prova criada. O link está pronto para copiar."));
   }
   const link = (id: string) => `${window.location.origin}/prova/${id}`;
   const copiar = (id: string) => navigator.clipboard.writeText(link(id)).then(() => setAviso("Link copiado."), () => setAviso(link(id)));
@@ -67,7 +72,7 @@ function Tela() {
       <main style={{ maxWidth: 860, margin: "0 auto", padding: "20px 16px 60px", display: "grid", gap: 16 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <h1 style={{ fontSize: "1.5rem", margin: 0 }}>Provas</h1>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => arquivo.current?.click()}>Criar prova por arquivo</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => escolher(null)}>Criar prova por arquivo</button>
           <input ref={arquivo} type="file" hidden aria-label="Arquivo da prova" accept=".json,application/json" onChange={(e) => { void abrir(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
         {aviso && <div className="note note-accent" role="status" style={{ overflowWrap: "anywhere" }}>{aviso}</div>}
@@ -83,6 +88,7 @@ function Tela() {
               : <div style={{ color: "var(--yellow)" }}>Ainda não entregou.</div>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => void copiar(p.id)}>Copiar link</button>
+              {!p.entrega && <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => escolher(p.id)}>Corrigir por arquivo</button>}
               {p.entrega && confirmar("reabrir", p.id, "Deixar fazer de novo", "Pronto: a nota saiu e a prova está aberta de novo.")}
               {confirmar("apagar", p.id, "Apagar", "Prova apagada.")}
             </div>

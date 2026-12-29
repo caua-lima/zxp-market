@@ -10,6 +10,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
  *
  *   GET                              → as provas, com a entrega de cada uma
  *   POST { acao: "criar", prova }    → { id } (o link é /prova/{id})
+ *   POST { acao: "corrigir", id, prova } → troca as questões sem mudar o link, só antes da entrega
  *   POST { acao: "reabrir", id }     → apaga a entrega e deixa fazer de novo
  *   POST { acao: "apagar", id }
  */
@@ -41,9 +42,21 @@ export async function POST(req: Request) {
     return ok({ id });
   }
 
-  if (c?.acao !== "reabrir" && c?.acao !== "apagar") return erro(400, "acao_invalida", "Não entendi o que fazer. Atualize a tela.");
+  if (c?.acao !== "corrigir" && c?.acao !== "reabrir" && c?.acao !== "apagar") return erro(400, "acao_invalida", "Não entendi o que fazer. Atualize a tela.");
   const snap = ehCodigoDaProva(c.id) ? await col.doc(c.id).get() : null;
   if (!snap?.exists || (snap.data() as Guardada).empresa !== (gate.tenantId ?? null)) return erro(404, "nao_existe", "Não achei essa prova. Atualize a lista.");
+  if (c.acao === "corrigir") {
+    const prova = lerProva(c.prova);
+    if (typeof prova === "string") return erro(400, "prova_invalida", prova);
+    // Na transação: a entrega pode chegar no mesmo instante, e nota dada não muda de pergunta.
+    const trocou = await getAdminDb().runTransaction(async (tx) => {
+      const agora = await tx.get(snap.ref);
+      if (!agora.exists || (agora.data() as Guardada).entrega) return false;
+      tx.update(snap.ref, { ...prova });
+      return true;
+    });
+    return trocou ? ok({}) : erro(409, "ja_entregue", "Esta prova já foi entregue. As questões não mudam mais.");
+  }
   if (c.acao === "apagar") await snap.ref.delete();
   else await snap.ref.update({ entrega: null });
   return ok({});
