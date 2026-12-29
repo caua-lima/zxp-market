@@ -107,6 +107,9 @@ não respondido. A lista junta duas fontes:
 - `GET /messages/unread?role=seller&tag=post_sale`: a redundância que a doc
   recomenda, caso uma notificação tenha se perdido.
 
+A tela lê perguntas e mensagens juntas ao abrir. Sem pergunta e com mensagem esperando,
+ela já abre nas mensagens (`abaQueEspera`).
+
 Cada conversa candidata é relida (até 25, de 4 em 4) e só fica a que de fato
 termina no comprador. O índice é corrigido com o que o ML disse, então uma conversa
 respondida no app do ML também some daqui.

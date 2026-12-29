@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { abaQueEspera, resumoDaEspera,
   AGENTE_MENSAGERIA_MLB,
   LIMITE_MENSAGEM_PADRAO,
   TRAVA_ENVIO_MS,
@@ -346,5 +346,17 @@ describe("assinarResposta", () => {
   it("cabe no teto do pós-venda com folga", async () => {
     const { assinarResposta, LIMITE_MENSAGEM_PADRAO } = await import("./atendimento");
     expect(assinarResposta("x").length - 1).toBeLessThan(LIMITE_MENSAGEM_PADRAO / 4);
+  });
+});
+
+describe("a tela não esconde quem espera", () => {
+  it("abre onde tem alguém esperando; sem ter lido, fica nas perguntas", () => {
+    expect([abaQueEspera(0, 1), abaQueEspera(null, 2), abaQueEspera(2, 1), abaQueEspera(0, 0), abaQueEspera(0, null)]).toEqual(["mensagens", "mensagens", "perguntas", "perguntas", "perguntas"]);
+  });
+  it("o resumo conta as duas, e não diz zero sem ter lido", () => {
+    expect(resumoDaEspera(0, 1)).toBe("Nenhuma pergunta e 1 mensagem esperando resposta");
+    expect(resumoDaEspera(2, 3)).toBe("2 perguntas e 3 mensagens esperando resposta");
+    expect(resumoDaEspera(0, 0)).toBe("Ninguém esperando resposta");
+    expect(resumoDaEspera(0, null)).toBe("Perguntas e mensagens de compradores");
   });
 });

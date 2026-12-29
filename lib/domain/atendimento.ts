@@ -235,6 +235,20 @@ export function aguardandoResposta(mensagens: Mensagem[], sellerId: string): boo
   return Boolean(ultima) && !ehDaLoja(ultima, sellerId);
 }
 
+/** Em qual das duas abas a tela abre, para nenhuma mensagem ficar atrás de um "0 perguntas". */
+export function abaQueEspera(perguntas: number | null, conversas: number | null): "perguntas" | "mensagens" {
+  return !perguntas && conversas ? "mensagens" : "perguntas";
+}
+
+/** "Nenhuma pergunta e 1 mensagem esperando resposta". `null` = ainda não leu, e aí não afirma nada. */
+export function resumoDaEspera(perguntas: number | null, conversas: number | null): string {
+  if (perguntas == null || conversas == null) return "Perguntas e mensagens de compradores";
+  if (!perguntas && !conversas) return "Ninguém esperando resposta";
+  const contar = (n: number, nome: string) => (n ? `${n} ${nome}${n > 1 ? "s" : ""}` : `nenhuma ${nome}`);
+  const t = `${contar(perguntas, "pergunta")} e ${contar(conversas, "mensagem").replace("mensagems", "mensagens")} esperando resposta`;
+  return `${t[0].toUpperCase()}${t.slice(1)}`;
+}
+
 /** Quantas mensagens do comprador chegaram depois da última resposta da loja. */
 export function naoRespondidas(mensagens: Mensagem[], sellerId: string): number {
   let n = 0;

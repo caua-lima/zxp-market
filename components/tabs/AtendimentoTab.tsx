@@ -8,7 +8,7 @@ import EstadoVazio from "@/components/EstadoVazio";
 import { assistirFeed, marcarVariosLidos } from "@/lib/firebase/notificacoes";
 import { estaLido } from "@/lib/domain/central-feed";
 import type { NotificationEvent } from "@/lib/domain/notifications";
-import { ASSINATURA_DA_RESPOSTA, FECHO_DA_RESPOSTA, LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, assinarResposta, saudacao, trecho } from "@/lib/domain/atendimento";
+import { ASSINATURA_DA_RESPOSTA, FECHO_DA_RESPOSTA, LIMITE_MENSAGEM_PADRAO, LIMITE_RESPOSTA_PERGUNTA, abaQueEspera, assinarResposta, resumoDaEspera, saudacao, trecho } from "@/lib/domain/atendimento";
 
 /**
  * ATENDIMENTO (pedido do dono, 08/12/2026): perguntas de comprador e mensagens
@@ -92,36 +92,55 @@ export default function AtendimentoTab({
   const [perguntas, setPerguntas] = useState<Pergunta[] | null>(null);
   const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [avisoParcial, setAvisoParcial] = useState<string | null>(null);
-  const [erroLista, setErroLista] = useState<Erro | null>(null);
-  const [carregando, setCarregando] = useState(false);
+  const [erros, setErros] = useState<Record<Aba, Erro | null>>({ perguntas: null, mensagens: null });
+  const [lendo, setLendo] = useState(0);
+  const carregando = lendo > 0, erroLista = erros[aba];
+  /** A pessoa (ou o link do aviso) já escolheu a aba: a tela não troca mais sozinha. */
+  const escolheu = useRef(Boolean(aberto || filtroInicial));
 
   const [avisos, setAvisos] = useState<NotificationEvent[]>([]);
 
   // Deep link abre já na aba do item.
   useEffect(() => {
+    if (aberto?.tipo) escolheu.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- segue a navegação (toque na notificação), que vem de fora
     if (aberto?.tipo === "conversa") setAba("mensagens");
     else if (aberto?.tipo === "pergunta") setAba("perguntas");
   }, [aberto?.tipo, aberto?.id, chaveDeNavegacao]);
 
-  const carregarLista = useCallback(async (qual: Aba) => {
-    setCarregando(true);
-    setErroLista(null);
+  const carregarLista = useCallback(async (qual: Aba): Promise<number | null> => {
+    const errar = (e: Erro | null) => setErros((x) => ({ ...x, [qual]: e }));
+    setLendo((n) => n + 1);
+    errar(null);
     try {
       const r = await authedFetch(qual === "perguntas" ? "/api/atendimento/perguntas" : "/api/atendimento/conversas", { cache: "no-store" });
       const j = await lerJson<{ perguntas?: Pergunta[]; conversas?: Conversa[]; avisoParcial?: string | null }>(r);
-      if (!r.ok) { setErroLista(erroDe(r, j)); return; }
-      if (qual === "perguntas") setPerguntas(j.perguntas ?? []);
-      else { setConversas(j.conversas ?? []); setAvisoParcial(j.avisoParcial ?? null); }
+      if (!r.ok) { errar(erroDe(r, j)); return null; }
+      if (qual === "perguntas") { setPerguntas(j.perguntas ?? []); return j.perguntas?.length ?? 0; }
+      setConversas(j.conversas ?? []); setAvisoParcial(j.avisoParcial ?? null);
+      return j.conversas?.length ?? 0;
     } catch {
-      setErroLista({ mensagem: "Sem conexão com o servidor." });
+      errar({ mensagem: "Sem conexão com o servidor." });
+      return null;
     } finally {
-      setCarregando(false);
+      setLendo((n) => n - 1);
     }
   }, []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga assíncrona (setState só depois do fetch)
-  useEffect(() => { void carregarLista(aba); }, [aba, carregarLista]);
+  // As duas listas juntas: mensagem que só aparecia depois do clique na outra aba ficava sem resposta.
+  const carregarTudo = useCallback(() => Promise.all([carregarLista("perguntas"), carregarLista("mensagens")]), [carregarLista]);
+  useEffect(() => {
+    let vale = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga assíncrona ao abrir a tela
+    void carregarTudo().then(([p, m]) => { if (vale && !escolheu.current) setAba(abaQueEspera(p, m)); });
+    return () => { vale = false; };
+  }, [carregarTudo]);
+  const irPara = (qual: Aba) => {
+    escolheu.current = true;
+    setAba(qual);
+    if (aberto && (aberto.tipo === "conversa") !== (qual === "mensagens")) onFechar();
+    if (!carregando) void carregarLista(qual);
+  };
 
   // Avisos de atendimento do feed pessoal — e a lista recarrega quando chega um novo.
   const ultimoAviso = useRef<string | null>(null);
@@ -155,21 +174,22 @@ export default function AtendimentoTab({
     if (pendentes.length) void marcarVariosLidos(pendentes.map((a) => ({ id: a.id, origem: "pessoal" as const })), email).catch(() => {});
   }, [aberto, email, naoLidosPorItem]);
 
-  const contagem = aba === "perguntas" ? perguntas?.length : conversas?.length;
+  const outra: Aba = aba === "perguntas" ? "mensagens" : "perguntas";
+  const naOutra = (outra === "mensagens" ? conversas : perguntas)?.length ?? 0;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <TelaHeader
         titulo="Atendimento"
-        subtitulo={contagem == null ? "Perguntas e mensagens de compradores" : aba === "perguntas" ? `${contagem} pergunta(s) sem resposta` : `${contagem} conversa(s) esperando a loja`}
-        acao={{ rotulo: carregando ? "Atualizando…" : "Atualizar", onClick: () => void carregarLista(aba), desabilitada: carregando }}
+        subtitulo={resumoDaEspera(perguntas?.length ?? null, conversas?.length ?? null)}
+        acao={{ rotulo: carregando ? "Atualizando…" : "Atualizar", onClick: () => void carregarTudo(), desabilitada: carregando }}
       />
 
       <div className="seg" role="tablist" aria-label="Tipo de atendimento">
-        <button type="button" role="tab" aria-selected={aba === "perguntas"} className={`seg-btn${aba === "perguntas" ? " active" : ""}`} onClick={() => { setAba("perguntas"); if (aberto?.tipo === "conversa") onFechar(); }}>
+        <button type="button" role="tab" aria-selected={aba === "perguntas"} className={`seg-btn${aba === "perguntas" ? " active" : ""}`} onClick={() => irPara("perguntas")}>
           Perguntas{perguntas ? ` (${perguntas.length})` : ""}
         </button>
-        <button type="button" role="tab" aria-selected={aba === "mensagens"} className={`seg-btn${aba === "mensagens" ? " active" : ""}`} onClick={() => { setAba("mensagens"); if (aberto?.tipo === "pergunta") onFechar(); }}>
+        <button type="button" role="tab" aria-selected={aba === "mensagens"} className={`seg-btn${aba === "mensagens" ? " active" : ""}`} onClick={() => irPara("mensagens")}>
           Mensagens não respondidas{conversas ? ` (${conversas.length})` : ""}
         </button>
       </div>
@@ -178,6 +198,15 @@ export default function AtendimentoTab({
         <div className="note note-danger" role="alert">
           {erroLista.mensagem}
           {erroLista.codigo === "sem_permissao_ml" && <> Enquanto isso, responda pelo app do Mercado Livre.</>}
+        </div>
+      )}
+      {erros[outra] && (
+        <div className="note note-warn" role="status">Não consegui ver {outra === "mensagens" ? "as mensagens" : "as perguntas"} agora: {erros[outra].mensagem} Toque em Atualizar.</div>
+      )}
+      {naOutra > 0 && (aba === "perguntas" ? perguntas : conversas)?.length === 0 && (
+        <div className="note note-warn" role="status">
+          {outra === "mensagens" ? (naOutra === 1 ? "1 mensagem está" : `${naOutra} mensagens estão`) : (naOutra === 1 ? "1 pergunta está" : `${naOutra} perguntas estão`)} esperando resposta.{" "}
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara(outra)}>Ver {outra}</button>
         </div>
       )}
       {aba === "mensagens" && avisoParcial && <div className="note note-warn" role="status">Lista parcial: {avisoParcial}.</div>}
