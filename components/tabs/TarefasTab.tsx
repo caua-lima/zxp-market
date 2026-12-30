@@ -20,6 +20,8 @@ import { resumirEstadoDaTela } from "@/lib/domain/estado-da-tela";
 import { fonteCarregada, FONTE_CARREGANDO } from "@/lib/domain/estado-fonte";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
 import { rastroAoSalvar } from "@/lib/domain/atribuicao-de-tarefa";
+import { travamentoDe } from "@/lib/domain/andamento-de-tarefa";
+import TravamentoDaTarefa from "@/components/tabs/tarefas/TravamentoDaTarefa";
 import SemanaDeTarefas from "@/components/tabs/tarefas/SemanaDeTarefas";
 import { isoLocal, tarefaVisivel } from "@/lib/domain/semana-tarefas";
 
@@ -45,7 +47,19 @@ function prioridadeDe(t: Task): TaskPriority {
 
 const ATIVIDADE_LABEL: Record<TaskAtividade["tipo"], string> = {
   criada: "Criada", atribuida: "Atribuída", movida: "Movida", concluida: "Concluída",
+  travou: "Travou", destravou: "Liberada",
 };
+
+/**
+ * Concluiu, travou ou liberou: avisa a outra ponta. Só o id vai; quem recebe e o
+ * texto o servidor lê da tarefa. Falha aqui não desfaz o que já foi gravado.
+ */
+function avisarAndamento(t: Pick<Task, "id" | "createdBy" | "assignedTo">, eu: string) {
+  if ((!t.createdBy || t.createdBy === eu) && (!t.assignedTo || t.assignedTo === eu)) return;
+  authedFetch("/api/notify/task-progress", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: t.id }),
+  }).catch(() => {});
+}
 
 function newId() {
   return "t" + Date.now() + Math.random().toString(36).slice(2, 6);
@@ -207,7 +221,23 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
     // Falhou (sem rede, sem permissão): o card volta pra coluna de antes — e
     // agora a tela DIZ por quê, em vez de parecer que o arrasto não pegou.
     await atualizarAndamentoDaTarefa(t.id, { status, atividade: appendAtividade(t.atividade, evento) })
+      .then(() => { if (status === "done" && t.createdBy !== emailReal) avisarAndamento(t, emailReal); })
       .catch((err) => setFalha(`Não consegui mover "${t.title}": ${mensagemDeErroDeSalvamento(err)}`));
+  }
+
+  /** Travou (com o motivo) ou foi liberada (com a resposta): fica no rastro e a outra ponta é avisada. */
+  async function travarOuLiberar(t: Task, tipo: "travou" | "destravou", texto: string): Promise<boolean> {
+    setFalha(null);
+    try {
+      await atualizarAndamentoDaTarefa(t.id, {
+        atividade: appendAtividade(t.atividade, { tipo, por: emailReal, em: Date.now(), detalhe: texto || undefined }),
+      });
+    } catch (err) {
+      setFalha(`Não consegui salvar em "${t.title}": ${mensagemDeErroDeSalvamento(err)}`);
+      return false;
+    }
+    avisarAndamento(t, emailReal);
+    return true;
   }
 
   /** Arrastou pra outro dia da semana (ou pra "sem prazo"): muda o prazo; se estava concluída, reabre. */
@@ -248,6 +278,8 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
   // meia-noite) e nao `new Date()`, pelo mesmo motivo do memo dos visiveis.
   const atrasadas = minhasVisiveis.filter((t) => !!t.dueDate && t.status !== "done" && t.dueDate < hoje).length;
 
+  const travadas = minhasVisiveis.filter((t) => travamentoDe(t)).length;
+
   // Distância mínima antes de considerar arrasto (não clique) — sem isso, um
   // toque simples pra abrir "Editar" já dispararia um drag. PointerSensor
   // cobre mouse e toque igual, então funciona no celular também.
@@ -277,12 +309,17 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
           essenciais: ["tarefas"],
           // Atrasada não é erro de dado — é uma pendência da operação, e é
           // exatamente o que o selo do cabeçalho deve carregar pra fora.
-          pendencias: atrasadas > 0 ? [{
+          pendencias: [...(travadas > 0 ? [{
+            chave: "tarefas-travadas",
+            titulo: `${travadas} tarefa(s) travada(s)`,
+            detalhe: "Alguém parou e escreveu o motivo. Abra a tarefa pra responder.",
+            efeito: "indefinido" as const,
+          }] : []), ...(atrasadas > 0 ? [{
             chave: "tarefas-atrasadas",
             titulo: `${atrasadas} tarefa(s) passaram do prazo`,
             detalhe: "O prazo combinado já venceu. Reveja o prazo ou conclua.",
             efeito: "indefinido" as const,
-          }] : [],
+          }] : [])],
         })}
         acao={colaborador ? undefined : { rotulo: "＋ Nova Tarefa", onClick: () => setNova({}) }}
       />
@@ -404,8 +441,9 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
         <TaskModal pessoas={pessoas} minhaEmail={emailReal} task={null} prazoInicial={nova.prazo} onClose={() => setNova(null)} />
       )}
       {editTask && (colaborador
-        ? <DetalheDaTarefa task={editTask} onMover={(s) => { void mover(editTask, s); setEditTask(null); }} onClose={() => setEditTask(null)} />
+        ? <DetalheDaTarefa task={editTask} eu={email} onTravamento={(tipo, texto) => { void travarOuLiberar(editTask, tipo, texto); setEditTask(null); }} onMover={(s) => { void mover(editTask, s); setEditTask(null); }} onClose={() => setEditTask(null)} />
         : <TaskModal pessoas={pessoas} minhaEmail={emailReal} task={editTask} onClose={() => setEditTask(null)}
+            onTravamento={(tipo, texto) => { void travarOuLiberar(editTask, tipo, texto); setEditTask(null); }}
             onExcluir={isOwner ? async () => { if (await excluir(editTask)) setEditTask(null); } : undefined} />
       )}
     </div>
@@ -446,7 +484,7 @@ function ListaDeTarefas({ tarefas, nomeDe, onMover, onEditar, onExcluir, rotuloE
           <tbody>
             {linhas.map((t) => (
               <tr key={t.id}>
-                <td data-label="Tarefa" style={{ fontWeight: 600, textDecoration: t.status === "done" ? "line-through" : undefined }}>{t.title}</td>
+                <td data-label="Tarefa" style={{ fontWeight: 600, textDecoration: t.status === "done" ? "line-through" : undefined }}>{t.title}{travamentoDe(t) && <span className="chip chip-red" style={{ marginLeft: 8 }}>✋ travada</span>}</td>
                 <td data-label="Responsável">{nomeDe(t.assignedTo)}</td>
                 <td data-label="Prazo" style={{ color: isTaskAtrasada(t) ? "var(--red-text)" : undefined, whiteSpace: "nowrap" }}>
                   {t.dueDate ? fmtData(t.dueDate) : "—"}{isTaskAtrasada(t) ? " · atrasada" : ""}
@@ -597,6 +635,7 @@ function TaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar = "Editar",
         <span className="severity-chip" style={{ color: PRIORIDADE_META[prioridadeDe(task)].cor, background: "transparent", border: `1px solid ${PRIORIDADE_META[prioridadeDe(task)].cor}` }}>
           {PRIORIDADE_META[prioridadeDe(task)].label}
         </span>
+        {travamentoDe(task) && <span className="chip chip-red">✋ travada</span>}
         {task.assignedToName && <span className="chip chip-accent">👤 {task.assignedToName}</span>}
         {task.dueDate && <span className={`chip ${atrasada ? "chip-red" : "chip-muted"}`}>{atrasada ? "atrasada · " : ""}{fmtData(task.dueDate)}</span>}
       </div>
@@ -623,7 +662,13 @@ function TaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar = "Editar",
  * A tarefa aberta pelo Colaborador: só leitura (quem pediu, prazo, prioridade,
  * detalhes) e os dois botões que ele pode usar — concluir ou reabrir.
  */
-function DetalheDaTarefa({ task, onMover, onClose }: { task: Task; onMover: (s: TaskStatus) => void; onClose: () => void }) {
+function DetalheDaTarefa({ task, eu, onMover, onTravamento, onClose }: {
+  task: Task;
+  eu: string;
+  onMover: (s: TaskStatus) => void;
+  onTravamento: (tipo: "travou" | "destravou", texto: string) => void;
+  onClose: () => void;
+}) {
   const feita = task.status === "done";
   const atrasada = isAtrasada(task);
   const linha = (rotulo: string, valor: React.ReactNode) => (
@@ -640,6 +685,7 @@ function DetalheDaTarefa({ task, onMover, onClose }: { task: Task; onMover: (s: 
       {linha("Prioridade", PRIORIDADE_META[prioridadeDe(task)].label)}
       {linha("Situação", COLS.find((c) => c.status === task.status)?.label ?? task.status)}
       {task.createdByName && linha("Pedida por", task.createdByName)}
+      <TravamentoDaTarefa task={task} eu={eu} onTravamento={onTravamento} />
       <div className="modal-btns" style={{ marginTop: 14 }}>
         {feita
           ? <button type="button" className="btn btn-ghost" onClick={() => onMover("todo")}>↩ Reabrir</button>
@@ -651,7 +697,9 @@ function DetalheDaTarefa({ task, onMover, onClose }: { task: Task; onMover: (s: 
   );
 }
 
-function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir }: {
+function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir, onTravamento }: {
+  /** Só em tarefa que já existe. */
+  onTravamento?: (tipo: "travou" | "destravou", texto: string) => void;
   /** Só o Master recebe: aparece "Excluir tarefa" no rodapé da janela. */
   onExcluir?: () => Promise<void>;
   pessoas: PessoaDiretorio[];
@@ -720,6 +768,8 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
           // (ver app/api/notify/task-assigned) — o navegador não decide o que o outro vê.
           body: JSON.stringify({ taskId: next.id }),
         }).catch(() => {});
+      } else if (task && task.status !== "done" && status === "done" && next.createdBy !== minhaEmail) {
+        avisarAndamento(next, minhaEmail);
       }
 
       onClose();
@@ -733,6 +783,12 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
   return (
     <Modal open onClose={onClose} titulo={task ? "Editar tarefa" : "Nova tarefa"} confirmarDescarte={sujo && !saving}>
       <div className="modal-title">{task ? "Editar Tarefa" : "Nova Tarefa"}</div>
+      {task && onTravamento && (
+        <TravamentoDaTarefa task={task} eu={minhaEmail} onTravamento={(tipo, texto) => {
+          if (sujo && !confirm("O que você mudou nos campos abaixo ainda não foi salvo e será descartado. Continuar?")) return;
+          onTravamento(tipo, texto);
+        }} />
+      )}
 
       <div className="config-field">
         <label htmlFor={id("titulo")}>Título</label>

@@ -64,3 +64,4 @@
   .quadro { min-height: 0; }
   .vazio { padding: 2px; }
 }
+.motivo { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }

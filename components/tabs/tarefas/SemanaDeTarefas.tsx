@@ -7,6 +7,7 @@ import {
 } from "@dnd-kit/core";
 import type { Task, TaskPriority } from "@/lib/domain/types";
 import { montarSemana, rotuloDaSemana, segundaDaSemana, somarDias } from "@/lib/domain/semana-tarefas";
+import { travamentoDe } from "@/lib/domain/andamento-de-tarefa";
 import s from "./SemanaDeTarefas.module.css";
 
 /**
@@ -190,14 +191,17 @@ function CardArrastavel(props: CardProps) {
 function Card({ tarefa: t, hoje, mostrarResponsavel, rotuloEditar, onConcluir, onReabrir, onEditar, alca }: CardProps) {
   const feita = t.status === "done";
   const atrasada = !feita && !!t.dueDate && t.dueDate < hoje;
+  const travada = travamentoDe(t);
   return (
     <div className={`${s.card} ${feita ? s.cardFeito : ""}`} style={{ "--prioridade": COR[t.priority ?? "media"] } as React.CSSProperties}>
       <div className={s.cardTitulo}>{t.title}</div>
       <div className={s.cardMeta}>
         {t.status === "doing" && <span className={`${s.chip} ${s.chipFazendo}`}>fazendo</span>}
+        {travada && <span className={`${s.chip} ${s.chipAtrasada}`}>✋ travada</span>}
         {atrasada && <span className={`${s.chip} ${s.chipAtrasada}`}>atrasada · {ddmm(t.dueDate!)}</span>}
         {mostrarResponsavel && t.assignedToName && <span className={s.chip}>👤 {t.assignedToName}</span>}
       </div>
+      {travada?.motivo && <div className={s.motivo}>{travada.motivo}</div>}
       <div className={s.cardAcoes}>
         {feita
           ? <button type="button" className={s.acao} onClick={() => onReabrir(t)} aria-label={`Reabrir ${t.title}`}>↩ Reabrir</button>
