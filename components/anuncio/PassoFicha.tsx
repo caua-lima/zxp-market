@@ -177,6 +177,7 @@ function Dados() {
 
   const mudarDado = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => mudar({ dados: responder(anuncio.dados, alvo, r) });
   const doTexto = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor && d.origem === "fornecedor");
+  const noAr = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor && d.origem === "anuncio");
   const esperando = anuncio.dados.filter((d) => d.situacao === "a_confirmar" && d.valor).length, prontas = anuncio.dados.filter(respostaPronta);
 
   return (
@@ -192,6 +193,12 @@ function Dados() {
         <div className={f.conferir}>
           <p>{prontas.length === 1 ? "Uma resposta já veio pronta" : `${prontas.length} respostas já vieram prontas`}, do nome do produto, de parecidos no Mercado Livre ou da internet. Corrija ou tire o que não for do seu e confirme o resto. Medida tirada de um produto parecido sai com &ldquo;aprox.&rdquo; no texto.</p>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (respostaPronta(d) ? { ...d, situacao: "confirmado" } : d)) })}>{prontas.length === 1 ? "Confirmar" : `Confirmar as ${prontas.length}`}</button>
+        </div>
+      )}
+      {noAr.length > 1 && (
+        <div className={f.conferir}>
+          <p>{noAr.length} respostas já estão no anúncio de hoje. Corrija o que estiver errado e confirme o resto.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ dados: anuncio.dados.map((d) => (noAr.includes(d) ? { ...d, situacao: "confirmado" } : d)) })}>Confirmar as {noAr.length}</button>
         </div>
       )}
       {ficha && <Pesquisa ficha={ficha} pronta={!procurando && !falha} />}
