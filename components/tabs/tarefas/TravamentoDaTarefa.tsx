@@ -50,7 +50,7 @@ export default function TravamentoDaTarefa({ task, eu, onTravamento }: {
         ? <div style={{ margin: "12px 0" }}>
           {campo("O que está te travando?", "Ex: Acabou a fita e não consigo fechar as caixas.")}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!texto.trim()} onClick={() => onTravamento("travou", texto.trim())}>Avisar quem pediu</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!texto.trim()} onClick={() => onTravamento("travou", texto.trim())}>Enviar aviso</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAbrindo(false)}>Cancelar</button>
           </div>
         </div>

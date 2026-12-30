@@ -88,7 +88,8 @@ avisa de novo. Tarefa que já nasce com responsável grava `criada` e `atribuida
 
 **Andamento da tarefa.** `POST /api/notify/task-progress` (só o `taskId`) avisa quem
 criou quando a tarefa é concluída (`task_done`) ou travada com um motivo
-(`task_blocked`), e avisa quem executa quando chega a resposta (`task_unblocked`).
+(`task_blocked`), e avisa quem executa quando chega a resposta (`task_unblocked`,
+sem dizer de quem: quem executa nunca vê quem criou a tarefa).
 O travamento mora no rastro (`atividade`: `travou`/`destravou`), sem campo novo nem
 regra nova. Regras em `lib/domain/andamento-de-tarefa.ts`. Todos seguem o ajuste
 "Tarefas" da pessoa.

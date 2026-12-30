@@ -76,5 +76,6 @@ export function textoDoAndamento(a: Extract<AvaliacaoDoAndamento, { ok: true }>,
   const resto = a.texto ? `: ${a.texto}` : "";
   if (a.tipo === "task_done") return { title: "Tarefa concluída", body: `${quem} concluiu "${a.titulo}"` };
   if (a.tipo === "task_blocked") return { title: "Tarefa travada", body: `${quem} travou em "${a.titulo}"${resto}` };
-  return { title: "Sua tarefa foi liberada", body: `${quem} respondeu em "${a.titulo}"${resto}` };
+  // Sem nome: quem executa nunca fica sabendo quem criou a tarefa.
+  return { title: "Sua tarefa foi liberada", body: `Resposta em "${a.titulo}"${resto}` };
 }

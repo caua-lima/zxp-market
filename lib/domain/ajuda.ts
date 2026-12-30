@@ -290,7 +290,7 @@ export const TOPICOS: Topico[] = [
     termos: ["tarefa", "kanban", "lembrete", "pendencia", "to do", "organizar"],
     resposta:
       "É um quadro simples pra o que precisa ser feito na operação — repor estoque, responder pergunta, revisar anúncio.\n\n"
-      + "Owner e Partner escrevem igual: um atribui tarefa pro outro. Quem recebe a tarefa é avisado no celular; quem criou é avisado quando ela é concluída ou travada (botão Travei, com o motivo) e responde na própria tarefa. Tarefa com prazo vencido vira aviso no Dashboard. Member não participa do quadro.",
+      + "Owner e Partner escrevem igual: um atribui tarefa pro outro. Quem recebe a tarefa é avisado no celular; quem criou é avisado quando ela é concluída ou travada (botão Travei, com o motivo) e responde na própria tarefa. Quem recebe não vê quem criou. A que não foi concluída no prazo passa pro dia seguinte com a tarja ATRASADA e vira aviso no Dashboard. Member não participa do quadro.",
     relacionados: [],
   },
   {

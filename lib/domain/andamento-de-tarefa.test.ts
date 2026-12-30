@@ -50,6 +50,12 @@ describe("avaliarAndamento", () => {
     const a = avaliarAndamento(t, ELA, AGORA), b = avaliarAndamento(t, ELA, AGORA + 5000);
     expect(a.ok && b.ok && a.dedupeKey === b.dedupeKey).toBe(true);
   });
+  it("a resposta que chega pra quem executa não diz de quem veio", () => {
+    const a = avaliarAndamento(tarefa([ev("destravou", CHEFE, "pode seguir")]), CHEFE, AGORA);
+    const texto = a.ok ? JSON.stringify(textoDoAndamento(a, "Chefia")) : "Chefia";
+    expect(texto).not.toContain("Chefia");
+    expect(texto).toContain("pode seguir");
+  });
   it("o texto diz quem, o quê e o motivo", () => {
     const a = avaliarAndamento(tarefa([ev("travou", ELA, "falta fita")]), ELA, AGORA);
     expect(a.ok && textoDoAndamento(a, "Ana")).toEqual({ title: "Tarefa travada", body: 'Ana travou em "Contar as caixas": falta fita' });

@@ -61,6 +61,14 @@ function avisarAndamento(t: Pick<Task, "id" | "createdBy" | "assignedTo">, eu: s
   }).catch(() => {});
 }
 
+/**
+ * Quem recebe a tarefa nunca vê quem criou (pedido do dono, 30/12/2026): nem na
+ * tela, nem no rastro, nem no aviso do celular.
+ */
+function ocultaQuemCriou(t: Task, eu: string): boolean {
+  return t.assignedTo === eu && t.createdBy !== eu;
+}
+
 function newId() {
   return "t" + Date.now() + Math.random().toString(36).slice(2, 6);
 }
@@ -88,7 +96,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
   const email = emailVisto;
   /**
    * Colaborador (papel "equipe", o funcionário): vê as tarefas atribuídas a ele
-   * e só mexe no andamento — concluir, reabrir, mudar o dia. Criar, editar,
+   * e só mexe no andamento — concluir, reabrir, travar. Criar, editar,
    * atribuir e excluir são de quem gerencia (a regra do Firestore garante).
    */
   const colaborador = papel === "equipe";
@@ -391,7 +399,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
           tarefas={visiveis}
           hoje={hoje}
           mostrarResponsavel={isOwner}
-          onMoverParaDia={moverParaDia}
+          onMoverParaDia={colaborador ? undefined : moverParaDia}
           onConcluir={(t) => mover(t, "done")}
           onReabrir={(t) => mover(t, "todo")}
           onEditar={setEditTask}
@@ -421,6 +429,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
                       <DraggableTaskCard
                         key={t.id}
                         task={t}
+                        eu={email}
                         onMover={(s) => mover(t, s)}
                         onEditar={() => setEditTask(t)}
                         onExcluir={isOwner ? () => void excluir(t) : undefined}
@@ -433,7 +442,7 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
             })}
           </div>
           <DragOverlay>
-            {draggingTask ? <TaskCard task={draggingTask} onMover={() => {}} onEditar={() => {}} onExcluir={() => {}} arrastando /> : null}
+            {draggingTask ? <TaskCard task={draggingTask} eu={email} onMover={() => {}} onEditar={() => {}} onExcluir={() => {}} arrastando /> : null}
           </DragOverlay>
         </DndContext>
       )}
@@ -565,8 +574,9 @@ function usePonteiroDeToque(): boolean {
  * Toque: o card rola normalmente e só a ALÇA (44px, com nome) arrasta. Em qualquer
  * dos dois, ←/→ movem a tarefa sem arrastar — é a alternativa por teclado e toque.
  */
-function DraggableTaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar }: {
+function DraggableTaskCard({ task, eu, onMover, onEditar, onExcluir, rotuloEditar }: {
   task: Task;
+  eu: string;
   onMover: (s: TaskStatus) => void;
   onEditar: () => void;
   onExcluir?: () => void;
@@ -590,19 +600,20 @@ function DraggableTaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar }:
     );
     return (
       <div ref={setNodeRef} style={{ opacity: isDragging ? 0.35 : 1 }}>
-        <TaskCard task={task} onMover={onMover} onEditar={onEditar} onExcluir={onExcluir} rotuloEditar={rotuloEditar} alca={alca} />
+        <TaskCard task={task} eu={eu} onMover={onMover} onEditar={onEditar} onExcluir={onExcluir} rotuloEditar={rotuloEditar} alca={alca} />
       </div>
     );
   }
   return (
     <div ref={setNodeRef} {...listeners} style={{ opacity: isDragging ? 0.35 : 1, cursor: "grab", touchAction: "none" }}>
-      <TaskCard task={task} onMover={onMover} onEditar={onEditar} onExcluir={onExcluir} rotuloEditar={rotuloEditar} arrastavel />
+      <TaskCard task={task} eu={eu} onMover={onMover} onEditar={onEditar} onExcluir={onExcluir} rotuloEditar={rotuloEditar} arrastavel />
     </div>
   );
 }
 
-function TaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar = "Editar", arrastavel, arrastando, alca }: {
+function TaskCard({ task, eu, onMover, onEditar, onExcluir, rotuloEditar = "Editar", arrastavel, arrastando, alca }: {
   task: Task;
+  eu: string;
   onMover: (s: TaskStatus) => void;
   onEditar: () => void;
   /** Sem excluir (Colaborador): o botão some. */
@@ -642,7 +653,7 @@ function TaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar = "Editar",
       </div>
       <div className="kanban-card-foot">
         <span style={{ fontSize: ".75rem", color: "var(--muted)" }}>
-          {task.createdByName ? `por ${task.createdByName}` : ""}
+          {task.createdByName && !ocultaQuemCriou(task, eu) ? `por ${task.createdByName}` : ""}
         </span>
         <div className="row-actions">
           <div className="kanban-move-btns">
@@ -660,7 +671,7 @@ function TaskCard({ task, onMover, onEditar, onExcluir, rotuloEditar = "Editar",
 }
 
 /**
- * A tarefa aberta pelo Colaborador: só leitura (quem pediu, prazo, prioridade,
+ * A tarefa aberta pelo Colaborador: só leitura (prazo, prioridade,
  * detalhes) e os dois botões que ele pode usar — concluir ou reabrir.
  */
 function DetalheDaTarefa({ task, eu, onMover, onTravamento, onClose }: {
@@ -685,7 +696,6 @@ function DetalheDaTarefa({ task, eu, onMover, onTravamento, onClose }: {
       {linha("Prazo", task.dueDate ? <span style={{ color: atrasada ? "var(--red-text)" : undefined }}>{fmtData(task.dueDate)}{atrasada ? " · atrasada" : ""}</span> : "sem prazo")}
       {linha("Prioridade", PRIORIDADE_META[prioridadeDe(task)].label)}
       {linha("Situação", COLS.find((c) => c.status === task.status)?.label ?? task.status)}
-      {task.createdByName && linha("Pedida por", task.createdByName)}
       <TravamentoDaTarefa task={task} eu={eu} onTravamento={onTravamento} />
       <div className="modal-btns" style={{ marginTop: 14 }}>
         {feita
@@ -848,7 +858,7 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
             {[...task.atividade].reverse().map((ev, i) => (
               <div key={i} style={{ fontSize: ".8rem", color: "var(--text-secondary,var(--muted))" }}>
                 <b style={{ color: "var(--text-primary,var(--text))" }}>{ATIVIDADE_LABEL[ev.tipo]}</b>
-                {ev.detalhe ? ` — ${ev.detalhe}` : ""} · {ev.por} · {new Date(ev.em).toLocaleString("pt-BR")}
+                {ev.detalhe ? ` — ${ev.detalhe}` : ""}{ocultaQuemCriou(task, minhaEmail) && ev.por !== minhaEmail ? "" : ` · ${ev.por}`} · {new Date(ev.em).toLocaleString("pt-BR")}
               </div>
             ))}
           </div>
