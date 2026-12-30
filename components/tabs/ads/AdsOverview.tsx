@@ -34,7 +34,7 @@ function DeltaTag({ c, positivoEhBom, rotulo, formatar }: { c: ComparacaoMetrica
   const bom = subiu === positivoEhBom;
   const cor = c.deltaPercentual === 0 ? "var(--muted)" : bom ? "var(--green)" : "var(--red)";
   const seta = c.deltaPercentual === 0 ? "→" : subiu ? "↑" : "↓";
-  return <span style={{ fontSize: ".75rem", color: cor, fontWeight: 700 }}>{seta} {num(Math.abs(c.deltaPercentual), 1)}% <span style={{ fontWeight: 400, color: "var(--muted)" }}>{rotulo}{c.anterior != null && ` (${formatar(c.anterior)})`}</span></span>;
+  return <span style={{ fontSize: ".75rem", color: cor, fontWeight: 700 }}>{seta} {num(Math.abs(c.deltaPercentual), 1)}% <span style={{ fontWeight: 400, color: "var(--muted)" }}>{rotulo}{c.anterior != null && <> <span style={{ whiteSpace: "nowrap" }}>({formatar(c.anterior)})</span></>}</span></span>;
 }
 
 function Kpi({
