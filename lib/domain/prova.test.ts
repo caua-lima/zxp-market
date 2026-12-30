@@ -38,6 +38,27 @@ describe("a prova", () => {
     expect((await (await publica.POST(req({ respostas: { q1: 0, q2: 2 } }), ctx(id))).json()).prova.acertos).toBe(1);
     expect((await (await admin.GET(req())).json()).provas).toMatchObject([{ id, aluno: "Ana", entrega: { acertos: 1 } }]);
   });
+  it("acompanha ao vivo: guarda o que já marcou, só do que existe, e para na entrega", async () => {
+    const id = await criar(), ver = async () => (await admin.POST(req({ acao: "acompanhar", id }))).json();
+    const marcar = (respostas: unknown) => publica.PUT(new Request("http://x/", { method: "PUT", body: JSON.stringify({ respostas }) }), ctx(id));
+    expect(await ver()).toEqual({ andamento: null, entrega: null });
+    const r = await marcar({ q1: 1, q2: 9, q7: 0, __proto__: 1 });
+    expect(await r.json()).toEqual({});
+    expect(await ver()).toMatchObject({ andamento: { respostas: { q1: 1 } }, entrega: null });
+    await publica.POST(req({ respostas: { q1: 0, q2: 2 } }), ctx(id));
+    await marcar({ q1: 1 });
+    expect(await ver()).toMatchObject({ andamento: null, entrega: { acertos: 2 } });
+    master = false;
+    expect((await admin.POST(req({ acao: "acompanhar", id }))).status).toBe(403);
+  });
+  it("explica cada opção errada, e nada disso sai antes da entrega", async () => {
+    const boa = { ...q(0), erros: ["", "Erro B", "Erro C"], guarde: "Guarde isto" };
+    expect(lerProva({ ...NOVA, questoes: [{ ...boa, erros: ["", "Erro B"] }] })).toContain("Questão 1");
+    expect(lerProva({ ...NOVA, questoes: [{ ...boa, erros: ["", "Erro B", ""] }] })).toContain("errada");
+    const { id } = (await (await admin.POST(req({ acao: "criar", prova: { ...NOVA, questoes: [boa] } }))).json()) as { id: string };
+    expect(await (await publica.GET(req(), ctx(id))).text()).not.toMatch(/Erro B|Guarde isto/);
+    expect((await (await publica.POST(req({ respostas: { q1: 1 } }), ctx(id))).json()).prova.questoes[0]).toMatchObject({ erros: ["", "Erro B", "Erro C"], guarde: "Guarde isto" });
+  });
   it("corrige as questões sem mudar o link, só antes da entrega", async () => {
     const id = await criar(), nova = { ...NOVA, questoes: [{ ...q(0), pergunta: "Mudou?" }, q(2)] };
     expect((await admin.POST(req({ acao: "corrigir", id, prova: { ...nova, questoes: [] } }))).status).toBe(400);

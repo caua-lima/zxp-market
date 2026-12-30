@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import LoginCard from "@/components/LoginCard";
 import NomeDoApp from "@/components/NomeDoApp";
+import AoVivo from "@/components/prova/AoVivo";
 import Resultado from "@/components/prova/Resultado";
 import { AccessGuard, useAccess } from "@/components/tabs/AccessGuard";
 import { authedFetch } from "@/lib/api/authed-fetch";
-import { notaDe, type Prova } from "@/lib/domain/prova";
+import { notaDe, type Andamento, type Entrega, type Prova } from "@/lib/domain/prova";
 import { useAuth } from "@/lib/firebase/auth-context";
 
 /** /treinamento: as provas da equipe e o resultado de cada uma. Só Master. */
@@ -35,6 +36,8 @@ function Tela() {
   const [ocupado, setOcupado] = useState(false);
   /** "acao:id" esperando o segundo clique. */
   const [certeza, setCerteza] = useState<string | null>(null);
+  /** A prova aberta no acompanhamento ao vivo. */
+  const [vendo, setVendo] = useState<string | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
   /** A prova que o próximo arquivo corrige. null = cria outra. */
   const corrigindo = useRef<string | null>(null);
@@ -85,13 +88,15 @@ function Tela() {
             </div>
             {p.entrega
               ? <div><b style={{ fontSize: "1.3rem" }}>Nota {notaDe(p.entrega.acertos, p.questoes.length)}</b> · acertou {p.entrega.acertos} de {p.questoes.length} · entregue em {quando(p.entrega.em)}</div>
-              : <div style={{ color: "var(--yellow)" }}>Ainda não entregou.</div>}
+              : <div style={{ color: "var(--yellow)" }}>{Object.keys(p.andamento?.respostas ?? {}).length ? `Fazendo agora: ${Object.keys(p.andamento!.respostas).length} de ${p.questoes.length} respondidas.` : "Ainda não entregou."}</div>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => void copiar(p.id)}>Copiar link</button>
+              {!p.entrega && <button type="button" className="btn btn-ghost btn-sm" aria-expanded={vendo === p.id} onClick={() => setVendo(vendo === p.id ? null : p.id)}>{vendo === p.id ? "Fechar ao vivo" : "Acompanhar ao vivo"}</button>}
               {!p.entrega && <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => escolher(p.id)}>Corrigir por arquivo</button>}
               {p.entrega && confirmar("reabrir", p.id, "Deixar fazer de novo", "Pronto: a nota saiu e a prova está aberta de novo.")}
               {confirmar("apagar", p.id, "Apagar", "Prova apagada.")}
             </div>
+            {!p.entrega && vendo === p.id && <AoVivo aluno={p.aluno} questoes={p.questoes} inicial={p.andamento ?? null} ler={() => chamar<{ andamento: Andamento | null; entrega: Entrega | null }>({ acao: "acompanhar", id: p.id })} aoEntregar={() => { setVendo(null); void ler(); setAviso(`${p.aluno} acabou de entregar.`); }} />}
             {p.entrega && <details><summary style={{ cursor: "pointer" }}>Ver as respostas</summary><Resultado deQuem={`${p.aluno} marcou`} questoes={p.questoes.map((q) => ({ ...q, marcada: p.entrega!.respostas[q.id] }))} /></details>}
           </section>
         ))}
