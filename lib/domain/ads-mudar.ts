@@ -8,6 +8,14 @@
 import { verbaBR as reaisBR } from "./robo/regras-ads";
 import type { AcaoAds, DecisaoAds } from "./robo/regras-ads";
 
+/**
+ * Mostra ou esconde, para todos, os botões que mudam o Ads (Aplicar, Mudar e Desfazer) e o que o
+ * robô explica sobre eles. Desligado em 30/12/2026, a pedido do dono: o Mercado Livre responde 401
+ * "User does not have permission to write" mesmo com a permissão na conexão. Quando ele liberar,
+ * é só trocar para true.
+ */
+export const MUDAR_ADS_PELO_DASH: boolean = false;
+
 export type CampoDoAds = "roas" | "verba";
 export type MudancaDeAds = { id: string; nome: string; campo: CampoDoAds; /** O valor que a pessoa viu na tela. */ de: number; para: number };
 /** De onde veio: entra no histórico. */

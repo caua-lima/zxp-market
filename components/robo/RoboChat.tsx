@@ -8,8 +8,7 @@ import { hojeNaOperacao } from "@/lib/domain/periodos";
 import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import { resumoDaAnalise } from "@/lib/domain/robo/responder";
 import { conhecimento, type CampanhaCitada } from "@/lib/domain/robo/saber";
-import { BotaoDeAplicar, BotaoDeAplicarVarias } from "@/components/ads/BotaoDeAplicar";
-import { mudancaDaDecisao } from "@/lib/domain/ads-mudar";
+import { BotaoDeAplicar, BotaoDeAplicarVarias, sugeridaDe } from "@/components/ads/BotaoDeAplicar";
 import { AbaDasDuvidas, AbaDoQueSei, FichaDeSaber, FormularioDeLicao, type Licao } from "./Aprender";
 import { Ficha, FichasDePromocao, junto, ListaDeFichas } from "./Fichas";
 import IconeDoRobo from "./IconeDoRobo";
@@ -38,7 +37,7 @@ const mandaMudar = (r: RespostaDoRobo) => [...(r.decisoes ?? []), ...(r.fichas ?
 /** As abas ficam presas no alto da conversa. */
 const ALTURA_DAS_ABAS = 62;
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
-const aplicavel = (d: DecisaoAds) => mudancaDaDecisao(d) != null;
+const aplicavel = (d: DecisaoAds) => sugeridaDe(d) != null;
 const citar = (d: DecisaoAds): CampanhaCitada => ({ id: d.id, nome: d.nome });
 /** O que o robô disse, em texto, para o dono ver junto da pergunta. */
 const emTexto = (r: RespostaDoRobo) => [r.texto, ...(r.decisoes ?? []).slice(0, 3).map((d) => `${d.nome}: ${d.titulo}. ${d.porque}`), ...(r.promocoes ?? []).slice(0, 3).map((f) => `${f.nome}: ${f.titulo}. ${f.porque}`), ...(r.fichas ?? []).slice(0, 3).map((f) => `${f.nome}: ${f.titulo}`)].filter(Boolean).join("\n");

@@ -1,11 +1,12 @@
 "use client";
 
-import { mudancaDaDecisao } from "@/lib/domain/ads-mudar";
+import { MUDAR_ADS_PELO_DASH, mudancaDaDecisao } from "@/lib/domain/ads-mudar";
 import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import { useLeituraDoAds } from "@/components/robo/leitura";
 import { abrirMudancas, marca, useMudar, type Sugerida } from "./mudar";
 
-export const sugeridaDe = (d: DecisaoAds): Sugerida | null => { const m = mudancaDaDecisao(d); return m && { ...m, porque: d.porque, avisos: d.avisos }; };
+/** Nulo = nada para aplicar por aqui, ou os botões estão escondidos. */
+export const sugeridaDe = (d: DecisaoAds): Sugerida | null => { const m = MUDAR_ADS_PELO_DASH ? mudancaDaDecisao(d) : null; return m && { ...m, porque: d.porque, avisos: d.avisos }; };
 
 /** Aplica a sugestão do robô. Some quando a sugestão já não vale: resposta velha na conversa não manda mudar. */
 export function BotaoDeAplicar({ d }: { d: DecisaoAds }) {

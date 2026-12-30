@@ -6,6 +6,7 @@
  * explicação junto, e as duas nunca discordam.
  */
 import { DIAS_DE_APRENDIZADO } from "../ads-aprendizado";
+import { MUDAR_ADS_PELO_DASH } from "../ads-mudar";
 import { MINUTOS_DA_RESPOSTA, regrasDaLoja } from "./regras-da-loja";
 import { REGRAS_FULL as F } from "./reposicao-full";
 import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
@@ -181,7 +182,8 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "quem-mexe", assunto: "geral", pergunta: "O robô muda a campanha sozinho?",
       termos: ["voce mexe sozinho", "voce muda sozinho", "robo mexe", "robo muda", "mexe pra mim", "faz pra mim", "como mudo o roas", "como mudar o roas", "como mudo a verba", "mudar roas pelo dash", "aplicar sugestao", "como aplico", "desfazer mudanca"],
-      resposta: "Sozinho, não. Eu digo para quanto, e você toca em Aplicar no Mercado Livre na sugestão. A campanha muda na hora, e eu confiro se ficou certo.\n\n• Várias de uma vez: Aplicar sugestões, no alto da aba Ads\n• Outro valor: Mudar, embaixo da verba da campanha\n• Voltar atrás: Desfazer, logo depois ou em Alterações de campanha\n\nDaqui só mudam o ROAS e a verba. Promoção, preço e pausar campanha continuam no Mercado Livre.",
+      resposta: !MUDAR_ADS_PELO_DASH ? "Não. Eu digo o que fazer e para quanto, e quem muda é você, no Mercado Livre.\n\nDepois eu vejo a mudança sozinho e conto os dias de espera."
+        : "Sozinho, não. Eu digo para quanto, e você toca em Aplicar no Mercado Livre na sugestão. A campanha muda na hora, e eu confiro se ficou certo.\n\n• Várias de uma vez: Aplicar sugestões, no alto da aba Ads\n• Outro valor: Mudar, embaixo da verba da campanha\n• Voltar atrás: Desfazer, logo depois ou em Alterações de campanha\n\nDaqui só mudam o ROAS e a verba. Promoção, preço e pausar campanha continuam no Mercado Livre.",
     },
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",

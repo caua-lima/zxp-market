@@ -1,5 +1,6 @@
 "use client";
 
+import { MUDAR_ADS_PELO_DASH } from "@/lib/domain/ads-mudar";
 import { criarSequenciador } from "@/lib/domain/resposta-tardia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtBRL } from "@/lib/domain/calc";
@@ -536,7 +537,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
           <AdsChangelogPanel
             campanhas={campanhasResumo} products={products} entries={alteracoes}
             initialCampaignId={changelogCampanhaInicial}
-            podeDesfazer={comRobo}
+            podeDesfazer={comRobo && MUDAR_ADS_PELO_DASH}
             resultadoDe={comRobo ? (e) => { const m = medidas.get(e.id); return m ? <ResultadoDaMudanca m={m} /> : null; } : undefined}
           />
         </>
@@ -652,7 +653,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} podeMudar={comRobo} umDia={umDia} meta={metaMargem} />
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} podeMudar={comRobo && MUDAR_ADS_PELO_DASH} umDia={umDia} meta={metaMargem} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de
