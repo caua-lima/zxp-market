@@ -1,6 +1,7 @@
 import "server-only";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { acessoExpirado } from "@/lib/domain/acesso-temporario";
+import { papelDe, type Papel } from "@/lib/domain/types";
 import { FORMATO_TOKEN, hashDoToken } from "@/lib/domain/widget-token";
 
 /**
@@ -8,7 +9,7 @@ import { FORMATO_TOKEN, hashDoToken } from "@/lib/domain/widget-token";
  * tem acesso. `null` pra código torto, desconhecido ou de quem saiu da equipe:
  * quem chama responde 401 igual nos três casos.
  */
-export async function acessoDoWidget(t: string | null): Promise<{ email: string; tenantId: string | null } | null> {
+export async function acessoDoWidget(t: string | null): Promise<{ email: string; tenantId: string | null; papel: Papel } | null> {
   if (!t || !FORMATO_TOKEN.test(t)) return null;
   const db = getAdminDb();
   const reg = await db.collection("widget_tokens").doc(hashDoToken(t)).get();
@@ -18,5 +19,5 @@ export async function acessoDoWidget(t: string | null): Promise<{ email: string;
   if (!email) return null;
   const acesso = await db.doc(tenantId ? `tenants/${tenantId}/members/${email}` : `controleAcesso/${email}`).get();
   if (!acesso.exists || acessoExpirado(acesso.data(), Date.now())) return null;
-  return { email, tenantId };
+  return { email, tenantId, papel: papelDe(acesso.data()?.role as Parameters<typeof papelDe>[0]) };
 }
