@@ -114,21 +114,35 @@ const pontosBR = (n: number) => `${Math.abs(n).toLocaleString("pt-BR", { minimum
 export const tituloDoEfeito = (p: EfeitoDoProduto) => `${p.pontos < 0 ? "Tirou" : "Somou"} ${pontosBR(p.pontos)} da margem do dia`.replace(/^(Somou .*) da margem/, "$1 na margem");
 
 /** A resposta em palavras: caiu ou não, quanto, e quem puxou. */
-export function textoDaMargem(m: MargemDoDia, metaLiquida: number): string {
+/** `queda`: perguntou por que caiu. `venda`: quer saber como foi o dia ou quanto vendeu, e a venda vem primeiro. */
+export type JeitoDaMargem = "queda" | "venda" | "margem";
+export const jeitoDaMargem = (pergunta: string): JeitoDaMargem => { const t = pergunta.toLowerCase(); return /\b(caiu|caindo|baixou|piorou|derrubou|puxou)\b/.test(t) ? "queda" : /margem|lucro|preju[ií]zo/.test(t) ? "margem" : "venda"; };
+
+export function textoDaMargem(m: MargemDoDia, metaLiquida: number, jeito: JeitoDaMargem = "queda"): string {
   const quando = m.hoje ? "A margem de hoje, até agora," : `A margem de ${diaCurto(m.dia)}`;
   if (m.margem == null) return m.hoje ? "Ainda não teve venda hoje, então não tem margem para olhar." : `Não teve venda em ${diaCurto(m.dia)}.`;
   const partes: string[] = [];
+  const dinheiro = `${fmtBRL(m.lucro)} de ${m.lucro < 0 ? "prejuízo" : "lucro"}`.replace("R$ -", "R$ ").replace("-R$", "R$"), pedidos = m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`;
+  if (jeito === "venda") partes.push(m.hoje ? `Hoje, até agora, a loja vendeu ${fmtBRL(m.retorno)} em ${pedidos}, com ${dinheiro}.` : `Em ${diaCurto(m.dia)} a loja vendeu ${fmtBRL(m.retorno)} em ${pedidos}, com ${dinheiro}.`);
   const v = margemVisivel(m.margem), estado = `${quando} ${m.hoje ? "está" : "foi"}${m.hoje ? " em" : " de"} ${pctBR(m.margem)}`;
   if (m.diferenca == null || m.antes == null) partes.push(`${estado}.`);
-  else if (m.diferenca <= -0.1) partes.push(`Caiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
-  else if (m.diferenca >= 0.1) partes.push(`Não caiu: subiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.`);
-  else partes.push(`Ficou igual. ${estado}, a mesma dos 7 dias antes.`);
-  partes.push(`São ${fmtBRL(m.lucro)} de ${m.lucro < 0 ? "prejuízo" : "lucro"} em ${fmtBRL(m.retorno)} de venda, com ${m.pedidos === 1 ? "1 pedido" : `${m.pedidos} pedidos`}.`.replace("R$ -", "R$ ").replace("-R$", "R$"));
+  else if (m.diferenca <= -0.1) partes.push(jeito === "queda" ? `Caiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.` : `${estado}, ${pontosBR(m.diferenca)} abaixo dos 7 dias antes.`);
+  else if (m.diferenca >= 0.1) partes.push(jeito === "queda" ? `Não caiu: subiu ${pontosBR(m.diferenca)}. ${estado}, contra ${pctBR(m.antes)} nos 7 dias antes.` : `${estado}, ${pontosBR(m.diferenca)} acima dos 7 dias antes.`);
+  else partes.push(`${jeito === "queda" ? "Ficou igual. " : ""}${estado}, a mesma dos 7 dias antes.`);
+  if (jeito !== "venda") partes.push(`São ${dinheiro} em ${fmtBRL(m.retorno)} de venda, com ${pedidos}.`);
   partes.push(v >= metaLiquida ? `Está acima da meta de ${metaLiquida}%.` : `A meta é ${metaLiquida}%.`);
   if (m.ads.dia != null && m.ads.antes != null && m.ads.dia - m.ads.antes >= 1) partes.push(`O Ads levou ${pctBR(m.ads.dia)} da venda, contra ${pctBR(m.ads.antes)} na semana.`);
   if (m.pedidos < 10) partes.push("Com tão poucos pedidos, uma venda a mais muda bastante a conta.");
   if (m.semFrete > 0) partes.push(`Falta o frete de ${m.semFrete === 1 ? "1 pedido" : `${m.semFrete} pedidos`}, então a margem real é um pouco menor.`);
   return partes.join(" ");
+}
+
+/** "Qual a margem da caneca ontem?": a dela primeiro. A da loja fica no fim, para comparar. */
+export function textoDoProduto(m: MargemDoDia, nomes: readonly string[]): string | null {
+  const delas = m.produtos.filter((p) => nomes.includes(p.nome)), quando = m.hoje ? "hoje, até agora" : `em ${diaCurto(m.dia)}`;
+  if (!delas.length || m.margem == null) return null;
+  const linhas = delas.map((p) => (p.margem == null || p.retorno <= 0 ? `${p.nome} não vendeu ${quando}.` : `${p.nome} deixou ${pctBR(p.margem)} de margem ${quando}${p.margemAntes == null ? "" : `, contra ${pctBR(p.margemAntes)} nos 7 dias antes`}.`));
+  return `${linhas.join("\n")}\n\nA loja toda ${m.hoje ? "está em" : "ficou em"} ${pctBR(m.margem)}.`;
 }
 
 /** "Qual produto deu prejuízo ontem?", "quem vendeu mais hoje?" */

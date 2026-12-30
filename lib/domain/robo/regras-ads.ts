@@ -280,7 +280,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   // ── Estoque acabando: preço cheio, com o Ads ligado (dono, 28/12/2026) ─────────────────────────
   if (e && e.unidades <= 0) {
     const paraMandar = c.canal === "full" && !e.chegando && e.emCasa ? e.emCasa : 0, chega = e.chegando;
-    if (paraMandar) avisos.push(`Tem ${paraMandar} un em casa para mandar ao Full. Avise o Cauã.`);
+    if (paraMandar) avisos.push(`Tem ${paraMandar} un em casa. Agende a coleta do Full hoje.`);
     // Com mais chegando é só esperar o dia. Sem nada a fazer, ninguém precisa conferir isto todo dia.
     const grupo = chega ? "esperar" : paraMandar ? "conferir" : "deixar";
     return saida({
@@ -292,7 +292,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   }
   const acabando = e && acabandoSemReposicao(e, c.canal, m.hoje, r);
   if (e && acabando) {
-    if (c.canal === "full" && !e.chegando && e.emCasa) avisos.push(`Tem ${e.emCasa} un em casa para mandar ao Full. Avise o Cauã.`);
+    if (c.canal === "full" && !e.chegando && e.emCasa) avisos.push(`Tem ${e.emCasa} un em casa. Agende a coleta do Full hoje.`);
     const p = c.queima ? undefined : c.promocao;
     if (c.queima) avisos.push(`Este produto está em ${c.queima}, por decisão do Cauã: deixe a promoção como está.`);
     const regra = `Estoque acabando: fica no preço cheio, com o Ads ligado, e não mexe no ROAS nem na verba. Acabando é ter menos de ${r.estoqueAcabando} dias de venda e nada chegando antes.`;

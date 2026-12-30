@@ -209,7 +209,7 @@ describe("estoque acabando: preço cheio, com o Ads ligado", () => {
   it("nunca diz 0 dias, e lembra do que tem em casa", () => {
     const d = decidir(c({ estoque: { unidades: 3, dias: 0.4, chegando: null, emCasa: 40 } }), agora);
     expect(d.porque).toContain("dá para menos de 1 dia (3 un) e não vi nada a caminho");
-    expect(d.avisos).toEqual(["Tem 40 un em casa para mandar ao Full. Avise o Cauã."]);
+    expect(d.avisos).toEqual(["Tem 40 un em casa. Agende a coleta do Full hoje."]);
     // Já tem envio marcado: não precisa lembrar.
     expect(decidir(c({ estoque: { unidades: 3, dias: 0.4, chegando: { dia: "2026-03-28", unidades: 40 }, emCasa: 40 } }), agora).avisos).toEqual([]);
   });
@@ -218,7 +218,7 @@ describe("estoque acabando: preço cheio, com o Ads ligado", () => {
     expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "deixar", grupo: "deixar", titulo: "O estoque deste canal acabou", regra: "Não mexa na campanha. Quando o estoque voltar, ela volta junto." });
     // Com mais chegando, tem dia para olhar. Com unidade em casa e nada marcado, alguém precisa mandar.
     expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: { dia: "2026-03-28", unidades: 40 }, emCasa: 40 } }), agora)).toMatchObject({ acao: "esperar", titulo: "Espere o estoque chegar em 28/03", porque: expect.stringMatching(/^Não tem unidade no Full, e chegam 40 un em 28\/03\./), olharDeNovo: "2026-03-28", avisos: [] });
-    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null, emCasa: 40 } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir", avisos: ["Tem 40 un em casa para mandar ao Full. Avise o Cauã."] });
+    expect(decidir(c({ estoque: { unidades: 0, dias: 0, chegando: null, emCasa: 40 } }), agora)).toMatchObject({ acao: "conferir", grupo: "conferir", avisos: ["Tem 40 un em casa. Agende a coleta do Full hoje."] });
   });
   it("campanha vazia: diz se foi por falta de estoque ou se o anúncio saiu dela", () => {
     expect(decidir(c({ anuncios: 0, estoque: { unidades: 0, dias: 0, chegando: null } }), agora)).toMatchObject({ acao: "deixar", regra: "Não mexa na campanha. Quando o estoque voltar, confira se o anúncio voltou para dentro dela." });

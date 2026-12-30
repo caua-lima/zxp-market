@@ -25,7 +25,7 @@ function fichaDe(e: EstoqueNoCanal, porque: string, l: LeituraPronta): FichaDoRo
   const campanhas = l.campanhas.filter((c) => c.canal === e.canal && c.status === "ativa" && c.produtos.includes(e.produto) && l.analise.decisoes.find((d) => d.id === c.id)?.porEstoque);
   const avisos = [
     campanhas.length ? `Deixe o Ads ligado, sem mexer ${campanhas.length === 1 ? `na campanha ${campanhas[0].nome}` : `nas campanhas ${campanhas.map((c) => c.nome).join(" e ")}`}.` : "",
-    e.canal === "full" && !e.estoque!.chegando && e.estoque!.emCasa ? `Tem ${e.estoque!.emCasa} un em casa para mandar ao Full. Avise o Cauã.` : "",
+    e.canal === "full" && !e.estoque!.chegando && e.estoque!.emCasa ? `Tem ${e.estoque!.emCasa} un em casa. Agende a coleta do Full hoje.` : "",
   ].filter(Boolean);
   const base = { id: `${e.produto}|${e.canal}`, nome: nomeDe(e), avisos, regra: regraDoCheio(l.regras) };
   if (e.queima) return { ...base, grupo: "deixar", titulo: "Deixe a promoção como está", porque, regra: `Este produto está em ${e.queima}, por decisão do Cauã.` };
@@ -40,7 +40,7 @@ export const jaAcabou = (e: EstoqueNoCanal) => e.estoque != null && e.estoque.un
  * Os anúncios que a pergunta cita pelo nome do produto. `produtos` são os nomes de todo o
  * Estoque: com eles, o que não tem anúncio no ar não vira outro que só tem uma palavra igual.
  */
-function citadosEm(produto: string, estoques: readonly EstoqueNoCanal[], produtos: readonly string[]): EstoqueNoCanal[] {
+export function citadosEm(produto: string, estoques: readonly EstoqueNoCanal[], produtos: readonly string[]): EstoqueNoCanal[] {
   const dele = new Set(campanhasCitadas(produto, { produtos, campanhas: estoques.map((x) => ({ id: nomeDe(x), nome: nomeDe(x), produtos: [x.produto], canal: x.canal })) }));
   return estoques.filter((x) => dele.has(nomeDe(x)));
 }

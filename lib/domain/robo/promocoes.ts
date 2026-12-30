@@ -80,6 +80,8 @@ export type FichaDePromocao = FichaDoRobo & {
   emPromocao?: { nome: string; preco: number; cheio: number; noCheio: ContaDaPromocao | null; queima?: string };
   /** É para sair da promoção: o estoque acaba antes de chegar mais. */
   tirar?: true;
+  /** Até quanto dá para baixar: "O menor preço que deixa 10% é R$ 18,50." */
+  precoMinimo?: string;
   contas?: { nome: string; situacao: SituacaoDaPromocao | "perguntada"; conta: ContaDaPromocao | null; veredicto: Veredicto | null; /** Sem conta: a loja escolhe o preço (e não falha de leitura). */ aberta?: boolean }[];
 };
 export type Veredicto = "pode" | "nao" | "limite";
@@ -160,7 +162,7 @@ function promocaoAtiva(a: AnuncioNaPromocao): FichaDePromocao["emPromocao"] {
   const ativa = a.promocoes.filter((p) => p.situacao === "ativa" && p.preco != null).sort((x, y) => x.preco! - y.preco!)[0], cheio = a.cheio ?? a.precoAtual;
   return ativa || cheio - a.precoAtual > 0.009 ? { nome: ativa?.nome ?? "", preco: ativa?.preco ?? a.precoAtual, cheio, noCheio: a.noCheio ?? null, ...(a.queima ? { queima: a.queima } : {}) } : undefined;
 }
-const daFicha = (a: AnuncioNaPromocao) => { const emPromocao = promocaoAtiva(a); return { id: a.mlb, nome: a.nome, produto: a.produto, canal: a.canal, regra: REGRA, avisos: [] as string[], ...(emPromocao ? { emPromocao } : {}) }; };
+const daFicha = (a: AnuncioNaPromocao) => { const emPromocao = promocaoAtiva(a); return { id: a.mlb, nome: a.nome, produto: a.produto, canal: a.canal, regra: REGRA, avisos: [] as string[], ...(emPromocao ? { emPromocao } : {}), ...(a.valem.length ? { precoMinimo: quaisValem(a.valem).trim() } : {}) }; };
 
 /** A pessoa disse o preço: entra ou não entra. */
 function doPreco(a: AnuncioNaPromocao, c: ContaDaPromocao): FichaDePromocao {
@@ -266,6 +268,14 @@ export function segurarPorEstoque(fichas: readonly FichaDePromocao[], estoques: 
   }).sort((x, y) => ordemDe(x) - ordemDe(y));
 }
 const ordemDe = (f: FichaDePromocao) => (f.tirar ? -1 : ORDEM[f.grupo]);
+
+/** "Qual o preço mínimo do coador?": só o preço, anúncio por anúncio. */
+export function textoDoMinimo(fichas: readonly FichaDePromocao[]): string {
+  if (!fichas.length) return "Não achei anúncio ativo deste produto.";
+  const linhas = fichas.map((f) => ({ f, frase: f.precoMinimo ?? "Não deu para fazer a conta agora." }));
+  const texto = linhas.length === 1 ? linhas[0].frase : linhas.map((x) => `• ${x.f.nome}: ${x.frase}`).join("\n");
+  return `${texto}\n\nEsse é o mínimo para entrar em promoção. Mudar o preço cheio é com o Cauã.`;
+}
 
 export function textoDasPromocoes(fichas: readonly FichaDePromocao[], preco: number | null): string {
   const n = (g: FichaDePromocao["grupo"]) => fichas.filter((f) => f.grupo === g && !f.tirar).length, pode = n("mexer"), conferir = n("conferir"), nao = n("deixar"), tirar = fichas.filter((f) => f.tirar).length;
