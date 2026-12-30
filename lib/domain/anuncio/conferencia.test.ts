@@ -7,7 +7,7 @@ const ficha = lerFicha([
   { id: "BRAND", name: "Marca", tags: { required: true }, value_type: "string" }, { id: "MODEL", name: "Modelo", tags: { required: true }, value_type: "string", value_max_length: 255 },
   { id: "MATERIAL", name: "Material", tags: { required: true }, value_type: "string" }, { id: "HEIGHT", name: "Altura", tags: {}, value_type: "number_unit", allowed_units: [{ name: "cm" }], default_unit: "cm" },
 ]);
-const PALAVRAS = "squeeze cantil copo caneca esporte corrida bike trilha acampamento escritório escola viagem praia piscina gelo suco chá mate chimarrão portátil resistente alça hidratação fitness musculação crossfit".split(" ");
+const PALAVRAS = "squeeze cantil copo caneca esporte corrida bike trilha acampamento escritório escola viagem praia piscina gelo suco chá mate chimarrão portátil resistente alça hidratação fitness musculação crossfit natação pedal".split(" ");
 const img = (n: number) => `imagem${n}`.padEnd(12, "0");
 const versao = (n: number, extra = {}) => ({ [img(n)]: { em: n, origem: "gerada", largura: 1200, altura: 1536, ...extra } });
 
@@ -18,7 +18,7 @@ const completo = lerRascunho("r", {
   acompanha: ["1x Garrafa"], pacote: { altura: 8, largura: 8, comprimento: 26, peso: 350 },
   titulo: "Garrafa Térmica Inox 500ml Preta Tampa Rosca Academia", titulo2: "Garrafa De Água Inox 500ml Térmica Academia Trabalho", palavras: PALAVRAS,
   descricao: { abertura: "Garrafa Térmica 500ml – água gelada por perto", apresentacao: "Leve sua água pra todo lado.", beneficios: ["Inox – não enferruja fácil"], comoUsar: ["Encha e feche a tampa"], perguntas: [{ p: "É de inox?", r: "Sim!" }], fechamento: "Beba mais água", chamada: "Garanta já a sua." },
-  imagens: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`i${n}`, { versoes: versao(n), roteiro: { titulo: "ÁGUA POR PERTO" } }])),
+  imagens: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`i${n}`, { versoes: versao(n), roteiro: { titulo: "ÁGUA POR PERTO" } }])),
   preco: { venda: 90, desconto: 10, tipo: "gold_special" }, canais: ["full", "agencias"], skus: { full: "GARRAFA", agencias: "GARRAFA-AG" },
 });
 const mudar = (m: object, base: Rascunho = completo) => aplicarMudancas(base, m, { preco: true });

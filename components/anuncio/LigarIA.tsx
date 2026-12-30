@@ -46,7 +46,7 @@ function Conteudo({ ia, aoFechar, aoMudar }: { ia: EstadoDaIA; aoFechar: () => v
       </div>
       <LigarPlano chaveLigada={ia.ligada} />
 
-      <Cartao titulo="Pela chave da OpenAI" explica="Faz tudo isso e também gera as sete imagens, em qualquer computador. É cobrada à parte do Plus: perto de US$ 0,60 por anúncio completo e US$ 0,15 por pesquisa.">
+      <Cartao titulo="Pela chave da OpenAI" explica="Faz tudo isso e também gera as oito imagens, em qualquer computador. É cobrada à parte do Plus: perto de US$ 0,70 por anúncio completo e US$ 0,15 por pesquisa.">
 
         {ia.ligada && (
           <p className={s.ok} role="status">Ligado, com a chave que termina em <b>{ia.final}</b>{daVercel ? " (configurada na Vercel)" : ""}. Neste mês: <b>{emDolar(ia.gastoUsd ?? 0)}</b> de {emDolar(ia.limiteUsd ?? LIMITE_PADRAO_USD)}, {ia.imagens ?? 0} {ia.imagens === 1 ? "imagem" : "imagens"}.</p>

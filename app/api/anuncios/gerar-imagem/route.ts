@@ -10,7 +10,7 @@ import { semPreco } from "@/lib/domain/anuncio/rascunho";
 /**
  * Uma imagem por chamada: POST { id, n, ajuste? }.
  *
- * As sete saem em paralelo, cada uma na sua função (o limite é 300 s por
+ * As oito saem em paralelo, cada uma na sua função (o limite é 300 s por
  * função, e uma imagem leva até dois minutos). O anúncio volta inteiro também
  * na falha: o motivo fica escrito na posição da imagem.
  */

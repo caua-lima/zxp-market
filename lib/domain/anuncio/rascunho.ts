@@ -9,7 +9,7 @@ import { LIMITE_TITULO } from "./titulo";
 /**
  * O rascunho do anúncio: tudo que a equipe monta antes de publicar.
  *
- * Um documento por anúncio, só o servidor lê e grava. Duas pessoas (ou sete
+ * Um documento por anúncio, só o servidor lê e grava. Duas pessoas (ou oito
  * imagens saindo ao mesmo tempo) mexem no mesmo rascunho, então ninguém grava o
  * documento inteiro: cada mudança vira uma lista de caminhos ("dados",
  * "imagens.i3.roteiro") e só aqueles pedaços são trocados.

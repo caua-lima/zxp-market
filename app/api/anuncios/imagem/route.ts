@@ -10,7 +10,7 @@ import { tipoDaImagem } from "@/lib/domain/anuncio/imagens";
  * As imagens do anúncio em montagem.
  *
  *   GET    ?id=                      → os bytes
- *   POST   ?anuncio=&uso=foto|1..7   → corpo = o arquivo (JPEG ou PNG)
+ *   POST   ?anuncio=&uso=foto|1..8   → corpo = o arquivo (JPEG ou PNG)
  *   DELETE ?anuncio=&id=
  *
  * Cada imagem nova tem um id novo, então o navegador guarda pra sempre e não

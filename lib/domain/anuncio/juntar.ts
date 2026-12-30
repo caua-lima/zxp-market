@@ -1,6 +1,6 @@
 import { confirmados, juntarSugestoes, valorNoTexto, type DadoDoProduto } from "./dados";
 import type { AnuncioEscrito, LeituraDasFotos, ParteDoAnuncio } from "./ia";
-import { IMAGENS, LETRAS, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
+import { IMAGENS, IMAGENS_DE_OBJECAO, LETRAS, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
 import { semAcento } from "./palavras";
 import type { Rascunho } from "./rascunho";
 
@@ -44,7 +44,7 @@ const comMedidas = (n: number, roteiro: RoteiroDaImagem, r: Rascunho): RoteiroDa
 export function juntarAnuncio(r: Rascunho, a: AnuncioEscrito, so?: { parte: ParteDoAnuncio; imagem?: number }): PedidoDeMudanca {
   const quer = (parte: ParteDoAnuncio) => !so || so.parte === parte;
   const roteiros = Object.fromEntries(
-    IMAGENS.filter((i) => a.imagens[i.n] && (!so?.imagem || so.imagem === i.n)).map((i) => [i.n, comMedidas(i.n, a.imagens[i.n]!, r)]),
+    IMAGENS.filter((i) => a.imagens[i.n] && (!so?.imagem || so.imagem === i.n) && (so?.parte !== "objecoes" || IMAGENS_DE_OBJECAO.includes(i.n))).map((i) => [i.n, comMedidas(i.n, a.imagens[i.n]!, r)]),
   ) as Partial<Record<NumeroDaImagem, RoteiroDaImagem>>;
   return {
     ...(!so && a.estrategia ? { estrategia: a.estrategia } : {}),
@@ -52,6 +52,6 @@ export function juntarAnuncio(r: Rascunho, a: AnuncioEscrito, so?: { parte: Part
     // Texto novo da IA vence a edição à mão antiga: quem pediu pra refazer quer ver o novo.
     ...(quer("palavras") && a.palavras.length ? { palavras: a.palavras, modeloLivre: "" } : {}),
     ...(quer("descricao") && a.descricao ? { descricao: a.descricao, descricaoLivre: "" } : {}),
-    ...(quer("imagens") && Object.keys(roteiros).length ? { roteiros } : {}),
+    ...((quer("imagens") || so?.parte === "objecoes") && Object.keys(roteiros).length ? { roteiros } : {}),
   };
 }

@@ -46,6 +46,24 @@ duas mostram o mesmo componente (`components/tabs/CriarAnuncioTab.tsx`).
    sozinha (pra "varal de janela" ele responde cortina). A IA olha a foto e escolhe
    entre as sugeridas, e a Ficha pergunta se é essa até alguém confirmar ou trocar.
 
+## As oito imagens e o campo Modelo
+
+| | O que mostra | Escrito nela |
+|---|---|---|
+| 1. Capa | Só o produto, em fundo branco | nada: o ML pode pausar |
+| 2. Contexto de uso | O produto em uso e, em círculos embaixo, outros usos | título e 2 ou 3 usos |
+| 3. Quebra de objeção | A resposta à principal dúvida | título e frase |
+| 4. Benefícios | Três motivos, com ícone | os três |
+| 5. Especificações | O produto em uso, com as medidas em cima | só o confirmado na ficha |
+| 6. Passo a passo | Como usar | 3 ou 4 passos |
+| 7. Detalhes | Closes do acabamento | 2 a 4 legendas |
+| 8. Mais dúvidas | As duas ou três dúvidas seguintes | uma resposta pra cada |
+
+A lista **O que trava a compra** aparece antes das imagens e pode ser mudada: a primeira
+manda na 3, as seguintes na 8 (`objecoes.ts`). O campo Modelo mira em 200 letras, sem
+repetir o título; se a categoria aceita menos, vale o limite dela. Faltar imagem ou letra
+**só avisa**, nunca trava.
+
 A mesma conferência (`conferencia.ts`) roda na tela e de novo no servidor, antes de
 marcar como pronto e antes de publicar.
 

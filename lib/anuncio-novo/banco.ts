@@ -17,7 +17,7 @@ import {
  * grande vai em pedaços ("abc", "abcp1", "abcp2"…). Id de imagem nunca é
  * reaproveitado — o navegador pode guardar cada uma pra sempre e não lê de novo.
  *
- * Toda gravação troca só o caminho que mudou. É o que deixa sete imagens
+ * Toda gravação troca só o caminho que mudou. É o que deixa oito imagens
  * terminarem ao mesmo tempo enquanto alguém escreve a descrição.
  */
 
@@ -32,7 +32,7 @@ export function novoId(): string {
 }
 
 /**
- * Toda escrita soma 1. As sete imagens terminam quase juntas e cada resposta traz
+ * Toda escrita soma 1. As oito imagens terminam quase juntas e cada resposta traz
  * o anúncio inteiro: é por este número que a tela sabe qual é a mais nova.
  */
 const maisUma = () => ({ rev: FieldValue.increment(1) });

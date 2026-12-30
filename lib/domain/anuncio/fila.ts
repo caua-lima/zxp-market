@@ -1,7 +1,7 @@
 /**
  * A fila de imagens: no máximo quatro ao mesmo tempo.
  *
- * As sete de uma vez batem no limite por minuto da OpenAI, e a pessoa veria
+ * As oito de uma vez batem no limite por minuto da OpenAI, e a pessoa veria
  * falha à toa. Vive fora da tela, então trocar de passo não derruba o que está
  * na fila. O que já começou continua no servidor mesmo com a página fechada.
  */

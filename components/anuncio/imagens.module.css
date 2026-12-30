@@ -1,5 +1,5 @@
-/* Passo Imagens: a tira com as sete e a mesa com a que está aberta. */
-.tira{list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+/* Passo Imagens: a tira com as oito e a mesa com a que está aberta. */
+.tira{list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
 .daTira{width:100%;display:flex;flex-direction:column;gap:5px;padding:7px;border:1px solid transparent;border-radius:14px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background-color .16s,border-color .16s}
 .daTira:hover{background:var(--surface-hover)}
 .daTira[aria-current]{border-color:var(--brand);background:var(--brand-soft)}

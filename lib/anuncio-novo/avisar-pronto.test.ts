@@ -52,8 +52,8 @@ describe("avisarAnuncioPronto", () => {
   });
 
   it("o texto diz o que falta e nunca o preço", () => {
-    expect(textoDoPronto(r)).toEqual({ title: "Anúncio pronto pra publicar", body: "Garrafa Térmica · Preta. 0 de 7 imagens. Falta só você publicar." });
-    expect(textoDoPronto(lerRascunho("anuncio000002", {})).body).toBe("Anúncio. 0 de 7 imagens. Falta você definir o preço e publicar.");
+    expect(textoDoPronto(r)).toEqual({ title: "Anúncio pronto pra publicar", body: "Garrafa Térmica · Preta. 0 de 8 imagens. Falta só você publicar." });
+    expect(textoDoPronto(lerRascunho("anuncio000002", {})).body).toBe("Anúncio. 0 de 8 imagens. Falta você definir o preço e publicar.");
     expect(redigirEvento({ type: "listing_ready", ...textoDoPronto(r) }).title).toBe("Anúncio pronto pra publicar");
   });
 

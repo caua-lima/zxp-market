@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import { fmtBRL } from "@/lib/domain/calc";
 import { PASSOS, type Passo } from "@/lib/domain/anuncio/conferencia";
+import { QUANTAS_IMAGENS } from "@/lib/domain/anuncio/imagens";
 import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
 import { CANAIS, precoCheio, ROTULO_CANAL, type CanalDoAnuncio, type Publicacao } from "@/lib/domain/anuncio/rascunho";
 import { LIMITE_TITULO } from "@/lib/domain/anuncio/titulo";
@@ -83,7 +84,7 @@ function Previa() {
         <div className={u.previaTexto}>
           <b>{conferencia.textos.titulo || "Sem título"}</b>
           {preco && <span className={u.valor}>{preco.desconto > 0 && <s>{fmtBRL(precoCheio(preco))}</s>}{fmtBRL(preco.venda)}{preco.desconto > 0 && <em>{preco.desconto}% com a promoção</em>}</span>}
-          <span className={s.ajuda}>{prontas} de 7 imagens · {anuncio.categoria?.nome ?? "sem categoria"}</span>
+          <span className={s.ajuda}>{prontas} de {QUANTAS_IMAGENS} imagens · {anuncio.categoria?.nome ?? "sem categoria"}</span>
         </div>
       </div>
       <details className={s.dobra}><summary>Ler a descrição inteira</summary><pre className={u.descricao}>{conferencia.textos.descricao || "Ainda sem descrição."}</pre></details>

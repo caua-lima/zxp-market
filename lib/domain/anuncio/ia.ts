@@ -1,7 +1,7 @@
 import { confirmados, lerDados, valorNoTexto, type DadoDoProduto } from "./dados";
 import type { PartesDaDescricao } from "./descricao";
 import { lista, objeto, texto, type Esquema } from "./esquema";
-import { IMAGENS, LETRAS, lerRoteiro, sugerirEstilo, type EstiloDaImagem, type RoteiroDaImagem } from "./imagens";
+import { IMAGENS, IMAGENS_DE_OBJECAO, LETRAS, lerRoteiro, sugerirEstilo, type EstiloDaImagem, type RoteiroDaImagem, QUANTAS_IMAGENS } from "./imagens";
 import { palavrasDe } from "./palavras";
 import { LIMITE_TITULO, ordenarOpcoes } from "./titulo";
 
@@ -150,20 +150,21 @@ export type Estrategia = {
   gatilhos: string[]; dor: string; propostaDeValor: string; jornada: Record<EtapaDaCompra, string>; referencia: { fortes: string[]; fracos: string[]; oportunidades: string[] }; argumentos: string[];
 };
 
-export const PARTES_DO_ANUNCIO = ["titulos", "palavras", "descricao", "imagens"] as const;
+/** "objecoes" são as duas imagens que respondem ao que trava a compra, refeitas juntas. */
+export const PARTES_DO_ANUNCIO = ["titulos", "palavras", "descricao", "imagens", "objecoes"] as const;
 export type ParteDoAnuncio = (typeof PARTES_DO_ANUNCIO)[number];
 
 const ESQUEMA_IMAGEM = objeto({
-  n: { type: "integer", description: "Número da imagem, de 1 a 7." },
+  n: { type: "integer", description: `Número da imagem, de 1 a ${QUANTAS_IMAGENS}.` },
   titulo: texto(`Título escrito na imagem, em maiúsculas, até ${LETRAS.titulo} letras. Vazio na imagem 1.`),
   subtitulo: texto(`Frase de apoio, até ${LETRAS.subtitulo} letras. Vazio na imagem 1.`),
-  itens: lista(`Imagem 4: exatamente 3 benefícios. Imagem 6: de 3 a 4 passos. Imagem 7: de 2 a 4 legendas de partes que aparecem na foto. Cada um com até ${LETRAS.item} letras. Vazio nas outras.`),
-  cena: texto("Cenário e composição em 1 a 3 frases: lugar, luz, quem usa, posição do produto. Só o que o produto realmente faz."),
+  itens: lista(`Imagem 2: 2 ou 3 OUTROS usos reais do produto, diferentes da cena, com até 22 letras cada. Imagem 4: exatamente 3 benefícios. Imagem 6: de 3 a 4 passos. Imagem 7: de 2 a 4 legendas de partes que aparecem na foto. Imagem 8: 2 ou 3 respostas curtas, uma pra cada objeção depois da principal, escritas como certeza e não como pergunta (Não risca o vidro). Cada um com até ${LETRAS.item} letras. Vazio nas outras.`),
+  cena: texto("Cenário e composição em 1 a 3 frases: lugar, luz, quem usa, posição do produto. Na 5, o produto em uso e inteiro à vista, com espaço livre dos lados pras medidas. Só o que o produto realmente faz."),
 });
 
-const ESQUEMAS: Record<ParteDoAnuncio, Esquema> = {
+const ESQUEMAS: Record<Exclude<ParteDoAnuncio, "objecoes">, Esquema> = {
   titulos: lista("3 opções de título, da melhor pra pior."),
-  palavras: lista("De 45 a 70 palavras de busca, uma por item, da mais importante pra menos importante: sinônimos e nomes populares, usos, ambientes, público, problemas que resolve, atributos confirmados e variações de escrita. Nenhuma palavra que já esteja no primeiro título. Sem marca de concorrente."),
+  palavras: lista("De 60 a 90 palavras de busca, uma por item, da mais importante pra menos importante: sinônimos e nomes populares, usos, ambientes, público, problemas que resolve, atributos confirmados e variações de escrita. Nenhuma palavra que já esteja no primeiro título. Sem marca de concorrente."),
   descricao: objeto({
     abertura: texto("Nome completo do produto (tipo + marca ou modelo + cor + atributo principal) – benefício principal em promessa curta, terminando com !"),
     apresentacao: texto("Parágrafo de 3 a 4 linhas. Começa com verbo de transformação (Transforme, Aproveite, Deixe), cita o produto, 2 ou 3 atributos confirmados e fecha com o benefício."),
@@ -173,7 +174,7 @@ const ESQUEMAS: Record<ParteDoAnuncio, Esquema> = {
     fechamento: texto("Frase de impacto que retoma a transformação, terminando com !"),
     chamada: texto("Uma frase com o benefício e outra com a chamada: Garanta já o seu…"),
   }),
-  imagens: lista("As 7 imagens, na ordem.", ESQUEMA_IMAGEM),
+  imagens: lista(`As ${QUANTAS_IMAGENS} imagens, na ordem.`, ESQUEMA_IMAGEM),
 };
 
 const ESQUEMA_DA_ESTRATEGIA = objeto({
@@ -184,7 +185,7 @@ const ESQUEMA_DA_ESTRATEGIA = objeto({
   vocabulario: lista("De 5 a 8 palavras ou expressões que essa pessoa usa e que conectam com ela."),
   desejos: lista("De 3 a 5 desejos dessa pessoa."),
   duvidas: lista("De 8 a 10 dúvidas reais antes de comprar."),
-  objecoes: lista("De 3 a 5 objeções, com a resposta visual.", objeto({ objecao: texto("O que trava a compra"), resposta: texto("Como a imagem ou o texto resolve") })),
+  objecoes: lista("De 3 a 5 objeções, da que mais trava a compra pra que menos trava, com a resposta visual.", objeto({ objecao: texto("O que trava a compra"), resposta: texto("Como a imagem ou o texto resolve") })),
   gatilhos: lista("3 gatilhos mentais que combinam com o produto, com uma linha de como usar. Sem escassez nem urgência falsa."),
   dor: texto("A dor que o produto resolve."),
   propostaDeValor: texto("Proposta única de valor em uma frase."),
@@ -199,7 +200,7 @@ const ESQUEMA_DA_ESTRATEGIA = objeto({
 });
 
 export const ESQUEMA_DO_ANUNCIO: Esquema = objeto({ estrategia: ESQUEMA_DA_ESTRATEGIA, ...ESQUEMAS });
-export const esquemaDaParte = (parte: ParteDoAnuncio): Esquema => objeto({ [parte]: ESQUEMAS[parte] });
+export const esquemaDaParte = (parte: ParteDoAnuncio): Esquema => (parte === "objecoes" ? objeto({ imagens: lista(`Só as imagens ${IMAGENS_DE_OBJECAO.join(" e ")}.`, ESQUEMA_IMAGEM) }) : objeto({ [parte]: ESQUEMAS[parte] }));
 
 export type EntradaDoAnuncio = {
   nome: string;
@@ -232,7 +233,7 @@ function estrategiaPronta(e: Estrategia): string {
   return `ESTRATÉGIA JÁ DEFINIDA (siga ela; se contrariar os dados confirmados, valem os dados)\n${linhas.filter(([, v]) => v).map(([nome, v]) => `- ${nome}: ${v}`).join("\n")}`;
 }
 
-const NOME_DA_PARTE: Record<ParteDoAnuncio, string> = { titulos: "as opções de título", palavras: "a lista de palavras de busca", descricao: "a descrição", imagens: "o roteiro das imagens" };
+const NOME_DA_PARTE: Record<ParteDoAnuncio, string> = { titulos: "as opções de título", palavras: "a lista de palavras de busca", descricao: "a descrição", imagens: "o roteiro das imagens", objecoes: "as duas imagens que respondem ao que trava a compra: a 3 com a primeira objeção da lista e a 8 com as seguintes" };
 
 export function pedidoDoAnuncio(e: EntradaDoAnuncio): string {
   const limite = e.limiteTitulo && e.limiteTitulo > 0 ? e.limiteTitulo : LIMITE_TITULO;
@@ -256,9 +257,11 @@ export function pedidoDoAnuncio(e: EntradaDoAnuncio): string {
       "- O uso comum desse tipo de produto pode ser dito, porque todo mundo sabe: varal estende roupa, garrafa leva bebida. O formato e as partes que estão em Aparência também, sem número, medida nem material.",
       "- Dado óbvio fica só na ficha: que um varal não é elétrico não vira benefício, pergunta nem frase.",
       "- Com poucos dados confirmados, escreva menos. Texto curto e certo vende mais que texto comprido e vazio."].join("\n"),
-    ["IMAGENS (7, verticais, vistas no celular)",
+    [`IMAGENS (${QUANTAS_IMAGENS}, verticais, vistas no celular)`,
       ...IMAGENS.map((i) => `- ${i.n}. ${i.nome}: ${i.objetivo}${i.comTexto ? "" : " Sem texto."}`),
-      "- A 3 responde à principal objeção. Na 5, não escreva itens: as medidas confirmadas entram sozinhas.",
+      "- A 3 responde à principal objeção, e a 8 às duas ou três seguintes, sem repetir a 3.",
+      "- Na 2, os outros usos são situações diferentes da cena principal, e só usos que o produto tem de verdade.",
+      "- Na 5, não escreva itens: as medidas confirmadas entram sozinhas.",
       "- Cada cena mostra o produto como ele é na foto."].join("\n"),
     ...(e.refazer ? [`TAREFA\nRefaça só ${NOME_DA_PARTE[e.refazer.parte]}${e.refazer.imagem ? `, e só a imagem ${e.refazer.imagem}` : ""}.${e.refazer.pedido ? ` O que a pessoa pediu: ${corta(e.refazer.pedido, 600)}` : " Faça diferente da versão atual."}${e.refazer.atual ? `\n\nVERSÃO ATUAL\n${e.refazer.atual.slice(0, 5000)}` : ""}`] : []),
   ].join("\n\n");
@@ -274,7 +277,7 @@ export type AnuncioEscrito = {
 
 function lerEstrategia(v: unknown): Estrategia | null {
   const b = registro(v);
-  if (!b.conceito && !b.propostaDeValor) return null;
+  if (!b.conceito && !b.propostaDeValor && !(Array.isArray(b.objecoes) && b.objecoes.length)) return null;
   const ref = registro(b.referencia);
   return {
     conceito: corta(b.conceito, 300), publico: corta(b.publico, 300), persona: corta(b.persona, 700), tom: corta(b.tom, 300), vocabulario: cortaLista(b.vocabulario, 10, 60),

@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { lerImagem } from "@/lib/domain/anuncio/arquivo-imagem";
 import { custoDaImagem, custoDaPesquisa, custoDoTexto, type Tarefa } from "@/lib/domain/anuncio/custo-ia";
 import { ESQUEMA_DA_CONFERENCIA, lerConferencia, PARTES_DO_ANUNCIO, PEDIDO_DA_CONFERENCIA, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
-import { montarPrompt, montarPromptDeAjuste, type NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
+import { montarPrompt, montarPromptDeAjuste, QUANTAS_IMAGENS, type NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { lerMudancas, type Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { escreverOAnuncio, falhar, falhou, fotosNaOrdem, lerAsFotos, pesquisarAFicha, type FalhaDaTarefa, type Maos } from "@/lib/domain/anuncio/tarefas";
 import { abrirIA, somarGasto } from "@/lib/ia/chave";
@@ -77,7 +77,7 @@ export function lerRefazer(v: unknown): Refazer | undefined {
   const parte = PARTES_DO_ANUNCIO.find((p) => p === b.parte);
   if (!parte) return undefined;
   const imagem = Number(b.imagem), pedido = String(b.pedido ?? "").trim().slice(0, 600);
-  return { parte, ...(pedido ? { pedido } : {}), ...(parte === "imagens" && Number.isInteger(imagem) && imagem >= 1 && imagem <= 7 ? { imagem } : {}) };
+  return { parte, ...(pedido ? { pedido } : {}), ...(parte === "imagens" && Number.isInteger(imagem) && imagem >= 1 && imagem <= QUANTAS_IMAGENS ? { imagem } : {}) };
 }
 
 /** Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa. */
@@ -103,7 +103,7 @@ async function conferir(db: Firestore, id: string, n: NumeroDaImagem, versao: st
 }
 
 /**
- * Gera uma das 7 imagens a partir da foto real, ou ajusta a versão escolhida.
+ * Gera uma das imagens a partir da foto real, ou ajusta a versão escolhida.
  * Toda saída fecha o "gerando": ou com a imagem, ou com o motivo da falha.
  */
 export async function gerarImagem(db: Firestore, id: string, n: NumeroDaImagem, por: string, ajuste?: string): Promise<{ versao: string } | Recusa | FalhaDaTarefa> {

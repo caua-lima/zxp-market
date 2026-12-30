@@ -17,7 +17,7 @@ describe("lerRascunho", () => {
   it("abre um rascunho vazio sem quebrar", () => {
     const v = lerRascunho("novo", undefined);
     expect(v).toMatchObject({ id: "novo", situacao: "montando", fotos: [], categoria: null, preco: null, canais: [], garantia: { prazo: 7, unidade: "dias" } });
-    expect(Object.keys(v.imagens)).toHaveLength(7);
+    expect(Object.keys(v.imagens)).toHaveLength(8);
   });
   it("guarda com que nome já procurou produtos parecidos, e outra categoria começa de novo", () => {
     const categoria = { id: "MLB10", nome: "Garrafas", caminho: "Casa", limiteTitulo: 60, procurada: "Garrafa  Térmica" };

@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import { temBloqueio, type Achado } from "@/lib/domain/anuncio/achado";
 import { emDolar, ESTIMATIVA_USD } from "@/lib/domain/anuncio/custo-ia";
-import { conferirRoteiro, IMAGENS, LETRAS, montarPrompt, ROTULO_ESTILO, type EstiloDaImagem, type NumeroDaImagem, type RoteiroDaImagem, type TipoDeImagem } from "@/lib/domain/anuncio/imagens";
+import { conferirRoteiro, IMAGENS, LETRAS, montarPrompt, QUANTAS_IMAGENS, ROTULO_ESTILO, type EstiloDaImagem, type NumeroDaImagem, type RoteiroDaImagem, type TipoDeImagem } from "@/lib/domain/anuncio/imagens";
 import { itensDeMedida } from "@/lib/domain/anuncio/juntar";
+import { comObjecoes, lerObjecoes, objecoesEmLinhas } from "@/lib/domain/anuncio/objecoes";
 import { trabalhando, type SlotDeImagem, type VersaoDaImagem } from "@/lib/domain/anuncio/rascunho";
 import { api } from "./api";
 import { useMontagem } from "./contexto";
@@ -21,7 +22,7 @@ const ESTILOS = (Object.keys(ROTULO_ESTILO) as EstiloDaImagem[]).map((valor) => 
 const CUSTO_DE_UMA = ESTIMATIVA_USD.imagem + ESTIMATIVA_USD.conferir_imagem;
 
 /**
- * Passo 4: as sete imagens. A tira mostra o conjunto, como o comprador vê; a mesa
+ * Passo 4: as oito imagens. A tira mostra o conjunto, como o comprador vê; a mesa
  * trabalha em uma por vez.
  */
 export function PassoImagens() {
@@ -66,7 +67,7 @@ export function PassoImagens() {
   useColarImagem((f) => void trazer(f[0]));
 
   if (!anuncio.fotos.length) return (
-    <Cartao titulo="Falta a foto real do produto" explica="As sete imagens são feitas em cima dela. Sem foto, a IA inventaria o produto.">
+    <Cartao titulo="Falta a foto real do produto" explica="As oito imagens são feitas em cima dela. Sem foto, a IA inventaria o produto.">
       <span><button type="button" className="btn btn-primary" onClick={() => irPara("produto")}>Pôr a foto</button></span>
     </Cartao>
   );
@@ -74,10 +75,10 @@ export function PassoImagens() {
   const tipo = IMAGENS.find((t) => t.n === n)!;
   return (
     <>
-      <p className={s.abertura}>Sete imagens, todas feitas em cima da sua foto principal. Compare cada uma com a foto real antes de publicar: a IA pode mudar um detalhe do produto.</p>
+      <p className={s.abertura}>Oito imagens, todas feitas em cima da sua foto principal. Compare cada uma com a foto real antes de publicar: a IA pode mudar um detalhe do produto.</p>
       <Cartao titulo="Estilo" explica={ROTULO_ESTILO[anuncio.estilo].descricao} acao={<Escolha rotulo="Estilo das imagens" opcoes={ESTILOS} valor={anuncio.estilo} aoMudar={(estilo) => mudar({ estilo })} />}>
         {semTexto ? (
-          <p className={s.vazio}>As imagens 2 a 7 levam texto. Escreva o anúncio primeiro e os textos delas vêm juntos. <button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara("textos")}>Ir pros textos</button></p>
+          <p className={s.vazio}>As imagens 2 a 8 levam texto. Escreva o anúncio primeiro e os textos delas vêm juntos. <button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara("textos")}>Ir pros textos</button></p>
         ) : ia.ligada ? (
           <div className={s.botoes}>
             {daPraGerar.length > 0 && <button type="button" className="btn btn-primary" onClick={() => daPraGerar.forEach((t) => oficina.gerar(t.n))}>{daPraGerar.length === 1 ? "Gerar a que falta" : `Gerar as ${daPraGerar.length} que faltam`}</button>}
@@ -85,21 +86,37 @@ export function PassoImagens() {
             <span className={s.ajuda}>{
               daPraGerar.length > 0 ? `De 1 a 2 minutos cada, quatro por vez.${ia.limiteUsd !== undefined ? ` Gasta perto de ${emDolar(daPraGerar.length * CUSTO_DE_UMA)}.` : ""} Pode sair desta tela que elas continuam.`
                 : saindo ? `${saindo === 1 ? "Uma imagem está saindo" : `${saindo} imagens estão saindo`}. Pode sair desta tela que ${saindo === 1 ? "ela continua" : "elas continuam"}.`
-                  : faltam.length ? "As que faltam ainda não têm texto." : "As sete estão aqui. Agora compare cada uma com a foto real."
+                  : faltam.length ? "As que faltam ainda não têm texto." : "As oito estão aqui. Agora compare cada uma com a foto real."
             }</span>
           </div>
         ) : <p className={s.vazio}>Faça uma por vez pelo ChatGPT: escolha a imagem, copie o pedido e traga o resultado. O estilo muda o pedido, então escolha antes.</p>}
       </Cartao>
 
-      <ol className={m.tira} ref={tira} aria-label="As sete imagens">
+      {(anuncio.estrategia || !semTexto) && <Objecoes />}
+
+      <ol className={m.tira} ref={tira} aria-label="As oito imagens">
         {IMAGENS.map((t) => <NaTira key={t.n} tipo={t} estado={estadoDe(t.n)} escolhida={anuncio.imagens[t.n].escolhida} atual={t.n === n} aoAbrir={() => setN(t.n)} />)}
       </ol>
 
       <Mesa
         key={n} tipo={tipo} estado={estadoDe(n)} falha={falhaDe(n)} achados={achadosDe(n)} enviando={enviando === n} erro={erro?.n === n ? erro.texto : ""}
-        manual={manual} aoTrocarManual={() => setManual((v) => !v)} aoTrazer={(f) => void trazer(f)} aoErrar={(texto) => setErro({ n, texto })} aoSeguir={n < 7 ? () => setN((n + 1) as NumeroDaImagem) : undefined}
+        manual={manual} aoTrocarManual={() => setManual((v) => !v)} aoTrazer={(f) => void trazer(f)} aoErrar={(texto) => setErro({ n, texto })} aoSeguir={n < QUANTAS_IMAGENS ? () => setN((n + 1) as NumeroDaImagem) : undefined}
       />
     </>
+  );
+}
+
+/** A lista que manda nas fotos 3 e 8. Fica à vista: é a pessoa que ouve o comprador, e não a IA. */
+function Objecoes() {
+  const { anuncio, textos, mudar } = useMontagem();
+  const lista = anuncio.estrategia?.objecoes ?? [], refazendo = ["objecoes", "escrever"].some((t) => textos.rodando.includes(t) || textos.esperando.includes(t));
+  return (
+    <Cartao titulo="O que trava a compra" explica="A primeira dúvida vira a foto 3. As duas ou três seguintes viram a foto 8. Confira antes de fazer as imagens.">
+      <Travado enquanto={refazendo}>
+        <CampoLista rotulo="Dúvidas, da mais forte pra mais fraca" linhas={Math.max(3, lista.length)} valor={objecoesEmLinhas(lista)} maximo={3000} placeholder="Será que risca o vidro? → Não, o apoio é de borracha" aoMudar={(l) => mudar({ estrategia: comObjecoes(anuncio.estrategia, lerObjecoes(l)) })} ajuda="Uma por linha, com a resposta depois da seta (→ ou ->). Só responda o que o produto faz de verdade." />
+      </Travado>
+      {lista.length > 0 && <Refazer parte="objecoes" titulo="Mudei a lista: refazer os textos das fotos 3 e 8" exemplo="Ex.: fale primeiro do peso" />}
+    </Cartao>
   );
 }
 

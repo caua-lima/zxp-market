@@ -58,9 +58,9 @@ describe("imagens no banco", () => {
     expect((await reler()).fotoPrincipal).toBe((foto as { id: string }).id);
   });
 
-  it("sete imagens chegando juntas entram todas, já escolhidas", async () => {
+  it("oito imagens chegando juntas entram todas, já escolhidas", async () => {
     const { banco, r, reler } = await novo();
-    await Promise.all(([1, 2, 3, 4, 5, 6, 7] as const).map((n) => guardarVersao(banco.db, r, n, { bytes: new Uint8Array([n]), imagem, origem: "gerada", por: DONO, agora: 1300 + n })));
+    await Promise.all(([1, 2, 3, 4, 5, 6, 7, 8] as const).map((n) => guardarVersao(banco.db, r, n, { bytes: new Uint8Array([n]), imagem, origem: "gerada", por: DONO, agora: 1300 + n })));
     const d = await reler();
     expect(Object.values(d.imagens).every((s) => s.escolhida && s.versoes.length === 1)).toBe(true);
   });

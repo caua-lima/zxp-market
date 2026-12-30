@@ -3,7 +3,7 @@ import { chaveDaPalavra, palavrasDe, PALAVRAS_DE_PROMOCAO, semAcento } from "./p
 import { avisoDeSaude } from "./saude";
 
 /**
- * As 7 imagens do anúncio: o que cada uma mostra e o prompt que a gera.
+ * As 8 imagens do anúncio: o que cada uma mostra e o prompt que a gera.
  *
  * A IA (ou a pessoa) escreve o ROTEIRO — título, subtítulo, itens e cena. O
  * prompt é montado aqui, sempre com as mesmas travas: produto fiel à foto, só
@@ -11,7 +11,7 @@ import { avisoDeSaude } from "./saude";
  * O mesmo prompt serve pro botão "Gerar" e pra copiar no ChatGPT.
  */
 
-export type NumeroDaImagem = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type NumeroDaImagem = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type EstiloDaImagem = "limpo" | "rico";
 
 export type TipoDeImagem = {
@@ -25,13 +25,18 @@ export type TipoDeImagem = {
 
 export const IMAGENS: readonly TipoDeImagem[] = [
   { n: 1, nome: "Capa", objetivo: "É a foto da busca. Só o produto, inteiro, em fundo branco.", comTexto: false, itens: null },
-  { n: 2, nome: "Contexto de uso", objetivo: "O produto em uso num lugar real, pra pessoa se ver usando.", comTexto: true, itens: null },
+  { n: 2, nome: "Contexto de uso", objetivo: "O produto em uso num lugar real e, em círculos embaixo, outros jeitos de usar.", comTexto: true, itens: { rotulo: "Outro uso", min: 2, max: 3 } },
   { n: 3, nome: "Quebra de objeção", objetivo: "Responde à principal dúvida antes da compra.", comTexto: true, itens: null },
   { n: 4, nome: "Benefícios", objetivo: "Três motivos pra comprar, cada um com um ícone.", comTexto: true, itens: { rotulo: "Benefício", min: 3, max: 3 } },
-  { n: 5, nome: "Especificações", objetivo: "Medidas e dados confirmados, com linhas de cota.", comTexto: true, itens: { rotulo: "Dado", min: 1, max: 5 } },
+  { n: 5, nome: "Especificações", objetivo: "O produto em uso, com as medidas confirmadas em cima dele.", comTexto: true, itens: { rotulo: "Dado", min: 1, max: 5 } },
   { n: 6, nome: "Passo a passo", objetivo: "Como usar, em quadros numerados.", comTexto: true, itens: { rotulo: "Passo", min: 3, max: 4 } },
   { n: 7, nome: "Detalhes e acabamento", objetivo: "Closes que mostram qualidade, com setas e legendas.", comTexto: true, itens: { rotulo: "Legenda", min: 2, max: 4 } },
+  { n: 8, nome: "Mais dúvidas", objetivo: "Responde a outras duas ou três dúvidas que travam a compra.", comTexto: true, itens: { rotulo: "Resposta", min: 2, max: 3 } },
 ];
+
+export const QUANTAS_IMAGENS = IMAGENS.length;
+/** As que respondem ao que trava a compra: a principal na 3, as outras na 8. */
+export const IMAGENS_DE_OBJECAO: readonly NumeroDaImagem[] = [3, 8];
 
 export const tipoDaImagem = (n: number): TipoDeImagem | undefined => IMAGENS.find((i) => i.n === n);
 
@@ -74,7 +79,9 @@ export function conferirRoteiro(n: number, r: RoteiroDaImagem): Achado[] {
   if (r.titulo.length > LETRAS.titulo) achados.push(avisa("imagem_titulo_longo", `Título com ${r.titulo.length} letras. Até ${LETRAS.titulo} fica legível no celular.`));
   if (r.subtitulo.length > LETRAS.subtitulo) achados.push(avisa("imagem_subtitulo_longo", `Subtítulo com ${r.subtitulo.length} letras. Até ${LETRAS.subtitulo} fica legível no celular.`));
   if (tipo.itens && r.itens.length < tipo.itens.min) {
-    achados.push(bloqueia("imagem_faltam_itens", n === 5 ? "Confirme pelo menos uma medida ou dado na ficha pra esta imagem." : `Escreva ${tipo.itens.min === tipo.itens.max ? tipo.itens.min : `de ${tipo.itens.min} a ${tipo.itens.max}`} itens nesta imagem.`));
+    // A cena principal já vale sozinha: sem os círculos a imagem 2 fica mais fraca, e não errada.
+    if (n === 2) achados.push(avisa("imagem_sem_usos", "Escreva 2 ou 3 outros usos do produto: eles aparecem em círculos embaixo da cena."));
+    else achados.push(bloqueia("imagem_faltam_itens", n === 5 ? "Confirme pelo menos uma medida ou dado na ficha pra esta imagem." : `Escreva ${tipo.itens.min === tipo.itens.max ? tipo.itens.min : `de ${tipo.itens.min} a ${tipo.itens.max}`} itens nesta imagem.`));
   }
   const longo = r.itens.find((i) => i.length > LETRAS.item);
   if (longo) achados.push(avisa("imagem_item_longo", `"${longo}" tem ${longo.length} letras. Até ${LETRAS.item} fica legível no celular.`, longo));
@@ -126,12 +133,15 @@ function composicao(n: NumeroDaImagem, r: RoteiroDaImagem): string[] {
       "Produto inteiro e centralizado, ocupando perto de 85% da imagem, sem cortar nenhuma parte, no ângulo em que se reconhece melhor o que ele é.",
       "Só uma sombra suave de contato embaixo. Sem pessoas, mãos, embalagem extra ou acessórios.",
     ];
-    case 2: return [...cena, "O produto é o maior elemento da imagem e aparece sendo usado do jeito certo. Título no topo, com o produto livre embaixo."];
+    case 2: return [...cena, "O produto é o maior elemento da imagem e aparece sendo usado do jeito certo. Título no topo, com o produto livre embaixo.",
+      "Tem que parecer foto tirada de verdade: pessoa, mãos, lugar e luz naturais, sem cara de ilustração.",
+      ...(r.itens.length ? [`Na parte de baixo, ${r.itens.length} ${r.itens.length === 1 ? "foto redonda" : "fotos redondas do mesmo tamanho, lado a lado"}, com borda branca fina. Cada círculo mostra o mesmo produto em um dos outros usos da lista, também como foto real, com o nome do uso escrito embaixo dele. Os círculos não cobrem o produto da cena principal.`] : [])];
     case 3: return [...cena, "A imagem responde à dúvida sozinha, sem precisar ler a descrição. Se ajudar, divida em dois quadros mostrando duas situações."];
     case 4: return [...cena, "Produto em destaque e três benefícios em cartões ou em coluna, cada um com um ícone simples e a frase ao lado."];
-    case 5: return [...cena, "Produto inteiro sobre fundo claro. Para cada medida, uma linha de cota fina com setas nas pontas, encostada na parte medida, e o valor escrito ao lado. Os outros dados ficam em uma lista curta."];
+    case 5: return [...cena, "O produto aparece em uso, no lugar onde a pessoa usa, inteiro, de frente e com fundo calmo atrás. Por cima da foto, para cada medida, uma linha de cota fina com setas nas pontas, encostada na parte medida, e o valor escrito ao lado. Os outros dados ficam em uma lista curta embaixo."];
     case 6: return [...cena, `${r.itens.length || 3} quadros do mesmo tamanho, de cima para baixo. Cada quadro tem o número grande dentro de um círculo, a frase do passo e a cena mostrando aquele passo com o produto.`];
     case 7: return [...cena, "Produto em close, com ampliações circulares ou setas finas apontando para cada parte e a legenda ao lado."];
+    case 8: return [...cena, `${r.itens.length || 2} faixas do mesmo tamanho, de cima para baixo. Cada faixa tem uma resposta da lista em letra grande, com um sinal de certo ao lado, e uma foto do produto que prova aquela resposta.`];
   }
 }
 

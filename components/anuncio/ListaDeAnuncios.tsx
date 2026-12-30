@@ -3,6 +3,7 @@
 import MenuDeAcoes from "@/components/MenuDeAcoes";
 import StatusBadge from "@/components/StatusBadge";
 import { haQuantoTempo } from "@/lib/domain/ao-vivo";
+import { QUANTAS_IMAGENS } from "@/lib/domain/anuncio/imagens";
 import type { ResumoDoRascunho, SituacaoDoRascunho } from "@/lib/domain/anuncio/rascunho";
 import { useResumosVivos, type ResumoVivo } from "./oficina";
 import { useAgora } from "./pecas";
@@ -50,7 +51,7 @@ function Item({ a, agora, abrindo, aoAbrir, aoDuplicar, aoApagar }: { a: ResumoV
       <span className={l.texto}>
         <button type="button" className={l.abrir} onClick={() => aoAbrir(a.id)} disabled={Boolean(abrindo)}>{abrindo === a.id ? "Abrindo…" : nome}</button>
         {a.titulo && a.titulo !== a.nome && <span className={l.titulo}>{a.titulo}</span>}
-        <span className={s.ajuda}>{a.variacao && `${a.variacao} · `}{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de 7 imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
+        <span className={s.ajuda}>{a.variacao && `${a.variacao} · `}{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de ${QUANTAS_IMAGENS} imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
       </span>
       <span className={l.lado}>
         {a.situacao === "pronto" && <StatusBadge tom="ok" icone="✓">Pronto</StatusBadge>}
@@ -67,7 +68,7 @@ function ComoFunciona({ dono, aoCriar, criando }: { dono: boolean; aoCriar: () =
     <section className={l.primeira} aria-label="Como funciona">
       <ol>
         <li><b>Ponha a foto e o nome.</b><span>A IA olha o produto, acha a categoria e sugere a ficha. Você confirma.</span></li>
-        <li><b>Receba o anúncio escrito.</b><span>Título, campo Modelo, descrição e as sete imagens, dentro das regras do Mercado Livre.</span></li>
+        <li><b>Receba o anúncio escrito.</b><span>Título, campo Modelo, descrição e as oito imagens, dentro das regras do Mercado Livre.</span></li>
         {dono
           ? <li><b>Publique pausado.</b><span>Full, Agências ou os dois. Só começa a vender quando você puser estoque.</span></li>
           : <li><b>Marque como pronto.</b><span>O dono recebe um aviso, define o preço e publica.</span></li>}

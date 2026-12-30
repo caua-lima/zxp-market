@@ -511,7 +511,7 @@ export const TOPICOS: Topico[] = [
       + "Confira: só o que você confirma entra no anúncio, e medida tirada de um produto parecido sai com “aprox.”. Marca, cor, voltagem "
       + "e glúten ficam pra você, olhando o produto.\n"
       + "3. Textos: título, palavras de busca e descrição.\n"
-      + "4. Imagens: as sete, feitas em cima da sua foto principal.\n"
+      + "4. Imagens: as oito, feitas em cima da sua foto principal. Só a capa não leva texto. Antes, confira a lista do que trava a compra: ela vira as fotos 3 e 8.\n"
       + "5. Preço: o que sobra depois da comissão, do frete, do imposto e do custo.\n"
       + "6. Publicar: o anúncio entra pausado no Mercado Livre.\n\n"
       + "A equipe pode fazer tudo menos o preço e o último botão. Quando termina, marca como pronto e o dono recebe um aviso.",
@@ -528,7 +528,7 @@ export const TOPICOS: Topico[] = [
       + "Cole no seu ChatGPT com a foto do produto e traga a resposta, ou a imagem, de volta.\n\n"
       + "PELO PLANO DO CHATGPT, também sem pagar a mais: um clique escreve os textos e pesquisa os dados que faltam, "
       + "gastando do limite do Plus. Precisa do programa aberto no computador do dono. As imagens continuam copiando e colando.\n\n"
-      + "PELA CHAVE DA OPENAI: faz tudo isso e também gera as imagens. É cobrada à parte do Plus: perto de US$ 0,60 por "
+      + "PELA CHAVE DA OPENAI: faz tudo isso e também gera as imagens. É cobrada à parte do Plus: perto de US$ 0,70 por "
       + "anúncio completo, e US$ 0,15 pra pesquisar os dados que faltam, num anúncio novo ou num que já está no ar. Dá pra escolher "
       + "quanto gastar por mês.\n\n"
       + "O dono liga os dois em Criar anúncio, no botão de três pontos › ChatGPT automático.\n\n"

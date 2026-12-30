@@ -5,9 +5,9 @@ const codigos = (a: { codigo: string }[]) => a.map((x) => x.codigo);
 const produto = { nome: "Garrafa Térmica Modelo Preta 500ml", descricaoVisual: "Garrafa cilíndrica, corpo preto fosco, tampa de rosca prateada.", cores: ["preto", "prata"] };
 const roteiro = { titulo: "GELADA O DIA TODO", subtitulo: "Do treino ao trabalho", itens: ["Inox por dentro", "Tampa que não vaza", "Cabe no porta-copos"], cena: "Mesa de escritório com luz da manhã." };
 
-describe("as 7 imagens", () => {
-  it("são sete, na ordem, e só a capa é sem texto", () => {
-    expect(IMAGENS.map((i) => i.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+describe("as 8 imagens", () => {
+  it("são oito, na ordem, e só a capa é sem texto", () => {
+    expect(IMAGENS.map((i) => i.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(IMAGENS.filter((i) => !i.comTexto).map((i) => i.n)).toEqual([1]);
   });
   it("o tamanho pedido ao gerador é múltiplo de 16", () => {
@@ -32,6 +32,11 @@ describe("roteiro", () => {
     expect(codigos(conferirRoteiro(4, { ...roteiro, itens: ["a", "b", "c".repeat(35)] }))).toEqual(["imagem_item_longo"]);
     expect(codigos(conferirRoteiro(2, { ...roteiro, subtitulo: "Com frete grátis" }))).toEqual(["imagem_promocional"]);
     expect(conferirRoteiro(2, { ...roteiro, subtitulo: "Combate a gripe" })).toMatchObject([{ nivel: "avisa", codigo: "imagem_saude", trecho: "Combate a gripe" }]);
+  });
+  it("sem os outros usos, a imagem 2 avisa e não trava: rascunho antigo não tinha", () => {
+    expect(conferirRoteiro(2, { ...roteiro, itens: [] })).toMatchObject([{ nivel: "avisa", codigo: "imagem_sem_usos" }]);
+    expect(montarPrompt({ n: 2, produto, roteiro: { ...roteiro, itens: [] }, estilo: "limpo" })).not.toContain("redonda");
+    expect(montarPrompt({ n: 2, produto, roteiro, estilo: "limpo" })).toContain("3 fotos redondas");
   });
   it("sem dado confirmado, a imagem de medidas pede a ficha", () => {
     expect(conferirRoteiro(5, { ...roteiro, itens: [] })[0].texto).toContain("ficha");

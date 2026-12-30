@@ -41,7 +41,7 @@ export function PassoTextos() {
 
   return (
     <>
-      <p className={s.abertura}>A IA escreve o anúncio inteiro com o que você confirmou na ficha, inclusive os textos das sete imagens. Você revisa e muda o que quiser.</p>
+      <p className={s.abertura}>A IA escreve o anúncio inteiro com o que você confirmou na ficha, inclusive os textos das oito imagens. Você revisa e muda o que quiser.</p>
       <AcaoDaIA
         tarefa="escrever" titulo={escrito ? "Anúncio escrito" : "Escrever o anúncio"} compacta={escrito} feita={escrito}
         texto={semFatos ? <>Nenhum dado confirmado na Ficha: o texto sai curto e fraco. {abertos > 0 && `${abertos === 1 ? "1 dado já está" : `${abertos} dados já estão`} lá, só esperando o seu sim. `}<button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara("ficha")}>Ir pra Ficha</button></>
