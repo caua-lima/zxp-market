@@ -91,16 +91,20 @@ describe("depois de mudar o ROAS, espera 5 dias", () => {
     expect(decidir(c({ mudouRoas: mudou(HOJE) }), agora).acao).toBe("esperar");
   });
 
-  it("ruim, recém-mudado e gastando perto do limite: corta a verba em vez de mexer no ROAS", () => {
+  it("ruim e gastando perto do limite: sobe forte, sem esperar os 5 dias e sem mexer na verba", () => {
     // 100 em 4,5 dias = 22 por dia, de uma verba de 30.
     const x = c({ mudouRoas: mudou("2026-03-17"), gasto: 100, margemDireta: 2 });
-    expect(decidir(x, agora)).toMatchObject({ acao: "cortar_verba", de: 30, para: 20, olharDeNovo: "2026-03-22", titulo: "Baixe a verba do dia de R$ 30 para R$ 20" });
-    // Longe do limite, cortar não muda nada.
+    expect(decidir(x, agora)).toMatchObject({ acao: "subir_roas", grupo: "mexer", de: 15, para: 17 });
+    expect(decidir({ ...x, margemDireta: 5.9, mudouRoas: null }, agora)).toMatchObject({ acao: "subir_roas", para: 17 });
+    expect(decidir({ ...x, margemDireta: -1, lucroDireto: -2 }, agora)).toMatchObject({ acao: "subir_roas", para: 18 });
+    expect(decidir(x, agora).regra).toContain("com a verba como está");
+    // Uma vez por dia: no dia da mudança ainda não há o que ler.
+    expect(decidir({ ...x, mudouRoas: mudou(HOJE) }, agora)).toMatchObject({ acao: "esperar", titulo: "Espere até amanhã", olharDeNovo: "2026-03-21" });
+    // Nunca passa do máximo, e sem as vendas de ontem espera do mesmo jeito.
+    expect(decidir({ ...x, roasAlvo: 34 }, agora)).toMatchObject({ acao: "subir_roas", para: 35 });
+    expect(decidir({ ...x, faltaOntem: true }, agora).acao).toBe("esperar");
+    // Longe do limite, vale a espera.
     expect(decidir({ ...x, gasto: 80 }, agora).acao).toBe("esperar");
-    // Verba cortada há pouco não se corta de novo, e nunca abaixo do mínimo.
-    expect(decidir({ ...x, mudouVerba: mudou("2026-03-18", 40, 30) }, agora).acao).toBe("esperar");
-    expect(decidir({ ...x, verba: 10, gasto: 45 }, agora).acao).toBe("esperar");
-    expect(decidir({ ...x, verba: 15, gasto: 60 }, agora)).toMatchObject({ acao: "cortar_verba", para: 10 });
   });
 
   it("verba mexida não segura o ROAS", () => {

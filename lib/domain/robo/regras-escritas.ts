@@ -25,7 +25,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "subir-roas", assunto: "ads", pergunta: "Quando eu subo o ROAS, e quanto?",
       termos: ["quando subir roas", "quando subo roas", "quanto subir", "quanto subo", "subir o roas", "aumentar o roas", "margem ruim", "margem baixa", "quando aumento o roas", "de quanto em quanto", "de uma vez", "subir mais de", "posso subir pontos"],
-      resposta: `Quando a margem da venda direta dos últimos ${r.dias} dias está em ${r.margemRuim}% ou menos:\n\n• de ${r.margemApertada}% a ${r.margemRuim}%: sobe ${roasBR(r.subida.ruim)}\n• de 0% até ${r.margemApertada}%: sobe ${roasBR(r.subida.apertada)}\n• dando prejuízo: sobe ${roasBR(r.subida.prejuizo)}\n\nNunca mais que isso de uma vez. Depois de subir, espera ${r.espera} dias.`,
+      resposta: `Quando a margem da venda direta dos últimos ${r.dias} dias está em ${r.margemRuim}% ou menos:\n\n• de ${r.margemApertada}% a ${r.margemRuim}%: sobe ${roasBR(r.subida.ruim)}\n• de 0% até ${r.margemApertada}%: sobe ${roasBR(r.subida.apertada)}\n• dando prejuízo: sobe ${roasBR(r.subida.prejuizo)}\n\nDepois de subir, espera ${r.espera} dias.\n\nSe ela também gasta ${pc(r.pertoDoLimite)} da verba do dia ou mais, a subida é forte: ${roasBR(r.subidaForte.ruim)} pontos de 0% a ${r.margemRuim}%, e ${roasBR(r.subidaForte.prejuizo)} dando prejuízo. A verba fica como está, e não precisa esperar os ${r.espera} dias: se no dia seguinte continuar assim, sobe de novo.`,
     },
     {
       id: "nao-mexer", assunto: "ads", pergunta: "Quando eu não mexo na campanha?",
@@ -45,12 +45,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "cortar-verba", assunto: "ads", pergunta: "Quando eu corto a verba?",
       termos: ["quando cortar verba", "quando corto a verba", "cortar a verba", "baixar a verba", "diminuir a verba", "reduzir a verba", "baixar orcamento", "diminuir orcamento"],
-      resposta: `Em dois casos, sempre com a margem da venda direta em ${r.margemRuim}% ou menos.\n\nO ROAS já está em ${roasBR(r.roasMaximo)}, o máximo do Mercado Livre: baixa a verba para menos do que ela gasta por dia. Só assim o corte faz efeito.\n\nOu quando as duas coisas acontecem juntas:\n\n• o ROAS foi mudado há menos de ${r.espera} dias\n• ela gasta perto do limite do dia (${pc(r.pertoDoLimite)} da verba ou mais)\n\nAí baixa ${verbaBR(r.passoDaVerba)} ou ${verbaBR(r.passoDaVerbaGrande)} por dia em vez de mexer no ROAS de novo. Fora disso, o certo é subir o ROAS.`,
+      resposta: `Só em um caso: a margem da venda direta está em ${r.margemRuim}% ou menos e o ROAS já está em ${roasBR(r.roasMaximo)}, o máximo do Mercado Livre. Aí baixa a verba para menos do que ela gasta por dia. Só assim o corte faz efeito.\n\nFora disso, o certo é subir o ROAS e deixar a verba como está. Se ela gasta ${pc(r.pertoDoLimite)} da verba ou mais, a subida é forte: ${roasBR(r.subidaForte.ruim)} pontos, ou ${roasBR(r.subidaForte.prejuizo)} dando prejuízo.`,
     },
     {
       id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
       termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "mexer de novo", "mexo de novo"],
-      resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção é o corte de verba: com margem ruim e gasto perto do limite, dá para cortar a verba antes disso.`,
+      resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção: margem em ${r.margemRuim}% ou menos e gasto de ${pc(r.pertoDoLimite)} da verba ou mais. Aí sobe o ROAS de novo no dia seguinte, sem esperar.`,
     },
     {
       id: "aprendizado", assunto: "ads", pergunta: "O que é a campanha “Aprendendo”?",

@@ -26,11 +26,13 @@ export type RegrasAds = {
   margemBoa: number;
   /** Quanto o ROAS objetivo sobe em cada faixa. */
   subida: { prejuizo: number; apertada: number; ruim: number };
+  /** A subida quando ela também gasta `pertoDoLimite` da verba ou mais: a verba fica, e não espera os dias (dono, 30/12/2026). */
+  subidaForte: { prejuizo: number; ruim: number };
   /** Quanto o ROAS objetivo desce quando dá para soltar. */
   descida: number;
   /** Dias sem mexer de novo depois de mudar o ROAS (e a verba, quando é ela que muda). */
   espera: number;
-  /** Fração da verba do dia a partir da qual cortar a verba faz efeito. */
+  /** Fração da verba do dia a partir da qual a margem ruim pede a subida forte do ROAS. */
   pertoDoLimite: number;
   /** Fração da verba do dia a partir da qual é a verba que segura a campanha. */
   bateNoLimite: number;
@@ -55,6 +57,7 @@ export const REGRAS_ADS: RegrasAds = {
   margemApertada: 3,
   margemBoa: 10,
   subida: { prejuizo: 1.5, apertada: 1, ruim: 0.5 },
+  subidaForte: { prejuizo: 3, ruim: 2 },
   descida: 0.5,
   espera: 5,
   pertoDoLimite: 0.7,
@@ -187,6 +190,12 @@ export function passoDaSubida(margem: number, r: RegrasAds = REGRAS_ADS): number
   return m <= r.margemRuim ? r.subida.ruim : 0;
 }
 
+/** A subida de quem está ruim e gasta perto do limite do dia. Zero = não é caso de subir. */
+export function passoForte(margem: number, r: RegrasAds = REGRAS_ADS): number {
+  const m = margemVisivel(margem);
+  return m < 0 ? r.subidaForte.prejuizo : m <= r.margemRuim ? r.subidaForte.ruim : 0;
+}
+
 /** De quanto em quanto a verba do dia muda: R$ 10 na pequena, R$ 15 na grande (dono, 30/12/2026). */
 export const passoDaVerbaDe = (verba: number, r: RegrasAds = REGRAS_ADS) => (verba >= r.verbaGrande ? r.passoDaVerbaGrande : r.passoDaVerba);
 
@@ -203,7 +212,7 @@ export function verbaQueSegura(verba: number, porDia: number, r: RegrasAds = REG
 /** O que a regra manda para uma margem solta, sem saber de qual campanha: "4%, o que eu faço?". `passou`: é mais que isso. */
 export function oQueFazerComMargem(margem: number, r: RegrasAds = REGRAS_ADS, passou = false): string {
   const passo = passoDaSubida(margem, r), m = `${passou ? "mais de " : ""}${pctBR(margem)}`;
-  if (passo) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, suba o ROAS objetivo ${roasBR(passo)} e espere ${r.espera} dias.`;
+  if (passo) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, suba o ROAS objetivo ${roasBR(passo)} e espere ${r.espera} dias. Se ela gasta ${Math.round(r.pertoDoLimite * 100)}% da verba do dia ou mais, suba ${roasBR(passoForte(margem, r))} e deixe a verba como está.`;
   if (margemVisivel(margem) + (passou ? 0.1 : 0) <= r.margemBoa) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, não mexa. Só acompanhe.`;
   return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, dá para baixar o ROAS objetivo ${roasBR(r.descida)} e vender mais. Se a campanha bate no limite do dia, aumente a verba em vez disso: ${verbaBR(r.passoDaVerba)}, ou ${verbaBR(r.passoDaVerbaGrande)} se ela já é de ${verbaBR(r.verbaGrande)} ou mais.`;
 }
@@ -370,17 +379,16 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
         regra: "Olhe de novo mais tarde, hoje mesmo, antes de mexer.", olharDeNovo: m.hoje,
       });
     }
-    if (roasRecente) {
-      const libera = somarDias(c.mudouRoas!.dia, r.espera);
+    // Ruim e gastando quase toda a verba: sobe forte, sem esperar os dias (dono, 30/12/2026). No dia da mudança ainda não há o que ler.
+    const forte = uso != null && uso >= r.pertoDoLimite;
+    if (roasRecente && !(forte && diasDoRoas! >= 1)) {
+      const libera = forte ? somarDias(c.mudouRoas!.dia, 1) : somarDias(c.mudouRoas!.dia, r.espera);
       const mudou = `O ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}${c.mudouRoas!.de != null && c.mudouRoas!.para != null ? ` (de ${roasBR(c.mudouRoas!.de)} para ${roasBR(c.mudouRoas!.para)})` : ""}`;
-      const podeCortar = uso != null && uso >= r.pertoDoLimite && !verbaRecente && c.verba > r.verbaMinima;
-      if (podeCortar) {
-        const nova = Math.max(c.verba - passoDaVerbaDe(c.verba, r), r.verbaMinima);
+      if (forte) {
         return saida({
-          acao: "cortar_verba", grupo: "mexer", titulo: `Baixe a verba do dia de ${verbaBR(c.verba)} para ${verbaBR(nova)}`,
-          porque: `${leitura}. ${mudou}, então ainda não é hora de mexer nele de novo, e ela gasta ${fmtBRL(porDia)} por dia, perto do limite.`,
-          regra: `ROAS mudado há menos de ${r.espera} dias, margem de ${r.margemRuim}% ou menos e gasto perto do limite: corta a verba em vez de mexer no ROAS.`,
-          de: c.verba, para: nova, olharDeNovo: libera,
+          acao: "esperar", grupo: "esperar", titulo: "Espere até amanhã",
+          porque: `${leitura}. ${mudou}, hoje mesmo, e ela gasta ${fmtBRL(porDia)} por dia, perto do limite.`,
+          regra: "O ROAS muda no máximo uma vez por dia. Se amanhã ela continuar ruim e gastando perto do limite, sobe de novo.", olharDeNovo: libera,
         });
       }
       return saida({
@@ -409,14 +417,15 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
         regra: regraDoTeto, de: c.verba, para: nova, olharDeNovo: proximaOlhada,
       });
     }
+    if (forte) passo = semVenda ? r.subidaForte.prejuizo : passoForte(margem!, r);
     const alvo = Math.min(Math.round((c.roasAlvo + passo) * 100) / 100, r.roasMaximo), ateOTeto = c.roasAlvo > 0 && alvo - c.roasAlvo < passo - 0.001;
     const faixa = semVenda ? `gasto acima do que 1 venda deixa (${fmtBRL(Math.max(c.lucroDeUmaVenda ?? 0, 0))})`
       : margemVisivel(margem!) < 0 ? "dando prejuízo" : margemVisivel(margem!) < r.margemApertada ? `margem de 0% a ${r.margemApertada}%` : `margem de ${r.margemApertada}% a ${r.margemRuim}%`;
     return saida({
       acao: "subir_roas", grupo: "mexer",
       titulo: c.roasAlvo > 0 ? `Suba o ROAS objetivo de ${roasBR(c.roasAlvo)} para ${roasBR(alvo)}` : `Suba o ROAS objetivo em ${roasBR(passo)}`,
-      porque: `${leitura}.`,
-      regra: `${faixa[0].toUpperCase()}${faixa.slice(1)}: sobe ${roasBR(passo)}${ateOTeto ? `, até o máximo do Mercado Livre, ${roasBR(r.roasMaximo)}` : ""}. Depois espera ${r.espera} dias.`,
+      porque: `${leitura}.${forte ? ` Ela gasta ${fmtBRL(porDia)} por dia, perto do limite de ${verbaBR(c.verba)}.` : ""}`,
+      regra: `${faixa[0].toUpperCase()}${faixa.slice(1)}${forte ? " e gasto perto do limite do dia" : ""}: sobe ${roasBR(passo)}${ateOTeto ? `, até o máximo do Mercado Livre, ${roasBR(r.roasMaximo)}` : ""}${forte ? ", com a verba como está. Se continuar assim, sobe de novo sem esperar." : `. Depois espera ${r.espera} dias.`}`,
       de: c.roasAlvo > 0 ? c.roasAlvo : null, para: c.roasAlvo > 0 ? alvo : null, olharDeNovo: proximaOlhada,
     });
   }

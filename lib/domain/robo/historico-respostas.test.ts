@@ -42,7 +42,7 @@ describe("a loja inteira", () => {
   it("subir o ROAS: depende da margem; com a margem na pergunta, responde sim ou não e o que a regra manda", () => {
     expect(perguntar({ sobre: "subir" }).texto).toContain("• −5% ou pior: funciona, deu certo em 7 de 10 vezes.\n• De −5% a 0%: meio a meio, deu certo em 4 de 10 vezes.");
     expect(perguntar({ sobre: "subir", margem: 8 }).texto).toMatch(/^Não funciona\. Com margem acima de 6%, subir o ROAS não deu certo em nenhuma das 10 vezes\.[\s\S]*O que a regra manda: com 8,0% de margem na venda direta dos últimos 5 dias, não mexa\./);
-    expect(perguntar({ sobre: "subir", margem: -8 }).texto).toMatch(/^Sim, costuma funcionar\.[\s\S]*suba o ROAS objetivo 1,5 e espere 5 dias\.$/);
+    expect(perguntar({ sobre: "subir", margem: -8 }).texto).toMatch(/^Sim, costuma funcionar\.[\s\S]*suba o ROAS objetivo 1,5 e espere 5 dias\. Se ela gasta 70% da verba do dia ou mais, suba 3,0 e deixe a verba como está\.$/);
   });
   it("o que nunca foi feito, ele diz que não sabe", () => {
     expect(perguntar({ sobre: "baixar" }).texto).toMatch(/^Ainda não dá para dizer: desde 20\/01 o ROAS não foi baixado nenhuma vez\.\n\nA regra: com margem acima de 10%/);

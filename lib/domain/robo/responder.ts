@@ -73,7 +73,7 @@ function porQueNao(acao: Exclude<AcaoPedida, "mexer">, r: RegrasAds): string {
     subir_roas: `O ROAS só sobe com margem da venda direta de ${m}% ou menos.`,
     baixar_roas: `O ROAS só baixa com margem acima de ${b}% e estoque, ou em produto novo que quase não aparece.`,
     subir_verba: `A verba só aumenta com margem acima de ${b}% e a campanha batendo no limite do dia.`,
-    cortar_verba: `A verba só é cortada quando o ROAS foi mudado há menos de ${r.espera} dias, a margem está em ${m}% ou menos e o gasto está perto do limite.`,
+    cortar_verba: `A verba só é cortada quando a margem está em ${m}% ou menos e o ROAS já está em ${roasBR(r.roasMaximo)}, o máximo do Mercado Livre. Fora disso, quem resolve é o ROAS.`,
     pausar: `Campanha não se pausa. Com o estoque acabando, o produto fica no preço cheio e o Ads continua ligado. Margem ruim se resolve subindo o ROAS.`,
     ativar: "",
   }[acao];
@@ -121,7 +121,7 @@ const MOTIVO: Record<AcaoAds, string> = {
   subir_roas: "Porque a venda do clique deixa pouco ou dá prejuízo. Com o ROAS mais alto, a campanha gasta menos.",
   baixar_roas: "Porque dá para ela aparecer mais. O ROAS mais baixo faz isso.",
   subir_verba: "Porque a margem está boa e é a verba do dia que está segurando a campanha.",
-  cortar_verba: "Porque o ROAS mudou há pouco e ainda não é hora de mexer nele. A verba menor segura o gasto até lá.",
+  cortar_verba: "Porque o ROAS já está no máximo do Mercado Livre. Quem segura o gasto agora é a verba.",
   tirar_promocao: "Porque o estoque acaba antes de chegar mais. Vender barato agora só antecipa a falta.",
   esperar: "Porque os números ainda não servem para decidir.",
   deixar: "Porque nenhuma regra manda mexer nela agora.",
@@ -154,7 +154,7 @@ function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas
 
   // Nenhuma regra muda tanto de uma vez. Se mudou, o número saiu de outro lugar.
   // Cortar para baixo do que ela gasta pode ser um passo grande, e é a regra: só a subida de verba tem teto.
-  const maior = v?.oQue === "verba" ? ((v.m.para ?? 0) < (v.m.de ?? 0) ? Infinity : passoDaVerbaDe(v.m.de ?? 0, r)) : v && v.m.de != null && v.m.para != null && v.m.para < v.m.de ? r.descida : r.subida.prejuizo;
+  const maior = v?.oQue === "verba" ? ((v.m.para ?? 0) < (v.m.de ?? 0) ? Infinity : passoDaVerbaDe(v.m.de ?? 0, r)) : v && v.m.de != null && v.m.para != null && v.m.para < v.m.de ? r.descida : r.subidaForte.prejuizo;
   if (v?.m.de != null && v.m.para != null && Math.abs(v.m.para - v.m.de) > maior + 0.05) {
     const passo = v.oQue === "verba" ? verbaBR(maior) : roasBR(maior);
     return { texto: `${vi} É mais do que a regra manda: ${v.oQue === "verba" ? "a verba" : "o ROAS"} ${v.m.para < v.m.de ? "desce" : "sobe"} no máximo ${passo} de uma vez. Fale com o Cauã antes de mexer de novo.`, decisoes, perguntarAoDono: true };
@@ -164,7 +164,7 @@ function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas
     const numero = e.valor.de === "verba" ? verbaBR : roasBR;
     return { texto: `${vi} Mas confira o número: a regra manda ${numero(uma.d.para)}, e não ${numero(e.valor.n)}.`, decisoes };
   }
-  // A exceção (cortar a verba, estoque acabando) vale mesmo dentro da espera.
+  // A exceção (gasto perto do limite, estoque acabando) vale mesmo dentro da espera.
   if (dela?.grupo === "mexer") return { texto: `${vi} Mesmo assim, tem uma coisa para fazer agora: ${minuscula(dela.titulo)}.`, decisoes };
   return { texto: `${vi} Depois de mexer, espere ${r.espera} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, r.espera))}.`, decisoes };
 }

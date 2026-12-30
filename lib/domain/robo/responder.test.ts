@@ -92,7 +92,7 @@ describe("sim ou não, e sempre a decisão da regra", () => {
     expect(fez({}, { valor: { de: "roas", n: 20 } }).texto).toMatch(/Mas confira o número: a regra manda 15,5, e não 20,0\.$/);
     expect(fez({}, { valor: { de: "roas", n: 15.5 } }).texto).not.toContain("confira o número");
     // Nenhuma regra sobe mais de 1,5, nem desce mais de 0,5, nem mexe mais de R$ 10 na verba.
-    expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 25 } })).toMatchObject({ texto: expect.stringContaining("É mais do que a regra manda: o ROAS sobe no máximo 1,5 de uma vez."), perguntarAoDono: true });
+    expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 25 } })).toMatchObject({ texto: expect.stringContaining("É mais do que a regra manda: o ROAS sobe no máximo 3,0 de uma vez."), perguntarAoDono: true });
     expect(fez({ mudouRoas: { dia: HOJE, de: 15, para: 14 } }).texto).toContain("o ROAS desce no máximo 0,5 de uma vez.");
     expect(fez({ mudouVerba: { dia: HOJE, de: 30, para: 60 } }).texto).toContain("a verba sobe no máximo R$ 10 de uma vez.");
     expect(fez({ mudouRoas: { dia: HOJE, de: 13.5, para: 15 } }).perguntarAoDono).toBeUndefined();
@@ -113,8 +113,8 @@ describe("sim ou não, e sempre a decisão da regra", () => {
   it("mexeu há pouco e a regra tem uma exceção: ela vem na resposta", () => {
     const perto = [c("limite", { margemDireta: 2, lucroDireto: 4, gasto: 130, mudouRoas: { dia: "2026-03-18", de: 14, para: 15 } })];
     const r = responderCampanha({ assunto: "campanha", alvos: ["limite"], acao: null, jaFez: true, certeza: true }, pronta(perto));
-    expect(r.decisoes?.[0].acao).toBe("cortar_verba");
-    expect(r.texto).toMatch(/Mesmo assim, tem uma coisa para fazer agora: (corte|baixe) /);
+    expect(r.decisoes?.[0].acao).toBe("subir_roas");
+    expect(r.texto).toMatch(/Mesmo assim, tem uma coisa para fazer agora: suba o ROAS objetivo de 15,0 para 17,0/);
   });
 });
 

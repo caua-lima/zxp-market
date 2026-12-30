@@ -29,7 +29,7 @@ describe("pensar", () => {
     expect((await pensar("posso subir o roas da caneca grande?", base)).texto).toBe("Pode. Suba o ROAS objetivo de 15,0 para 15,5.");
     expect((await pensar("quando eu pauso?", base)).texto).toMatch(/^Você não pausa/);
     expect((await pensar("boto mais grana na tigela?", base)).texto).toMatch(/^Não aumente a verba\./);
-    expect((await pensar("4% de margem, o que eu faço?", base)).texto).toBe("No Ads: com 4,0% de margem na venda direta dos últimos 5 dias, suba o ROAS objetivo 0,5 e espere 5 dias. Me diga a campanha que eu confiro o resto.\n\nNuma promoção: não entre. O mínimo é 10%.");
+    expect((await pensar("4% de margem, o que eu faço?", base)).texto).toBe("No Ads: com 4,0% de margem na venda direta dos últimos 5 dias, suba o ROAS objetivo 0,5 e espere 5 dias. Se ela gasta 70% da verba do dia ou mais, suba 2,0 e deixe a verba como está. Me diga a campanha que eu confiro o resto.\n\nNuma promoção: não entre. O mínimo é 10%.");
     expect((await pensar("obrigada!", base)).perguntarAoDono).toBeUndefined();
     expect(rede).not.toHaveBeenCalled();
   });
