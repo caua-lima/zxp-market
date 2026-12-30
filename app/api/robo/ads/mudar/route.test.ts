@@ -17,11 +17,12 @@ const quem = { email: "dono@x.test" as keyof typeof TIME };
 vi.mock("@/lib/api-auth", () => ({ requireAccess: async (_r: Request, o: { capacidade: Capacidade }) => podeCapacidade(TIME[quem.email].role as Papel, undefined, o.capacidade) ? { email: quem.email, papel: "owner", tenantId: "t" } : NextResponse.json({ error: "forbidden" }, { status: 403 }) }));
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => banco.db }));
 vi.mock("@/lib/empresas", () => ({ caminhoDoTime: () => "controleAcesso" }));
-vi.mock("@/app/api/ml/token", () => ({ getMlAccessToken: async () => "token" }));
+vi.mock("@/app/api/ml/token", () => ({ getMlAccessToken: async () => "token", getMlTokenData: async () => ({ escopos }) }));
 const publicar = vi.fn(async (..._a: unknown[]) => ({ created: true }));
 vi.mock("@/lib/notification-dispatch", () => ({ criarEventoEPublicar: (...a: unknown[]) => publicar(...a), especDoPush: (...a: unknown[]) => a }));
 
 type C = { id: string; name: string; roas_target: number; budget: number; status: string; strategy: string; last_updated: string };
+let escopos: string | null = null;
 let ml: C[] = [], responder: (id: string, corpo: Record<string, number>) => Response | null = () => null;
 const puts: { url: string; corpo: Record<string, number> }[] = [];
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
@@ -89,7 +90,10 @@ describe("mudar o Ads pelo Dash", () => {
     responder = () => json({ message: "forbidden", code: "PA_X" }, 403);
     const r = await mandar({ mudancas: [roas("11", 16.9, 17.9), roas("12", 16.9, 17.9)], motivo: "robo" });
     expect(puts).toHaveLength(1);
-    expect(r.j.aviso).toContain("permissão Publicidade");
+    expect(r.j.aviso).toContain("conecte a conta de novo");
+    escopos = "offline_access urn:ml:mktp:ads:/read-write";
+    expect((await mandar({ mudancas: [roas("11", 16.9, 17.9)], motivo: "robo" })).j.aviso).toContain("já tem a permissão");
+    escopos = null;
     expect(r.j.resultados[0].texto).toBe("O Mercado Livre não deixou o Dash mudar. Resposta dele: 403, forbidden · PA_X.");
     expect(r.j.resultados.map((x: { situacao: string }) => x.situacao)).toEqual(["recusado", "nao_tentou"]);
     expect((await historico()).filter((e) => e.origem === "dash")).toEqual([]);

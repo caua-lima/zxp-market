@@ -1,5 +1,6 @@
 import "server-only";
 import { conferir, igual, valorDe, valorEmTexto, type CampanhaNoMl, type MudancaDeAds, type ResultadoDaMudanca } from "@/lib/domain/ads-mudar";
+import { permissaoDeAds } from "@/lib/domain/token-ml";
 import { log } from "@/lib/log";
 import { lerCampanhasAgora, type CampanhaAgoraNoMl } from "./ads";
 import { fetchML } from "./fetch-ml";
@@ -19,10 +20,15 @@ const TEMPO_MAXIMO = 38_000;
 const ESPERA_PARA_RELER = 1500;
 
 /**
- * Visto em 30/12/2026: 401 "User does not have permission to write". Outras lojas recebem o mesmo
- * com a permissão já ligada, então não dá para afirmar que é só ligar: pode depender do ML.
+ * Visto em 30/12/2026: 401 "User does not have permission to write", com a permissão Publicidade em
+ * leitura e escrita no aplicativo. O recado diz de quem é o bloqueio pelo que veio no acesso.
  */
-export const SEM_PERMISSAO = "O Mercado Livre ainda não deixa o Dash mudar o Ads. Por enquanto, mude por lá. Cauã: confira se a permissão Publicidade do aplicativo está com leitura e escrita e conecte a conta de novo. Se já estiver assim, quem libera é o suporte do Mercado Livre.";
+export function recadoSemPermissao(escopos: string | null | undefined): string {
+  const p = permissaoDeAds(escopos), comeco = "O Mercado Livre ainda não deixa o Dash mudar o Ads. Por enquanto, mude por lá.";
+  if (p === "escrita") return `${comeco} A conexão do Dash já tem a permissão de Publicidade com escrita, então quem libera é o suporte do Mercado Livre.`;
+  if (p === "nao_sei") return `${comeco} Cauã: conecte a conta de novo, no ícone de tomada no alto da tela, e tente outra vez. Se continuar, quem libera é o suporte do Mercado Livre.`;
+  return `${comeco} A conexão do Dash está ${p === "leitura" ? "só com leitura em" : "sem a permissão de"} Publicidade. Cauã: conecte a conta de novo, no ícone de tomada no alto da tela.`;
+}
 
 type Resposta = { ok: true } | { ok: false; status: number | null; texto: string };
 export type MudancaFeita = { mudanca: MudancaDeAds; antes: CampanhaNoMl; depois: CampanhaNoMl };

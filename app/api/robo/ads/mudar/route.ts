@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getMlAccessToken } from "@/app/api/ml/token";
+import { getMlAccessToken, getMlTokenData } from "@/app/api/ml/token";
 import { erro, ok } from "@/lib/anuncio-novo/resposta";
 import { requireAccess } from "@/lib/api-auth";
 import { emTexto, lerMudancas, saltoGrande, type MotivoDaMudanca } from "@/lib/domain/ads-mudar";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { log } from "@/lib/log";
 import { registrarMudancasDoDash } from "@/lib/ml/ads-alteracoes-auto";
-import { aplicarNoMl, SEM_PERMISSAO } from "@/lib/ml/ads-mudar";
+import { aplicarNoMl, recadoSemPermissao } from "@/lib/ml/ads-mudar";
 import { avisarMudancaNoAds } from "@/lib/robo/avisar";
 import { quemE } from "@/lib/robo/estado";
 import { ehQuemAprende, lerTudoQueSabe } from "@/lib/robo/saber";
@@ -50,5 +50,6 @@ export async function POST(req: Request) {
       aprende ? avisarMudancaNoAds(feitas, pessoa, t.professor) : null,
     ]);
   }
-  return ok({ resultados: r.resultados, ...(r.semPermissao ? { aviso: SEM_PERMISSAO } : {}) });
+  const aviso = r.semPermissao ? recadoSemPermissao((await getMlTokenData().catch(() => null))?.escopos) : null;
+  return ok({ resultados: r.resultados, ...(aviso ? { aviso } : {}) });
 }
