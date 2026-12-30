@@ -67,48 +67,27 @@ const somar = (l: Iterable<Trafego>) => {
 export const consolidacaoDe = (o: GastoDeOntem): Consolidacao => avaliarConsolidacao(o.dia, somar(o.campanhas.values()).cost, somar(o.anuncios).cost);
 
 /**
- * O que cada ANÚNCIO tem a mais que o painel, em ontem.
- *
- * Medido em 30/12/2026: ontem, os anúncios somavam uns 4% acima das campanhas, e o painel
- * mostra o das campanhas. Nos dias anteriores os dois são iguais: é clique que o ML desconta
- * depois. Tirando a sobra, todas as telas mostram o mesmo gasto do painel já de manhã.
- */
-export function sobrasDeOntem(o: GastoDeOntem): Map<string, { cost: number; clicks: number; prints: number }> {
-  const sobras = new Map<string, { cost: number; clicks: number; prints: number }>();
-  if (consolidacaoDe(o).pendente) return sobras;
-  for (const [id, c] of o.campanhas) {
-    const delas = o.anuncios.filter((a) => a.campaignId === id), soma = somar(delas);
-    if (soma.cost <= 0) continue;
-    const f = c.cost / soma.cost;
-    // Diferença grande é anúncio que trocou de campanha no dia, não desconto de clique.
-    if (f > 1.2 || (f < 0.5 && soma.cost >= 1)) continue;
-    const parte = (certo: number | null, total: number) => (certo != null && total > 0 ? 1 - certo / total : 0);
-    for (const a of delas) {
-      const s = sobras.get(a.itemId) ?? { cost: 0, clicks: 0, prints: 0 };
-      s.cost += a.cost * (1 - f);
-      s.clicks += (a.clicks ?? 0) * parte(c.clicks, soma.clicks);
-      s.prints += (a.prints ?? 0) * parte(c.prints, soma.prints);
-      sobras.set(a.itemId, s);
-    }
-  }
-  return sobras;
-}
-
-/**
  * As campanhas de um filtro que é SÓ ontem.
  *
  * Medido em 30/12/2026: pedindo gasto e venda de ontem na mesma consulta, o ML manda a venda e
  * o gasto, os cliques e as impressões ZERADOS. Perguntando só o gasto, vem certo (e igual ao
  * painel). Aqui o que veio zerado é trocado pelo certo. Outros dias não têm isso.
+ *
+ * De manhã a campanha (e o painel) ainda sobe uns 4% até alcançar o gasto dos anúncios dela:
+ * medido no mesmo dia, meia hora depois os dois eram iguais. Por isso vale o maior dos dois.
  */
 export function comGastoDeOntem<T extends { cost: number; clicks: number; prints: number }>(campanhas: ReadonlyMap<string, T>, o: GastoDeOntem): Map<string, T> {
-  const saida = new Map(campanhas), certo = somar(o.campanhas.values()).cost;
-  if (consolidacaoDe(o).pendente || somar(campanhas.values()).cost >= 0.9 * certo) return saida;
+  const saida = new Map(campanhas);
+  if (consolidacaoDe(o).pendente) return saida;
   for (const [id, m] of campanhas) {
-    const g = o.campanhas.get(id);
-    if (!g) continue;
-    const a = somar(o.anuncios.filter((x) => x.campaignId === id));
-    saida.set(id, { ...m, cost: g.cost, clicks: g.clicks ?? a.clicks, prints: g.prints ?? a.prints });
+    const g = o.campanhas.get(id), a = somar(o.anuncios.filter((x) => x.campaignId === id)), cost = Math.max(m.cost, g?.cost ?? 0);
+    // Muito acima é anúncio que trocou de campanha no dia: aí o gasto não é todo desta.
+    const alcanca = a.cost <= 1.2 * cost;
+    saida.set(id, {
+      ...m, cost: alcanca ? Math.max(cost, a.cost) : cost,
+      clicks: Math.max(m.clicks, g?.clicks ?? 0, alcanca || g?.clicks == null ? a.clicks : 0),
+      prints: Math.max(m.prints, g?.prints ?? 0, alcanca || g?.prints == null ? a.prints : 0),
+    });
   }
   return saida;
 }

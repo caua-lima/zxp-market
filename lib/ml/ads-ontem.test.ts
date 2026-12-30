@@ -26,21 +26,22 @@ vi.mock("./fetch-ml", () => ({
 beforeEach(() => { vi.resetModules(); vi.useFakeTimers({ now: Date.parse("2026-03-10T12:00:00Z"), toFake: ["Date"] }); trafegoTambemZera = false; chamadas = []; });
 
 describe("o gasto de ontem", () => {
-  it("volta para a campanha, com a venda que já estava certa", async () => {
+  it("volta para a campanha, já com o que os anúncios dela gastaram, e a venda que estava certa", async () => {
     const { leitorDoAdsPorDia } = await import("./ads"), d = await (await leitorDoAdsPorDia())(ONTEM);
-    expect(d.campanhas.map((c) => [c.id, c.cost, c.clicks])).toEqual([["1", 40, 80], ["2", 10, 20]]);
+    expect(d.campanhas.map((c) => [c.id, c.cost, c.clicks])).toEqual([["1", 42, 84], ["2", 10, 20]]);
     expect(d.campanhas[0]).toMatchObject({ receitaDireta: 200 });
-    expect(d.anuncios.map((a) => Math.round(a.cost * 100) / 100)).toEqual([40, 10]);
+    expect(d.anuncios.map((a) => Math.round(a.cost * 100) / 100)).toEqual([42, 10]);
   });
   it("se o tráfego também zerar, pergunta o gasto sozinho e tira os cliques dos anúncios", async () => {
     trafegoTambemZera = true;
     const { leitorDoAdsPorDia } = await import("./ads"), d = await (await leitorDoAdsPorDia())(ONTEM);
-    expect(d.campanhas.map((c) => [c.cost, c.clicks])).toEqual([[40, 84], [10, 20]]);
+    expect(d.campanhas.map((c) => [c.cost, c.clicks])).toEqual([[42, 84], [10, 20]]);
   });
-  it("Dashboard e Pedidos somam o mesmo que o painel, e as telas seguidas leem ontem uma vez só", async () => {
+  it("Dashboard e Pedidos somam o mesmo gasto, e as leituras seguidas de ontem são uma só", async () => {
     const { getAdsSpendByItem, verificarConsolidacao } = await import("./ads");
     const g = await getAdsSpendByItem(ONTEM, ONTEM);
-    expect(Object.values(g).reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0)).toBeCloseTo(50);
+    expect(Object.values(g).reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0)).toBeCloseTo(52);
+    await verificarConsolidacao(ONTEM, ONTEM);
     expect(await verificarConsolidacao(ONTEM, ONTEM)).toMatchObject({ pendente: false, custoCampanhas: 50 });
     expect(chamadas.filter((c) => c === "campanhas clicks,prints,cost")).toHaveLength(1);
   });

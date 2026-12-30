@@ -135,7 +135,7 @@ depois do deploy:
 - `/campaigns/search` de **um dia só, e esse dia sendo ontem**, com gasto e venda na mesma
   consulta: a venda vem certa e o gasto, os cliques e as impressões vêm **zerados**. Pedindo
   só o gasto, vem certo e igual ao painel. Outros dias e períodos maiores não têm isso.
-- Ontem, `/ads/search` fica um pouco acima do painel (cliques descontados depois). Nos dias
-  anteriores os dois são iguais.
-- No app: `lerOntem` pergunta o gasto separado, `comGastoDeOntem` troca o zero pelo certo e
-  `sobrasDeOntem` tira a sobra dos anúncios, para todas as telas darem o número do painel.
+- De manhã, a campanha e o painel ainda ficam uns 4% abaixo da soma dos anúncios. É atraso, não
+  desconto: recarregado meia hora depois, o painel tinha chegado ao valor dos anúncios.
+- No app: `lerOntem` pergunta o gasto separado e `comGastoDeOntem` troca o zero pelo certo,
+  ficando com o maior entre campanha e anúncios. O gasto dos anúncios não é mexido.

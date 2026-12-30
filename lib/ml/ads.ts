@@ -3,7 +3,7 @@ import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { fetchML } from "./fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { METRICAS_CAMPANHA, metricasDaCampanha, type MetricasCampanha } from "@/lib/domain/ads-metricas-campanha";
-import { comGastoDeOntem, consolidacaoDe, periodoIncluiOntem, sobrasDeOntem, type Consolidacao, type GastoDeOntem, type Trafego } from "@/lib/domain/ads-consolidacao";
+import { comGastoDeOntem, consolidacaoDe, periodoIncluiOntem, type Consolidacao, type GastoDeOntem, type Trafego } from "@/lib/domain/ads-consolidacao";
 import { lerDataDoMl } from "@/lib/domain/ads-aprendizado";
 import type { DiaDasCampanhas } from "@/lib/domain/robo/diario";
 
@@ -344,9 +344,8 @@ export async function getAdsSpendByItem(
 export async function getAdsGastoEDireto(
   from: string, to: string, mlbs: string[] = [],
 ): Promise<{ gastoPorItem: Record<string, number>; gastoTotal: number; vendaDiretaTotal: number }> {
-  const token = await getValidMlAccessToken(), ontem = lerOntem(from, to);
+  const token = await getValidMlAccessToken();
   const rows = await resolverMlb(await adItemRows(from, to, "cost,direct_amount"), token, mlbs);
-  const lido = await ontem, sobras = lido ? sobrasDeOntem(lido) : null;
   const gastoPorItem: Record<string, number> = {};
   let gastoTotal = 0;
   let vendaDiretaTotal = 0;
@@ -356,11 +355,6 @@ export async function getAdsGastoEDireto(
     vendaDiretaTotal += metrica(row, "direct_amount");
     const itemId = itemIdDe(row);
     if (itemId) gastoPorItem[itemId] = (gastoPorItem[itemId] ?? 0) + custo;
-  }
-  for (const [id, s] of sobras ?? []) {
-    if (gastoPorItem[id] == null) continue;
-    gastoPorItem[id] = Math.max(gastoPorItem[id] - s.cost, 0);
-    gastoTotal -= s.cost;
   }
   return { gastoPorItem, gastoTotal, vendaDiretaTotal };
 }
@@ -476,7 +470,7 @@ const AD_METRICS_DEGRAUS = [
 export async function getAdsFullByItem(
   from: string, to: string, mlbs: string[] = [],
 ): Promise<AdItemFull[]> {
-  const token = await getValidMlAccessToken(), ontem = lerOntem(from, to);
+  const token = await getValidMlAccessToken();
   let rows: Record<string, unknown>[] | null = null;
   for (let i = 0; i < AD_METRICS_DEGRAUS.length; i++) {
     try {
@@ -561,18 +555,6 @@ export async function getAdsFullByItem(
     cur.porCampanha.set(linhaCampanha, fatia);
 
     porItem.set(itemId, cur);
-  }
-
-  // Ontem os anúncios vêm um pouco acima do painel (ver sobrasDeOntem).
-  const lido = await ontem;
-  for (const [id, s] of lido ? sobrasDeOntem(lido) : []) {
-    const a = porItem.get(id), fatia = a?.porCampanha.get(a.campaignId);
-    for (const x of [a, fatia]) {
-      if (!x) continue;
-      x.cost = Math.max(x.cost - s.cost, 0);
-      x.clicks = Math.max(Math.round(x.clicks - s.clicks), 0);
-      x.prints = Math.max(Math.round(x.prints - s.prints), 0);
-    }
   }
 
   return Array.from(porItem.values()).map((a) => ({
@@ -1102,9 +1084,8 @@ export async function leitorDoAdsPorDia(): Promise<(dia: string) => Promise<DiaD
       }
     }
     if (ontem) {
-      const certas = comGastoDeOntem(new Map(saida.campanhas.map((c) => [c.id, c])), ontem), sobras = sobrasDeOntem(ontem);
+      const certas = comGastoDeOntem(new Map(saida.campanhas.map((c) => [c.id, c])), ontem);
       saida.campanhas = saida.campanhas.map((c) => certas.get(c.id) ?? c);
-      saida.anuncios = saida.anuncios.map((a) => ({ ...a, cost: Math.max(a.cost - (sobras.get(a.itemId)?.cost ?? 0), 0) }));
     }
     return saida;
   };
