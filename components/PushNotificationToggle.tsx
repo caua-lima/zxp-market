@@ -32,6 +32,7 @@ import s from "@/components/avisos.module.css";
 /** `tipo` é o do aviso de verdade: dá o mesmo ícone e a mesma cor. */
 const CENARIOS: { id: string; label: string; tipo?: string; soDono?: boolean }[] = [
   { id: "bill_due", label: "Boleto a vencer", soDono: true },
+  { id: "task_assigned", label: "Nova tarefa" },
   { id: "sale_paid", label: "Venda padrão" },
   { id: "sale_high_value", label: "Venda de alto valor" },
   { id: "sale_low_margin", label: "Venda com margem baixa" },
@@ -100,7 +101,10 @@ function Caixa({ nivel, titulo, papel, children }: { nivel: SecaoDoDiagnostico["
  */
 export function PushNotificationToggle() {
   const { user } = useAuth();
-  const { isOwner } = useAccess();
+  const { isOwner, papel } = useAccess();
+  /** O funcionário não vê venda: os textos e o teste falam de tarefa. */
+  const equipe = papel === "equipe";
+  const cenarioDoBotao = equipe ? "task_assigned" : "sale_paid";
   const [status, setStatus] = useState<"unsupported" | "off" | "on" | "denied" | "loading">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -243,8 +247,8 @@ export function PushNotificationToggle() {
   const title = status === "denied"
     ? "Notificações bloqueadas nas configurações do navegador/site — libere lá antes de tentar de novo."
     : status === "on"
-      ? "Você recebe uma notificação neste dispositivo a cada venda nova. Clique pra desativar."
-      : "Ativa notificação neste dispositivo toda vez que sair uma venda nova.";
+      ? `Você recebe uma notificação neste dispositivo a cada ${equipe ? "tarefa" : "venda"} nova. Clique pra desativar.`
+      : `Ativa notificação neste dispositivo a cada ${equipe ? "tarefa" : "venda"} nova.`;
 
   // Cor da bolinha: verde = ativo, vermelho = bloqueado, cinza = ainda não ativado.
   const cor = { "--cor": status === "on" ? "var(--success)" : status === "denied" ? "var(--danger)" : "var(--muted)" } as React.CSSProperties;
@@ -316,8 +320,8 @@ export function PushNotificationToggle() {
               notificações a partir de um toque seu dentro do app instalado (iOS 16.4 ou superior).
             </div>
           )}
-          <button type="button" onClick={() => testarCenario("sale_paid")} disabled={!!enviando} className={`btn btn-primary ${s.testar}`}>
-            {enviando === "sale_paid" ? "Enviando…" : <><IconeSino tamanho={17} /> Testar neste aparelho</>}
+          <button type="button" onClick={() => testarCenario(cenarioDoBotao)} disabled={!!enviando} className={`btn btn-primary ${s.testar}`}>
+            {enviando === cenarioDoBotao ? "Enviando…" : <><IconeSino tamanho={17} /> Testar neste aparelho</>}
           </button>
           <p className={s.nota}>
             Só este aparelho recebe, marcado como TESTE. Não entra na Central do time.
@@ -340,7 +344,7 @@ export function PushNotificationToggle() {
 
           <div className={s.secao}>Ver como fica cada tipo de aviso</div>
           <div className={s.modelos}>
-            {CENARIOS.filter((c) => !c.soDono || isOwner).map((c) => (
+            {CENARIOS.filter((c) => (!c.soDono || isOwner) && (!equipe || c.id === "task_assigned")).map((c) => (
               <button key={c.id} type="button" onClick={() => testarCenario(c.id)} disabled={!!enviando} className={s.modelo}>
                 <SeloDoAviso type={c.tipo ?? c.id} />
                 {enviando === c.id ? "Enviando…" : c.label}

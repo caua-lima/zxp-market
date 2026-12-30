@@ -11,6 +11,7 @@ import {
   buildGroupedSalesContent,
   buildReturnCompletedContent,
   buildSaleContent,
+  buildTaskAssignedContent,
   classifySale,
   type SalePushPayload,
 } from "@/lib/domain/notifications";
@@ -19,11 +20,11 @@ import type { StatusEntrega } from "@/lib/domain/entrega-destino";
 
 export type TestScenario =
   | "sale_paid" | "sale_high_value" | "sale_low_margin" | "sale_negative_margin"
-  | "sale_cancelled" | "return_completed" | "sales_summary" | "unavailable" | "bill_due";
+  | "sale_cancelled" | "return_completed" | "sales_summary" | "unavailable" | "bill_due" | "task_assigned";
 
 const SCENARIOS: TestScenario[] = [
   "sale_paid", "sale_high_value", "sale_low_margin", "sale_negative_margin",
-  "sale_cancelled", "return_completed", "sales_summary", "unavailable", "bill_due",
+  "sale_cancelled", "return_completed", "sales_summary", "unavailable", "bill_due", "task_assigned",
 ];
 
 const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -51,6 +52,8 @@ function montarConteudo(scenario: TestScenario): { title: string; body: string }
       return buildCancelContent(produto, 1, 139.8);
     case "return_completed":
       return buildReturnCompletedContent(produto, 1);
+    case "task_assigned":
+      return buildTaskAssignedContent("Tarefa de teste", "media", relogioDeSaoPaulo(Date.now()).dia);
     case "sales_summary":
       return buildGroupedSalesContent(5, 486.2, 2);
     case "bill_due": {
@@ -83,12 +86,14 @@ function montarConteudo(scenario: TestScenario): { title: string; body: string }
  *    o aparelho, e um silêncio configurado não é defeito desse caminho.
  */
 export async function POST(req: Request) {
-  const gate = await requireAccess(req, { capacidade: "ver_resumo" });
+  const gate = await requireAccess(req);
   if (gate instanceof NextResponse) return gate;
 
   const body = await req.json().catch(() => ({})) as { scenario?: unknown; deviceId?: unknown };
   const scenarioRaw = String(body?.scenario ?? "sale_paid");
-  const scenario = (SCENARIOS as string[]).includes(scenarioRaw) ? (scenarioRaw as TestScenario) : "sale_paid";
+  // A equipe não vê venda nem na forma de teste: pra ela o teste é sempre o de tarefa.
+  const scenario = !gate.pode("ver_resumo") ? "task_assigned"
+    : (SCENARIOS as string[]).includes(scenarioRaw) ? (scenarioRaw as TestScenario) : "sale_paid";
   const deviceId = typeof body.deviceId === "string" && DEVICE_ID.test(body.deviceId) ? body.deviceId : null;
 
   const db = getAdminDb();
