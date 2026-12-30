@@ -85,7 +85,27 @@ export function FichaDeSaber({ x, acoes }: { x: Saber; acoes?: ReactNode }) {
   );
 }
 
-const ASSUNTOS: [AssuntoDaRegra, string][] = [["ads", "Ads"], ["promocao", "Promoções"], ["margem", "Margem"], ["geral", "O que pode ser feito sem perguntar"]];
+const ASSUNTOS: [AssuntoDaRegra, string][] = [["ads", "Ads"], ["promocao", "Promoções"], ["margem", "Margem"], ["estoque", "Full"], ["clientes", "Clientes"], ["geral", "O que pode ser feito sem perguntar"]];
+
+/** O botão do dono: enquanto o treinamento está aberto, o robô lembra a Luiza de falar com ele antes de mudar alguma coisa. */
+function Treinamento({ aberto }: { aberto: boolean }) {
+  const [certeza, setCerteza] = useState(false), [indo, setIndo] = useState(false), [erro, setErro] = useState("");
+  async function mudar() {
+    if (!certeza) { setCerteza(true); return; }
+    setIndo(true); setErro("");
+    const r = await mandar("saber", { acao: "treino", aberto: !aberto });
+    setIndo(false); setCerteza(false);
+    if (!r.ok) setErro(r.texto);
+  }
+  return (
+    <div className={s.ficha}>
+      <span className={s.ordem}>{aberto ? "A Luiza está em treinamento" : "O treinamento da Luiza acabou"}</span>
+      <span className={s.porque}>{aberto ? "Antes de cada mudança, o robô lembra ela de falar com você. Encerre quando ela puder fazer sozinha." : "O robô não pede mais para ela falar com você antes. O que está fora da regra continua com você."}</span>
+      {erro && <span className={s.aviso} role="alert">{erro}</span>}
+      <div className={s.acoes}><button type="button" className={`btn btn-xs ${certeza ? "btn-primary" : "btn-ghost"}`} disabled={indo} onBlur={() => setCerteza(false)} onClick={() => void mudar()}>{indo ? "Guardando…" : certeza ? "Toque de novo para confirmar" : aberto ? "Encerrar o treinamento" : "Voltar para o treinamento"}</button></div>
+    </div>
+  );
+}
 
 /** O que as mudanças já feitas ensinaram. Muda sozinho, a cada dia que passa. */
 function OQueOHistoricoEnsinou() {
@@ -107,8 +127,8 @@ function OQueOHistoricoEnsinou() {
 
 /** Tudo que o robô usa para responder: o que o dono ensinou, o que o histórico mostrou e as regras. */
 export function AbaDoQueSei({ metas }: { metas: MetasDoRobo }) {
-  const { saber, ensino, ia, lidoEm, lendo, erro } = useSaber(), [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), hoje = hojeNaOperacao();
-  const regras = regrasEscritas(REGRAS_ADS, metas), valem = saber.filter((x) => aindaVale(x, hoje)), vencidos = saber.filter((x) => !aindaVale(x, hoje));
+  const { saber, ensino, treino, emTreino, ia, lidoEm, lendo, erro } = useSaber(), [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), hoje = hojeNaOperacao();
+  const regras = regrasEscritas(REGRAS_ADS, metas, emTreino), valem = saber.filter((x) => aindaVale(x, hoje)), vencidos = saber.filter((x) => !aindaVale(x, hoje));
   const abrir = (l: Licao) => { setFeito(""); setLicao(l); };
   const item = (x: Saber) => {
     const corrigir: Licao = x.campanha ? { tipo: "recado", id: x.id, campanha: x.campanha, resposta: x.resposta, ate: x.ate, segurar: x.segurar } : { tipo: "resposta", id: x.id, pergunta: x.pergunta, resposta: x.resposta, ate: x.ate };
@@ -122,6 +142,7 @@ export function AbaDoQueSei({ metas }: { metas: MetasDoRobo }) {
         ? <FormularioDeLicao licao={licao} aoFechar={(f) => { setLicao(null); setFeito(f ?? ""); }} />
         : <button type="button" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => abrir({ tipo: "resposta", pergunta: "", resposta: "" })}>Ensinar uma resposta</button>)}
       {feito && <div className={s.fala} role="status">{feito}</div>}
+      {ensino && lidoEm > 0 && <Treinamento aberto={treino} />}
       {ensino && lidoEm > 0 && !ia && <div className={s.fala}>A conversa livre está desligada, então eu só respondo o que tem regra ou resposta sua. Para ligar, coloque a chave da OpenAI em Criar anúncio, no botão de três pontos › ChatGPT automático.</div>}
       {erro && <span className={s.aviso}>{erro}</span>}
 

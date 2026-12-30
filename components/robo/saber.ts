@@ -7,7 +7,7 @@ import { criarLoja } from "./loja";
 /** O que o dono ensinou e as dúvidas em aberto, uma leitura só para a tela toda. */
 export type EstadoDoSaber = EstadoDoRobo & { /** A conversa livre está ligada (tem chave da OpenAI). */ ia: boolean; lidoEm: number; lendo: boolean; erro: string };
 
-const VALIDADE = 10 * 60_000, VAZIO: EstadoDoSaber = { saber: [], duvidas: [], ensino: false, ia: false, lidoEm: 0, lendo: false, erro: "" };
+const VALIDADE = 10 * 60_000, VAZIO: EstadoDoSaber = { saber: [], duvidas: [], ensino: false, treino: false, emTreino: false, ia: false, lidoEm: 0, lendo: false, erro: "" };
 const loja = criarLoja(VAZIO);
 export const useSaber = loja.useLoja, saberAgora = loja.agora, aoMudarSaber = loja.assinar;
 let emCurso: Promise<void> | null = null;
@@ -30,6 +30,6 @@ export async function mandar<T extends object = object>(rota: "saber" | "duvidas
   const r = await authedFetch(`/api/robo/${rota}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as (EstadoDoRobo & T & { details?: string }) | null;
   if (!r?.ok || !j) return { ok: false, texto: j?.details ?? (r ? "Não deu certo agora. Tente de novo." : "Sem internet agora. Tente de novo.") };
-  loja.mudar({ saber: j.saber, duvidas: j.duvidas, ensino: j.ensino, lidoEm: Date.now(), erro: "" });
+  loja.mudar({ saber: j.saber, duvidas: j.duvidas, ensino: j.ensino, treino: j.treino, emTreino: j.emTreino, lidoEm: Date.now(), erro: "" });
   return { ok: true, j };
 }

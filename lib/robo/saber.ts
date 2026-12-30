@@ -10,12 +10,15 @@ import { caminhoDoTime } from "@/lib/empresas";
  * O que o robô aprendeu e as dúvidas que esperam pelo dono. São dois documentos, e não um
  * por item: abrir o robô custa duas leituras, não importa o quanto ele já saiba.
  *
- *   robo_config/saber    → { itens: Saber[], professor?: e-mail }
+ *   robo_config/saber    → { itens: Saber[], professor?: e-mail, treinoFim?: quando o dono encerrou }
  *   robo_config/duvidas  → { itens: Duvida[] }
  */
 const COLECAO = "robo_config";
 /** Quem ensina é o Master com este primeiro nome: o robô decide do jeito dele. Sem ninguém assim, todo Master ensina. */
 const NOME_DO_PROFESSOR = "caua";
+/** Quem está aprendendo a tocar a loja: o robô lembra de falar com o dono antes, até ele encerrar. */
+const NOME_DE_QUEM_APRENDE = "luiza";
+export const ehQuemAprende = (nome: string) => normalizar(primeiroNome(nome)) === NOME_DE_QUEM_APRENDE;
 
 export type Pessoa = { email: string; nome: string };
 export type RecusaDoSaber = { recusa: "nao_existe" | "ja_fechada" | "cheio" };
@@ -35,7 +38,7 @@ async function masters(db: Firestore): Promise<Pessoa[]> {
 }
 const acharProfessor = (time: readonly Pessoa[]) => time.find((p) => normalizar(primeiroNome(p.nome)) === NOME_DO_PROFESSOR)?.email ?? null;
 
-export type TudoQueSabe = { saber: Saber[]; duvidas: Duvida[]; /** E-mail. null = todo Master ensina. */ professor: string | null };
+export type TudoQueSabe = { saber: Saber[]; duvidas: Duvida[]; /** E-mail. null = todo Master ensina. */ professor: string | null; /** O treinamento ainda está aberto. */ treino: boolean };
 
 export async function lerTudoQueSabe(db: Firestore): Promise<TudoQueSabe> {
   const r = docs(db), [s, d] = await db.getAll(r.saber, r.duvidas);
@@ -44,7 +47,12 @@ export async function lerTudoQueSabe(db: Firestore): Promise<TudoQueSabe> {
     professor = acharProfessor(await masters(db));
     if (professor) await r.saber.set({ professor }, { merge: true });
   }
-  return { saber: itensDe<Saber>(s.data()), duvidas: itensDe<Duvida>(d.data()), professor };
+  return { saber: itensDe<Saber>(s.data()), duvidas: itensDe<Duvida>(d.data()), professor, treino: typeof s.data()?.treinoFim !== "number" };
+}
+
+/** O dono encerra o treinamento, ou abre de novo. */
+export async function mudarTreino(db: Firestore, aberto: boolean, agora: number): Promise<void> {
+  await docs(db).saber.set({ treinoFim: aberto ? null : agora }, { merge: true });
 }
 
 /** Quem recebe a pergunta. Lê o time de novo: quem ensina pode ter saído, e pergunta é rara. */

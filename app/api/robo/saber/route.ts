@@ -6,15 +6,16 @@ import { ehDia, lerCampanhaCitada, limparTexto, MAX_PERGUNTA, MAX_RESPOSTA } fro
 import { getAdminDb } from "@/lib/firebase/admin";
 import { estadoDaIA } from "@/lib/ia/chave";
 import { estadoPara, quemE } from "@/lib/robo/estado";
-import { ensinar, esquecer, foiRecusa, primeiroNome } from "@/lib/robo/saber";
+import { ensinar, esquecer, foiRecusa, mudarTreino, primeiroNome } from "@/lib/robo/saber";
 
 /**
  * O que o robô aprendeu com o dono. Ler: todo Master. Ensinar, corrigir e tirar: só quem
  * ensina, porque o que entra aqui vira resposta com a palavra dele.
  *
- *   GET  → { saber, duvidas, ensino, ia }
+ *   GET  → { saber, duvidas, ensino, treino, emTreino, ia }
  *   POST { acao: "ensinar", id?, pergunta, resposta, campanha?, ate?, segurar? }
  *   POST { acao: "apagar", id }
+ *   POST { acao: "treino", aberto }   encerra (ou reabre) o treinamento
  */
 const RECUSA = {
   nao_existe: [404, "Isso já foi tirado. Atualize a lista."], cheio: [409, "O robô chegou no limite do que consegue guardar. Tire o que não vale mais."], ja_fechada: [409, "Essa dúvida já foi respondida."],
@@ -38,6 +39,10 @@ export async function POST(req: Request) {
     if (!id) return erro(400, "sem_id", "Não achei o que tirar. Atualize a lista.");
     const r = await esquecer(db, id);
     return foiRecusa(r) ? erro(RECUSA[r.recusa][0], r.recusa, RECUSA[r.recusa][1]) : ok(await estadoPara(db, gate.email));
+  }
+  if (c?.acao === "treino" && typeof c.aberto === "boolean") {
+    await mudarTreino(db, c.aberto, Date.now());
+    return ok(await estadoPara(db, gate.email));
   }
   if (c?.acao !== "ensinar" || (c.id != null && !id)) return erro(400, "acao_invalida", "Não entendi o que fazer. Atualize a tela.");
 
