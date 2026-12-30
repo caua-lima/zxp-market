@@ -49,6 +49,70 @@ export function avaliarConsolidacao(dia: string, custoCampanhas: number, custoAn
   return { dia, custoCampanhas, custoAnuncios, pendente };
 }
 
+/** Gasto e tráfego de um dia. `null` = o ML não disse. */
+export type Trafego = { cost: number; clicks: number | null; prints: number | null };
+/** Ontem perguntado de dois jeitos, SÓ com gasto e tráfego (sem métrica de venda junto). */
+export type GastoDeOntem = {
+  dia: string;
+  campanhas: ReadonlyMap<string, Trafego>;
+  anuncios: readonly (Trafego & { itemId: string; campaignId: string })[];
+};
+
+const somar = (l: Iterable<Trafego>) => {
+  const t = { cost: 0, clicks: 0, prints: 0 };
+  for (const x of l) { t.cost += x.cost; t.clicks += x.clicks ?? 0; t.prints += x.prints ?? 0; }
+  return t;
+};
+
+export const consolidacaoDe = (o: GastoDeOntem): Consolidacao => avaliarConsolidacao(o.dia, somar(o.campanhas.values()).cost, somar(o.anuncios).cost);
+
+/**
+ * O que cada ANÚNCIO tem a mais que o painel, em ontem.
+ *
+ * Medido em 30/12/2026: ontem, os anúncios somavam uns 4% acima das campanhas, e o painel
+ * mostra o das campanhas. Nos dias anteriores os dois são iguais: é clique que o ML desconta
+ * depois. Tirando a sobra, todas as telas mostram o mesmo gasto do painel já de manhã.
+ */
+export function sobrasDeOntem(o: GastoDeOntem): Map<string, { cost: number; clicks: number; prints: number }> {
+  const sobras = new Map<string, { cost: number; clicks: number; prints: number }>();
+  if (consolidacaoDe(o).pendente) return sobras;
+  for (const [id, c] of o.campanhas) {
+    const delas = o.anuncios.filter((a) => a.campaignId === id), soma = somar(delas);
+    if (soma.cost <= 0) continue;
+    const f = c.cost / soma.cost;
+    // Diferença grande é anúncio que trocou de campanha no dia, não desconto de clique.
+    if (f > 1.2 || (f < 0.5 && soma.cost >= 1)) continue;
+    const parte = (certo: number | null, total: number) => (certo != null && total > 0 ? 1 - certo / total : 0);
+    for (const a of delas) {
+      const s = sobras.get(a.itemId) ?? { cost: 0, clicks: 0, prints: 0 };
+      s.cost += a.cost * (1 - f);
+      s.clicks += (a.clicks ?? 0) * parte(c.clicks, soma.clicks);
+      s.prints += (a.prints ?? 0) * parte(c.prints, soma.prints);
+      sobras.set(a.itemId, s);
+    }
+  }
+  return sobras;
+}
+
+/**
+ * As campanhas de um filtro que é SÓ ontem.
+ *
+ * Medido em 30/12/2026: pedindo gasto e venda de ontem na mesma consulta, o ML manda a venda e
+ * o gasto, os cliques e as impressões ZERADOS. Perguntando só o gasto, vem certo (e igual ao
+ * painel). Aqui o que veio zerado é trocado pelo certo. Outros dias não têm isso.
+ */
+export function comGastoDeOntem<T extends { cost: number; clicks: number; prints: number }>(campanhas: ReadonlyMap<string, T>, o: GastoDeOntem): Map<string, T> {
+  const saida = new Map(campanhas), certo = somar(o.campanhas.values()).cost;
+  if (consolidacaoDe(o).pendente || somar(campanhas.values()).cost >= 0.9 * certo) return saida;
+  for (const [id, m] of campanhas) {
+    const g = o.campanhas.get(id);
+    if (!g) continue;
+    const a = somar(o.anuncios.filter((x) => x.campaignId === id));
+    saida.set(id, { ...m, cost: g.cost, clicks: g.clicks ?? a.clicks, prints: g.prints ?? a.prints });
+  }
+  return saida;
+}
+
 /** AAAA-MM-DD de `dias` atrás, no fuso de Brasília (UTC−3, sem horário de verão). */
 export function diaBR(agoraMs: number, dias = 0): string {
   return new Date(agoraMs - 3 * 3600 * 1000 - dias * 86400000).toISOString().slice(0, 10);

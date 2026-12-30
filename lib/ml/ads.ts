@@ -3,7 +3,7 @@ import { urlDeItens } from "@/lib/ml/itens-em-lote";
 import { fetchML } from "./fetch-ml";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { METRICAS_CAMPANHA, metricasDaCampanha, type MetricasCampanha } from "@/lib/domain/ads-metricas-campanha";
-import { avaliarConsolidacao, periodoIncluiOntem, type Consolidacao } from "@/lib/domain/ads-consolidacao";
+import { comGastoDeOntem, consolidacaoDe, periodoIncluiOntem, sobrasDeOntem, type Consolidacao, type GastoDeOntem, type Trafego } from "@/lib/domain/ads-consolidacao";
 import { lerDataDoMl } from "@/lib/domain/ads-aprendizado";
 import type { DiaDasCampanhas } from "@/lib/domain/robo/diario";
 
@@ -344,8 +344,9 @@ export async function getAdsSpendByItem(
 export async function getAdsGastoEDireto(
   from: string, to: string, mlbs: string[] = [],
 ): Promise<{ gastoPorItem: Record<string, number>; gastoTotal: number; vendaDiretaTotal: number }> {
-  const token = await getValidMlAccessToken();
+  const token = await getValidMlAccessToken(), ontem = lerOntem(from, to);
   const rows = await resolverMlb(await adItemRows(from, to, "cost,direct_amount"), token, mlbs);
+  const lido = await ontem, sobras = lido ? sobrasDeOntem(lido) : null;
   const gastoPorItem: Record<string, number> = {};
   let gastoTotal = 0;
   let vendaDiretaTotal = 0;
@@ -355,6 +356,11 @@ export async function getAdsGastoEDireto(
     vendaDiretaTotal += metrica(row, "direct_amount");
     const itemId = itemIdDe(row);
     if (itemId) gastoPorItem[itemId] = (gastoPorItem[itemId] ?? 0) + custo;
+  }
+  for (const [id, s] of sobras ?? []) {
+    if (gastoPorItem[id] == null) continue;
+    gastoPorItem[id] = Math.max(gastoPorItem[id] - s.cost, 0);
+    gastoTotal -= s.cost;
   }
   return { gastoPorItem, gastoTotal, vendaDiretaTotal };
 }
@@ -470,7 +476,7 @@ const AD_METRICS_DEGRAUS = [
 export async function getAdsFullByItem(
   from: string, to: string, mlbs: string[] = [],
 ): Promise<AdItemFull[]> {
-  const token = await getValidMlAccessToken();
+  const token = await getValidMlAccessToken(), ontem = lerOntem(from, to);
   let rows: Record<string, unknown>[] | null = null;
   for (let i = 0; i < AD_METRICS_DEGRAUS.length; i++) {
     try {
@@ -555,6 +561,18 @@ export async function getAdsFullByItem(
     cur.porCampanha.set(linhaCampanha, fatia);
 
     porItem.set(itemId, cur);
+  }
+
+  // Ontem os anúncios vêm um pouco acima do painel (ver sobrasDeOntem).
+  const lido = await ontem;
+  for (const [id, s] of lido ? sobrasDeOntem(lido) : []) {
+    const a = porItem.get(id), fatia = a?.porCampanha.get(a.campaignId);
+    for (const x of [a, fatia]) {
+      if (!x) continue;
+      x.cost = Math.max(x.cost - s.cost, 0);
+      x.clicks = Math.max(Math.round(x.clicks - s.clicks), 0);
+      x.prints = Math.max(Math.round(x.prints - s.prints), 0);
+    }
   }
 
   return Array.from(porItem.values()).map((a) => ({
@@ -810,6 +828,9 @@ export async function getAdsSettingsByItem(
   if (todosAdvs.length > 1) {
     tentativas.push({ url: `[anunciantes] ${todosAdvs.map((a) => a.id).join(", ")}`, status: 200 });
   }
+  // Filtro só de ontem: o gasto vem zerado junto das vendas (ver comGastoDeOntem).
+  const soOntem = periodo && periodo.from === periodo.to ? await lerOntem(periodo.from, periodo.to) : null;
+  if (soOntem) for (const [id, m] of comGastoDeOntem(metricasReaisPorCampanha, soOntem)) metricasReaisPorCampanha.set(id, m);
   const amostraCampanha = camposCrus[0] ?? null;
 
   const campanhas = new Map<string, AdSettings>();
@@ -1065,7 +1086,7 @@ export async function leitorDoAdsPorDia(): Promise<(dia: string) => Promise<DiaD
   const advs = principal ? [principal] : todos;
   if (!advs.length) throw new Error("ml_ads_sem_anunciante");
   return async (dia) => {
-    const saida: DiaDasCampanhas = { campanhas: [], anuncios: [] };
+    const saida: DiaDasCampanhas = { campanhas: [], anuncios: [] }, ontem = await lerOntem(dia, dia);
     for (const adv of advs) {
       const q = (metricas: string) => (o: number) => `date_from=${dia}&date_to=${dia}&metrics=${metricas}&limit=50&offset=${o}`;
       const camps = await buscar((o) => [`${base(adv)}/campaigns/search?${q(METRICAS_CAMPANHA[0])(o)}`], token)
@@ -1080,46 +1101,65 @@ export async function leitorDoAdsPorDia(): Promise<(dia: string) => Promise<DiaD
         if (itemId) saida.anuncios.push({ itemId, campaignId: texto(a.campaign_id) || texto(a.campaignId), cost: metrica(a, "cost"), directSales: metrica(a, "direct_amount") });
       }
     }
+    if (ontem) {
+      const certas = comGastoDeOntem(new Map(saida.campanhas.map((c) => [c.id, c])), ontem), sobras = sobrasDeOntem(ontem);
+      saida.campanhas = saida.campanhas.map((c) => certas.get(c.id) ?? c);
+      saida.anuncios = saida.anuncios.map((a) => ({ ...a, cost: Math.max(a.cost - (sobras.get(a.itemId)?.cost ?? 0), 0) }));
+    }
     return saida;
   };
 }
 
+/** Uma tela pede o mesmo ontem três ou quatro vezes seguidas: a leitura é uma só. */
+let ontemLido: { chave: string; em: number; leitura: Promise<GastoDeOntem | null> } | null = null;
+
 /**
- * O ML já consolidou ONTEM na API pública? Ver lib/domain/ads-consolidacao.ts.
+ * O gasto de ontem, por campanha e por anúncio, SEM métrica de venda na consulta: junto dela o
+ * ML zera o gasto (lib/domain/ads-consolidacao.ts). Só pergunta quando o período inclui ontem.
+ * `null` = não inclui, ou o ML não respondeu (sem resposta não se corrige nem se afirma nada).
  *
- * Só pergunta quando o período inclui ontem; duas buscas pequenas (o custo de
- * um dia só) no anunciante principal.
- * `null` = período não inclui ontem, ou o ML não respondeu (sem resposta não
- * se afirma nada — nem que está pendente, nem que não está).
+ * Os dois lados no MESMO anunciante, o principal: a lista de anúncios da tela vem só dele.
  */
+async function lerOntem(from: string, to: string): Promise<GastoDeOntem | null> {
+  const dia = periodoIncluiOntem(from, to, Date.now());
+  if (!dia) return null;
+  // A chave leva o token: a leitura de uma loja nunca serve para outra.
+  const token = await getValidMlAccessToken().catch(() => "");
+  if (!token) return null;
+  const chave = `${token}|${dia}`;
+  if (ontemLido?.chave === chave && Date.now() - ontemLido.em < 60_000) return ontemLido.leitura;
+  const leitura = perguntarOntem(token, dia).catch(() => null);
+  ontemLido = { chave, em: Date.now(), leitura };
+  if (!(await leitura) && ontemLido?.leitura === leitura) ontemLido = null;
+  return leitura;
+}
+
+async function perguntarOntem(token: string, dia: string): Promise<GastoDeOntem | null> {
+  const adv = await getAdvertiser(token);
+  if (!adv) return null;
+  const q = (metricas: string, o: number) => `date_from=${dia}&date_to=${dia}&metrics=${metricas}&limit=50&offset=${o}`;
+  const campanhasCom = (m: string) => buscar((o) => [`${base(adv)}/campaigns/search?${q(m, o)}`, `${legado(adv)}/campaigns?${q(m, o)}`], token);
+  const trafego = (r: Record<string, unknown>): Trafego => ({ cost: metrica(r, "cost"), clicks: metricaOuNull(r, "clicks"), prints: metricaOuNull(r, "prints") });
+  const gasto = (l: Record<string, unknown>[]) => l.reduce((s, r) => s + metrica(r, "cost"), 0);
+
+  const [completas, ads] = await Promise.all([
+    campanhasCom("clicks,prints,cost"),
+    buscar((o) => [`${base(adv)}/ads/search?${q("clicks,prints,cost", o)}`, `${legado(adv)}/items?${q("clicks,prints,cost", o)}`], token),
+  ]);
+  // Se o tráfego também zerar o gasto, pergunta o gasto sozinho; os cliques saem dos anúncios.
+  const soGasto = gasto(completas) <= 0 && gasto(ads) > 0;
+  const camps = soGasto ? await campanhasCom("cost") : completas;
+  return {
+    dia,
+    campanhas: new Map(camps.map((c) => [texto(c.id) || texto(c.campaign_id), soGasto ? { cost: metrica(c, "cost"), clicks: null, prints: null } : trafego(c)] as const).filter(([id]) => id)),
+    anuncios: ads.map((a) => ({ itemId: itemIdDe(a), campaignId: texto(a.campaign_id) || texto(a.campaignId), ...trafego(a) })).filter((a) => a.itemId),
+  };
+}
+
+/** O ML já consolidou ONTEM na API pública? `null` = o período não inclui ontem, ou o ML não respondeu. */
 export async function verificarConsolidacao(from: string, to: string): Promise<Consolidacao | null> {
-  const ontem = periodoIncluiOntem(from, to, Date.now());
-  if (!ontem) return null;
-  try {
-    const token = await getValidMlAccessToken();
-    /**
-     * Os dois lados no MESMO anunciante: a lista de anúncios da tela vem só
-     * do principal (adItemRows), então comparar com campanhas de todos os
-     * anunciantes acusaria pendência onde há só outra marca gastando.
-     */
-    const adv = await getAdvertiser(token);
-    if (!adv) return null;
-    const lista = [adv];
-    const q = (o: number) => `date_from=${ontem}&date_to=${ontem}&metrics=cost&limit=50&offset=${o}`;
-    let custoCampanhas = 0;
-    let custoAnuncios = 0;
-    for (const adv of lista) {
-      const [camps, ads] = await Promise.all([
-        buscar((o) => [`${base(adv)}/campaigns/search?${q(o)}`, `${legado(adv)}/campaigns?${q(o)}`], token),
-        buscar((o) => [`${base(adv)}/ads/search?${q(o)}`, `${legado(adv)}/items?${q(o)}`], token),
-      ]);
-      custoCampanhas += camps.reduce((s, c) => s + metrica(c, "cost"), 0);
-      custoAnuncios += ads.reduce((s, a) => s + metrica(a, "cost"), 0);
-    }
-    return avaliarConsolidacao(ontem, custoCampanhas, custoAnuncios);
-  } catch {
-    return null;
-  }
+  const o = await lerOntem(from, to);
+  return o && consolidacaoDe(o);
 }
 
 /** Diagnóstico: mostra o que cada rota respondeu, com um trecho do corpo. */

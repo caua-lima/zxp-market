@@ -129,3 +129,13 @@ depois do deploy:
    Se o ML usar outros valores, cai na contagem antiga;
 3. a checagem de ontem (`verificarConsolidacao`), que roda só quando o
    período inclui ontem.
+
+## Filtro só de ontem (30/12/2026)
+
+- `/campaigns/search` de **um dia só, e esse dia sendo ontem**, com gasto e venda na mesma
+  consulta: a venda vem certa e o gasto, os cliques e as impressões vêm **zerados**. Pedindo
+  só o gasto, vem certo e igual ao painel. Outros dias e períodos maiores não têm isso.
+- Ontem, `/ads/search` fica um pouco acima do painel (cliques descontados depois). Nos dias
+  anteriores os dois são iguais.
+- No app: `lerOntem` pergunta o gasto separado, `comGastoDeOntem` troca o zero pelo certo e
+  `sobrasDeOntem` tira a sobra dos anúncios, para todas as telas darem o número do painel.

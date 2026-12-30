@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avaliarConsolidacao, contarAnunciosPorCampanha, diaBR, periodoIncluiOntem } from "./ads-consolidacao";
+import { avaliarConsolidacao, comGastoDeOntem, contarAnunciosPorCampanha, diaBR, periodoIncluiOntem, sobrasDeOntem, type GastoDeOntem } from "./ads-consolidacao";
 
 // 19/11/2026 06:45 em Brasília = 09:45 UTC — o momento da conferência.
 const AGORA = Date.parse("2026-11-19T09:45:00Z");
@@ -64,5 +64,28 @@ describe("contarAnunciosPorCampanha — o '3 anúncios patrocinados' do painel",
     ]);
     expect(m.get("c1")).toBe(1);
     expect(m.has("")).toBe(false);
+  });
+});
+
+describe("ontem: gasto zerado e sobra de cliques", () => {
+  const ontem = (gasto: number, anuncio: number): GastoDeOntem => ({
+    dia: "2026-03-09", campanhas: new Map([["1", { cost: gasto, clicks: 80, prints: 900 }]]),
+    anuncios: [{ itemId: "MLB1", campaignId: "1", cost: anuncio, clicks: 100, prints: 1000 }],
+  });
+  const zerada = new Map([["1", { cost: 0, clicks: 0, prints: 0, receita: 300 }]]);
+  it("troca o zero pelo gasto certo e não mexe na receita", () => {
+    expect(comGastoDeOntem(zerada, ontem(40, 42)).get("1")).toEqual({ cost: 40, clicks: 80, prints: 900, receita: 300 });
+  });
+  it("quando o gasto já veio, fica o que veio", () => {
+    const boa = new Map([["1", { cost: 40, clicks: 79, prints: 899 }]]);
+    expect(comGastoDeOntem(boa, ontem(40, 42))).toEqual(boa);
+  });
+  it("com o dia ainda aberto no ML não corrige nada: aí a tela avisa", () => {
+    expect(comGastoDeOntem(zerada, ontem(0, 42))).toEqual(zerada);
+    expect(sobrasDeOntem(ontem(0, 42)).size).toBe(0);
+  });
+  it("a sobra do anúncio é o que passa do painel", () => {
+    const s = sobrasDeOntem(ontem(40, 42)).get("MLB1")!;
+    expect([s.cost, s.clicks, s.prints].map((v) => Math.round(v * 100) / 100)).toEqual([2, 20, 100]);
   });
 });
