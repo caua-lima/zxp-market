@@ -24,7 +24,7 @@ describe("campo Modelo", () => {
     expect(montarModelo({ palavras: ["secador"], titulo, modeloReal: "VX-200 Slim" }).texto).toBe("VX-200 Slim secador");
   });
   it("diz quanto falta pro mínimo", () => {
-    expect(montarModelo({ palavras: ["secador"], titulo }).faltam).toBe(143);
+    expect(montarModelo({ palavras: ["secador"], titulo }).faltam).toBe(193);
     expect(codigos(conferirModelo("secador", titulo))).toEqual(["modelo_curto"]);
     expect(codigos(conferirModelo("", titulo))).toEqual(["modelo_vazio"]);
   });

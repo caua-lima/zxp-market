@@ -9,7 +9,7 @@ import { avisoDeSaude } from "./saude";
  * módulo, porque a regra é exata e conta é coisa de código:
  *   - nenhuma palavra do título (sem contar maiúscula, acento e plural);
  *   - nenhuma repetida, nenhum artigo ou preposição solta, sem vírgula;
- *   - no mínimo 150 caracteres, quando a categoria aceita;
+ *   - no mínimo 200 caracteres (pedido de quem cuida dos anúncios), quando a categoria aceita;
  *   - nunca corta palavra no meio.
  *
  * O último item veio de um anúncio da loja: o campo foi salvo com 120
@@ -18,7 +18,7 @@ import { avisoDeSaude } from "./saude";
  * mais importantes ficam na frente pra um corte levar só as últimas.
  */
 
-export const MINIMO_MODELO = 150;
+export const MINIMO_MODELO = 200;
 /** Enquanto a categoria não foi escolhida. */
 export const LIMITE_MODELO = 255;
 
@@ -31,7 +31,7 @@ export type ModeloMontado = {
   texto: string;
   tamanho: number;
   limite: number;
-  /** Quanto falta pro mínimo de 150 (ou pro limite da categoria, se for menor). 0 = bom. */
+  /** Quanto falta pro mínimo de 200 (ou pro limite da categoria, se for menor). 0 = bom. */
   faltam: number;
   fora: { palavra: string; motivo: MotivoFora }[];
 };
