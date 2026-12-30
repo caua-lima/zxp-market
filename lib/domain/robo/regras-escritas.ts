@@ -6,11 +6,12 @@
  * explicação junto, e as duas nunca discordam.
  */
 import { DIAS_DE_APRENDIZADO } from "../ads-aprendizado";
+import { MINUTOS_DA_RESPOSTA, regrasDaLoja } from "./regras-da-loja";
 import { REGRAS_FULL as F } from "./reposicao-full";
 import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
 
-export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "estoque" | "clientes" | "geral";
-export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[]; /** Explica uma palavra: só responde "o que é…" e "qual a diferença…". */ definicao?: true };
+export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "estoque" | "vendas" | "clientes" | "financeiro" | "geral";
+export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[]; /** Explica uma palavra: só responde "o que é…" e "qual a diferença…". */ definicao?: true; /** Quem reconhece a pergunta é regras-da-loja.ts, pela frase. */ pelaFrase?: true };
 export type MetasDoRobo = { liquida: number; bruta: number };
 
 const pc = (fracao: number) => `${Math.round(fracao * 100)}%`;
@@ -95,7 +96,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "promocao", assunto: "promocao", pergunta: "Quando eu entro numa promoção?",
       termos: ["entrar promocao", "entrar na promocao", "quando entrar", "quando entro", "promocao", "promocoes", "oferta", "oferta relampago", "aceitar promocao", "participar", "cupom", "desconto"],
-      resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra.\n\nCom o estoque acabando e nada chegando a tempo, também não: fica no preço cheio.\n\nCupom fica fora dessa conta.`,
+      resposta: `Quando a margem fica em ${metas.liquida}% ou mais com o preço da promoção, depois da tarifa, do envio, do custo e do imposto. Abaixo de ${metas.liquida}%, não entra: nem por pouco, nem quando o Mercado Livre paga parte.\n\nTem mais de uma boa? Entre na que deixa mais. Se é a loja que escolhe o preço, comece mais perto do maior e só desça se não vender.\n\nCom o estoque acabando e nada chegando a tempo, também não: fica no preço cheio.\n\nCupom fica fora dessa conta.`,
     },
     {
       id: "tarifa", assunto: "promocao", pergunta: "Por que a tarifa do Mercado Livre muda?",
@@ -160,17 +161,17 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "reclamacao", assunto: "clientes", pergunta: "Chegou uma reclamação. O que eu faço?",
       termos: ["chegou reclamacao", "abriram reclamacao", "responder reclamacao"],
-      resposta: "Mostre para o Cauã no mesmo dia, antes de responder. Reclamação pesa na reputação da loja.\n\n1. Abra a reclamação e leia o que o cliente pediu\n2. Mande para o Cauã, com o prazo que o Mercado Livre deu\n3. Só responda depois de falar com ele",
+      resposta: "Mostre para o Cauã no mesmo dia, antes de responder. Reclamação pesa na reputação da loja.\n\n1. Abra a reclamação e leia o que o cliente pediu\n2. Mande para o Cauã, com o prazo que o Mercado Livre deu e a saída que você faria\n3. Só responda depois de falar com ele\n\nA saída certa é a que resolve para o cliente e dá o menor prejuízo. Se o Mercado Livre pagar do bolso dele, o custo é zero.",
     },
     {
       id: "responder-cliente", assunto: "clientes", pergunta: "Como eu respondo um cliente?",
       termos: ["responder cliente", "responder pergunta", "responder mensagem"],
-      resposta: "Na aba Atendimento do Dash. Toque na pergunta ou na mensagem, escreva e envie. Comece pelas mais antigas.\n\nPergunta sobre produto: responda só o que está no anúncio. Se não está lá, pergunte para o Cauã.\n\nReclamação é diferente: mostre para ele antes de responder.",
+      resposta: `Na aba Atendimento do Dash. Toque na pergunta ou na mensagem, escreva e envie. Comece pelas mais antigas.\n\n• Pergunta: em até ${MINUTOS_DA_RESPOSTA} minutos, e só o que está no anúncio. Cada uma aceita uma resposta só: se não sabe, pergunte para o Cauã antes de responder\n• Mensagem de quem já comprou: dúvida simples, responda. Problema ou desconto, fale com ele primeiro\n• Reclamação: mostre para ele antes de responder`,
     },
     {
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
       termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
-      resposta: "O dia da loja, do jeito que o Cauã decide:\n\n• Por onde começar: o que está pendente em cada assunto, na ordem dele.\n• Clientes: quem espera resposta, e o que fazer numa reclamação.\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar, sair ou não mexer, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n• Full: o que mandar, quanto e quando.\n• Meta, reputação e as suas tarefas.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+      resposta: "O dia da loja, do jeito que o Cauã decide:\n\n• Por onde começar: o que está pendente em cada assunto, na ordem dele.\n• Clientes: quem espera resposta, e o que fazer numa reclamação.\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar, sair ou não mexer, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n• Full: o que mandar, quanto e quando.\n• Meta, reputação e as suas tarefas.\n• Financeiro: como lançar despesa e registrar pagamento.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
     },
     {
       id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",
@@ -185,7 +186,8 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
       termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "que posso fazer sozinha"],
-      resposta: `${emTreino ? "Por enquanto você está em treinamento. Veja o que a regra manda e fale com o Cauã antes de mudar qualquer coisa. Quando o treinamento acabar, você faz sozinha." : "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre, sem pedir autorização."}\n\nO que está fora da regra é sempre com ele: compra, reclamação, preço cheio e campanha pausada.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.`,
+      resposta: `${emTreino ? "Por enquanto você está em treinamento. Veja o que a regra manda e fale com o Cauã antes de mudar qualquer coisa. Quando o treinamento acabar, você faz sozinha." : "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre, sem pedir autorização."}\n\nO que está fora da regra é sempre com ele: compra, reclamação, desconto, devolução de dinheiro, preço cheio, dinheiro guardado e campanha nova ou pausada.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.`,
     },
+    ...regrasDaLoja(metas, { espera: r.espera, chegada: F.chegada }),
   ];
 }

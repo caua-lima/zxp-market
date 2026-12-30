@@ -11,6 +11,7 @@ import { somarDias } from "../periodos";
 import { doHistorico, type PerguntaDeHistorico } from "./entender-historico";
 import { DA_ROTINA, daRotina, type PerguntaDaRotina } from "./entender-rotina";
 import { PCT_DE_OUTRA_COISA, regraDaFrase } from "./entender-regra";
+import { regraDaLoja, REGRAS_DA_LOJA } from "./regras-da-loja";
 import type { QuemNoDia } from "./margem-do-dia";
 import { REGRAS_ADS, type AcaoAds } from "./regras-ads";
 import type { RegraEscrita } from "./regras-escritas";
@@ -281,7 +282,7 @@ const EXPLICADAS: Readonly<Record<string, RegExp>> = {
   "regra acos-e-tacos": /^(t?acos)$/, "regra rotina": /^(manha|tarde|noite|horario|varias|muitas|juntas|esqueci|faltei|abri|olhei|tempo)$/, faixa: /^(sobra\w*|pass(a|ou|ando)|superior)$/, "regra roas-ideal": /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, "regra subir-roas": /^(pass(a|ou)|cheg(a|ou)|inferior)$/, lista: /^lugar$/, "regra o-que-olhar": /^(contam?|us(a|o|ar|amos)|organicas?|gera(l|is)|consider\w*|avali\w*|soma\w*)$/, 
   "regra margem-do-mes": /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|mensal|anual)$/,
 };
-export const explicada = (p: string, e: Entendimento): boolean => (e.assunto === "rotina" || (e.assunto === "regra" && REGRAS_DA_ROTINA.has(e.id)) ? DA_ROTINA.test(p) : false) || (EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false);
+export const explicada = (p: string, e: Entendimento): boolean => (e.assunto === "regra" && REGRAS_DA_LOJA.has(e.id)) || (e.assunto === "rotina" || (e.assunto === "regra" && REGRAS_DA_ROTINA.has(e.id)) ? DA_ROTINA.test(p) : false) || (EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false);
 const REGRAS_DA_ROTINA = new Set(["reposicao-full", "reclamacao", "responder-cliente"]);
 /** As palavras da pergunta que são de algum produto. "puxou" e "numa" não são. */
 export const produtoNaPergunta = (pergunta: string, ctx: Conhecidos, nomes = nomesDe(ctx)): string =>
@@ -395,6 +396,9 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
 
   // Sobre a própria conversa.
   if (DISCORDA.test(t) && !RE_ROAS.test(t) && !RE_VERBA.test(t) && !ENGANO.test(t)) return { assunto: "conversa", qual: "errou" };
+  // Cliente, preço, venda que caiu, compra e financeiro: tem que vir antes, porque usam as palavras do Ads e das promoções.
+  const daLojaToda = !ENGANO.test(t) && regraDaLoja(t, { preco: preco != null, doProduto: doProduto !== "", outraConta: dia.disse || falaDeAds, noAds: falaDeAds });
+  if (daLojaToda) return { assunto: "regra", id: daLojaToda };
   if (semNome && TERMINOU.test(t)) return { ...lista("tudo"), reler: true };
   if (semNome && (MAIS_ALGO.test(t) || (E_AGORA.test(t) && (noAds || !ctx.antes || ctx.antes.assunto === "lista" || ctx.antes.assunto === "campanha")))) return lista("tudo");
 
@@ -499,7 +503,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   // Pergunta sobre a regra, sem citar campanha: "quando eu subo o ROAS?".
   // "Qual a margem de um produto novo?" não é a campanha nova que não aparece: essa regra só vale falando de Ads.
   const semAds = !falaDeAds && !/\b(aparec\w*|vend\w*|cliques?|gast\w*|rod\w*)\b/.test(t);
-  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && x.id !== "promocao" && x.id !== "tarifa" && !(doProduto && x.id === "estoque-acabando") && !(semAds && x.id === "nao-aparece" && /\bprodutos? nov/.test(t))).map((x) => ({ ...x }))) : [];
+  const daRegra = !alvos.length ? pontuar(pergunta, ctx.regras.filter((x) => !x.definicao && !x.pelaFrase && x.id !== "promocao" && x.id !== "tarifa" && !(doProduto && x.id === "estoque-acabando") && !(semAds && x.id === "nao-aparece" && /\bprodutos? nov/.test(t))).map((x) => ({ ...x }))) : [];
   if (daRegra.length && doDono(daRegra[0].item.pergunta)) return { assunto: "outro" };
   const perguntaDeRegra = /\b(quando|quantos?|regra|como (eu )?(sei|decido|analiso)|o que significa|por que nao|qual (e )?a regra)\b/.test(t);
   if (daRegra.length && daRegra[0].pontos >= 4 && (perguntaDeRegra || daRegra[0].pontos > (daRegra[1]?.pontos ?? 0)) && (daRegra[0].item.id === "vendas-de-ontem" || !/\b(hoje|ontem|caiu|agora|puxou|derrubou|piorou|baixou)\b/.test(t))) return { assunto: "regra", id: daRegra[0].item.id };

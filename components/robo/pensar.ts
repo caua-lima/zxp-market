@@ -42,6 +42,12 @@ const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em u
 /** Palavras que só fazem sentido com as campanhas na mão: aí vale ler o Ads antes de entender. */
 const PARECE_ADS = /\b(ads|campanha|campanhas|roas|verba|orçamento|orcamento|publicidade|clique|cliques|pauso|pausar|mexo|mexer)\b/i;
 type Dizer = (o: string) => void;
+/** Depois da regra, a pergunta que olha os números de agora. */
+const SEGUINTES_DA_REGRA: Record<string, string[]> = {
+  "reposicao-full": ["O que mando para o Full?"],
+  "venda-caiu": ["Quais promoções valem a pena?", "O que eu faço no Ads hoje?", "O que mando para o Full?"],
+  concorrente: ["Quais promoções valem a pena?"], "meta-e-margem": ["Como está a meta?", "Quais promoções valem a pena?"], "tempo-de-resposta": ["Quem está esperando resposta?"],
+};
 
 /** Sem as campanhas na mão não dá para saber se o nome citado é de uma delas. */
 function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean {
@@ -104,7 +110,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
 async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<RespostaDoRobo> {
   switch (e.assunto) {
     case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
-    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas, ctx.emTreino).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : e.id === "reposicao-full" ? { seguintes: ["O que mando para o Full?"] } : {}) };
+    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas, ctx.emTreino).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : SEGUINTES_DA_REGRA[e.id] ? { seguintes: SEGUINTES_DA_REGRA[e.id] } : {}) };
     case "campanha": {
       if (!leitura) return { texto: SEM_LEITURA };
       const r = responderCampanha(e, leitura);

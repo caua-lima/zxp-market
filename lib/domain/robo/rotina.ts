@@ -10,6 +10,7 @@ import { acabando } from "./estoque-acabando";
 import type { MargemDoDia } from "./margem-do-dia";
 import type { FichaDePromocao } from "./promocoes";
 import { margemVisivel, pctBR, type DecisaoAds } from "./regras-ads";
+import { MINUTOS_DA_RESPOSTA } from "./regras-da-loja";
 import { planoDoFull, type ForaDeLinha } from "./reposicao-full";
 import type { LeituraPronta, Resposta } from "./responder";
 
@@ -43,7 +44,7 @@ export function responderClientes(a: AtendimentoDoRobo | null, dono: boolean, so
   const reclamacao = daReclamacao(a, dono);
   if (soReclamacao) return { texto: reclamacao || "Nenhuma reclamação aberta.", seguintes: ["Chegou uma reclamação. O que eu faço?"] };
   const tem = (a.perguntas ?? 0) + (a.conversas ?? 0) > 0;
-  return { texto: [`${maiuscula(esperando(a))}${tem ? " Responda na aba Atendimento, das mais antigas para as mais novas." : ""}`, reclamacao].filter(Boolean).join("\n\n"), ...(a.reclamacoes?.abertas ? { seguintes: ["Chegou uma reclamação. O que eu faço?"] } : {}) };
+  return { texto: [`${maiuscula(esperando(a))}${tem ? ` Responda na aba Atendimento, das mais antigas para as mais novas.${a.perguntas ? ` Pergunta é em até ${MINUTOS_DA_RESPOSTA} minutos.` : ""}` : ""}`, reclamacao].filter(Boolean).join("\n\n"), ...(a.reclamacoes?.abertas ? { seguintes: ["Chegou uma reclamação. O que eu faço?"] } : {}) };
 }
 
 // ── metas ─────────────────────────────────────────────────────────────────

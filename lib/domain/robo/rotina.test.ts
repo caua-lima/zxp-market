@@ -46,7 +46,7 @@ describe("o resumo da manhã", () => {
 describe("clientes", () => {
   it("fila vazia, leitura pela metade e reclamação", () => {
     expect(responderClientes({ perguntas: 0, conversas: 0, reclamacoes: { abertas: 0, desde: null } }, false).texto).toBe("Ninguém esperando resposta.");
-    expect(responderClientes({ perguntas: 2, conversas: null, reclamacoes: null }, false).texto).toBe("2 perguntas esperando resposta. Não consegui ler as mensagens: olhe na aba Atendimento. Responda na aba Atendimento, das mais antigas para as mais novas.\n\nNão consegui ler as reclamações: olhe no Mercado Livre.");
+    expect(responderClientes({ perguntas: 2, conversas: null, reclamacoes: null }, false).texto).toBe("2 perguntas esperando resposta. Não consegui ler as mensagens: olhe na aba Atendimento. Responda na aba Atendimento, das mais antigas para as mais novas. Pergunta é em até 30 minutos.\n\nNão consegui ler as reclamações: olhe no Mercado Livre.");
     expect(responderClientes({ perguntas: 0, conversas: null, reclamacoes: { abertas: 0, desde: null } }, false).texto).not.toContain("inguém");
     expect(responderClientes({ perguntas: 0, conversas: 0, reclamacoes: { abertas: 2, desde: "2026-03-01" } }, false, true).texto).toBe("2 reclamações abertas, a mais antiga de 01/03. Mostre para o Cauã hoje, antes de responder.");
     expect(responderClientes({ perguntas: 0, conversas: 0, reclamacoes: { abertas: 2, desde: null } }, true, true).texto).toBe("2 reclamações abertas. Veja hoje.");

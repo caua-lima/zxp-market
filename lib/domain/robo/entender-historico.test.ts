@@ -77,7 +77,7 @@ describe("a promoção que o ML ajuda a pagar, e onde é preço", () => {
   });
   it("as promoções de agora, o preço e o custo continuam onde estavam", () => {
     for (const p of ["qual promoção vale a pena?", "quais promoções valem a pena?", "vale a pena entrar na promoção?", "quais promoções o ML paga parte?"]) expect(ler(p), p).toMatchObject({ assunto: "promocao", todos: true });
-    for (const p of ["onde eu mudo o preço?", "onde vejo o custo do produto?", "qual o custo da tigela?", "posso baixar o preço?", "quais produtos estão sem custo?", "o que é tarifa?", "qual a taxa do boleto?", "por que a taxa do boleto subiu?"]) expect(ler(p), p).toEqual({ assunto: "outro" });
+    for (const p of ["onde eu mudo o preço?", "onde vejo o custo do produto?", "qual o custo da tigela?", "quais produtos estão sem custo?", "o que é tarifa?", "qual a taxa do boleto?", "por que a taxa do boleto subiu?"]) expect(ler(p), p).toEqual({ assunto: "outro" });
     for (const p of ["o ROAS não resolve, o que faço?", "subir o ROAS não adianta?"]) expect(ler(p), p).toMatchObject({ assunto: "historico", sobre: "subir" });
   });
   it("por que a tarifa mudou é regra", () => {

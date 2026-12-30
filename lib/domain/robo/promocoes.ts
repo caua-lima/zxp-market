@@ -216,7 +216,7 @@ function doAnuncio(a: AnuncioNaPromocao): FichaDePromocao {
   }
   if (abertas.length) {
     const [x] = abertas;
-    return { ...base, grupo: "mexer", titulo: `Pode entrar ${x.ate === Infinity ? `com ${fmtBRL(x.de)} ou mais` : `de ${fmtBRL(x.de)} a ${fmtBRL(x.ate)}`}`, porque: `Em "${x.nome}" é a loja que escolhe o preço.${quaisValem(a.valem)}` };
+    return { ...base, grupo: "mexer", titulo: `Pode entrar ${x.ate === Infinity ? `com ${fmtBRL(x.de)} ou mais` : `de ${fmtBRL(x.de)} a ${fmtBRL(x.ate)}`}`, porque: `Em "${x.nome}" é a loja que escolhe o preço.${quaisValem(a.valem)}${x.ate !== Infinity && x.ate > x.de ? " Comece mais perto do maior, e só desça se não vender." : ""}` };
   }
   const duvida = ofertas.find((p) => veredictoDaMargem(p.conta) === "limite");
   if (duvida) return { ...base, grupo: "conferir", titulo: `"${duvida.nome}" está no limite: ${pctBR(duvida.conta.margem)}`, porque: `${recebendo(duvida.conta)} O envio aqui é o da tabela do Mercado Livre, porque ainda não teve venda nesta faixa de preço.`, avisos: [CONFERIR] };

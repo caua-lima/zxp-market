@@ -275,7 +275,7 @@ describe("perguntas do dia a dia", () => {
     for (const [p, id] of casos) for (const aba of ["ads", "dashboard"]) expect([p, aba, ler(p, aba)]).toEqual([p, aba, { assunto: "regra", id }]);
   });
   it("sem regra do dono, não encaixa numa parecida", () => {
-    for (const p of ["aumento o preço da tigela?", "o preço da tigela tá bom?", "crio uma campanha nova pra tigela?", "coloco a tigela em outra campanha?", "tiro o anúncio da tigela da campanha?", "qual roas uso para começar?", "quanto de roas eu coloco num produto novo?", "posso mudar o título da tigela?", "quanto sobra por venda da tigela?"])
+    for (const p of ["o preço da tigela tá bom?", "crio uma campanha nova pra tigela?", "coloco a tigela em outra campanha?", "tiro o anúncio da tigela da campanha?", "posso mudar o título da tigela?", "quanto sobra por venda da tigela?"])
       for (const aba of ["ads", "dashboard"]) expect([p, aba, ler(p, aba)]).toEqual([p, aba, { assunto: "outro" }]);
   });
   it("a lista do robô em qualquer aba: o que falta, o que esperar, amanhã", () => {

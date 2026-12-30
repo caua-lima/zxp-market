@@ -85,7 +85,7 @@ export function FichaDeSaber({ x, acoes }: { x: Saber; acoes?: ReactNode }) {
   );
 }
 
-const ASSUNTOS: [AssuntoDaRegra, string][] = [["ads", "Ads"], ["promocao", "Promoções"], ["margem", "Margem"], ["estoque", "Full"], ["clientes", "Clientes"], ["geral", "O que pode ser feito sem perguntar"]];
+const ASSUNTOS: [AssuntoDaRegra, string][] = [["ads", "Ads"], ["promocao", "Promoções"], ["margem", "Margem"], ["estoque", "Full"], ["vendas", "Vendas e meta"], ["clientes", "Clientes"], ["financeiro", "Financeiro"], ["geral", "O que pode ser feito sem perguntar"]];
 
 /** O botão do dono: enquanto o treinamento está aberto, o robô lembra a Luiza de falar com ele antes de mudar alguma coisa. */
 function Treinamento({ aberto }: { aberto: boolean }) {
