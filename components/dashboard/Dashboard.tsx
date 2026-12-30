@@ -770,7 +770,7 @@ function VendasDoDiaHero({ hoje, ontem, rotulo, rotuloAnterior }: {
 
       {top && (
         <div style={{ marginTop: 10, fontSize: ".82rem", color: "var(--muted)" }}>
-          Mais faturou hoje: <b style={{ color: "var(--text)" }}>{top.titulo}</b>{" "}
+          Mais faturou {/^\d/.test(rotulo) ? `em ${rotulo}` : rotulo.toLowerCase()}: <b style={{ color: "var(--text)" }}>{top.titulo}</b>{" "}
           — {fmtBRL(top.receita)} em {top.unidades} un
         </div>
       )}
@@ -1663,6 +1663,7 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
   const periodoLabel = useMemo(() => {
     const today = todayStr();
     if (range.from === today && range.to === today) return "Hoje";
+    if (range.from === range.to) return rotuloDoDia(range.from, today);
     if (isMesAtual) return "Mês atual";
     return "Personalizado";
   }, [range, isMesAtual]);
