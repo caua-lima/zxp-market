@@ -805,7 +805,9 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
         <label htmlFor={id("titulo")}>Título</label>
         <input
           id={id("titulo")} type="text" placeholder="Ex: Responder cliente sobre devolução" value={title}
-          onChange={(e) => { setTitle(e.target.value); if (semTitulo) setSemTitulo(false); }} autoFocus
+          onChange={(e) => { setTitle(e.target.value); if (semTitulo) setSemTitulo(false); }}
+          // Só na nova: abrindo uma que já existe, o foco descia a janela e escondia o "Travei".
+          autoFocus={!task}
           aria-invalid={semTitulo || undefined} aria-describedby={semTitulo ? id("titulo-erro") : undefined}
         />
         {semTitulo && <div id={id("titulo-erro")} className="hint" role="alert" style={{ color: "var(--red-text)" }}>Dê um título pra tarefa.</div>}
