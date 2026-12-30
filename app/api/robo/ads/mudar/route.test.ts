@@ -86,10 +86,11 @@ describe("mudar o Ads pelo Dash", () => {
   });
 
   it("sem permissão: para na primeira e diz o que ligar", async () => {
-    responder = () => json({ message: "forbidden" }, 403);
+    responder = () => json({ message: "forbidden", code: "PA_X" }, 403);
     const r = await mandar({ mudancas: [roas("11", 16.9, 17.9), roas("12", 16.9, 17.9)], motivo: "robo" });
     expect(puts).toHaveLength(1);
     expect(r.j.aviso).toContain("permissão de Publicidade");
+    expect(r.j.resultados[0].texto).toBe("O Mercado Livre não deixou o Dash mudar. Resposta dele: 403, forbidden · PA_X.");
     expect(r.j.resultados.map((x: { situacao: string }) => x.situacao)).toEqual(["recusado", "nao_tentou"]);
     expect((await historico()).filter((e) => e.origem === "dash")).toEqual([]);
   });

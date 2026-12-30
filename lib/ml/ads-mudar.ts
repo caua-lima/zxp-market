@@ -46,9 +46,16 @@ function motivoDoMl(r: { status: number | null; texto: string }): string {
   if (r.status === 429) return "O Mercado Livre pediu para esperar um pouco. Tente de novo em um minuto.";
   if (r.status == null || r.status >= 500) return "O Mercado Livre não respondeu agora. Tente de novo em um minuto.";
   if (r.status === 404 || r.status === 405) return "O Mercado Livre não aceitou mudar esta campanha por aqui. Mude por lá.";
-  let dito = "";
-  try { const j = JSON.parse(r.texto) as { message?: unknown; error?: unknown }; dito = String(j.message ?? j.error ?? ""); } catch { /* não veio em JSON */ }
-  return `O Mercado Livre recusou${dito ? `: ${dito.slice(0, 160)}` : "."}`;
+  const dito = oQueOMlDisse(r.texto);
+  return `O Mercado Livre recusou${dito ? `: ${dito}` : "."}`;
+}
+
+/** A frase e o código que o ML mandou, sem o resto do corpo. */
+function oQueOMlDisse(texto: string): string {
+  try {
+    const j = JSON.parse(texto) as Record<string, unknown>;
+    return [...new Set([j.message, j.code, j.error, j.blocked_by].filter((x): x is string => typeof x === "string" && x.trim() !== ""))].join(" · ").slice(0, 200);
+  } catch { return ""; }
 }
 
 export async function aplicarNoMl(mudancas: readonly MudancaDeAds[], token: string, { agora = Date.now, esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = {}): Promise<Aplicado | null> {
@@ -87,7 +94,7 @@ export async function aplicarNoMl(mudancas: readonly MudancaDeAds[], token: stri
         dizer(m, "feito", mexeuNoOutro ? `Mudou, mas o Mercado Livre mexeu também ${outro === "verba" ? "na verba" : "no ROAS"}: agora está em ${valorEmTexto(outro, valorDe(c, outro))}. Confira.` : `Mudou no Mercado Livre: agora está em ${valorEmTexto(m.campo, m.para)}.`);
         feitas.push({ mudanca: m, antes: a, depois: c });
       } else if (r.ok || r.status == null) dizer(m, "sem_confirmar", r.ok ? "O Mercado Livre aceitou, mas ainda mostra o valor antigo. Confira em alguns minutos antes de tentar de novo." : "O Mercado Livre não respondeu, e a campanha continua no valor antigo. Confira em alguns minutos.");
-      else dizer(m, "recusado", semPermissao && (r.status === 401 || r.status === 403) ? "O Mercado Livre não deixou o Dash mudar." : motivoDoMl(r));
+      else dizer(m, "recusado", semPermissao && (r.status === 401 || r.status === 403) ? `O Mercado Livre não deixou o Dash mudar. Resposta dele: ${[r.status, oQueOMlDisse(r.texto)].filter(Boolean).join(", ")}.` : motivoDoMl(r));
     }
   }
   return { resultados: mudancas.map((m) => resultados.get(m)!), feitas, semPermissao };
