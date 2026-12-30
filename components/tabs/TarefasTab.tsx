@@ -271,8 +271,9 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
     }
   }
 
-  const minhas = minhasVisiveis.filter((t) => t.assignedTo === email).length;
-  const criadas = minhasVisiveis.filter((t) => t.createdBy === email).length;
+  // Só o que está em aberto: contando as concluídas, "Pra mim" crescia pra sempre.
+  const minhas = minhasVisiveis.filter((t) => t.assignedTo === email && t.status !== "done").length;
+  const criadas = minhasVisiveis.filter((t) => t.createdBy === email && t.status !== "done").length;
   const abertas = minhasVisiveis.filter((t) => t.status !== "done").length;
   // Passou do prazo e nao foi concluida. Usa `hoje` (estado que vira a
   // meia-noite) e nao `new Date()`, pelo mesmo motivo do memo dos visiveis.
@@ -335,12 +336,12 @@ export default function TarefasTab({ openTaskId, chaveDeNavegacao = 0 }: { openT
         onCarregar={() => void maisAntigas.carregarMais()}
       />
 
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-tarefas">
         <div className="kpi k-acc"><div className="k-lbl">Em aberto</div><div className="k-val">{abertas}</div><div className="k-sub">{minhasVisiveis.length} no total</div></div>
-        <div className="kpi k-dest"><div className="k-lbl">Pra mim</div><div className="k-val" style={{ color: "var(--destaque)" }}>{minhas}</div><div className="k-sub">atribuídas a você</div></div>
+        <div className="kpi k-dest"><div className="k-lbl">Pra mim</div><div className="k-val" style={{ color: "var(--destaque)" }}>{minhas}</div><div className="k-sub">em aberto com você</div></div>
         {colaborador
           ? <div className="kpi k-neg"><div className="k-lbl">Atrasadas</div><div className="k-val" style={{ color: atrasadas ? "var(--red-text)" : undefined }}>{atrasadas}</div></div>
-          : <div className="kpi k-pos"><div className="k-lbl">Criadas por mim</div><div className="k-val" style={{ color: "var(--green)" }}>{criadas}</div></div>}
+          : <div className="kpi k-pos"><div className="k-lbl">Criadas por mim</div><div className="k-val" style={{ color: "var(--green)" }}>{criadas}</div><div className="k-sub">ainda em aberto</div></div>}
       </div>
 
       {!colaborador && <div className="seg" style={{ alignSelf: "flex-start" }}>

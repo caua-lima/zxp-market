@@ -591,6 +591,11 @@ canvas.chart-canvas{width:100%!important;height:100%!important}
      dentro do cartão. O kpi-grid segue em coluna única: são poucos cartões,
      com números maiores. */
   .kpi-grid{grid-template-columns:1fr}
+  /* Tarefas: três números curtos. Empilhados, empurravam a primeira tarefa pra fora da tela. */
+  .kpi-grid.kpi-tarefas{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .kpi-tarefas .kpi{padding:10px 8px 10px 13px}
+  .kpi-tarefas .kpi .k-lbl{margin-bottom:4px;letter-spacing:.02em}
+  .kpi-tarefas .kpi .k-val{font-size:1.4rem}
   .acct-chip{font-size:.75rem;padding:7px 10px}
   .seg-btn{padding:7px 10px;font-size:.8rem}
 }
