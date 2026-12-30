@@ -71,6 +71,20 @@ export function derivarPeriodoAnterior(periodo: Periodo, hojeISO: string): Perio
   return { from: fromAnt, to: toAnt };
 }
 
+/** Com o que a tela compara. `dias` > 1 = a referência é a média por dia dessa janela. */
+export type Comparacao = Periodo & { dias: number; rotulo: string };
+
+/**
+ * Um dia sozinho compara com a MÉDIA dos 7 dias antes (decisão do dono, 30/12/2026): contra só
+ * o dia anterior, um domingo fraco fazia a segunda parecer ótima. Período maior continua contra
+ * o período anterior equivalente.
+ */
+export function comparacaoDo(periodo: Periodo, hojeISO: string): Comparacao {
+  if (periodo.from !== periodo.to) return { ...derivarPeriodoAnterior(periodo, hojeISO), dias: 1, rotulo: "vs. período anterior" };
+  const antes = (n: number) => fromUTCms(toUTCms(periodo.from) - n * DIA_MS);
+  return { from: antes(7), to: antes(1), dias: 7, rotulo: "vs. média dos 7 dias antes" };
+}
+
 export type ComparacaoMetrica = {
   atual: number;
   anterior: number | null;

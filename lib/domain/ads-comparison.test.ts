@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparacaoDo,
   compararMetrica,
   derivarPeriodoAnterior,
   diasNoPeriodo,
@@ -80,5 +81,14 @@ describe("periodoAnteriorTemDadosSuficientes", () => {
   it("com investimento OU vendas, ja considera suficiente", () => {
     expect(periodoAnteriorTemDadosSuficientes(10, 0)).toBe(true);
     expect(periodoAnteriorTemDadosSuficientes(0, 5)).toBe(true);
+  });
+});
+
+describe("comparacaoDo", () => {
+  it("um dia só compara com os 7 dias antes, em média", () => {
+    expect(comparacaoDo({ from: "2026-03-03", to: "2026-03-03" }, "2026-03-04")).toEqual({ from: "2026-02-24", to: "2026-03-02", dias: 7, rotulo: "vs. média dos 7 dias antes" });
+  });
+  it("período maior continua contra o anterior equivalente", () => {
+    expect(comparacaoDo({ from: "2026-03-10", to: "2026-03-12" }, "2026-03-20")).toMatchObject({ from: "2026-03-07", to: "2026-03-09", dias: 1 });
   });
 });

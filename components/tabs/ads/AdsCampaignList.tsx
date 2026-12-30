@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Modal from "@/components/Modal";
 import { fmtBRL } from "@/lib/domain/calc";
 import { agregarPorCampanha, rotuloCampanha, type CampanhaAgregada, type ItemParaCampanha, type MetricasReais } from "@/lib/domain/ads-campaigns";
+import { contarDoDia, grupoDoDia, pioresPrimeiro } from "@/lib/domain/ads-do-dia";
 import type { Consolidacao } from "@/lib/domain/ads-consolidacao";
 import { corMargem, corRoas, num, type Modo } from "./ads-types";
 import AdsFunnel from "./AdsFunnel";
@@ -12,13 +13,16 @@ import type { Aprendizado } from "@/lib/domain/ads-aprendizado";
 import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import t from "./AdsTable.module.css";
 
+const TOM_DO_GRUPO = { prejuizo: "ruim", baixa: "atencao", boa: "bom", semconta: undefined, semgasto: undefined } as const;
+const plural = (n: number, um: string, varios: string) => `${num(n)} ${n === 1 ? um : varios}`;
+
 /**
  * Performance POR CAMPANHA. O funil do topo soma tudo, o que esconde o caso
  * mais comum: uma campanha saudável carregando outra que sangra. Aqui cada
  * campanha tem seu próprio "Ver performance", que abre o mesmo funil aplicado
  * só a ela — mesmas fórmulas, mesmo componente, só o recorte muda.
  */
-export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes }: {
+export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes, umDia = false, meta = 10 }: {
   itens: ItemParaCampanha[];
   modo: Modo;
   /**
@@ -38,14 +42,23 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
   aprendizado?: ReadonlyMap<string, Aprendizado>;
   /** O que o robô manda fazer em cada campanha, nos últimos 5 dias. Só vem para Master. */
   decisoes?: ReadonlyMap<string, DecisaoAds> | null;
+  /** O filtro é de um dia só: a lista vem do pior para o melhor, e o robô diz que olhou 5 dias. */
+  umDia?: boolean;
+  /** Margem líquida que a loja busca (%): abaixo dela é "margem baixa". */
+  meta?: number;
 }) {
   // "log" (logística) não tem recorte próprio de campanha — cai no geral.
   const modoAgg: "pub" | "geral" = modo === "pub" ? "pub" : "geral";
   const defasadas = !!consolidacao?.pendente;
   const campanhas = useMemo(
-    () => agregarPorCampanha(itens, modoAgg, metricasReais, { campanhasDefasadas: defasadas }),
-    [itens, modoAgg, metricasReais, defasadas],
+    () => {
+      const lista = agregarPorCampanha(itens, modoAgg, metricasReais, { campanhasDefasadas: defasadas });
+      return umDia ? pioresPrimeiro(lista, meta) : lista;
+    },
+    [itens, modoAgg, metricasReais, defasadas, umDia, meta],
   );
+  const doDia = umDia ? contarDoDia(campanhas, meta) : null;
+  const primeiraSemGasto = umDia ? campanhas.findIndex((c) => grupoDoDia(c, meta) === "semgasto") : -1;
   const [aberta, setAberta] = useState<CampanhaAgregada | null>(null);
 
   if (campanhas.length === 0) return null;
@@ -55,7 +68,7 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
       <div className="panel-head" style={{ marginBottom: 8 }}>
         <span className="panel-title">Performance por campanha</span>
         <span className="panel-sub">
-          {campanhas.length} campanha(s) · maior investimento primeiro
+          {campanhas.length} campanha(s) · {umDia ? "as piores primeiro" : "na ordem do painel do Mercado Ads"}
           {/* A legenda evita que o "≈" vire um simbolo misterioso: aparece so
               quando ha ao menos uma linha rateada, e explica na hora. */}
           {campanhas.some((c) => c.lucroAproximado) && (
@@ -65,6 +78,16 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
           )}
         </span>
       </div>
+
+      {doDia && (
+        <div className={t.resumo} role="status">
+          <span data-tom={doDia.prejuizo ? "ruim" : undefined}><b>{doDia.prejuizo}</b> no prejuízo</span>
+          <span data-tom={doDia.baixa ? "atencao" : undefined}><b>{doDia.baixa}</b> com margem abaixo de {num(meta)}%</span>
+          <span data-tom={doDia.boa ? "bom" : undefined}><b>{doDia.boa}</b> com margem boa</span>
+          {doDia.semconta > 0 && <span><b>{doDia.semconta}</b> sem custo cadastrado</span>}
+          <span><b>{doDia.semgasto}</b> sem gasto</span>
+        </div>
+      )}
 
       {/* Diz o que falta e quando volta a bater, em vez de deixar a diferença parecer erro de conta. */}
       {defasadas && consolidacao && (
@@ -92,24 +115,26 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
             </tr>
           </thead>
           <tbody>
-            {campanhas.map((c) => (
-              <tr key={c.campaignId} className={t.linha} data-tom={c.lucroAposAds != null && c.lucroAposAds < 0 ? "ruim" : undefined} onClick={() => setAberta(c)}>
+            {campanhas.map((c, i) => (
+              <Fragment key={c.campaignId}>
+              {i === primeiraSemGasto && <tr className={t.divisor}><td colSpan={7} data-cell="full">Não gastaram neste dia</td></tr>}
+              <tr className={t.linha} data-tom={umDia ? TOM_DO_GRUPO[grupoDoDia(c, meta)] : c.lucroAposAds != null && c.lucroAposAds < 0 ? "ruim" : undefined} onClick={() => setAberta(c)}>
                 <td className={t.campanha}>
-                  <span className={t.topo}><span className={t.nome} title={c.campaignName || c.campaignId}>{rotuloCampanha(c.campaignName)}</span>
+                  <span className={`${t.topo} ${t.topoInteiro}`}><span className={`${t.nome} ${t.nomeInteiro}`} title={c.campaignName || c.campaignId}>{rotuloCampanha(c.campaignName)}</span>
                     {aprendizado?.get(c.campaignId) && <SeloAprendendo a={aprendizado.get(c.campaignId)!} />}</span>
                   <span className={t.produto}>
                     {/* Cadastrados = o que o painel do ML mostra HOJE; "gastaram" = quem entrou na conta do período.
                         Diferem quando um anúncio saiu da campanha no meio do período (Pura Folha - Full: 0 hoje, 1 gastou). */}
                     {c.anunciosCadastrados == null || c.anunciosCadastrados === c.anuncios
-                      ? `${c.anuncios} anúncio(s)`
-                      : `${c.anunciosCadastrados} anúncio(s) hoje · ${c.anuncios} gastou(aram) no período`}
-                    {" · "}{num(c.clicks)} cliques
+                      ? plural(c.anuncios, "anúncio", "anúncios")
+                      : `${plural(c.anunciosCadastrados, "anúncio", "anúncios")}, ${c.anuncios} com gasto`}
+                    {" · "}{plural(c.clicks, "clique", "cliques")}
                     {/* Um anúncio desta campanha roda em outra também: o "≈" do lucro e esta marca dizem o mesmo fato. */}
                     {c.atribuicaoIncerta && <span title={c.avisoLucro ?? undefined} style={{ marginLeft: 6, cursor: "help", color: "var(--warning)" }}>⚠ rateado</span>}
                     {c.receitaParcial && <span title={c.avisoLucro ?? undefined} style={{ marginLeft: 6, cursor: "help", color: "var(--warning)" }}>⏳ receita parcial</span>}
                   </span>
                   {decisoes?.get(c.campaignId) && (
-                    <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title={`${decisoes.get(c.campaignId)!.porque} ${decisoes.get(c.campaignId)!.regra}`}>Robô: {decisoes.get(c.campaignId)!.titulo}</span>
+                    <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title={`${decisoes.get(c.campaignId)!.porque} ${decisoes.get(c.campaignId)!.regra}`}>{umDia ? "Robô, pelos últimos 5 dias: " : "Robô: "}{decisoes.get(c.campaignId)!.titulo}</span>
                   )}
                 </td>
                 <td data-label="Verba · meta">
@@ -124,7 +149,10 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                     <span className={t.valor}>{fmtBRL(c.receita)}</span>
                     {/* "Vendas atribuídas" do painel: unidades, direta + assistida. */}
                     <span className={t.sub} title={`Receita atribuída total no Mercado Ads: ${fmtBRL(c.receitaAtribuida)} (direta + assistida).`}>
-                      {num(c.vendasAtribuidas)} vendas atribuídas
+                      {/* No modo direto o valor em cima é só das diretas: a contagem embaixo tem que ser das mesmas. */}
+                      {modoAgg === "pub"
+                        ? <>{plural(c.unidades, "venda direta", "vendas diretas")}{c.vendasAtribuidas > c.unidades && ` (+${plural(c.vendasAtribuidas - c.unidades, "assistida", "assistidas")})`}</>
+                        : plural(c.vendasAtribuidas, "venda atribuída", "vendas atribuídas")}
                     </span>
                   </div>
                 </td>
@@ -165,10 +193,10 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                       <span className={`${t.valor} ${c.lucroAposAds >= 0 ? t.positivo : t.negativo}`} style={{ cursor: c.lucroAproximado ? "help" : undefined }}>
                         {c.lucroAproximado && <span style={{ fontWeight: 400 }}>≈ </span>}{fmtBRL(c.lucroAposAds)}
                       </span>
-                    ) : <span className={t.motivo}>{c.motivoSemLucro ?? "—"}</span>}
+                    ) : <span className={t.motivo}>{c.cost <= 0 && c.receita <= 0 ? "sem gasto e sem venda" : c.motivoSemLucro ?? "—"}</span>}
                     {c.margem != null
                       ? <span className={t.sub} style={{ color: c.margem < 0 ? "var(--red-text)" : corMargem(c.margem) }}>margem {c.lucroAproximado ? "≈ " : ""}{num(c.margem, 1)}%</span>
-                      : c.lucroAposAds != null && <span className={t.motivo} title={c.motivoSemMargem ?? undefined}>{c.motivoSemMargem ?? "sem margem"}</span>}
+                      : c.lucroAposAds != null && <span className={t.motivo} title={c.motivoSemMargem ?? undefined}>{c.receita <= 0 ? "gastou e não vendeu" : c.motivoSemMargem ?? "sem margem"}</span>}
                   </div>
                 </td>
                 <td data-cell="acoes" className={t.acao}>
@@ -180,6 +208,7 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                   </button>
                 </td>
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

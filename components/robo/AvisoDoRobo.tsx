@@ -20,7 +20,20 @@ export function periodoDoRobo() {
 export default function AvisoDoRobo({ periodo, aoVerCincoDias }: { periodo: { from: string; to: string }; aoVerCincoDias: (p: { from: string; to: string }) => void }) {
   const { pronta, lendo, erro } = useLeituraDoAds(), cinco = periodoDoRobo();
   const nosCincoDias = periodo.from === cinco.from && periodo.to === cinco.to;
-  useEffect(() => { if (nosCincoDias) void lerCampanhas(); }, [nosCincoDias]);
+ 
+  const umDia = periodo.from === periodo.to;
+  useEffect(() => { if (nosCincoDias || umDia) void lerCampanhas(); }, [nosCincoDias, umDia]);
+
+  // Um dia só: os números são do dia, e a orientação (dos 5 dias) vai embaixo do nome da campanha.
+  if (umDia && !nosCincoDias) {
+    return (
+      <div className={s.faixa} aria-live="polite">
+        <span><b>Robô:</b> {pronta ? `os números são deste dia. O que fazer em cada campanha está embaixo do nome dela, e eu decido pelos últimos ${REGRAS_ADS.dias} dias, não por um dia só.` : lendo ? `estou lendo os últimos ${REGRAS_ADS.dias} dias para dizer o que fazer…` : erro || "não consegui ler agora."}</span>
+        {pronta ? <button type="button" className="btn btn-sm btn-primary" onClick={() => abrirRobo()}>Ver o que fazer</button>
+          : !lendo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => void lerCampanhas(true)}>Tentar de novo</button>}
+      </div>
+    );
+  }
 
   if (!nosCincoDias) {
     return (

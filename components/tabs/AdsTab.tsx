@@ -7,14 +7,15 @@ import { authedFetch } from "@/lib/api/authed-fetch";
 import DateRangePicker from "@/components/dashboard/DateRangePicker";
 import { calculateBreakEvenRoas, calculateTargetRoas, getAdRecommendation, lucroNoRoas, motivoSemBreakEven, motivoSemRoasIdeal } from "@/lib/domain/ads";
 import { calculateAdsReconciliation } from "@/lib/domain/ads-reconciliation";
-import { derivarPeriodoAnterior, periodoAnteriorTemDadosSuficientes } from "@/lib/domain/ads-comparison";
+import { comparacaoDo, periodoAnteriorTemDadosSuficientes } from "@/lib/domain/ads-comparison";
 import { formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import type { AdsAlteracao, Product } from "@/lib/domain/types";
 import { watchAdsAlteracoes } from "@/lib/firebase/data";
 import AdsChangelogPanel from "@/components/tabs/ads/AdsChangelogPanel";
 import { aprendizadoDaCampanha, ehToqueDaMadrugada, mudancaDeVerdade, type Aprendizado } from "@/lib/domain/ads-aprendizado";
 import AdsModeDescription from "@/components/tabs/ads/AdsModeDescription";
-import AdsOverview, { type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
+import { hojeNaOperacao } from "@/lib/domain/periodos";
+import AdsOverview, { mediaPorDia, type OverviewTotais } from "@/components/tabs/ads/AdsOverview";
 import { visaoDaContaToda } from "@/lib/domain/ads-conta-toda";
 import AdsFunnel from "@/components/tabs/ads/AdsFunnel";
 import AdsCampaignList from "@/components/tabs/ads/AdsCampaignList";
@@ -141,7 +142,8 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
   const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
 
   const [itemsAnterior, setItemsAnterior] = useState<AdItem[] | null>(null);
-  const periodoAnterior = useMemo(() => derivarPeriodoAnterior(range, isoOf(new Date())), [range]);
+  const periodoAnterior = useMemo(() => comparacaoDo(range, hojeNaOperacao()), [range]);
+  const umDia = range.from === range.to;
 
 
   const [busca, setBusca] = useState("");
@@ -323,11 +325,14 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
   const pub = modo === "pub";
 
-  /** O que o robô manda em cada campanha. Só nos 5 dias dele: em outro período os números da linha seriam outros. */
+  /**
+   * O que o robô manda em cada campanha. Nos 5 dias dele, e também no filtro de um dia só (pedido
+   * do dono, 30/12/2026): aí a linha diz que a orientação é dos últimos 5 dias, não daquele dia.
+   */
   const { pronta: doRobo } = useLeituraDoAds();
   const decisoes = useMemo(
-    () => (comRobo && doRobo && range.from === doRobo.de && range.to === doRobo.ate ? new Map(doRobo.analise.decisoes.map((d) => [d.id, d])) : null),
-    [comRobo, doRobo, range],
+    () => (comRobo && doRobo && (umDia || (range.from === doRobo.de && range.to === doRobo.ate)) ? new Map(doRobo.analise.decisoes.map((d) => [d.id, d])) : null),
+    [comRobo, doRobo, range, umDia],
   );
 
   const linhas = useMemo<LinhaAds[]>(() => items.map((i) => {
@@ -417,16 +422,22 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
     if (!tAnterior) return null;
     if (contaToda) {
       if (!contaAnterior || !periodoAnteriorTemDadosSuficientes(tAnterior.cost, contaAnterior.receita)) return null;
-      return paraOverviewDaConta(tAnterior, contaAnterior);
+      return mediaPorDia(paraOverviewDaConta(tAnterior, contaAnterior), periodoAnterior.dias);
     }
     const vendasAnt = pub ? tAnterior.direct : tAnterior.total;
     if (!periodoAnteriorTemDadosSuficientes(tAnterior.cost, vendasAnt)) return null;
-    return paraOverview(tAnterior, pub);
-  }, [tAnterior, pub, contaToda, contaAnterior]);
+    return mediaPorDia(paraOverview(tAnterior, pub), periodoAnterior.dias);
+  }, [tAnterior, pub, contaToda, contaAnterior, periodoAnterior]);
+
+  /** O gasto que as campanhas somam na tela. Sem ele (ou sem ontem fechado no ML), não há o que comparar. */
+  const gastoDasCampanhas = useMemo(
+    () => (consolidacao?.pendente || !metricasReaisPorCampanha.size ? null : [...metricasReaisPorCampanha.values()].reduce((s, m) => s + m.cost, 0)),
+    [consolidacao, metricasReaisPorCampanha],
+  );
 
   const reconciliacao = useMemo(() => calculateAdsReconciliation({
-    investimentoTotal: t.cost, gastoOrfao, gastoSemVinculo, anunciosContagemFalhou, temItens: items.length > 0,
-  }), [t.cost, gastoOrfao, gastoSemVinculo, anunciosContagemFalhou, items.length]);
+    investimentoTotal: t.cost, gastoOrfao, gastoSemVinculo, gastoDasCampanhas, anunciosContagemFalhou, temItens: items.length > 0,
+  }), [t.cost, gastoOrfao, gastoSemVinculo, gastoDasCampanhas, anunciosContagemFalhou, items.length]);
 
   const statusAtualizacaoTxt = loading ? "Atualizando…" : erro ? "Falha ao atualizar" : atualizadoEm ? `Dados atualizados às ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   // Só texto de exibição ("dados desatualizados") — recomputar a cada render
@@ -582,7 +593,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
             </div>
           ) : (
             <>
-              <AdsOverview modo={modo} atual={overviewAtual} anterior={overviewAnterior} loading={loading} contaToda={contaToda} />
+              <AdsOverview modo={modo} atual={overviewAtual} anterior={overviewAnterior} loading={loading} contaToda={contaToda} rotulo={periodoAnterior.rotulo} />
 
               {/*
                 A visão geral fica ACIMA das vistas de propósito: os números
@@ -631,7 +642,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} />
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} umDia={umDia} meta={metaMargem} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de
@@ -650,7 +661,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
                   {!comRobo && <AdsChat linhas={linhas} metaMargem={metaMargem} />}
 
                   <AdsDataQuality
-                    investimentoTotal={t.cost} gastoOrfao={gastoOrfao} gastoSemVinculo={gastoSemVinculo}
+                    investimentoTotal={t.cost} gastoOrfao={gastoOrfao} gastoSemVinculo={gastoSemVinculo} gastoDasCampanhas={gastoDasCampanhas}
                     anunciosContagemFalhou={anunciosContagemFalhou} temItens={items.length > 0}
                     campanhasEncontradas={campanhasEncontradas} campanhasTotal={campanhasTotal}
                     atualizadoEm={atualizadoEm}
