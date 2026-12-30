@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VAZXPRESS: Vigia do Full e promoções",
-  "version": "2.15.2",
-  "description": "Vigia da agenda do Full, leitura da Gestão de envios Full e margem de cada promoção na página de promoções do ML e no resumo de custos ao modificar um anúncio — com o seu login do Mercado Livre neste Chrome e os custos do Dash.",
+  "version": "2.16.0",
+  "description": "Vigia da agenda do Full, leitura da Gestão de envios Full, margem de cada promoção na página de promoções do ML e no resumo de custos ao modificar um anúncio, e o que o robô sugere em cada campanha do Ads — com o seu login do Mercado Livre neste Chrome e os números do Dash.",
   "permissions": [
     "alarms",
     "storage",
@@ -54,12 +54,22 @@
         "margem-anuncio.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://vendedores.mercadolivre.com.br/publicidade/*"
+      ],
+      "js": [
+        "campanhas-ads.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
         "margem-promocao.js",
+        "sugestao-ads.js",
         "marca.js",
         "icone.png"
       ],

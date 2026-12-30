@@ -543,6 +543,28 @@ async function custosDoDash(forcar) {
   }
 }
 
+/**
+ * O que o robô sugere em cada campanha, pra tela de campanhas do ML (campanhas-ads.js).
+ * Guardado 10 min, como os custos. Só o endereço de um Master recebe.
+ */
+async function adsDoDash(forcar) {
+  const { endereco } = await config();
+  if (!endereco || !endereco.includes("/api/widget/vigias")) return { erro: "salve o endereço da vigia na extensão" };
+  const { adsCache } = await chrome.storage.local.get("adsCache");
+  if (!forcar && adsCache && Date.now() - adsCache.em < 10 * 60000) return adsCache;
+  try {
+    const r = await fetch(endereco.replace("/api/widget/vigias", "/api/widget/ads") + (forcar ? "&forcar=1" : ""), { cache: "no-store" });
+    if (r.status === 401) return { erro: "endereço da vigia vencido, gere outro no Dash" };
+    if (r.status === 403) return { erro: "só um Master vê as sugestões" };
+    if (!r.ok) return { erro: "não consegui ler o Ads agora, tente de novo em um minuto" };
+    const j = await r.json();
+    await chrome.storage.local.set({ adsCache: j });
+    return j;
+  } catch {
+    return { erro: "sem conexão com o Dash" };
+  }
+}
+
 async function agendarEnvios() {
   await chrome.alarms.create(ALARME_ENVIOS, { delayInMinutes: 1, periodInMinutes: MINUTOS_ENVIOS });
 }
@@ -596,6 +618,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
   if (msg && msg.tipo === "conferir") { chrome.storage.local.set({ listaVelha: true }).then(conferir).then(responder); return true; }
   if (msg && msg.tipo === "envios") { sincronizarEnvios().then(responder); return true; }
   if (msg && msg.tipo === "custos") { custosDoDash(!!msg.forcar).then(responder); return true; }
+  if (msg && msg.tipo === "ads") { adsDoDash(!!msg.forcar).then(responder); return true; }
   if (msg && msg.tipo === "simular") { simularVaga().then(responder); return true; }
   if (msg && msg.tipo === "vigiar") { vigiarVarios(msg.texto, msg.limite || "").then(responder); return true; }
   if (msg && msg.tipo === "parar_alarme") { silenciarTudo().then(() => responder({ ok: true })); return true; }
