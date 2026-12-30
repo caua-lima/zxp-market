@@ -18,7 +18,11 @@ const ML_API = "https://api.mercadolibre.com";
 const TEMPO_MAXIMO = 38_000;
 const ESPERA_PARA_RELER = 1500;
 
-export const SEM_PERMISSAO = "O Mercado Livre não deixou o Dash mudar o Ads. Falta a permissão de Publicidade, com escrita, no aplicativo do Dash. Depois de ligar, conecte a conta de novo.";
+/**
+ * Visto em 30/12/2026: 401 "User does not have permission to write". Outras lojas recebem o mesmo
+ * com a permissão já ligada, então não dá para afirmar que é só ligar: pode depender do ML.
+ */
+export const SEM_PERMISSAO = "O Mercado Livre ainda não deixa o Dash mudar o Ads. Por enquanto, mude por lá. Cauã: confira se a permissão Publicidade do aplicativo está com leitura e escrita e conecte a conta de novo. Se já estiver assim, quem libera é o suporte do Mercado Livre.";
 
 type Resposta = { ok: true } | { ok: false; status: number | null; texto: string };
 export type MudancaFeita = { mudanca: MudancaDeAds; antes: CampanhaNoMl; depois: CampanhaNoMl };
