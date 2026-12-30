@@ -61,10 +61,12 @@ export function regrasDaLoja(metas: MetasDoRobo, p: { espera: number; chegada: n
       `No Financeiro, depende de o dinheiro já ter saído:\n\n• Já saiu: Novo lançamento. O saldo da conta diminui na hora\n• Ainda vai vencer: Contas a pagar › Nova conta a pagar. O saldo só muda quando você registra o pagamento\n\nParcelado: digite o valor total e o número de parcelas. Ele divide sozinho.\n\nConta que se repete todo mês se lança uma vez só. Procure na lista antes: lançar de novo dobra a conta.`),
     regra("compra-nao-e-despesa", "financeiro", "Boleto de fornecedor é despesa?",
       `Mercadoria para vender é Compra de estoque, e não Despesa.\n\nComo Despesa, ela derruba o lucro do mês inteiro. E quando o produto vender, o custo entra de novo.\n\nDespesa é o que a loja gasta para funcionar: embalagem, coleta do Full, aluguel, internet, equipe. Na dúvida, pergunte para o Cauã antes de lançar.`),
+    regra("quem-paga", "financeiro", "Quem paga os boletos?",
+      "Você, quando a conta já está em Contas a pagar. Não precisa pedir.\n\n1. Confira três coisas: valor, data e quem recebe\n2. Bateu tudo? Pague pela conta do dia a dia\n3. Registre na hora: Financeiro › Contas a pagar › Registrar pagamento\n\nNão estava previsto, o nome não bate ou falta dinheiro? Não pague e fale com o Cauã."),
     regra("pagou-registra", "financeiro", "O boleto foi pago. O que eu faço?",
       `Registre no mesmo dia: Financeiro › Contas a pagar › Registrar pagamento, com a data em que o dinheiro saiu.\n\nVale também para o que sai sozinho da conta: o banco debita, mas não avisa o Dash. Sem registrar, ele continua cobrando, e o saldo daqui fica maior que o do banco.\n\nO saldo não bate? Procure no extrato o que ninguém registrou. Nunca lance um valor só para fechar a conta.`),
     regra("boleto-estranho", "financeiro", "Chegou um boleto que eu não conheço. O que eu faço?",
-      "Não pague. Mostre para o Cauã.\n\nAntes, confira o nome de quem recebe e o valor com o que está em Contas a pagar. Boleto que não estava previsto pode ser golpe."),
+      "Não pague. Mostre para o Cauã.\n\nVocê só paga o que está em Contas a pagar, com o mesmo valor, a mesma data e o mesmo nome de quem recebe. Boleto que não estava previsto pode ser golpe."),
     regra("reserva", "financeiro", "Posso usar o dinheiro guardado para pagar uma conta?",
       "Não por conta própria. O dinheiro guardado é só com o Cauã, mesmo que falte pouco e o boleto vença amanhã. Ligue para ele.\n\nEmpréstimo é a mesma coisa: quitar antes, renegociar ou pegar outro, só ele decide.\n\nPara não descobrir em cima da hora, toda segunda compare o que vence nos próximos 15 dias com o que vai estar na conta."),
   ];
@@ -78,7 +80,9 @@ const PELA_ORDEM: readonly [string, (t: string) => boolean][] = [
   ["boleto-estranho", (t) => (BOLETO.test(t) || /\bcobranca\b/.test(t)) && /\b(nao (conhec\w*|reconhec\w*|estava|esta prevista?o?|sei)|estranh\w*|golpe|desconhecid\w*|suspeit\w*|falso)\b/.test(t)],
   ["reserva", (t) => (DINHEIRO_GUARDADO.test(t) && /\b(us(o|ar|amos)|tir(o|ar|amos)|peg(o|ar|amos)|mex(o|er)|posso|pag\w*|sac(o|ar))\b/.test(t)) || (/\bemprestimos?\b/.test(t) && /\b(antecip\w*|quit\w*|adiant\w*|renegoci\w*|peg(o|ar|amos)|faco|fazer|posso)\b/.test(t))],
   ["compra-nao-e-despesa", (t) => /\b(boletos?|compras?|mercadoria|fornecedor\w*|estoque|produtos?)\b.*\b(e|como|conta como|entra como|vira|lanc\w*( como)?)\b.*\b(despesas?|gasto)\b/.test(t) || /\bdespesas? ou (compra|estoque)\b|\b(compra|estoque)( de estoque)? ou despesas?\b/.test(t)],
-  ["pagou-registra", (t) => (BOLETO.test(t) && /\b(paguei|pagou|pagamos|pag[oa]s?|registr\w*|baixa)\b/.test(t) && !/\b(quem|quando|quanto|quais)\b/.test(t)) || /\bregistr\w* (o |um )?pagamento\b/.test(t) || (/\bsaldo\b/.test(t) && /\b(nao bat\w*|diferente|errado|maior|menor)\b/.test(t))],
+  ["pagou-registra", (t) => (BOLETO.test(t) && /\b(paguei|pagou|pagamos|pag[oa]s?|registr\w*|baixa)\b/.test(t) && !/\b(quem|quando|quanto|quais)\b|\bpago (o(?! que)|os|um|esse|este|isso)\b/.test(t)) || /\bregistr\w* (o |um )?pagamento\b/.test(t) || (/\bsaldo\b/.test(t) && /\b(nao bat\w*|diferente|errado|maior|menor)\b/.test(t))],
+  // Depois de "paguei" e de "não conheço": aqui é a dúvida de antes de pagar.
+  ["quem-paga", (t) => BOLETO.test(t) && !/\b(taxas?|tarifas?|juros|multa|quantos?|quantas?|quais)\b/.test(t) && (/\bquem\b.*\bpag\w*/.test(t) || /\b(eu |ja |posso |devo |preciso |tenho que |como )*(pago|pagar)\b/.test(t) || /\b(venc\w*|atras\w*)\b.*\b(faco|fazer)\b/.test(t))],
   ["lancar-despesa", (t) => /\b(lanc(o|ar|amos)|cadastr(o|ar)|registr(o|ar)|coloc(o|ar)|anot(o|ar))\b.*\b(despesas?|gastos?|contas? (a pagar|de|do|da)|boletos?|aluguel|internet)\b/.test(t) && !/\bcampanha|\bads\b/.test(t)],
 
   // Cliente.

@@ -47,12 +47,14 @@ describe("as regras da loja, fora do Ads", () => {
     vai("lancar-despesa", "como lanço uma despesa?");
     vai("compra-nao-e-despesa", "boleto do fornecedor é despesa?");
     vai("pagou-registra", "paguei o boleto, o que eu faço?", "o saldo não bate com o banco");
-    vai("boleto-estranho", "chegou um boleto que não conheço");
+    vai("boleto-estranho", "chegou um boleto que não conheço", "pago um boleto que não estava previsto?");
+    vai("quem-paga", "quem paga os boletos?", "eu posso pagar o boleto?", "pago o boleto hoje?", "vence um boleto hoje, o que eu faço?", "como eu pago um boleto?");
+    naoVai("quais boletos vencem hoje?", "quanto tenho para pagar de boleto?", "qual a taxa do boleto?");
     vai("reserva", "posso tirar dinheiro do cofrinho?", "antecipo o empréstimo?");
   });
   it("não toma a pergunta de ninguém", () => {
     naoVai("quem está esperando resposta?", "tem reclamação aberta?", "como está a meta?", "qual a meta de margem?", "quais promoções valem a pena?", "tiro a tigela da promoção?", "posso vender a tigela a 19,90?", "baixo o preço da tigela?", "qual o preço mínimo da tigela?",
-      "por que a tigela está melhor que o concorrente?", "a venda caiu ontem?", "por que a margem caiu ontem?", "quantos dias eu espero depois de mexer?", "por que a tigela vende pouco no ads?", "subo o preço ou o roas da tigela?", "quando chega o aviso de boleto?", "quem paga os boletos?",
+      "por que a tigela está melhor que o concorrente?", "a venda caiu ontem?", "por que a margem caiu ontem?", "quantos dias eu espero depois de mexer?", "por que a tigela vende pouco no ads?", "subo o preço ou o roas da tigela?", "quando chega o aviso de boleto?", 
       "o que mando pro full?", "quando chega a tigela?", "qual a diferença entre cancelado e devolvido?", "a campanha nova não aparece", "quantas vendas canceladas teve?", "quem é você?");
   });
   it("a palavra do dono vem antes, e palavra desconhecida não vira um porém", () => {
