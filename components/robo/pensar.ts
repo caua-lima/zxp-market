@@ -3,22 +3,25 @@
 import { authedFetch } from "@/lib/api/authed-fetch";
 import type { Topico } from "@/lib/domain/ajuda";
 import { normalizar } from "@/lib/domain/busca-texto";
-import { hojeNaOperacao } from "@/lib/domain/periodos";
+import { hojeNaOperacao, somarDias } from "@/lib/domain/periodos";
 import { ajudaParaORobo, cobre, topicoTocado } from "@/lib/domain/robo/ajuda";
 import { fatosDoAds, type RespostaDaIA, type Turno } from "@/lib/domain/robo/conversa";
 import { campanhasCitadas, citamOProduto, entender, explicada, falamDisso, palavrasSoltas, parecidas, produtoNaPergunta, QUASE_IGUAL, temSigla, type Entendimento } from "@/lib/domain/robo/entender";
 import { pedeACampanha } from "@/lib/domain/robo/entender-historico";
 import type { FichaDoRobo } from "@/lib/domain/robo/ficha";
 import { responderHistorico } from "@/lib/domain/robo/historico-respostas";
-import { acabando, acabaramDe, comoEsta, jaAcabou, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
-import { fichasDaMargem, quemNoDia, seguintesDaMargem, textoDaMargem, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
-import { segurarPorEstoque, textoDasPromocoes, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
+import { acabando, acabaramDe, citadosEm, comoEsta, jaAcabou, responderAcabando } from "@/lib/domain/robo/estoque-acabando";
+import { fichasDaMargem, jeitoDaMargem, quemNoDia, seguintesDaMargem, textoDaMargem, textoDoProduto, type MargemDoDia } from "@/lib/domain/robo/margem-do-dia";
+import { segurarPorEstoque, textoDasPromocoes, textoDoMinimo, type FichaDePromocao } from "@/lib/domain/robo/promocoes";
+import { responderReposicao } from "@/lib/domain/robo/reposicao-full";
+import { responderClientes, responderMetas, responderReputacao, responderTarefas, resumoDaManha } from "@/lib/domain/robo/rotina";
 import { REGRAS_ADS } from "@/lib/domain/robo/regras-ads";
 import { regrasEscritas, type MetasDoRobo } from "@/lib/domain/robo/regras-escritas";
 import { NAO_SEI, responderCampanha, responderFaixa, responderLista, type LeituraPronta, type Resposta } from "@/lib/domain/robo/responder";
 import { diaDe, type Saber } from "@/lib/domain/robo/saber";
 import { historicoAgora, lerHistorico } from "./historico";
 import { lerAds } from "./leitura";
+import { lerAtendimento, lerMetas, lerReputacao, lerTarefas } from "./rotina";
 
 export type RespostaDoRobo = Resposta & {
   topicos?: Topico[]; fichas?: FichaDoRobo[]; promocoes?: FichaDePromocao[];
@@ -32,7 +35,7 @@ export type RespostaDoRobo = Resposta & {
   e?: Entendimento;
 };
 /** `saber`: só o que vale para qualquer pergunta. Recado de campanha já vai na ficha dela. `ia`: a conversa livre está ligada. `antes`: a pergunta anterior. */
-export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[]; antes: Entendimento | null; /** Quem pergunta é quem ensina o robô. */ ensino?: boolean };
+export type Contexto = { aba: string; metas: MetasDoRobo; produtos: readonly string[]; saber: readonly Saber[]; ia: boolean; conversa: readonly Turno[]; antes: Entendimento | null; /** Quem pergunta é quem ensina o robô. */ ensino?: boolean; /** Quem pergunta está em treinamento. */ emTreino?: boolean };
 
 const SEM_NOMES = "Os produtos da loja ainda não carregaram aqui, e sem eles eu não sei de qual você fala. Espere um pouco e pergunte de novo.";
 const SEM_LEITURA = "Não consegui ler o Mercado Livre agora. Tente de novo em um minuto.";
@@ -45,7 +48,7 @@ function precisaDoAds(e: Entendimento, pergunta: string, ctx: Contexto): boolean
   if (e.assunto === "lista" || e.assunto === "campanha" || e.assunto === "acabando") return true;
   // "O que eu faço com CP, TG?": sem as campanhas na mão, a sigla parece uma pergunta sem nome.
   if (e.assunto === "incompleta") return temSigla(pergunta);
-  if (["saber", "promocao", "estoque", "faixa", "conversa"].includes(e.assunto)) return false;
+  if (["saber", "promocao", "estoque", "faixa", "conversa", "rotina"].includes(e.assunto)) return false;
   // O histórico da loja não precisa das campanhas de agora. O de uma campanha traz a ficha dela junto.
   if (e.assunto === "historico") return e.alvos.length > 0;
   if (ctx.aba === "ads" || PARECE_ADS.test(pergunta)) return true;
@@ -64,7 +67,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
   const tocado = topicoTocado(pergunta);
   if (tocado) return { texto: "", topicos: [tocado], e: { assunto: "outro" } };
 
-  const regras = regrasEscritas(REGRAS_ADS, ctx.metas);
+  const regras = regrasEscritas(REGRAS_ADS, ctx.metas, ctx.emTreino);
   const ler = (campanhas: LeituraPronta["campanhas"]) => entender(pergunta, { hoje: hojeNaOperacao(), aba: ctx.aba, campanhas, produtos: ctx.produtos, regras, saber: ctx.saber, antes: ctx.antes });
 
   let e: Entendimento = ler([]);
@@ -101,7 +104,7 @@ export async function pensar(pergunta: string, ctx: Contexto, dizer: Dizer = () 
 async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<RespostaDoRobo> {
   switch (e.assunto) {
     case "saber": { const s = ctx.saber.find((x) => x.id === e.id)!; return { texto: `${s.resposta}\n\nResposta do ${s.por}, de ${diaDe(s.em)}.`, saberes: [s] }; }
-    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : {}) };
+    case "regra": return { texto: regrasEscritas(REGRAS_ADS, ctx.metas, ctx.emTreino).find((r) => r.id === e.id)!.resposta, ...(e.id === "estoque-acabando" ? { seguintes: ["O que está acabando?", "Quais eu tiro da promoção?"] } : e.id === "reposicao-full" ? { seguintes: ["O que mando para o Full?"] } : {}) };
     case "campanha": {
       if (!leitura) return { texto: SEM_LEITURA };
       const r = responderCampanha(e, leitura);
@@ -118,11 +121,12 @@ async function responder(e: Entendimento, pergunta: string, ctx: Contexto, leitu
       return responderHistorico(e, historicoAgora().h, leitura);
     // Só o nome: a busca do Estoque quer todas as palavras no produto, e "quanto tempo dura a…" não achava nada.
     case "estoque": { const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos }); return estoque(nome ? `estoque de ${nome}` : pergunta); }
-    case "margem_do_dia": return margem(e, ctx, dizer);
+    case "margem_do_dia": return margem(e, pergunta, ctx, dizer);
+    case "rotina": return rotina(e, ctx, dizer);
     case "promocao": return promocao(e, ctx, dizer);
     case "faixa": return { texto: responderFaixa(e, ctx.metas, ctx.aba === "pedidos") };
     case "conversa": if (e.qual === "errou") return naoConcorda(ctx);
-      return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever." };
+      return { texto: e.qual === "oi" ? "Oi! Pode perguntar de uma campanha, de uma promoção, dos clientes ou da margem de hoje." : "Combinado. Se aparecer outra dúvida, é só escrever.", ...(e.qual === "oi" ? { seguintes: ["Por onde eu começo o dia?"] } : {}) };
     case "incompleta": return { texto: "Escreva a pergunta inteira, com o nome da campanha ou do produto. Por exemplo: por que não posso subir a verba do Menta Limão?" };
     default: {
       const nome = produtoNaPergunta(pergunta, { campanhas: leitura?.campanhas ?? [], produtos: ctx.produtos });
@@ -168,7 +172,7 @@ function naoSei(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null):
 async function perguntarAIA(pergunta: string, ctx: Contexto, leitura: LeituraPronta | null, dizer: Dizer): Promise<{ resposta: RespostaDoRobo } | { nota: string }> {
   const r = await authedFetch("/api/robo/conversa", {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-    body: JSON.stringify({ pergunta, aba: ctx.aba, conversa: ctx.conversa, produtos: ctx.produtos, metas: ctx.metas, ads: leitura ? fatosDoAds(leitura, historicoAgora().h) : null }),
+    body: JSON.stringify({ pergunta, aba: ctx.aba, conversa: ctx.conversa, produtos: ctx.produtos, metas: ctx.metas, emTreino: ctx.emTreino === true, ads: leitura ? fatosDoAds(leitura, historicoAgora().h) : null }),
   }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as { r?: RespostaDaIA; details?: string } | null;
   if (!r?.ok || !j?.r) return { nota: j?.details ?? "" };
@@ -195,7 +199,31 @@ async function pedir<T>(caminho: string): Promise<{ ok: true; j: T } | { ok: fal
   return r?.ok && j ? { ok: true, j } : { ok: false, texto: j?.details ?? (r ? SEM_LEITURA : "Sem internet agora. Tente de novo.") };
 }
 
-async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
+/** O dia da loja, fora de uma campanha: por onde começar, clientes, Full, meta, reputação e tarefas. */
+async function rotina(e: Extract<Entendimento, { assunto: "rotina" }>, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
+  const dono = ctx.ensino === true;
+  switch (e.qual) {
+    case "clientes": case "reclamacao": dizer("Vendo quem está esperando…"); return responderClientes(await lerAtendimento(pedir), dono, e.qual === "reclamacao");
+    case "metas": dizer("Vendo as vendas de hoje…"); return responderMetas(await lerMetas(pedir));
+    case "reputacao": dizer("Vendo a reputação…"); return responderReputacao(await lerReputacao(pedir));
+    case "tarefas": dizer("Vendo as suas tarefas…"); return responderTarefas(await lerTarefas());
+    case "reposicao": {
+      dizer("Vendo o estoque do Full…");
+      const ads = await lerAds(), citado = e.produto && ads?.estoques ? citadosEm(e.produto, ads.estoques, ctx.produtos) : null, r = responderReposicao(ads?.estoques, citado);
+      // "Saiu de linha", "só vai nas agências": o que o dono disse do produto vale mais que a conta.
+      const ditos = (f: NonNullable<typeof r.fichas>[number]) => citamOProduto(f.nome.replace(/ - Full$/, ""), ctx.saber, ctx.produtos).filter((x) => /\b(linha|full|agencias?|compra\w*)\b/.test(normalizar(`${x.pergunta} ${x.resposta}`))).slice(0, 1);
+      return { ...r, ...(r.fichas ? { fichas: r.fichas.map((f) => ({ ...f, avisos: [...f.avisos, ...ditos(f).map((x) => `O Cauã já falou deste produto: ${x.resposta}`)] })) } : {}) };
+    }
+    default: {
+      dizer("Olhando clientes, margem, Ads, promoções e estoque. Leva uns 20 segundos…");
+      const ontem = somarDias(hojeNaOperacao(), -1);
+      const [atendimento, margem, ads, promocoes, tarefas] = await Promise.all([lerAtendimento(pedir), pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${ontem}`), lerAds(), pedir<{ fichas: FichaDePromocao[] }>("/api/robo/promocoes"), lerTarefas()]);
+      return resumoDaManha({ atendimento, margem: margem.ok ? margem.j.margem : null, ads, promocoes: promocoes.ok ? (ads ? segurarPorEstoque(promocoes.j.fichas, ads.estoques ?? [], ads.hoje) : promocoes.j.fichas) : null, tarefas, metaLiquida: ctx.metas.liquida, dono });
+    }
+  }
+}
+
+async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, pergunta: string, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
   dizer("Comparando com os 7 dias antes…");
   const r = await pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${e.dia}`);
   if (!r.ok) return { texto: r.texto };
@@ -210,7 +238,7 @@ async function margem(e: Extract<Entendimento, { assunto: "margem_do_dia" }>, ct
     return delas.length ? delas.map((d) => (delas.length > 1 ? `${d.nome}: ${d.titulo}` : d.titulo)).join(". ") : null;
   };
   return {
-    texto: quem ? quem.texto : `${textoDaMargem(m, ctx.metas.liquida)}${e.produto && !produtos.length ? "\n\nNão achei venda desse produto no dia nem na semana. Estes foram os que mais pesaram:" : ""}`,
+    texto: quem ? quem.texto : (e.produto && textoDoProduto(m, produtos)) || `${textoDaMargem(m, ctx.metas.liquida, jeitoDaMargem(pergunta))}${e.produto && !produtos.length ? "\n\nNão achei venda desse produto no dia nem na semana. Estes foram os que mais pesaram:" : ""}`,
     fichas: fichasDaMargem(m, { produtos, noAds, perdas: Boolean(quem) }), seguintes: seguintesDaMargem(m),
   };
 }
@@ -226,6 +254,7 @@ async function promocao(e: Extract<Entendimento, { assunto: "promocao" }>, ctx: 
     const fora = acabaramDe(e.produto, (await lerAds())?.estoques, e.canal, ctx.produtos);
     return { texto: fora.length ? `${fora.map((x) => comoEsta(x)).join("\n")}\n\nCom o anúncio fora do ar não tem promoção para mexer.` : r.j.texto };
   }
+  if (e.minimo) return { texto: textoDoMinimo(r.j.fichas) };
   // Nem está em promoção nem tem onde entrar: o estoque não muda a resposta.
   if (!r.j.fichas.some((f) => f.grupo === "mexer" || f.emPromocao)) return e.sair && r.j.fichas.length ? { texto: "Ele não está em promoção agora: já está no preço cheio.", promocoes: r.j.fichas } : { texto: r.j.texto, promocoes: r.j.fichas };
   // O estoque decide antes da conta. A leitura é a mesma do Ads, que costuma já estar na mão.

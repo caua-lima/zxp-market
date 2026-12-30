@@ -29,7 +29,10 @@ const respondidasDe = (falas: readonly Fala[]): Respondida[] => falas.flatMap((f
 const discordou = (r: RespostaDoRobo) => r.e?.assunto === "conversa" && r.e.qual === "errou";
 
 const COMECO_ADS = ["O que deu certo até hoje?", "Quando eu subo o ROAS?", "Quais estão dando prejuízo?", "Onde é preço, e não ROAS?"];
-const COMECO_GERAL = ["O que eu faço no Ads hoje?", "Por que a margem caiu hoje?", "O que está acabando?", "Quais promoções valem a pena?"];
+const COMECO_GERAL = ["Por onde eu começo o dia?", "Quem está esperando resposta?", "O que eu faço no Ads hoje?", "O que mando para o Full?", "Por que a margem caiu hoje?", "Quais promoções valem a pena?"];
+/** Em treinamento, toda resposta que manda mudar alguma coisa lembra de falar com o dono antes. */
+const TREINO = "Você está em treinamento: fale com o Cauã antes de mudar.";
+const mandaMudar = (r: RespostaDoRobo) => [...(r.decisoes ?? []), ...(r.fichas ?? []), ...(r.promocoes ?? [])].some((d) => d.grupo === "mexer") || Boolean(r.lista?.includes("mexer"));
 /** As abas ficam presas no alto da conversa. */
 const ALTURA_DAS_ABAS = 62;
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -41,11 +44,11 @@ function Perguntas({ de, ocupado, aoTocar }: { de: readonly string[]; ocupado: b
   return <div className={s.perguntas}>{de.map((q) => <button key={q} type="button" className={`btn btn-ghost btn-xs ${s.pergunta}`} disabled={ocupado} onClick={() => aoTocar(q)}>{q}</button>)}</div>;
 }
 
-export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes" | "ensino" | "produtos"> & { nome: string; /** `null` = o Estoque ainda está carregando. */ produtos: readonly string[] | null }) {
+export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "saber" | "ia" | "conversa" | "antes" | "ensino" | "emTreino" | "produtos"> & { nome: string; /** `null` = o Estoque ainda está carregando. */ produtos: readonly string[] | null }) {
   const [aberto, setAberto] = useState(false), [aba, setAba] = useState<AbaDoRobo>("conversa"), [falas, setFalas] = useState<Fala[]>([]), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false);
   /** Formulário aberto embaixo da conversa, e o que aconteceu com o último. */
   const [licao, setLicao] = useState<Licao | null>(null), [feito, setFeito] = useState(""), [mandando, setMandando] = useState(false);
-  const { ads, pronta, lendo, erro } = useLeituraDoAds(), { duvidas, ensino, erro: semSaber } = useSaber();
+  const { ads, pronta, lendo, erro } = useLeituraDoAds(), { duvidas, ensino, emTreino, erro: semSaber } = useSaber();
   const nomes = useRef(produtos);
   useEffect(() => { nomes.current = produtos; }, [produtos]);
   const fim = useRef<HTMLDivElement>(null), ultima = useRef<HTMLDivElement>(null), noAds = ctx.aba === "ads", esperando = duvidas.filter((d) => d.situacao === "aberta").length;
@@ -81,8 +84,8 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
     descer();
     const dizer = (o: string) => setFalas((f) => [...f.slice(0, -1), { de: "robo", pensando: o }]);
     const [daLoja] = await Promise.all([nomesDosProdutos(() => nomes.current, dizer), lerSaber()]);
-    const { saber, ia, ensino } = saberAgora();
-    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: daLoja, saber: conhecimento(saber, hojeNaOperacao()), ia, ensino, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
+    const { saber, ia, ensino, emTreino } = saberAgora();
+    const r = await pensar(q, { aba: ctx.aba, metas: ctx.metas, produtos: daLoja, saber: conhecimento(saber, hojeNaOperacao()), ia, ensino, emTreino, conversa, antes }, dizer).catch((): RespostaDoRobo => ({ texto: "Não consegui responder agora. Tente de novo em instantes." }));
     setFalas((f) => [...f.slice(0, -1), { de: "robo", r, pergunta: q }]);
     setOcupado(false);
     mostrarResposta();
@@ -128,6 +131,7 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
           )}
           {!ads && !lendo && erro && <div className={s.perguntas}><button type="button" className="btn btn-ghost btn-xs" onClick={() => void lerAds(true)}>Tentar de novo</button></div>}
           {pronta && semSaber && <span className={s.aviso}>Não consegui ler os recados do Cauã agora. Toque em Atualizar antes de mexer.</span>}
+          {pronta && emTreino && pronta.analise.porGrupo.mexer.length > 0 && <span className={s.aviso}>{TREINO}</span>}
           {pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={["mexer"]} acoesDe={recado} />}
         </div>
       ) : falas.length === 0 && <div className={s.fala}>{`Oi, ${nome}. Pergunte como se fosse para o Cauã. Por exemplo:`}</div>}
@@ -138,6 +142,7 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
           : (
             <div key={i} className={s.bloco}>
               {f.r.texto && <div className={s.fala}>{junto(f.r.texto)}{f.r.daIA && <span className={s.assinatura}>Escrito pela IA, com as regras do Cauã e os números do Dash.</span>}</div>}
+              {emTreino && mandaMudar(f.r) && <span className={s.aviso}>{TREINO}</span>}
               {f.r.nota && <span className={s.regra}>{f.r.nota}</span>}
               {f.r.saberes && f.r.perguntarAoDono && f.r.saberes.map((x) => <FichaDeSaber key={x.id} x={x} />)}
               {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}

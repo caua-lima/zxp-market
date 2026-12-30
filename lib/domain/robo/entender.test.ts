@@ -120,7 +120,7 @@ describe("o assunto", () => {
   });
   it("promoção, com e sem preço", () => {
     expect(ler("posso entrar na promoção da caneca preta a R$ 45,90?")).toEqual({ assunto: "promocao", preco: 45.9, produto: "caneca preta", canal: null, todos: false });
-    expect(ler("qual o menor preço da tigela?", "custos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: null, todos: false });
+    expect(ler("qual o menor preço da tigela?", "custos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: null, todos: false, minimo: true });
     expect(ler("posso baixar o preço da tigela?", "pedidos")).toEqual({ assunto: "promocao", preco: null, produto: "tigela", canal: null, todos: false });
     expect(ler("posso vender a tigela por 30 reais?", "pedidos")).toEqual({ assunto: "promocao", preco: 30, produto: "tigela", canal: null, todos: false });
   });
@@ -260,7 +260,7 @@ describe("perguntas do dia a dia", () => {
   });
   it("em qualquer aba, o nome do produto e o assunto bastam", () => {
     const casos: [string, Partial<Entendimento>][] = [
-      ["o que eu faço hoje?", { assunto: "lista", recorte: "tudo" }], ["por onde eu começo?", { assunto: "lista", recorte: "mexer" }], ["pauso todas?", { assunto: "lista", acao: "pausar" }], ["posso subir a tigela?", TIGELA as Partial<Entendimento>],
+      ["o que eu faço hoje?", { assunto: "rotina", qual: "manha" }], ["por onde eu começo?", { assunto: "rotina", qual: "manha" }], ["pauso todas?", { assunto: "lista", acao: "pausar" }], ["posso subir a tigela?", TIGELA as Partial<Entendimento>],
       ["quanto vendeu ontem?", { assunto: "margem_do_dia", dia: "2026-03-19", produto: "" }], ["quantos pedidos teve hoje?", { assunto: "margem_do_dia", dia: HOJE }], ["resumo do dia", { assunto: "margem_do_dia", dia: HOJE }], ["qual minha margem?", { assunto: "margem_do_dia", dia: HOJE }],
       ["tigela a 39,90", { assunto: "promocao", preco: 39.9, produto: "tigela" }], ["a 34,90 a tigela dá quanto?", { assunto: "promocao", preco: 34.9, produto: "tigela" }], ["entro na campanha do Mercado Livre com a tigela?", { assunto: "promocao", produto: "tigela" }], ["tiro a promoção da tigela?", { assunto: "promocao", sair: true }],
     ];

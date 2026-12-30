@@ -9,6 +9,7 @@
 import { normalizar, pareceMesmaPalavra, pontuar, VAZIAS } from "../busca-texto";
 import { somarDias } from "../periodos";
 import { doHistorico, type PerguntaDeHistorico } from "./entender-historico";
+import { DA_ROTINA, daRotina, type PerguntaDaRotina } from "./entender-rotina";
 import { PCT_DE_OUTRA_COISA, regraDaFrase } from "./entender-regra";
 import type { QuemNoDia } from "./margem-do-dia";
 import { REGRAS_ADS, type AcaoAds } from "./regras-ads";
@@ -45,8 +46,10 @@ export type Entendimento =
   /** O que acaba antes de chegar mais. `tirar`: só o que é para tirar da promoção. `chega`: quer o dia em que chega mais. Sem `produto`, a loja toda. */
   | { assunto: "acabando"; produto: string; tirar?: true; chega?: true }
   /** `todos`: quer a lista de todos os anúncios. `sair`: quer tirar da promoção em que ele está. */
-  | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean; sair?: true }
+  | { assunto: "promocao"; preco: number | null; produto: string; canal: "full" | "agencias" | null; todos: boolean; sair?: true; /** Quer saber até quanto dá para baixar. */ minimo?: true }
   | { assunto: "estoque" }
+  /** Por onde começar o dia, clientes, Full, meta, reputação e tarefas: entender-rotina.ts. */
+  | PerguntaDaRotina
   /** O que as mudanças já feitas ensinaram: entender-historico.ts. */
   | PerguntaDeHistorico
   /** `errou`: ela não concorda com a resposta. */
@@ -278,7 +281,8 @@ const EXPLICADAS: Readonly<Record<string, RegExp>> = {
   "regra acos-e-tacos": /^(t?acos)$/, "regra rotina": /^(manha|tarde|noite|horario|varias|muitas|juntas|esqueci|faltei|abri|olhei|tempo)$/, faixa: /^(sobra\w*|pass(a|ou|ando)|superior)$/, "regra roas-ideal": /^(pass(a|ou|ando)|cheg(a|ou)|superior|inferior)$/, "regra subir-roas": /^(pass(a|ou)|cheg(a|ou)|inferior)$/, lista: /^lugar$/, "regra o-que-olhar": /^(contam?|us(a|o|ar|amos)|organicas?|gera(l|is)|consider\w*|avali\w*|soma\w*)$/, 
   "regra margem-do-mes": /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|mensal|anual)$/,
 };
-export const explicada = (p: string, e: Entendimento): boolean => EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false;
+export const explicada = (p: string, e: Entendimento): boolean => (e.assunto === "rotina" || (e.assunto === "regra" && REGRAS_DA_ROTINA.has(e.id)) ? DA_ROTINA.test(p) : false) || (EXPLICADAS[e.assunto === "regra" ? `regra ${e.id}` : e.assunto]?.test(p) ?? false);
+const REGRAS_DA_ROTINA = new Set(["reposicao-full", "reclamacao", "responder-cliente"]);
 /** As palavras da pergunta que são de algum produto. "puxou" e "numa" não são. */
 export const produtoNaPergunta = (pergunta: string, ctx: Conhecidos, nomes = nomesDe(ctx)): string =>
   palavrasDaPergunta(normalizar(pergunta)).filter((p) => nomes.some((n) => doNome(p, n))).join(" ");
@@ -394,6 +398,9 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (semNome && TERMINOU.test(t)) return { ...lista("tudo"), reler: true };
   if (semNome && (MAIS_ALGO.test(t) || (E_AGORA.test(t) && (noAds || !ctx.antes || ctx.antes.assunto === "lista" || ctx.antes.assunto === "campanha")))) return lista("tudo");
 
+  const rotina = !ENGANO.test(t) && !pct && preco == null && daRotina({ t, semNome, doProduto, noAds, falaDeAds, falaDePromocao, estranhas: soltas.filter((s) => !DA_ROTINA.test(s)).length });
+  if (rotina && !doDono()) return rotina;
+
   const historico = !ENGANO.test(t) && doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
   if (historico) return historico;
 
@@ -425,7 +432,7 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
     // "Entro numa promoção que sobra 9%?" Já "promoção de 12%" é o desconto, e não o que sobra.
     if (pct && semNome && preco == null && /\b(sobra\w*|margem|deix(a|ando)|fic(a|ando) com|lucro)\b/.test(t) && !PCT_DE_OUTRA_COISA.test(t.replace(/\bdescontos?\b/g, " "))) return { assunto: "faixa", margem, ...(lado ? { lado } : {}), promocao: true };
     if (preco == null && !doProduto && !todos) return { assunto: "regra", id: "promocao" };
-    return { assunto: "promocao", preco, produto: doProduto, canal, todos, ...(preco == null && doProduto && tira ? { sair: true as const } : {}) };
+    return { assunto: "promocao", preco, produto: doProduto, canal, todos, ...(preco == null && doProduto && tira ? { sair: true as const } : {}), ...(preco == null && doProduto && !tira && /\b(minimo|menor|mais baixo)\b/.test(t) ? { minimo: true as const } : {}) };
   }
   if (semNome && TARIFA_MUDOU.test(t)) return { assunto: "regra", id: "tarifa" };
   // Preço fora de promoção (subir, "está bom?") e montagem de campanha: o dono não ditou regra, e a da campanha não serve no lugar.

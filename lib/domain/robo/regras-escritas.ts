@@ -6,15 +6,16 @@
  * explicação junto, e as duas nunca discordam.
  */
 import { DIAS_DE_APRENDIZADO } from "../ads-aprendizado";
+import { REGRAS_FULL as F } from "./reposicao-full";
 import { roasBR, verbaBR, type RegrasAds } from "./regras-ads";
 
-export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "geral";
+export type AssuntoDaRegra = "ads" | "promocao" | "margem" | "estoque" | "clientes" | "geral";
 export type RegraEscrita = { id: string; assunto: AssuntoDaRegra; pergunta: string; resposta: string; /** Sem acento, minúsculas. */ termos: string[]; /** Explica uma palavra: só responde "o que é…" e "qual a diferença…". */ definicao?: true };
 export type MetasDoRobo = { liquida: number; bruta: number };
 
 const pc = (fracao: number) => `${Math.round(fracao * 100)}%`;
 
-export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[] {
+export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergunta ainda está em treinamento. */ emTreino = false): RegraEscrita[] {
   return [
     {
       id: "o-que-olhar", assunto: "ads", pergunta: "Que número eu olho no Ads?",
@@ -152,14 +153,29 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
       resposta: "• Impressão: cada vez que o anúncio aparece.\n• CTR: de cada 100 vezes que ele aparece, quantas viram clique.\n• CPC: quanto custa cada clique.\n• Conversão: de cada 100 cliques, quantos viram venda.",
     },
     {
+      id: "reposicao-full", assunto: "estoque", pergunta: "Quando eu mando produto para o Full, e quanto?",
+      termos: ["agendar coleta", "mandar para o full", "repor o full", "coleta do full"],
+      resposta: `Quando o estoque no Full dá para ${F.coletar} dias ou menos, agende a coleta. Conta o que já está a caminho.\n\n• Quanto: o bastante para ter ${F.alvo} dias de venda quando chegar. Entre agendar e ficar à venda, conto ${F.chegada} dias\n• Quem vai junto: na mesma coleta, os que têm até ${F.juntar} dias\n• O que fica em casa: ${F.reserva} dias de venda das agências\n• Não tem em casa: é compra, e compra é com o Cauã\n\nEu faço a conta: pergunte o que mandar para o Full.`,
+    },
+    {
+      id: "reclamacao", assunto: "clientes", pergunta: "Chegou uma reclamação. O que eu faço?",
+      termos: ["chegou reclamacao", "abriram reclamacao", "responder reclamacao"],
+      resposta: "Mostre para o Cauã no mesmo dia, antes de responder. Reclamação pesa na reputação da loja.\n\n1. Abra a reclamação e leia o que o cliente pediu\n2. Mande para o Cauã, com o prazo que o Mercado Livre deu\n3. Só responda depois de falar com ele",
+    },
+    {
+      id: "responder-cliente", assunto: "clientes", pergunta: "Como eu respondo um cliente?",
+      termos: ["responder cliente", "responder pergunta", "responder mensagem"],
+      resposta: "Na aba Atendimento do Dash. Toque na pergunta ou na mensagem, escreva e envie. Comece pelas mais antigas.\n\nPergunta sobre produto: responda só o que está no anúncio. Se não está lá, pergunte para o Cauã.\n\nReclamação é diferente: mostre para ele antes de responder.",
+    },
+    {
       id: "o-que-sei", assunto: "geral", pergunta: "O que você sabe responder?",
       termos: ["o que voce sabe", "o que voce faz", "o que voce responde", "para que voce serve", "como voce funciona", "como funciona o robo", "o que perguntar", "me ajuda", "quem e voce", "voce e o caua", "voce e robo"],
-      resposta: "Quatro coisas, do jeito que o Cauã decide:\n\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar, sair ou não mexer, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
+      resposta: "O dia da loja, do jeito que o Cauã decide:\n\n• Por onde começar: o que está pendente em cada assunto, na ordem dele.\n• Clientes: quem espera resposta, e o que fazer numa reclamação.\n• Ads: o que fazer em cada campanha, com os números dos últimos 5 dias.\n• O que já deu certo: o resultado de cada mudança de ROAS e de verba, e por que a margem de uma campanha mudou.\n• Promoções: entrar, sair ou não mexer, e por qual preço ainda vale.\n• Margem do dia: por que caiu ou subiu, e em qual produto.\n• Full: o que mandar, quanto e quando.\n• Meta, reputação e as suas tarefas.\n\nTambém digo quanto tem no estoque e como usar o Dash. O que eu não sei, pergunto para o Cauã e aprendo.",
     },
     {
       id: "confiar", assunto: "geral", pergunta: "Posso confiar no robô?",
       termos: ["posso confiar", "confiar em voce", "voce erra", "voce pode errar", "caua concorda", "caua faria isso", "e isso que o caua faz"],
-      resposta: "No Ads, nas promoções e na margem do dia, sim: a resposta sai das regras que o Cauã ditou e dos números de agora.\n\nO que ele não ditou eu não decido: digo que não sei e pergunto para ele.\n\nSe uma resposta parecer estranha, não mexa e mande para ele.",
+      resposta: "No Ads, nas promoções, na margem do dia e no Full, sim: a resposta sai das regras que o Cauã ditou e dos números de agora.\n\nO que ele não ditou eu não decido: digo que não sei e pergunto para ele.\n\nSe uma resposta parecer estranha, não mexa e mande para ele.",
     },
     {
       id: "quem-mexe", assunto: "geral", pergunta: "O robô muda a campanha sozinho?",
@@ -169,7 +185,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
       termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "que posso fazer sozinha"],
-      resposta: "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre. O que está fora da regra, fale com o Cauã antes.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.",
+      resposta: `${emTreino ? "Por enquanto você está em treinamento. Veja o que a regra manda e fale com o Cauã antes de mudar qualquer coisa. Quando o treinamento acabar, você faz sozinha." : "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre, sem pedir autorização."}\n\nO que está fora da regra é sempre com ele: compra, reclamação, preço cheio e campanha pausada.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.`,
     },
   ];
 }

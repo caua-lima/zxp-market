@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   const r = await conversar(getAdminDb(), {
     pergunta, aba, hoje: hojeNaOperacao(), ads: lerAds(c.ads), produtos: nomes(c.produtos, 300), ajuda: ajudaParaORobo(pergunta, aba),
     conversa: lista(c.conversa, 3).map((t): Turno => ({ pergunta: limparTexto(obj(t).pergunta, MAX_PERGUNTA), resposta: limparTexto(obj(t).resposta, 1500) })).filter((t) => t.pergunta && t.resposta),
-    regras: regrasEscritas(REGRAS_ADS, { liquida: margemOu(metas.liquida, 10), bruta: margemOu(metas.bruta, 15) }),
+    regras: regrasEscritas(REGRAS_ADS, { liquida: margemOu(metas.liquida, 10), bruta: margemOu(metas.bruta, 15) }, c.emTreino === true),
   });
   return r.ok ? ok({ r: r.r }) : erro(r.codigo === "sem_chave" || r.codigo === "limite_do_mes" ? 409 : 502, r.codigo, r.texto);
 }

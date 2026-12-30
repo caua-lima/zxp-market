@@ -6,6 +6,9 @@ import type { LeituraPronta } from "@/lib/domain/robo/responder";
 /** Quem responde o quê: a regra na hora, a IA só no que a regra não entendeu, e o "não sei" quando nenhuma das duas sabe. */
 const rede = vi.fn(), lerAds = vi.fn();
 vi.mock("@/lib/api/authed-fetch", () => ({ authedFetch: (...a: unknown[]) => rede(...a) }));
+vi.mock("./rotina", async () => ({ ...(await vi.importActual<object>("./rotina")), lerTarefas: async () => null }));
+vi.mock("@/lib/firebase/data", () => ({ watchTasks: vi.fn() }));
+vi.mock("@/lib/firebase/client", () => ({ getFirebase: vi.fn() }));
 vi.mock("./leitura", () => ({ lerAds: (forcar?: boolean) => lerAds(forcar) }));
 vi.mock("@/lib/domain/periodos", async (o) => ({ ...(await o<typeof import("@/lib/domain/periodos")>()), hojeNaOperacao: () => "2026-03-20" }));
 const { pensar } = await import("./pensar");

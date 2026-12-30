@@ -80,7 +80,7 @@ const citadasNaConversa = (p: PedidoDeConversa) => acharCampanhas([p.pergunta, p
 const ACOES: readonly AcaoPedida[] = ["subir_roas", "baixar_roas", "subir_verba", "cortar_verba", "pausar", "ativar", "mexer"];
 /** O ranking fica de fora: comparar números a própria IA faz, e a conferência olha cada um. */
 const RECORTES: readonly RecorteDaLista[] = ["tudo", "mexer", "esperar", "deixar", "conferir", "prejuizo", "lucro", "boas", "total", "situacao", "mudancas"];
-const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "historico", "margem_do_dia", "promocao", "estoque", "acabando", "ajuda"] as const;
+const ASSUNTOS = ["nenhum", "campanha", "lista", "regra", "ensinado", "historico", "margem_do_dia", "promocao", "estoque", "acabando", "ajuda", "manha", "clientes", "reclamacao", "reposicao", "metas", "reputacao", "tarefas"] as const;
 /** O que dá para perguntar do histórico. As três primeiras só existem de uma campanha. */
 const SOBRE: readonly SobreOHistorico[] = ["melhor", "porque", "roas_para", "geral", "subir", "baixar", "verba", "tempo", "cheio", "ajuda", "preco", "quem", "mes", "mudancas"], SO_DE_CAMPANHA: readonly SobreOHistorico[] = ["melhor", "porque"];
 const opcoes = (description: string, valores: readonly string[]): Esquema => ({ type: "string", description, enum: [...valores] });
@@ -95,7 +95,7 @@ export const ESQUEMA_DA_CONVERSA: Esquema = objeto({
   sobre: opcoes("Assunto historico: o quê", ["nenhum", ...SOBRE]),
   mes: texto("Assunto historico, sobre mes: o mês, em AAAA-MM. Vazio se é mês a mês, ou se não for o caso"),
   dia: texto("Assunto margem_do_dia: o dia, em AAAA-MM-DD. Vazio se não for o caso"),
-  produto: texto("Assuntos promocao, estoque, acabando e margem_do_dia: o nome do produto como está na lista. Vazio se é de todos"),
+  produto: texto("Assuntos promocao, estoque, acabando, reposicao e margem_do_dia: o nome do produto como está na lista. Vazio se é de todos"),
   sair: { type: "boolean", description: "Assuntos promocao e acabando: true se a pessoa quer tirar da promoção ou voltar ao preço cheio" },
   preco: { type: "number", description: "Assunto promocao: o preço citado. 0 se nenhum" },
   texto: texto("Só para resposta: o que dizer. Vazio nos outros tipos"),
@@ -132,6 +132,10 @@ ESCOLHA UM TIPO
    - promocao: entrar ou não numa promoção, sair dela, ou vender por um preço. Preencha produto, preco e sair.
    - estoque: quanto tem ou quanto dura um produto. Preencha produto.
    - acabando: o que fazer com o que está acabando, quais produtos estão acabando, ou quais tirar da promoção. Preencha produto, se citou um, e sair.
+   - manha: por onde começar o dia, ou o que tem para fazer hoje na loja toda.
+   - clientes: quantas perguntas e mensagens esperam resposta. reclamacao: se tem reclamação aberta. O que fazer com ela é regra.
+   - reposicao: o que mandar para o Full, quanto e quando. Preencha produto, se citou um.
+   - metas: quanto falta para a meta de venda do dia ou do mês. reputacao: como está a reputação no Mercado Livre. tarefas: as tarefas de quem pergunta.
    - ajuda: como usar o sistema. Preencha codigo com H.
 2. resposta: a pergunta pede explicação ou comparação que nenhum assunto acima resolve, e tudo que você precisa está escrito aqui embaixo.
 3. nao_sei: falta informação, ou a pergunta é de algo que as regras e o que o Cauã ensinou não cobrem. Na dúvida, é este. A pergunta vai para ele.
@@ -269,6 +273,8 @@ export function lerConversa(json: unknown, p: PedidoDeConversa): Leitura {
     case "margem_do_dia": { const dia = t("dia") || p.hoje; return /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= p.hoje && !Number.isNaN(Date.parse(dia)) ? vai({ assunto: "margem_do_dia", dia, produto: normalizar(produto) }) : nao("o dia não existe."); }
     case "promocao": { const preco = Number(j.preco); return vai({ assunto: "promocao", preco: preco > 0 ? preco : null, produto: normalizar(produto), canal: null, todos: !produto && !(preco > 0), ...(j.sair === true && produto && !(preco > 0) ? { sair: true as const } : {}) }); }
     case "acabando": return vai({ assunto: "acabando", produto: normalizar(produto), ...(j.sair === true ? { tirar: true as const } : {}) });
+    case "reposicao": return vai({ assunto: "rotina", qual: "reposicao", ...(produto ? { produto: normalizar(produto) } : {}) });
+    case "manha": case "clientes": case "reclamacao": case "metas": case "reputacao": case "tarefas": return vai({ assunto: "rotina", qual: j.assunto });
     default: return nao("não disse o assunto.");
   }
 }
