@@ -114,7 +114,7 @@ const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set([
   // Nome do produto e quantas imagens. O preço não entra no texto.
   "listing_ready",
   // A pergunta e a resposta como a pessoa escreveu: com preço ou margem dentro, vai o genérico.
-  "robot_question", "robot_answer",
+  "robot_question", "robot_answer", "ads_changed",
 ]);
 
 function textoSemFinanceiro(
@@ -179,6 +179,8 @@ function textoSemFinanceiro(
       return { title: "Dúvida para você responder", body: "Abra o robô para ver a pergunta" };
     case "robot_answer":
       return { title: "Sua dúvida foi respondida", body: "Abra o robô para ver a resposta" };
+    case "ads_changed":
+      return { title: "Mudança no Ads", body: "Abra a aba Ads para ver o que mudou" };
     default:
       return { title: "Novo aviso", body: "Confira a central de avisos" };
   }

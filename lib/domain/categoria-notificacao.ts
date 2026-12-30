@@ -39,6 +39,7 @@ export function rotuloDaAcaoDoAviso(type: NotificationEventType | string, o: { o
   if (type === "robot_question") return "Responder";
   if (type === "robot_answer") return "Ver a resposta";
   if (type === "bill_due") return "Ver a conta";
+  if (type === "ads_changed") return "Ver o Ads";
   if (type === "stock_low") return "Ver estoque";
   if (type === "full_agenda" || type === "full_entrada") return "Ver Full";
   if (type === "return_opened" || type === "return_completed") return "Ver devoluções";

@@ -51,6 +51,8 @@ export type NotificationEventType =
   | "robot_question"
   /** O dono respondeu a pergunta. Direcionado só a quem perguntou. */
   | "robot_answer"
+  /** Quem está aprendendo mudou uma campanha do Ads pelo Dash. Direcionado só ao dono (lib/robo/avisar.ts). */
+  | "ads_changed"
   /** Push de teste: conteúdo sintético, só do próprio aparelho, com selo TESTE. Nunca é um aviso operacional. */
   | "test"
   | "system";
@@ -402,5 +404,6 @@ export const NOTIFICATION_TYPE_META: Record<
   listing_ready: { label: "Anúncio pronto pra publicar", severity: "info", group: "alertas" },
   robot_question: { label: "Dúvida para você responder", severity: "info", group: "alertas" },
   robot_answer: { label: "Resposta da sua dúvida", severity: "info", group: "alertas" },
+  ads_changed: { label: "Mudança no Ads", severity: "info", group: "alertas" },
   system: { label: "Sistema", severity: "info", group: "sistema" },
 };

@@ -180,13 +180,13 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     },
     {
       id: "quem-mexe", assunto: "geral", pergunta: "O robô muda a campanha sozinho?",
-      termos: ["voce mexe sozinho", "voce muda sozinho", "robo mexe", "robo muda", "mexe pra mim", "faz pra mim"],
-      resposta: "Não. Eu digo o que fazer e para quanto, e quem muda é você, no Mercado Livre.\n\nDepois eu vejo a mudança sozinho e conto os dias de espera.",
+      termos: ["voce mexe sozinho", "voce muda sozinho", "robo mexe", "robo muda", "mexe pra mim", "faz pra mim", "como mudo o roas", "como mudar o roas", "como mudo a verba", "mudar roas pelo dash", "aplicar sugestao", "como aplico", "desfazer mudanca"],
+      resposta: "Sozinho, não. Eu digo para quanto, e você toca em Aplicar no Mercado Livre na sugestão. A campanha muda na hora, e eu confiro se ficou certo.\n\n• Várias de uma vez: Aplicar sugestões, no alto da aba Ads\n• Outro valor: Mudar, embaixo da verba da campanha\n• Voltar atrás: Desfazer, logo depois ou em Alterações de campanha\n\nDaqui só mudam o ROAS e a verba. Promoção, preço e pausar campanha continuam no Mercado Livre.",
     },
     {
       id: "autonomia", assunto: "geral", pergunta: "O que eu posso fazer sem falar com o Cauã?",
       termos: ["posso fazer sozinha", "preciso perguntar", "sem falar", "autonomia", "posso decidir", "falar com o caua", "permissao", "pedir autorizacao", "que posso fazer sozinha"],
-      resposta: `${emTreino ? "Por enquanto você está em treinamento. Veja o que a regra manda e fale com o Cauã antes de mudar qualquer coisa. Quando o treinamento acabar, você faz sozinha." : "Tudo que a regra manda. Se o robô diz para fazer, pode fazer no Mercado Livre, sem pedir autorização."}\n\nO que está fora da regra é sempre com ele: compra, reclamação, desconto, devolução de dinheiro, preço cheio, dinheiro guardado e campanha nova ou pausada.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.`,
+      resposta: `${emTreino ? "Por enquanto você está em treinamento. Veja o que a regra manda e fale com o Cauã antes de mudar qualquer coisa. Quando o treinamento acabar, você faz sozinha." : "Tudo que a regra manda. Se o robô diz para fazer, pode fazer, sem pedir autorização."}\n\nO que está fora da regra é sempre com ele: compra, reclamação, desconto, devolução de dinheiro, preço cheio, dinheiro guardado e campanha nova ou pausada.\n\nRecomendação que aparece no Mercado Livre não é a regra: só faça se o robô mandar a mesma coisa.`,
     },
     ...regrasDaLoja(metas, { espera: r.espera, chegada: F.chegada }),
   ];

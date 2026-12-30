@@ -36,6 +36,8 @@ export function destinoDoAviso(
       const id = ref.contaId?.trim() ?? "";
       return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? `/?tab=financeiro&item=${encodeURIComponent(id)}&tipo=conta` : "/?tab=financeiro";
     }
+    case "ads_changed":
+      return "/?tab=ads";
     case "robot_question":
     case "robot_answer":
       // O robô abre por cima da tela em que a pessoa está, já nas dúvidas.

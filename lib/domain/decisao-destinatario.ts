@@ -67,7 +67,7 @@ export const TIPOS_DA_EXPEDICAO: ReadonlySet<NotificationEventType> = new Set<No
 export const TIPOS_DO_FINANCEIRO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["bill_due"]);
 
 /** Dúvidas do robô: ele fala de margem e só atende Master (`administrar`), checado também na hora do envio. */
-export const TIPOS_DO_ROBO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["robot_question", "robot_answer"]);
+export const TIPOS_DO_ROBO: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>(["robot_question", "robot_answer", "ads_changed"]);
 
 /**
  * Onde este push está numa rajada de vendas (ver lib/domain/janela-de-vendas):

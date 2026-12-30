@@ -147,6 +147,8 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   // Alguém parado esperando a resposta, e a resposta que ela pediu: sem toggle, mas respeitam o horário silencioso.
   robot_question: null,
   robot_answer: null,
+  // O dono pediu um aviso a cada mudança (30/12/2026).
+  ads_changed: null,
   // Teste é pedido explícito de quem está diante do aparelho: nenhum toggle o esconde.
   test: null,
   system: null, // sistema não é opcional — sempre entra na Central; não é um push de venda
