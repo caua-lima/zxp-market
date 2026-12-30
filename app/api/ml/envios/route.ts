@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { inicioDaBusca, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { diaBRDe, recortarPorDiaBR } from "@/lib/domain/periodo-br";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
 
@@ -33,14 +34,14 @@ export async function GET(req: Request) {
     const db = getAdminDb();
 
     const [snapUTC, snapBR] = await Promise.all([
-      db.collection("ml_orders").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+      db.collection("ml_orders").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
       SEM_DOCS,
     ]);
     const map = new Map<string, FirebaseFirestore.DocumentData>();
     for (const snap of [snapUTC, snapBR]) for (const doc of snap.docs) { const d = doc.data(); map.set(d.order_id ?? doc.id, d); }
 
     const resumo = { entregue: 0, aCaminho: 0, preparando: 0, problema: 0, outros: 0, total: 0 };
-    const envios = Array.from(map.values())
+    const envios = recortarPorDiaBR(Array.from(map.values()), startBR.slice(0, 10), endBR.slice(0, 10)).dentro
       .filter((o) => String(o.shipping_status ?? "")) // só os que têm status sincronizado
       .map((o) => {
         const status = String(o.shipping_status ?? "");
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
         const items = (o.items as { title?: string }[]) ?? [];
         return {
           order_id: String(o.order_id ?? ""),
-          data: String(o.date_created ?? "").slice(0, 10),
+          data: diaBRDe(String(o.date_created ?? "")),
           produto: items.map((it) => it.title).filter(Boolean).join(", "),
           status, substatus: String(o.shipping_substatus ?? ""),
           bucket: b,

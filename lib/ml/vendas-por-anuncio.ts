@@ -6,7 +6,7 @@ import { classificarVenda, detectarPedidosSubstituidos } from "@/lib/domain/vend
 import { diaBRDe } from "@/lib/domain/periodo-br";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
 import { ratearFretePorPedido } from "@/lib/domain/frete-pacote";
-import { menorTexto, maiorTexto } from "@/lib/ml/orders";
+import { inicioDaBusca, maiorTexto } from "@/lib/ml/orders";
 
 /**
  * Venda e lucro antes do Ads de cada anúncio, a partir dos pedidos. É a conta da aba Ads, e
@@ -214,7 +214,7 @@ export function indexarProdutos(docs: readonly FirebaseFirestore.QueryDocumentSn
 
 /** O que saiu da conta no período: cancelado e devolvido (só devolução concluída). */
 export async function lerBaixas(db: FirebaseFirestore.Firestore, start: string, end: string, fromISO: string, toISO: string) {
-  const snap = await db.collection("ml_returns").where("date_created", ">=", menorTexto(start, fromISO)).where("date_created", "<=", maiorTexto(end, toISO)).get();
+  const snap = await db.collection("ml_returns").where("date_created", ">=", inicioDaBusca(start, fromISO)).where("date_created", "<=", maiorTexto(end, toISO)).get();
   const cancelIds = new Set<string>();
   const devolIds = new Set<string>();
   for (const doc of snap.docs) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { diaBRDe } from "@/lib/domain/periodo-br";
+import { inicioDaBusca, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { diaRelativoBR, diasNaJanela, janelaDeDias } from "@/lib/domain/janela-dias";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
@@ -85,9 +86,9 @@ export async function GET(req: Request) {
     const endBR = `${toStr}T23:59:59.999-03:00`;
 
     const [snapUTC, snapBR, retUTC, retBR, perfil] = await Promise.all([
-      db.collection("ml_orders").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+      db.collection("ml_orders").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
       SEM_DOCS,
-      db.collection("ml_returns").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+      db.collection("ml_returns").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
       SEM_DOCS,
       fetchMlUserProfileFresh(),
     ]);
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
      * pedidos recentes — expor o numero e o que torna o problema visivel.
      */
     const semComprador = validosBrutos.filter(([, d]) => {
-      const dia = String(d.date_created ?? "").slice(0, 10);
+      const dia = diaBRDe(String(d.date_created ?? ""));
       return !d.buyer_id && dia >= periodoInicio && dia <= toStr;
     }).length;
 
@@ -128,12 +129,12 @@ export async function GET(req: Request) {
     // Data mais antiga que a gente realmente tem sincronizada — se for depois
     // do início do período, "novos" está inflado (não é que ninguém recomprou,
     // é que não temos como saber; a tela avisa em vez de fingir certeza).
-    const datasValidas = validos.map((o) => o.date_created.slice(0, 10)).filter(Boolean);
+    const datasValidas = validos.map((o) => diaBRDe(o.date_created)).filter(Boolean);
     const historicoDesde = datasValidas.length > 0 ? datasValidas.reduce((min, d) => (d < min ? d : min)) : null;
 
     // Heatmap e entregas usam só o que caiu DENTRO do período pedido.
     const noPeriodo = validos.filter((o) => {
-      const dia = o.date_created.slice(0, 10);
+      const dia = diaBRDe(o.date_created);
       return dia >= periodoInicio && dia <= toStr;
     });
     const heatmap = calcularConcentracaoVendas(noPeriodo);

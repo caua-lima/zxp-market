@@ -4,6 +4,7 @@ import { aplicarDatasHerdadas, motivoDoCancelamento } from "@/lib/domain/separac
 import { getAdminDb } from "@/lib/firebase/admin";
 import { fetchML } from "./fetch-ml";
 import { sellerIdAtual } from "@/lib/ml/vendedor";
+import { recortarPorDiaBR } from "@/lib/domain/periodo-br";
 
 export const ML_API = "https://api.mercadolibre.com";
 
@@ -40,6 +41,18 @@ export type OrderDoc = {
  */
 export const menorTexto = (a: string, b: string) => (a < b ? a : b);
 export const maiorTexto = (a: string, b: string) => (a > b ? a : b);
+/**
+ * De onde a busca no banco começa: 1 h ANTES do primeiro dia.
+ *
+ * A data é guardada como o ML manda, em -04:00: a venda das 00:13 de Brasília está escrita
+ * "23:13" do dia anterior e, comparada como texto, ficava fora do primeiro dia do filtro. Em
+ * 29/12/2026, "Ontem" em Pedidos dava uma venda a menos que o Dashboard. Quem lê com esta
+ * janela recorta depois pelo dia de Brasília (recortarPorDiaBR).
+ */
+export const inicioDaBusca = (inicioUTC: string, inicioBR: string) => {
+  const menor = menorTexto(inicioUTC, inicioBR);
+  return new Date(Date.parse(`${menor.slice(0, 10)}T00:00:00Z`) - 3_600_000).toISOString().slice(0, 19);
+};
 /** O lugar da segunda busca, vazio: quem chama continua juntando as duas como antes. */
 export const SEM_DOCS = { docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] };
 
@@ -51,7 +64,7 @@ export async function loadOrders(
   endBR: string,
 ): Promise<FirebaseFirestore.DocumentData[]> {
   const [snapUTC, snapBR] = await Promise.all([
-    db.collection("ml_orders").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+    db.collection("ml_orders").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
     SEM_DOCS,
   ]);
   const map = new Map<string, FirebaseFirestore.DocumentData>();
@@ -60,7 +73,7 @@ export async function loadOrders(
       const d = doc.data();
       map.set(d.order_id ?? doc.id, d);
     }
-  return Array.from(map.values());
+  return recortarPorDiaBR(Array.from(map.values()), startBR.slice(0, 10), endBR.slice(0, 10)).dentro;
 }
 
 /**

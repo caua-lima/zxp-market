@@ -1,3 +1,5 @@
+import { diaBRDe } from "./periodo-br";
+
 /**
  * Compradores do período, no mesmo critério do próprio Mercado Livre
  * (Métricas > Negócio > "Detalhe dos compradores"): dentro do período,
@@ -37,7 +39,7 @@ export function calcularCompradoresPeriodo(
   const primeiraCompra = new Map<string, string>();
   for (const o of historico) {
     if (!o.buyer_id || !o.date_created) continue;
-    const dia = o.date_created.slice(0, 10);
+    const dia = diaBRDe(o.date_created);
     const atual = primeiraCompra.get(o.buyer_id);
     if (!atual || dia < atual) primeiraCompra.set(o.buyer_id, dia);
   }
@@ -45,7 +47,7 @@ export function calcularCompradoresPeriodo(
   const compradoresNoPeriodo = new Set<string>();
   for (const o of historico) {
     if (!o.buyer_id || !o.date_created) continue;
-    const dia = o.date_created.slice(0, 10);
+    const dia = diaBRDe(o.date_created);
     if (dia >= periodoInicio && dia <= periodoFim) compradoresNoPeriodo.add(o.buyer_id);
   }
 

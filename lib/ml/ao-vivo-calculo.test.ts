@@ -14,7 +14,7 @@ let buscaDoMl: Record<string, unknown>[] = [];
 vi.mock("@/lib/ml/orders", () => ({
   fetchOrdersLive: vi.fn(async () => buscaDoMl.map((p) => ({ ...p }))),
   loadOrders: vi.fn(async () => []),
-  menorTexto: (a: string, b: string) => (a < b ? a : b),
+  inicioDaBusca: (a: string, b: string) => (a < b ? a : b),
   maiorTexto: (a: string, b: string) => (a > b ? a : b),
   SEM_DOCS: { docs: [] },
 }));

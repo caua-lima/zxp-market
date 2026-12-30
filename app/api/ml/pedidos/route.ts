@@ -3,14 +3,14 @@ import { cupomDoItem } from "@/lib/domain/cupom-vendedor";
 import { ratearFretePorPedido } from "@/lib/domain/frete-pacote";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { completarCustosEmLote } from "@/lib/ml/custos-do-pedido";
-import { menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { inicioDaBusca, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { registrarSkus } from "@/lib/domain/indice-sku";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAccess } from "@/lib/api-auth";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
 import { paraBR } from "@/lib/domain/tempo";
 import { detectarPedidosSubstituidos, ehStatusNaoVenda } from "@/lib/domain/venda-status";
-import { diaBRDe } from "@/lib/domain/periodo-br";
+import { diaBRDe, recortarPorDiaBR } from "@/lib/domain/periodo-br";
 
 type ProdutoData = { custo: number; custoMedioFaixas?: CustoFaixa[]; imposto: number; impostoFaixas?: ImpostoFaixa[]; name: string };
 type OrderItem = { sku?: string; item_id?: string; quantity?: number; unit_price?: number; sale_fee?: number; title?: string };
@@ -50,22 +50,15 @@ export async function GET(req: Request) {
     const db = getAdminDb();
 
     // Pedidos do período (dedupe UTC/BR)
-    const [snapUTC, snapBR] = await Promise.all([
-      db.collection("ml_orders").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
-      SEM_DOCS,
-    ]);
+    const snapUTC = await db.collection("ml_orders").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get();
     const ordersMap = new Map<string, FirebaseFirestore.DocumentData>();
-    for (const snap of [snapUTC, snapBR])
-      for (const doc of snap.docs) {
-        const d = doc.data();
-        ordersMap.set(d.order_id ?? doc.id, d);
-      }
+    for (const d of recortarPorDiaBR(snapUTC.docs.map((doc) => ({ order_id: doc.id, ...doc.data() }) as FirebaseFirestore.DocumentData), startBR.slice(0, 10), endBR.slice(0, 10)).dentro) ordersMap.set(String(d.order_id), d);
 
     // Cancelamentos/devoluções do período — mesma fonte e mesmo critério que
     // app/api/ml/metrics/route.ts usa pro Dashboard (não é cálculo novo, só
     // reaproveitado aqui pra marcar cada pedido).
     const [retUTC, retBR] = await Promise.all([
-      db.collection("ml_returns").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+      db.collection("ml_returns").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
       SEM_DOCS,
     ]);
     const cancelIds = new Set<string>();

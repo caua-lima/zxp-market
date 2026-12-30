@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { diaBRDe } from "@/lib/domain/periodo-br";
 import { blocosQueFaltam, comTarifas, DIAS_DO_ML, emBlocos, FOLGA_DO_ML, mesesDe, montarDia, precisaLer, semTarifa, type DiaDasCampanhas, type DiaDoAds } from "@/lib/domain/robo/diario";
 import { diasEntre } from "@/lib/domain/robo/regras-ads";
 import type { AnuncioSnapshot } from "@/lib/domain/snapshot-diff";
@@ -97,7 +98,7 @@ async function lerBloco(dias: string[], x: Contexto): Promise<Bloco> {
 
   const { porMlb, porSku } = x.produtos, vendidos = itensVendidos(pedidos, porMlb, porSku, baixas.cancelIds, baixas.devolIds);
   const semFrete = new Map<string, number>();
-  for (const o of deVerdade) if (o.shipping_cost == null && String(o.shipping_id ?? "").trim()) { const d = String(o.date_created).slice(0, 10); semFrete.set(d, (semFrete.get(d) ?? 0) + 1); }
+  for (const o of deVerdade) if (o.shipping_cost == null && String(o.shipping_id ?? "").trim()) { const d = diaBRDe(String(o.date_created)); semFrete.set(d, (semFrete.get(d) ?? 0) + 1); }
 
   const saida: Record<string, DiaDoAds> = {}, nomes: Record<string, string> = {}, falhas: Falha[] = [];
   dias.forEach((dia, i) => {

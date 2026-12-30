@@ -44,7 +44,7 @@ vi.mock("@/app/api/ml/token", () => ({ getMlAccessToken: async () => "token-de-t
 vi.mock("@/lib/ml/vendedor", () => ({ sellerIdAtual: async () => 1 }));
 vi.mock("@/lib/ml/orders", () => ({
   SEM_DOCS: { docs: [] },
-  menorTexto: (a: string, b: string) => (a < b ? a : b),
+  inicioDaBusca: (a: string, b: string) => (a < b ? a : b),
   maiorTexto: (a: string, b: string) => (a > b ? a : b),
   fetchOrdersLive: async () => { conta.ml += 1; return []; },
   loadOrders: async () => { ler("ml_orders", PEDIDOS_DO_MES); return []; },

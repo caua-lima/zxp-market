@@ -3,6 +3,7 @@ import { requireAccess } from "@/lib/api-auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getValidMlAccessToken } from "@/lib/ml/getToken";
 import { completarCustosEmLote } from "@/lib/ml/custos-do-pedido";
+import { inicioDaBusca } from "@/lib/ml/orders";
 
 export const maxDuration = 60;
 
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   if (!DATA.test(from) || !DATA.test(to) || from > to) return NextResponse.json({ error: "periodo_invalido" }, { status: 400 });
 
   const snap = await getAdminDb().collection("ml_orders")
-    .where("date_created", ">=", `${from}T00:00:00`).where("date_created", "<=", `${to}T23:59:59.999-03:00`).get();
+    .where("date_created", ">=", inicioDaBusca(from, from)).where("date_created", "<=", `${to}T23:59:59.999-03:00`).get();
   const faltando = snap.docs
     .filter((d) => typeof d.get("cupom_vendedor") !== "number" && !/cancel|invalid/.test(String(d.get("status") ?? "")))
     .map((d) => d.id);

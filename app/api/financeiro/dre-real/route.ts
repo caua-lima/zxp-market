@@ -8,7 +8,7 @@ import {
   receitaGuardadaVale, somarMeses, ultimoDiaDoMes,
 } from "@/lib/domain/simples-nacional";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { fetchOrdersLive } from "@/lib/ml/orders";
+import { fetchOrdersLive, inicioDaBusca } from "@/lib/ml/orders";
 import { getMlAccessToken } from "@/app/api/ml/token";
 import { paraCentavos } from "@/lib/financeiro/dinheiro";
 import type { Obrigacao, Recorrencia } from "@/lib/financeiro/modelo";
@@ -62,7 +62,7 @@ function somarPedidos(pedidos: readonly FirebaseFirestore.DocumentData[], mes: s
 }
 
 const doBanco = async (db: Db, mes: string) => somarPedidos((await db.collection("ml_orders")
-  .where("date_created", ">=", `${mes}-01T00:00:00`)
+  .where("date_created", ">=", inicioDaBusca(`${mes}-01`, `${mes}-01`))
   .where("date_created", "<", `${somarMeses(mes, 1)}-01T06`)
   .select("order_id", "status", "total_amount", "date_created").get()).docs.map((d) => ({ order_id: d.id, ...d.data() })), mes);
 
