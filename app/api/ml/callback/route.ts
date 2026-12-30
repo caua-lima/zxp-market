@@ -3,7 +3,7 @@ import { fetchML } from "@/lib/ml/fetch-ml";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { exchangeCodeForToken } from "@/lib/ml/client";
 import { consumirTransacao } from "@/lib/ml/oauth-transacao";
-import { relogioDoToken } from "@/lib/domain/token-ml";
+import { escoposDoToken, relogioDoToken } from "@/lib/domain/token-ml";
 import { vendedorLegado } from "@/lib/ml/vendedor";
 import { lerModoDeDados } from "@/lib/firebase/caminhos";
 import { comTenant } from "@/lib/firebase/contexto-tenant";
@@ -140,6 +140,9 @@ async function concluir(
          * frente, e o app seguia usando um access token morto ate tomar 401.
          */
         ...relogioDoToken(token.expires_in, Date.now()),
+        // Conexão nova: se o ML não disser, apaga o que valia para a anterior.
+        escopos: null,
+        ...escoposDoToken(token),
         // Renovacao anterior, se houver, perde a vez: esta e outra conexao.
         refreshLeaseAte: null,
         user_id: token.user_id || perfil.id || null,

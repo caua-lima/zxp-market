@@ -5,6 +5,7 @@ import { refreshAccessToken } from "@/lib/ml/client";
 import {
   LEASE_MS,
   decidirGravacaoDoRefresh,
+  escoposDoToken,
   podeAssumirRenovacao,
   precisaRenovar,
   relogioDoToken,
@@ -136,6 +137,7 @@ async function renovarCoordenado(atual: MlTokenData): Promise<string | null> {
       expires_in: renovado.expires_in ?? atual.expires_in ?? null,
       user_id: renovado.user_id ?? atual.user_id ?? null,
       ...relogio,
+      ...escoposDoToken(renovado),
       // `updated_at` volta a ser o que o nome diz: quando o documento mudou.
       // Ele NÃO é mais o relógio de expiração — ver lib/domain/token-ml.ts.
       updated_at: new Date().toISOString(),

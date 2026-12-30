@@ -51,7 +51,24 @@ export type DadosToken = {
   refreshLeaseAte?: number | null;
   /** QUEM está renovando — só o dono libera a própria concessão. */
   refreshLeaseDono?: string | null;
+  /** O que o ML disse que este acesso pode fazer (`scope` da resposta). Não é segredo. */
+  escopos?: string | null;
 };
+
+/** O `scope` da resposta do ML, para guardar junto. Sem ele, mantém o que já se sabia. */
+export const escoposDoToken = (resposta: { scope?: unknown } | null | undefined): { escopos?: string } =>
+  typeof resposta?.scope === "string" && resposta.scope.trim() ? { escopos: resposta.scope.trim().slice(0, 2000) } : {};
+
+/**
+ * A permissão Publicidade que veio NESTE acesso, e não a que está marcada no aplicativo: marcar lá
+ * só vale depois de conectar a conta de novo. `nao_sei` = o ML não detalhou, ou o acesso é antigo.
+ */
+export function permissaoDeAds(escopos: string | null | undefined): "escrita" | "leitura" | "sem" | "nao_sei" {
+  const detalhados = (escopos ?? "").split(/\s+/).filter((e) => e.startsWith("urn:"));
+  if (!detalhados.length) return "nao_sei";
+  const ads = detalhados.filter((e) => /:ads:/.test(e));
+  return !ads.length ? "sem" : ads.some((e) => /write/.test(e)) ? "escrita" : "leitura";
+}
 
 /** Margem antes do vencimento: renova com folga em vez de tomar 401 no meio. */
 export const MARGEM_MS = 60_000;
