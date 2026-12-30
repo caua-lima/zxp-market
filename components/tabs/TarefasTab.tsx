@@ -19,6 +19,7 @@ import TelaHeader from "@/components/TelaHeader";
 import { resumirEstadoDaTela } from "@/lib/domain/estado-da-tela";
 import { fonteCarregada, FONTE_CARREGANDO } from "@/lib/domain/estado-fonte";
 import { gravarChaveApp, lerChaveApp } from "@/lib/storage";
+import { rastroAoSalvar } from "@/lib/domain/atribuicao-de-tarefa";
 import SemanaDeTarefas from "@/components/tabs/tarefas/SemanaDeTarefas";
 import { isoLocal, tarefaVisivel } from "@/lib/domain/semana-tarefas";
 
@@ -683,23 +684,12 @@ function TaskModal({ pessoas, minhaEmail, task, prazoInicial, onClose, onExcluir
       const pessoa = pessoas.find((p) => p.email === assignedTo);
       const eu = pessoas.find((p) => p.email === minhaEmail);
 
-      // Rastro de atividade — compara contra a tarefa original (task) pra só
-      // registrar o que de fato mudou nesta edição.
-      let atividade = task?.atividade;
       // Atribuição NOVA pra alguém (não vazio, diferente de antes) — é o
-      // gatilho da notificação abaixo. Comparado antes de sobrescrever
-      // `atividade`, pra não depender da string formatada do rastro.
+      // gatilho da notificação abaixo.
       const atribuicaoMudou = (task?.assignedTo ?? "") !== (assignedTo || "") && !!assignedTo;
-      if (!task) {
-        atividade = appendAtividade(atividade, { tipo: "criada", por: minhaEmail, em: Date.now() });
-      } else {
-        if ((task.assignedTo ?? "") !== (assignedTo || "")) {
-          atividade = appendAtividade(atividade, { tipo: "atribuida", por: minhaEmail, em: Date.now(), detalhe: pessoa?.displayName || assignedTo || "ninguém" });
-        }
-        if (task.status !== status) {
-          atividade = appendAtividade(atividade, { tipo: status === "done" ? "concluida" : "movida", por: minhaEmail, em: Date.now() });
-        }
-      }
+      const atividade = rastroAoSalvar(task, { assignedTo, status }, {
+        por: minhaEmail, em: Date.now(), nomeDoResponsavel: pessoa?.displayName || undefined,
+      });
 
       const next: Task = {
         id: task?.id || newId(),

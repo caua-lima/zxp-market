@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JANELA_DA_ATRIBUICAO_MS, avaliarAtribuicao } from "./atribuicao-de-tarefa";
+import { JANELA_DA_ATRIBUICAO_MS, avaliarAtribuicao, rastroAoSalvar } from "./atribuicao-de-tarefa";
 import type { Task } from "./types";
 
 const AGORA = 1_800_000_000_000;
@@ -94,5 +94,31 @@ describe("avaliarAtribuicao — o banco decide, o navegador só aponta", () => {
   it("uma atividade com 'em' inválido não vira transição", () => {
     const ruim = tarefa({ atividade: [{ tipo: "atribuida", por: EU, em: Number.NaN }] });
     expect(avaliarAtribuicao(ruim, EU, AGORA)).toEqual({ ok: false, motivo: "sem_transicao" });
+  });
+});
+
+describe("rastroAoSalvar — o que a tela grava é o que o servidor aceita", () => {
+  const quem = { por: EU, em: AGORA, nomeDoResponsavel: "Sócio" };
+
+  it("tarefa que já NASCE com responsável avisa a pessoa", () => {
+    const atividade = rastroAoSalvar(null, { assignedTo: ELE, status: "todo" }, quem);
+    expect(atividade?.map((a) => a.tipo)).toEqual(["criada", "atribuida"]);
+    expect(avaliarAtribuicao(tarefa({ atividade }), EU, AGORA + 2_000)).toMatchObject({ ok: true, responsavel: ELE });
+  });
+
+  it("tarefa criada pra si ou sem ninguém só registra a criação", () => {
+    expect(rastroAoSalvar(null, { assignedTo: EU, status: "todo" }, quem)?.map((a) => a.tipo)).toEqual(["criada"]);
+    expect(rastroAoSalvar(null, { assignedTo: "", status: "todo" }, quem)?.map((a) => a.tipo)).toEqual(["criada"]);
+  });
+
+  it("trocar o responsável depois também avisa", () => {
+    const atividade = rastroAoSalvar({ assignedTo: EU, status: "todo", atividade: [] }, { assignedTo: ELE, status: "todo" }, quem);
+    expect(avaliarAtribuicao(tarefa({ atividade }), EU, AGORA).ok).toBe(true);
+  });
+
+  it("editar sem trocar a pessoa não cria atribuição nova", () => {
+    const antes = { assignedTo: ELE, status: "todo" as const, atividade: [] };
+    expect(rastroAoSalvar(antes, { assignedTo: ELE, status: "todo" }, quem)).toEqual([]);
+    expect(rastroAoSalvar(antes, { assignedTo: ELE, status: "done" }, quem)?.map((a) => a.tipo)).toEqual(["concluida"]);
   });
 });

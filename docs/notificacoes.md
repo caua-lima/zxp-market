@@ -82,7 +82,9 @@ cancelamento e devolução concluída — sempre sujeitos ao toggle do próprio 
 texto e a prioridade saem da tarefa gravada, e o aviso só existe se o rastro da
 tarefa registra que **quem pediu** atribuiu há menos de 15 min. A identidade é
 `task_assigned:{tarefa}:{instante da atribuição}`: retry não duplica, reatribuição
-avisa de novo. Limite de 20 avisos por pessoa a cada 10 min.
+avisa de novo. Tarefa que já nasce com responsável grava `criada` e `atribuida`
+(`rastroAoSalvar`), senão o servidor não acharia a transição e recusaria. Limite de
+20 avisos por pessoa a cada 10 min.
 
 **Pagamento tardio.** "Venda nova" mede a **aprovação do pagamento**
 (`payments[].date_approved`), não a criação do pedido: pedido criado ontem e pago

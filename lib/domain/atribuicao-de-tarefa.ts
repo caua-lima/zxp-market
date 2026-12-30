@@ -1,4 +1,4 @@
-import type { Task, TaskAtividade, TaskPriority } from "@/lib/domain/types";
+import { appendAtividade, type Task, type TaskAtividade, type TaskPriority, type TaskStatus } from "@/lib/domain/types";
 
 /**
  * Quando avisar que uma tarefa foi atribuída — decidido sobre o que está NO BANCO.
@@ -52,6 +52,33 @@ export type AvaliacaoDaAtribuicao =
       prazo?: string;
     }
   | { ok: false; motivo: MotivoDeRecusa };
+
+/**
+ * O rastro que a tela grava ao salvar uma tarefa.
+ *
+ * A tarefa que já NASCE com responsável também é uma atribuição. Antes só ficava
+ * "criada" no rastro, o servidor não achava a transição e recusava o aviso
+ * calado: criar a tarefa direto pra pessoa, que é o caso comum, nunca avisava.
+ */
+export function rastroAoSalvar(
+  antes: Pick<Task, "assignedTo" | "status" | "atividade"> | null,
+  depois: { assignedTo?: string; status: TaskStatus },
+  quem: { por: string; em: number; nomeDoResponsavel?: string },
+): TaskAtividade[] | undefined {
+  const { por, em } = quem;
+  const para = depois.assignedTo || "";
+  const atribuida: TaskAtividade = { tipo: "atribuida", por, em, detalhe: quem.nomeDoResponsavel || para || "ninguém" };
+  if (!antes) {
+    const rastro = appendAtividade(undefined, { tipo: "criada", por, em });
+    return para && para !== por ? appendAtividade(rastro, atribuida) : rastro;
+  }
+  let rastro = antes.atividade;
+  if ((antes.assignedTo ?? "") !== para) rastro = appendAtividade(rastro, atribuida);
+  if (antes.status !== depois.status) {
+    rastro = appendAtividade(rastro, { tipo: depois.status === "done" ? "concluida" : "movida", por, em });
+  }
+  return rastro;
+}
 
 function ultimaAtribuicao(atividade: TaskAtividade[] | undefined): TaskAtividade | null {
   if (!Array.isArray(atividade)) return null;
