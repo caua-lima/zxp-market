@@ -39,5 +39,7 @@ describe("as perguntas do dia", () => {
   });
   it("a palavra do dono vem antes", () => {
     expect(ler("o que mando pro full?", "dashboard", [{ id: "s", pergunta: "O que mando pro Full?" }])).toEqual({ assunto: "saber", id: "s" });
+    // Parecida, mas de um produto só: não responde pela loja toda.
+    for (const aba of ["dashboard", "ads"]) expect(ler("O que mando para o Full?", aba, [{ id: "s", pergunta: "Posso mandar o Garfo para o Full?" }])).toEqual({ assunto: "rotina", qual: "reposicao" });
   });
 });

@@ -99,10 +99,11 @@ export function responderTarefas(t: TarefasDoDia | null): Resposta {
 export type DadosDaManha = { atendimento: AtendimentoDoRobo | null; margem: MargemDoDia | null; ads: LeituraPronta | null; /** Já com o estoque conferido. */ promocoes: FichaDePromocao[] | null; tarefas: TarefasDoDia | null; metaLiquida: number; dono: boolean };
 const URGENTES = 3;
 
-/** As que mais perdem dinheiro primeiro. */
+/** Margem ruim primeiro, da que mais perde para a que menos perde. A nova que quase não aparece gasta centavos: não é urgente. */
+const SEGURA_A_PERDA: ReadonlySet<DecisaoAds["acao"]> = new Set(["subir_roas", "cortar_verba", "tirar_promocao"]);
 export function maisUrgentes(l: LeituraPronta, quantas = URGENTES): DecisaoAds[] {
   const lucro = new Map(l.campanhas.map((c) => [c.id, c.lucroDireto ?? Infinity]));
-  return [...l.analise.porGrupo.mexer].sort((a, b) => { const x = lucro.get(a.id) ?? Infinity, y = lucro.get(b.id) ?? Infinity; return x === y ? 0 : x - y; }).slice(0, quantas);
+  return [...l.analise.porGrupo.mexer].sort((a, b) => { const g = Number(SEGURA_A_PERDA.has(b.acao)) - Number(SEGURA_A_PERDA.has(a.acao)); if (g) return g; const x = lucro.get(a.id) ?? Infinity, y = lucro.get(b.id) ?? Infinity; return x === y ? 0 : x - y; }).slice(0, quantas);
 }
 
 export function resumoDaManha(d: DadosDaManha): Resposta {

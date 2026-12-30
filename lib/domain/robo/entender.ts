@@ -399,7 +399,8 @@ export function entender(perguntaInteira: string, ctx: Contexto): Entendimento {
   if (semNome && (MAIS_ALGO.test(t) || (E_AGORA.test(t) && (noAds || !ctx.antes || ctx.antes.assunto === "lista" || ctx.antes.assunto === "campanha")))) return lista("tudo");
 
   const rotina = !ENGANO.test(t) && !pct && preco == null && daRotina({ t, semNome, doProduto, noAds, falaDeAds, falaDePromocao, estranhas: soltas.filter((s) => !DA_ROTINA.test(s)).length });
-  if (rotina && !doDono()) return rotina;
+  // A resposta igual do dono já saiu lá em cima. Só parecida não serve: "posso mandar o garfo para o Full?" não é "o que mando para o Full?".
+  if (rotina) return rotina;
 
   const historico = !ENGANO.test(t) && doHistorico({ t, pergunta, hoje: ctx.hoje, alvos, doProduto, soltas, noAds, falaDeAds, diaDito: dia.disse, acao: acaoCitada(t), antes: ctx.antes?.assunto === "campanha" ? ctx.antes : null });
   if (historico) return historico;

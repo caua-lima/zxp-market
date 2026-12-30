@@ -37,6 +37,10 @@ describe("o resumo da manhã", () => {
     expect(resumoDaManha(tudo({ promocoes: null })).texto).toContain("1. Clientes: 3 perguntas");
   });
   it("quem mais perde vem primeiro", () => { expect(maisUrgentes(leitura(QUATRO), 2).map((d) => d.id)).toEqual(["2", "4"]); });
+  it("a nova que quase não aparece fica depois, mesmo no vermelho", () => {
+    const nova = { ...c("9", "Bule", -2, -100), cliques: 2, gasto: 2, receitaDireta: 0, vendasDiretas: 0, margemDireta: null, impressoes: 50, diasDoProduto: 40 };
+    expect(maisUrgentes(leitura([nova, ...QUATRO]), 9).map((d) => [d.id, d.acao])).toEqual([["2", "subir_roas"], ["4", "subir_roas"], ["3", "subir_roas"], ["1", "subir_roas"], ["9", "baixar_roas"]]);
+  });
 });
 
 describe("clientes", () => {

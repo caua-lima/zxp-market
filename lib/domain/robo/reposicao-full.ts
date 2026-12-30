@@ -96,7 +96,7 @@ export function responderReposicao(estoques: readonly EstoqueNoCanal[] | undefin
       else if (!i) linhas.push(`${e.produto}: não vendeu no Full nos últimos 30 dias, então não dá para calcular. Fale com o Cauã.`);
       else linhas.push(`${e.produto}: não precisa mandar agora. Tem ${i.noFull} un no Full${i.aCaminho ? ` e ${i.aCaminho} a caminho` : ""}, e dá para ${dias(i.dias)}. ${i.dias <= r.juntar ? `Só vale se já for sair uma coleta: aí mande ${i.enviar} un.` : `Agende quando chegar em ${r.coletar} dias.`}`);
     }
-    return { texto: linhas.join("\n\n") || (fichas.some((f) => f.grupo === "mexer") ? "Sim, mande na próxima coleta:" : "Ele precisa de estoque no Full:"), ...(fichas.length ? { fichas } : {}) };
+    return { texto: linhas.join("\n\n") || (fichas.some((f) => f.grupo === "mexer") ? "Mande na próxima coleta:" : "Ele precisa de estoque no Full:"), ...(fichas.length ? { fichas } : {}) };
   }
   const nota = p.semLer.length ? `\n\nNão consegui ler o estoque de ${p.semLer.length <= 3 ? p.semLer.join(", ") : `${p.semLer.length} produtos`} agora.` : "";
   if (!p.agora.length) return { texto: `Nada para mandar agora. Todos os produtos do Full têm mais de ${r.coletar} dias de estoque, contando o que já está a caminho.${nota}` };
