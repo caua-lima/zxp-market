@@ -22,7 +22,8 @@ import x from "./textos.module.css";
 export function PassoTextos() {
   const { oficina, anuncio, conferencia, textos, mudar, irPara } = useMontagem();
   const refazendo = (parte: string) => textos.rodando.includes(parte) || textos.esperando.includes(parte);
-  const escrito = Boolean(anuncio.titulo || anuncio.descricao), abertos = aConfirmar(anuncio.dados).filter((d) => d.valor).length;
+  // Refazendo, o título já vem do anúncio: isso não quer dizer que a IA escreveu.
+  const escrito = Boolean((!anuncio.refaz && anuncio.titulo) || anuncio.descricao || anuncio.descricaoLivre), abertos = aConfirmar(anuncio.dados).filter((d) => d.valor).length;
   // Sem fato nenhum a IA só consegue falar do nome do produto: melhor dizer antes do que entregar texto fraco.
   const semFatos = !confirmados(anuncio.dados).length;
   const de = (...prefixos: string[]) => conferencia.passos.textos.filter((a) => prefixos.some((p) => a.codigo.startsWith(p)));
@@ -43,9 +44,9 @@ export function PassoTextos() {
     <>
       <p className={s.abertura}>A IA escreve o anúncio inteiro com o que você confirmou na ficha, inclusive os textos das oito imagens. Você revisa e muda o que quiser.</p>
       <AcaoDaIA
-        tarefa="escrever" titulo={escrito ? "Anúncio escrito" : "Escrever o anúncio"} compacta={escrito} feita={escrito}
+        tarefa="escrever" titulo={escrito ? "Anúncio escrito" : anuncio.refaz ? "Escrever o anúncio de novo" : "Escrever o anúncio"} compacta={escrito} feita={escrito}
         texto={semFatos ? <>Nenhum dado confirmado na Ficha: o texto sai curto e fraco. {abertos > 0 && `${abertos === 1 ? "1 dado já está" : `${abertos} dados já estão`} lá, só esperando o seu sim. `}<button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara("ficha")}>Ir pra Ficha</button></>
-          : abertos ? `Há ${abertos} ${abertos === 1 ? "dado esperando" : "dados esperando"} você confirmar na Ficha. O que não estiver confirmado fica fora do texto.` : escrito ? "Mudou a ficha ou a foto? Escreva de novo. O que você editou à mão é trocado." : "Título, palavras de busca, descrição e o roteiro das imagens, de uma vez."}
+          : abertos ? `Há ${abertos} ${abertos === 1 ? "dado esperando" : "dados esperando"} você confirmar na Ficha. O que não estiver confirmado fica fora do texto.` : escrito ? "Mudou a ficha ou a foto? Escreva de novo. O que você editou à mão é trocado." : anuncio.refaz ? `A IA lê o que está no ar, aproveita o que é bom e refaz ${anuncio.refaz.vendeu ? "as" : "o título, as"} palavras de busca, a descrição e o roteiro das imagens.` : "Título, palavras de busca, descrição e o roteiro das imagens, de uma vez."}
         rotulo={escrito ? "Escrever tudo de novo" : "Escrever o anúncio"} andando="Pensando no comprador e escrevendo…" costuma={70}
         falta={anuncio.produto.nome ? undefined : "Escreva o nome do produto no primeiro passo."} aoRodar={() => oficina.escrever()}
         copiar={{ pedido: () => pedidoDoAnuncio(entradaDoAnuncio(anuncio)), esquema: ESQUEMA_DO_ANUNCIO, aoColar: (r) => { const a = lerAnuncio(r, anuncio.categoria?.limiteTitulo); if (!a) return "A resposta veio sem os textos do anúncio. Peça de novo no ChatGPT."; mudar(juntarAnuncio(anuncio, a)); return null; }, deuCerto: "Pronto. Os textos estão logo abaixo, e o roteiro das imagens no próximo passo." }}
@@ -111,6 +112,7 @@ function Titulo({ achados }: { achados: Achado[] }) {
   const { anuncio, mudar } = useMontagem();
   const limite = anuncio.categoria?.limiteTitulo ?? LIMITE_TITULO, tamanho = [...anuncio.titulo].length;
   const opcoes = anuncio.titulos.filter((t) => t !== anuncio.titulo);
+  if (anuncio.refaz?.vendeu) return <Cartao titulo="Título" explica="Este anúncio já vendeu, e o Mercado Livre não deixa mais trocar o título. O de hoje fica."><p className={s.rotulo}>{anuncio.refaz.noAr.titulo}</p></Cartao>;
   return (
     <Cartao titulo="Título" explica="O Mercado Livre monta o título final a partir deste e pode acrescentar a cor ou o tamanho no fim.">
       <Campo rotulo="Título do anúncio" valor={anuncio.titulo} maximo={200} aoMudar={(titulo) => mudar({ titulo })} aoLado={<span className={s.contador} data-tom={tamanho > limite ? "erro" : undefined}>{tamanho} de {limite}</span>} />

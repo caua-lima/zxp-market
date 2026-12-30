@@ -7,7 +7,9 @@ import { LigarIA } from "@/components/anuncio/LigarIA";
 import { ListaDeAnuncios } from "@/components/anuncio/ListaDeAnuncios";
 import { Montagem } from "@/components/anuncio/Montagem";
 import { NoAr } from "@/components/anuncio/NoAr";
-import { descartarVazios, fecharOficina } from "@/components/anuncio/oficina";
+import { EscolherPraRefazer } from "@/components/anuncio/EscolherPraRefazer";
+import { miniaturaDe } from "@/components/anuncio/fotos";
+import { descartarVazios, fecharOficina, useResumosVivos } from "@/components/anuncio/oficina";
 import { useAutomatico, useProcurarPrograma } from "@/components/anuncio/programa";
 import s from "@/components/anuncio/anuncio.module.css";
 import { useAccess } from "@/components/tabs/AccessGuard";
@@ -37,6 +39,7 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
   const { visao } = useAccess(), visto = visao?.papel;
   const pode = useMemo((): PodeNaTela => (visto ? { preco: daConta.preco && podeCapacidade(visto, [], "ver_financeiro"), publicar: daConta.publicar && podeCapacidade(visto, [], "publicar_anuncio") } : daConta), [visto, daConta]);
 
+  const [escolhendo, setEscolhendo] = useState(false), vivos = useResumosVivos();
   useProcurarPrograma();
   const { automatico, plano } = useAutomatico(ia), avisoDoPlano = AVISO_DO_PROGRAMA[plano];
 
@@ -60,13 +63,19 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
     try { const r = await chamar(); setAberto(r); aoMudarItem(r.id); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui abrir."); }
     setFazendo("");
   }
-  async function apagar(id: string, nome: string, publicado: boolean) {
-    const pergunta = publicado ? `Tirar "${nome}" da lista? O anúncio continua no Mercado Livre.` : `Apagar "${nome}"? As fotos e as imagens dele vão junto, e não dá pra desfazer.`;
+  async function apagar(id: string, nome: string, publicado: boolean, refeito = false) {
+    const pergunta = publicado ? `Tirar "${nome}" da lista? O anúncio continua no Mercado Livre.` : `Apagar "${nome}"? As fotos e as imagens dele vão junto, e não dá pra desfazer.${refeito ? " O anúncio no Mercado Livre não muda, mas o Dash perde a cópia do que ele era antes." : ""}`;
     if (!window.confirm(pergunta)) return;
     setErro("");
     try { await api.apagar(id); fecharOficina(id); setLista((l) => (l ?? []).filter((a) => a.id !== id)); if (item === id) aoMudarItem(null); } catch (e) { setErro(e instanceof Error ? e.message : "Não consegui apagar."); }
   }
 
+  async function trazer(mlb: string) {
+    let r = await api.refazer.trazer(mlb);
+    const miniatura = await api.baixarImagem(r.fotoPrincipal).then(miniaturaDe).catch(() => "");
+    if (miniatura) r = await api.salvar(r.id, { miniatura }).catch(() => r);
+    setEscolhendo(false); setAberto(r); aoMudarItem(r.id);
+  }
   const criar = () => void comecar("novo", () => api.criar({}));
   const duplicar = (id: string) => void comecar(id, () => api.duplicar(id));
   const ligarIA = pode.publicar ? () => setJanela(true) : undefined, abrindo = fazendo || falta || "";
@@ -81,11 +90,11 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
         <>
           {erro && <p className={s.falha} role="alert">{erro}</p>}
           <Montagem key={aberto.id} inicial={aberto} pode={pode} ia={ia} produtos={produtos} ligarIA={ligarIA} aoVoltar={() => aoMudarItem(null)}
-            aoDuplicar={(r) => duplicar(r.id)} aoApagar={(r) => void apagar(r.id, r.produto.nome || "este anúncio", r.situacao === "publicado")} />
+            aoDuplicar={(r) => duplicar(r.id)} aoApagar={(r) => void apagar(r.id, r.produto.nome || "este anúncio", r.situacao === "publicado", Boolean(r.refaz))} />
         </>
       ) : (
         <>
-          <TelaHeader titulo="Criar anúncio" subtitulo="Da foto ao anúncio pausado no Mercado Livre" acao={{ rotulo: fazendo === "novo" ? "Abrindo…" : "Novo anúncio", onClick: criar, desabilitada: Boolean(abrindo) }}
+          <TelaHeader titulo="Criar anúncio" subtitulo="Da foto ao anúncio pausado no Mercado Livre" extra={<button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(abrindo) || !lista} onClick={() => setEscolhendo(true)}>Refazer anúncio</button>} acao={{ rotulo: fazendo === "novo" ? "Abrindo…" : "Novo anúncio", onClick: criar, desabilitada: Boolean(abrindo) }}
             secundarias={ligarIA ? [{ rotulo: automatico ? "ChatGPT automático: ligado" : "Ligar o ChatGPT automático", onClick: ligarIA }] : []} />
           {erro && <p className={s.falha} role="alert">{erro}{!lista && <> <button type="button" className="btn btn-ghost btn-xs" onClick={() => void carregar()}>Tentar de novo</button></>}</p>}
           {!lista && !erro && <p className={s.vazio} role="status">Carregando os anúncios…</p>}
@@ -97,10 +106,11 @@ export default function CriarAnuncioTab({ item, aoMudarItem, produtos }: { item:
               </div>
             </div>
           )}
-          {lista && <ListaDeAnuncios anuncios={lista} abrindo={abrindo} dono={pode.publicar} aoCriar={criar} aoAbrir={aoMudarItem} aoDuplicar={duplicar} aoApagar={(a) => void apagar(a.id, a.nome || "este anúncio", a.situacao === "publicado")} />}
+          {lista && <ListaDeAnuncios anuncios={lista} abrindo={abrindo} dono={pode.publicar} aoCriar={criar} aoAbrir={aoMudarItem} aoDuplicar={duplicar} aoApagar={(a) => void apagar(a.id, a.nome || "este anúncio", a.situacao === "publicado", Boolean(a.refaz))} />}
           {lista && pode.publicar && <NoAr conferencia={noAr} produtos={produtos} ligada={automatico} aoMudar={setNoAr} />}
         </>
       )}
+      {escolhendo && lista && <EscolherPraRefazer rascunhos={[...vivos.values(), ...lista.filter((a) => !vivos.has(a.id))]} aoFechar={() => setEscolhendo(false)} aoContinuar={(id) => { setEscolhendo(false); aoMudarItem(id); }} aoTrazer={trazer} />}
       <LigarIA ia={ia} aberto={janela && pode.publicar} aoFechar={fecharJanela} aoMudar={setIa} />
     </div>
   );

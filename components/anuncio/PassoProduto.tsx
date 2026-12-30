@@ -35,7 +35,7 @@ export function PassoProduto() {
 
   return (
     <>
-      {anuncio.copia
+      {anuncio.refaz ? <p className={s.abertura}>Este rascunho veio de um anúncio que está no ar. A foto abaixo é a capa de hoje: se você tem uma foto real do produto, nítida e inteira, ponha e deixe como principal. As imagens novas saem dela.</p> : anuncio.copia
         ? <p className={s.abertura}>Cópia de <b>{anuncio.copia.de}</b>. Ponha as fotos deste, confirme na Ficha o que muda{anuncio.copia.antes.length > 0 && ` (${anuncio.copia.antes.map((a) => a.nome.toLowerCase()).join(", ")})`} e escolha o SKU no fim. O título fica igual de propósito: é ele que junta os dois na mesma página do Mercado Livre.</p>
         : <p className={s.abertura}>Conte o que é o produto e ponha as fotos reais. O resto do anúncio sai daqui.</p>}
       <div className={s.duas}>

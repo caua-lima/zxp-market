@@ -1,0 +1,25 @@
+/* Refazer um anúncio que está no ar: escolher, avaliar as fotos e comparar. */
+.escolher{list-style:none;margin:0;padding:2px;display:flex;flex-direction:column;gap:8px;max-height:min(52vh,520px);overflow:auto}
+
+.fotos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:10px}
+.foto{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;align-items:start;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.foto[data-nota="fica"]{border-color:var(--success)}
+.foto[data-nota="refazer"]{border-color:var(--warning)}
+.nota{display:flex;flex-direction:column;gap:8px;min-width:0}
+.nota p{margin:0;overflow-wrap:anywhere}
+.mini{display:grid;place-items:center;width:100%;aspect-ratio:1200/1540;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--muted);font-size:.8rem;overflow:hidden}
+.mini img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
+
+.lados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.lados > div{display:flex;flex-direction:column;gap:8px;min-width:0}
+.tira{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
+.tira li{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tira small{font-size:.76rem;line-height:1.35;color:var(--muted)}
+.ficha{margin:0;display:flex;flex-direction:column;gap:10px;font-size:.9rem;line-height:1.45}
+.ficha dt{font-size:.8rem;color:var(--muted)}
+.ficha dd{margin:0;overflow-wrap:anywhere}
+.titulo{margin:0;font-size:.95rem;line-height:1.45}
+.link{color:var(--info);text-decoration:underline;text-underline-offset:2px}
+.vai{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:.9rem;font-weight:650;cursor:pointer}
+.vai input{width:20px;height:20px;accent-color:var(--brand)}
+@media(max-width:640px){.lados{grid-template-columns:minmax(0,1fr)}}

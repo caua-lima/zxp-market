@@ -20,7 +20,7 @@ export type FotoNoAr = { id: string; ml: string; largura: number; altura: number
 
 export const PARTES_DO_REFAZ = ["fotos", "descricao", "ficha", "titulo"] as const;
 export type ParteDoRefaz = (typeof PARTES_DO_REFAZ)[number];
-export const NOME_DA_PARTE_DO_REFAZ: Record<ParteDoRefaz, string> = { fotos: "Fotos", descricao: "Descrição", ficha: "Ficha e campo Modelo", titulo: "Título" };
+export const NOME_DA_PARTE_DO_REFAZ: Record<ParteDoRefaz, string> = { fotos: "Fotos", descricao: "Descrição", ficha: "Ficha (com o campo Modelo)", titulo: "Título" };
 
 export type Refaz = {
   mlb: string; link: string; full: boolean;

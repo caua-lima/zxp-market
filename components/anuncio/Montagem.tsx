@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import MenuDeAcoes from "@/components/MenuDeAcoes";
-import { conferirAnuncio, PASSOS, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
+import { conferirAnuncio, passosDe, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { idDaAcao } from "./AcaoDaIA";
@@ -10,6 +10,7 @@ import { api, type CategoriaDaTela, type EstadoDaIA, type PodeNaTela } from "./a
 import { MontagemCtx, type Montagem as DadosDaMontagem } from "./contexto";
 import { abrirOficina, useOficina } from "./oficina";
 import { useAutomatico } from "./programa";
+import { PassoComparar } from "./PassoComparar";
 import { PassoFicha } from "./PassoFicha";
 import { PassoImagens } from "./PassoImagens";
 import { PassoPreco } from "./PassoPreco";
@@ -34,7 +35,8 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const categoria = useCategoria(anuncio.categoria?.id ?? "");
   const conferencia = useMemo(() => conferirAnuncio(anuncio, categoria.lida?.ficha ?? null), [anuncio, categoria.lida]);
   const publicado = anuncio.situacao === "publicado", naVisao = useMemo(() => comoAPessoaVe(conferencia, categoria.lendo), [conferencia, categoria.lendo]);
-  const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : primeiroComAlgo(naVisao, pode)));
+  const passos = passosDe(anuncio);
+  const [passo, setPasso] = useState<Passo>(() => (publicado ? "publicar" : anuncio.refaz && !anuncio.descricao && !anuncio.descricaoLivre && !anuncio.avaliacao.length ? "produto" : primeiroComAlgo(naVisao, pode, passos)));
   const [manual, abrirManual] = useState(""), { automatico } = useAutomatico(ia);
   const trilha = useAtualAVista<HTMLOListElement>(passo);
 
@@ -45,9 +47,10 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
     document.getElementById(idDaAcao(tarefa))?.scrollIntoView({ block: "center" });
     if (!automatico) abrirManual(tarefa);
     else if (tarefa === "ler_fotos") oficina.lerFotos();
+    else if (tarefa === "avaliar_fotos") oficina.avaliarFotos();
     else oficina.escrever();
   }
-  const i = PASSOS.findIndex((p) => p.id === passo), antes = PASSOS[i - 1], depois = PASSOS[i + 1], Tela = TELA[publicado ? "publicar" : passo];
+  const i = passos.findIndex((p) => p.id === passo), antes = passos[i - 1], depois = passos[i + 1], Tela = passo === "publicar" && anuncio.refaz ? PassoComparar : TELA[publicado ? "publicar" : passo];
 
   const dados: DadosDaMontagem = {
     oficina, anuncio, pode, ia, produtos, categoria, conferencia: naVisao, textos, imagens, andamento, ligarIA, irPara, manual, abrirManual,
@@ -78,8 +81,8 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
 
         {!publicado && (
           <nav aria-label="Passos do anúncio">
-            <ol className={s.trilha} ref={trilha}>
-              {PASSOS.map((p, k) => {
+            <ol className={s.trilha} data-passos={passos.length} ref={trilha}>
+              {passos.map((p, k) => {
                 const { estado, texto } = situacaoDoPasso(p.id, naVisao, anuncio, pode);
                 return (
                   <li key={p.id}>
@@ -99,7 +102,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
         {!publicado && (
           <div className={s.rodape}>
             {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
-            <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : noManual ? <><b>Siga os três passos na tela.</b> Quando a resposta entrar, este aviso some.</> : vezDaIA ? vezDaIA.texto : oQueFalta(naVisao, passo)}</span>
+            <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : noManual ? <><b>Siga os três passos na tela.</b> Quando a resposta entrar, este aviso some.</> : vezDaIA ? vezDaIA.texto : passo === "publicar" && anuncio.refaz ? <><b>Nada muda no Mercado Livre</b> {pode.publicar ? "até você aplicar." : "até o dono aplicar."}</> : oQueFalta(naVisao, passo)}</span>
             {depois && <button type="button" className={`btn ${vezDaIA && !trabalhando ? "btn-ghost" : "btn-primary"}`} onClick={() => irPara(depois.id)}>{depois.id === "publicar" && !pode.publicar ? "Revisar" : depois.nome} ›</button>}
             {oferecer && <button type="button" className="btn btn-primary" onClick={() => chamarIA(vezDaIA.tarefa)}>{vezDaIA.rotulo}{automatico ? "" : " pelo ChatGPT"}</button>}
           </div>
@@ -129,11 +132,13 @@ const comoAPessoaVe = (c: Conferencia, lendo: boolean): Conferencia => (lendo ? 
 const bloqueios = (c: Conferencia, p: Passo) => c.passos[p].filter((a) => a.nivel === "bloqueia").length;
 
 /** Abre onde a pessoa tem algo a fazer. Preço, só pra quem define. */
-const primeiroComAlgo = (c: Conferencia, pode: PodeNaTela): Passo => PASSOS.find((p) => bloqueios(c, p.id) && (p.id !== "preco" || pode.preco))?.id ?? "publicar";
+const primeiroComAlgo = (c: Conferencia, pode: PodeNaTela, passos: ReturnType<typeof passosDe>): Passo => passos.find((p) => bloqueios(c, p.id) && (p.id !== "preco" || pode.preco))?.id ?? "publicar";
 
 function situacaoDoPasso(p: Passo, c: Conferencia, r: Rascunho, pode: PodeNaTela): { estado?: "feito" | "avisos"; texto: string } {
   if (p === "preco" && !pode.preco) return r.precoDefinido ? { estado: "feito", texto: "Definido" } : { texto: "Com o dono" };
   if (p === "publicar" && !pode.publicar && r.situacao === "pronto") return { estado: "feito", texto: "Entregue" };
+  if (r.refaz && p === "publicar" && r.situacao !== "pronto") return r.refaz.aplicado ? { estado: "feito", texto: "Aplicado" } : { texto: "Antes e depois" };
+  if (r.refaz && p === "textos" && trabalhoDaIA(p, r)) return { texto: "Pra refazer" };
   const falta = bloqueios(c, p), avisos = c.passos[p].length - falta;
   if (falta) return { texto: `${falta} a fazer` };
   return avisos ? { estado: "avisos", texto: `${avisos} pra melhorar` } : { estado: "feito", texto: "Pronto" };
@@ -142,7 +147,8 @@ function situacaoDoPasso(p: Passo, c: Conferencia, r: Rascunho, pode: PodeNaTela
 /** O que a IA ainda faz neste passo antes de valer a pena seguir. O rodapé oferece isso primeiro. */
 function trabalhoDaIA(p: Passo, r: Rascunho): { tarefa: string; rotulo: string; texto: React.ReactNode; andando: React.ReactNode } | null {
   if (p === "produto" && r.fotos.length > 0 && r.produto.nome && !r.produto.descricaoVisual) return { tarefa: "ler_fotos", rotulo: "Ler as fotos", texto: <><b>Agora a IA lê as fotos.</b> É ela que preenche a ficha do próximo passo.</>, andando: <><b>A IA está lendo as fotos.</b> Pode continuar preenchendo.</> };
-  if (p === "textos" && r.produto.nome && !r.titulo && !r.descricao) return { tarefa: "escrever", rotulo: "Escrever o anúncio", texto: <><b>Agora a IA escreve o anúncio.</b> Sai tudo de uma vez e você revisa.</>, andando: <><b>A IA está escrevendo o anúncio.</b> Dá pra ir vendo os outros passos.</> };
+  if (p === "textos" && r.produto.nome && (r.refaz || !r.titulo) && !r.descricao && !r.descricaoLivre) return { tarefa: "escrever", rotulo: "Escrever o anúncio", texto: <><b>Agora a IA escreve o anúncio.</b> Sai tudo de uma vez e você revisa.</>, andando: <><b>A IA está escrevendo o anúncio.</b> Dá pra ir vendo os outros passos.</> };
+  if (p === "imagens" && r.refaz && !r.avaliacao.length) return { tarefa: "avaliar_fotos", rotulo: "Avaliar as fotos", texto: <><b>Agora a IA olha as fotos de hoje.</b> Ela diz qual fica e qual refazer.</>, andando: <><b>A IA está olhando as fotos.</b> Leva menos de um minuto.</> };
   return null;
 }
 

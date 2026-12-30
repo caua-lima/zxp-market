@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { fmtBRL } from "@/lib/domain/calc";
-import { PASSOS, type Passo } from "@/lib/domain/anuncio/conferencia";
+import { passosDe, type Passo } from "@/lib/domain/anuncio/conferencia";
 import { QUANTAS_IMAGENS } from "@/lib/domain/anuncio/imagens";
 import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
 import { CANAIS, precoCheio, ROTULO_CANAL, type CanalDoAnuncio, type Publicacao } from "@/lib/domain/anuncio/rascunho";
@@ -94,9 +94,9 @@ function Previa() {
 
 // ── o que falta nos outros passos ───────────────────────────────────────
 
-function Falta() {
-  const { conferencia, irPara, pode } = useMontagem();
-  const passos = PASSOS.filter((p) => p.id !== "publicar" && conferencia.passos[p.id].length && (p.id !== "preco" || pode.preco));
+export function Falta() {
+  const { anuncio, conferencia, irPara, pode } = useMontagem();
+  const passos = passosDe(anuncio).filter((p) => p.id !== "publicar" && conferencia.passos[p.id].length && (p.id !== "preco" || pode.preco));
   if (!passos.length) return <Cartao titulo="Revisão"><Achados lista={[]} semNada="Nada faltando nos outros passos." /></Cartao>;
   return (
     <Cartao titulo="Revisão" explica="O que falta impede de seguir. O que dá pra melhorar é opcional.">
@@ -112,7 +112,7 @@ function Falta() {
 
 // ── equipe ──────────────────────────────────────────────────────────────
 
-function DaEquipe() {
+export function DaEquipe() {
   const { oficina, anuncio, conferencia } = useMontagem();
   const [indo, setIndo] = useState(false), [erro, setErro] = useState("");
   const pronto = anuncio.situacao === "pronto";
@@ -122,7 +122,7 @@ function DaEquipe() {
     setIndo(false);
   }
   return (
-    <Cartao titulo={pronto ? "Está com o dono" : "Entregar pro dono"} explica={pronto ? "Ele define o preço e publica. Se precisar mudar algo, pode mexer: ele vê na hora." : "Ele define o preço, dá a última olhada e publica pausado."}>
+    <Cartao titulo={pronto ? "Está com o dono" : "Entregar pro dono"} explica={anuncio.refaz ? (pronto ? "Ele compara e aplica. Se precisar mudar algo, pode mexer: ele vê na hora." : "Ele compara o antes e o depois e aplica no anúncio. Você pode deixar tudo pronto.") : pronto ? "Ele define o preço e publica. Se precisar mudar algo, pode mexer: ele vê na hora." : "Ele define o preço, dá a última olhada e publica pausado."}>
       <span>
         {pronto
           ? <button type="button" className="btn btn-ghost" disabled={indo} onClick={() => void marcar("montando")}>Voltar pra montagem</button>

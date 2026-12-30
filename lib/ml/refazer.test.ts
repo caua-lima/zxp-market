@@ -113,7 +113,7 @@ describe("aplicar", () => {
     const corpo = JSON.stringify(pedidos.filter((p) => p.m === "PUT").map((p) => p.corpo));
     for (const nao of ["BRAND", "GTIN", "price", "quantity", "status"]) expect(corpo).not.toContain(nao);
     expect(s.anuncio.refaz).toMatchObject({ aplicado: { partes: ["fotos", "descricao", "ficha"] }, enviadas: { [nova]: "NOVA1" }, aplicando: null, original: { fotos: ["F1000", "F2000", "FOTO3"] } });
-    expect((await banco.db.collection("auditLog").get()).docs[0].data().detalhe).toBe("refeito pelo Criar anúncio: fotos, descrição, ficha e campo modelo");
+    expect((await banco.db.collection("auditLog").get()).docs[0].data().detalhe).toBe("refeito pelo Criar anúncio: fotos, descrição, ficha (com o campo modelo)");
   });
   it("só a parte escolhida muda", async () => {
     const r = await preparado();

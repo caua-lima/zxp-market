@@ -6,8 +6,10 @@ import { emDolar, ESTIMATIVA_USD } from "@/lib/domain/anuncio/custo-ia";
 import { conferirRoteiro, IMAGENS, LETRAS, montarPrompt, QUANTAS_IMAGENS, ROTULO_ESTILO, type EstiloDaImagem, type NumeroDaImagem, type RoteiroDaImagem, type TipoDeImagem } from "@/lib/domain/anuncio/imagens";
 import { itensDeMedida } from "@/lib/domain/anuncio/juntar";
 import { comObjecoes, lerObjecoes, objecoesEmLinhas } from "@/lib/domain/anuncio/objecoes";
+import { anotarFoto } from "@/lib/domain/anuncio/refazer";
 import { trabalhando, type SlotDeImagem, type VersaoDaImagem } from "@/lib/domain/anuncio/rascunho";
 import { api } from "./api";
+import { AvaliarFotos } from "./AvaliarFotos";
 import { useMontagem } from "./contexto";
 import { baixarFoto, copiarFoto, imagensDe, lembrarFoto, lerImagemCopiada, prepararFoto, useColarImagem, useFoto } from "./fotos";
 import { Achados, Andando, Campo, CampoLista, Cartao, Escolha, Travado, useAgora, useAtualAVista } from "./pecas";
@@ -66,6 +68,7 @@ export function PassoImagens() {
   }
   useColarImagem((f) => void trazer(f[0]));
 
+  const antesDeTudo = anuncio.refaz && !anuncio.avaliacao.length;
   if (!anuncio.fotos.length) return (
     <Cartao titulo="Falta a foto real do produto" explica="As oito imagens são feitas em cima dela. Sem foto, a IA inventaria o produto.">
       <span><button type="button" className="btn btn-primary" onClick={() => irPara("produto")}>Pôr a foto</button></span>
@@ -76,7 +79,8 @@ export function PassoImagens() {
   return (
     <>
       <p className={s.abertura}>Oito imagens, todas feitas em cima da sua foto principal. Compare cada uma com a foto real antes de publicar: a IA pode mudar um detalhe do produto.</p>
-      <Cartao titulo="Estilo" explica={ROTULO_ESTILO[anuncio.estilo].descricao} acao={<Escolha rotulo="Estilo das imagens" opcoes={ESTILOS} valor={anuncio.estilo} aoMudar={(estilo) => mudar({ estilo })} />}>
+      {anuncio.refaz && <AvaliarFotos />}
+      {!antesDeTudo && <Cartao titulo="Estilo" explica={ROTULO_ESTILO[anuncio.estilo].descricao} acao={<Escolha rotulo="Estilo das imagens" opcoes={ESTILOS} valor={anuncio.estilo} aoMudar={(estilo) => mudar({ estilo })} />}>
         {semTexto ? (
           <p className={s.vazio}>As imagens 2 a 8 levam texto. Escreva o anúncio primeiro e os textos delas vêm juntos. <button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara("textos")}>Ir pros textos</button></p>
         ) : ia.ligada ? (
@@ -90,7 +94,7 @@ export function PassoImagens() {
             }</span>
           </div>
         ) : <p className={s.vazio}>Faça uma por vez pelo ChatGPT: escolha a imagem, copie o pedido e traga o resultado. O estilo muda o pedido, então escolha antes.</p>}
-      </Cartao>
+      </Cartao>}
 
       {(anuncio.estrategia || !semTexto) && <Objecoes />}
 
@@ -192,6 +196,7 @@ function Visor({ tipo, slot, enviando, ocupada, aoSoltar }: { tipo: TipoDeImagem
   const { oficina, anuncio, mudar } = useMontagem();
   const [vista, setVista] = useState<"arte" | "real">("arte"), [sobre, setSobre] = useState(false), [erro, setErro] = useState("");
   const { n } = tipo, id = slot.escolhida, arte = useFoto(id), real = useFoto(vista === "real" ? anuncio.fotoPrincipal : "");
+  const doNoAr = slot.versoes.some((v) => v.id === id && v.origem === "no_ar");
   const mostrada = vista === "real" ? real : arte;
 
   async function apagar() {
@@ -215,13 +220,16 @@ function Visor({ tipo, slot, enviando, ocupada, aoSoltar }: { tipo: TipoDeImagem
       {id && (
         <div className={s.botoes}>
           <button type="button" className="btn btn-quiet btn-xs" onClick={() => void baixarFoto(id, `${n}-${tipo.nome.toLowerCase().replace(/\s+/g, "-")}.jpg`).catch(() => setErro("Não consegui baixar."))}>Baixar</button>
-          <button type="button" className="btn btn-quiet btn-xs" onClick={() => void apagar()}>Apagar esta</button>
+          {doNoAr
+            ? <button type="button" className="btn btn-quiet btn-xs" onClick={() => mudar({ avaliacao: anotarFoto(anuncio.avaliacao, id, { boa: false }) })}>Refazer esta</button>
+            : <button type="button" className="btn btn-quiet btn-xs" onClick={() => void apagar()}>Apagar esta</button>}
+          {doNoAr && <span className={s.ajuda}>É a que está no anúncio hoje.</span>}
         </div>
       )}
-      {slot.versoes.length > 1 && (
+      {(slot.versoes.length > 1 || (slot.versoes.length > 0 && !id)) && (
         <>
-          <span className={s.ajuda}>{slot.versoes.length} versões. A marcada é a que vai pro anúncio:</span>
-          <ul className={m.versoes}>{slot.versoes.map((v, i) => <Versao key={v.id} versao={v} numero={slot.versoes.length - i} escolhida={v.id === id} aoUsar={() => { setVista("arte"); mudar({ escolhidas: { [n]: v.id } }); }} />)}</ul>
+          <span className={s.ajuda}>{id ? `${slot.versoes.length} versões. A marcada é a que vai pro anúncio:` : "A que está no anúncio hoje foi marcada pra refazer. Toque nela pra usar assim mesmo:"}</span>
+          <ul className={m.versoes}>{slot.versoes.map((v, i) => <Versao key={v.id} versao={v} numero={slot.versoes.length - i} escolhida={v.id === id} aoUsar={() => { setVista("arte"); mudar({ escolhidas: { [n]: v.id }, ...(v.origem === "no_ar" ? { avaliacao: anotarFoto(anuncio.avaliacao, v.id, { boa: true }) } : {}) }); }} />)}</ul>
         </>
       )}
       {erro && <p className={s.falha} role="alert">{erro}</p>}
@@ -233,7 +241,7 @@ function Versao({ versao, numero, escolhida, aoUsar }: { versao: VersaoDaImagem;
   const { url } = useFoto(versao.id);
   return (
     <li>
-      <button type="button" className={m.versao} aria-pressed={escolhida} aria-label={`Usar a versão ${numero}`} onClick={aoUsar}>
+      <button type="button" className={m.versao} aria-pressed={escolhida} aria-label={versao.origem === "no_ar" ? "Usar a que está no anúncio hoje" : `Usar a versão ${numero}`} onClick={aoUsar}>
         {url
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={url} alt="" />

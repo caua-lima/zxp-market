@@ -9,6 +9,8 @@ import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import type { ConferenciaNoAr } from "@/lib/domain/anuncio/no-ar";
 import type { CustosDoCanal } from "@/lib/domain/anuncio/preco";
+import type { ParteDoRefaz } from "@/lib/domain/anuncio/refazer";
+import type { AnuncioPraRefazer, ResultadoDoRefaz } from "@/lib/ml/refazer";
 import type { ErroDoML } from "@/lib/domain/anuncio/publicacao";
 import type { CanalDoAnuncio, FotoDoProduto, PrecoDoAnuncio, Publicacao, Rascunho, ResumoDoRascunho, SituacaoDoRascunho, VersaoDaImagem } from "@/lib/domain/anuncio/rascunho";
 
@@ -114,6 +116,15 @@ export const api = {
     pesquisarDados: (titulo: string, texto: string) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("POST", { onde: "internet", titulo, texto })).then((r) => r.dados),
     colarDados: (texto: string, resposta: unknown, paginas?: readonly string[]) => chamar<{ dados: DadosDaDescricao }>("/no-ar/dados", json("PUT", { texto, resposta, paginas })).then((r) => r.dados),
     voltar: (mlb: string) => { esquecerLista(); return chamar<SaidaDaTroca>(`/no-ar${q({ id: mlb })}`, { method: "DELETE" }); },
+  },
+
+  /** Refazer um anúncio que está no ar. Só `aplicar` e `voltar` mexem no Mercado Livre. */
+  refazer: {
+    listar: () => chamar<{ anuncios: AnuncioPraRefazer[] }>("/refazer").then((r) => r.anuncios),
+    trazer: (mlb: string) => { esquecerLista(); return chamar<{ anuncio: Rascunho }>("/refazer", json("POST", { mlb })).then((r) => r.anuncio); },
+    lerDeNovo: (id: string) => chamar<{ anuncio: Rascunho }>("/refazer", json("PATCH", { id })).then((r) => r.anuncio),
+    aplicar: (id: string, partes: readonly ParteDoRefaz[], rev: number) => { esquecerLista(); return chamar<ResultadoDoRefaz>("/refazer", json("PUT", { id, partes, rev, conferi: true })); },
+    voltar: (id: string) => { esquecerLista(); return chamar<ResultadoDoRefaz>(`/refazer${q({ id })}`, { method: "DELETE" }); },
   },
 
   configIA: {

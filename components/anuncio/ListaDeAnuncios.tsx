@@ -12,9 +12,13 @@ import l from "./lista.module.css";
 
 type DaLista = { anuncios: ResumoVivo[]; abrindo: string; dono: boolean; aoAbrir: (id: string) => void; aoDuplicar: (id: string) => void; aoApagar: (a: ResumoDoRascunho) => void };
 
-const GRUPOS: { situacao: SituacaoDoRascunho; nome: (dono: boolean) => string }[] = [
+type Grupo = SituacaoDoRascunho | "refeito";
+/** Refeito e já aplicado sai do meio do que ainda está sendo montado. */
+const grupoDe = (a: ResumoVivo): Grupo => (a.refaz?.aplicadoEm && a.situacao === "montando" ? "refeito" : a.situacao);
+const GRUPOS: { situacao: Grupo; nome: (dono: boolean) => string }[] = [
   { situacao: "pronto", nome: (dono) => (dono ? "Prontos pra você publicar" : "Com o dono, pra publicar") },
   { situacao: "montando", nome: () => "Em montagem" },
+  { situacao: "refeito", nome: () => "Refeitos" },
   { situacao: "publicado", nome: () => "Publicados" },
 ];
 
@@ -26,7 +30,7 @@ export function ListaDeAnuncios({ anuncios: doBanco, dono, aoCriar, ...resto }: 
   return (
     <>
       {GRUPOS.map((g) => {
-        const deste = anuncios.filter((a) => a.situacao === g.situacao);
+        const deste = anuncios.filter((a) => grupoDe(a) === g.situacao);
         return deste.length > 0 && (
           <section key={g.situacao} aria-label={g.nome(dono)}>
             <h3 className={l.grupo}>{g.nome(dono)} <span>{deste.length}</span></h3>
@@ -51,10 +55,11 @@ function Item({ a, agora, abrindo, aoAbrir, aoDuplicar, aoApagar }: { a: ResumoV
       <span className={l.texto}>
         <button type="button" className={l.abrir} onClick={() => aoAbrir(a.id)} disabled={Boolean(abrindo)}>{abrindo === a.id ? "Abrindo…" : nome}</button>
         {a.titulo && a.titulo !== a.nome && <span className={l.titulo}>{a.titulo}</span>}
-        <span className={s.ajuda}>{a.variacao && `${a.variacao} · `}{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de ${QUANTAS_IMAGENS} imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
+        <span className={s.ajuda}>{a.variacao && `${a.variacao} · `}{a.refaz && `${a.refaz.mlb} · `}{a.situacao === "publicado" ? a.mlbs.join(" · ") : `${a.imagensProntas} de ${QUANTAS_IMAGENS} imagens`} · {a.fazendo || `mexido ${haQuantoTempo(a.atualizadoEm, agora)}`}</span>
       </span>
       <span className={l.lado}>
         {a.situacao === "pronto" && <StatusBadge tom="ok" icone="✓">Pronto</StatusBadge>}
+        {a.refaz && a.situacao !== "pronto" && <StatusBadge tom={a.refaz.aplicadoEm ? "ok" : "info"} icone={a.refaz.aplicadoEm ? "✓" : undefined}>{a.refaz.aplicadoEm ? "Aplicado" : "Refazendo"}</StatusBadge>}
         {a.situacao === "publicado" && <StatusBadge tom="info">Publicado</StatusBadge>}
         <MenuDeAcoes rotuloAcessivel={`Mais ações de ${nome}`} itens={[{ rotulo: "Duplicar pra outra cor ou sabor", onClick: () => aoDuplicar(a.id) }, { rotulo: a.situacao === "publicado" ? "Tirar da lista" : "Apagar", perigo: true, onClick: () => aoApagar(a) }]} />
       </span>
