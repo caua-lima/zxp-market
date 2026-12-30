@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, REGRAS_ADS, usoDaVerba, type CampanhaDoRobo } from "./regras-ads";
+import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, passoDaVerbaDe, REGRAS_ADS, usoDaVerba, verbaQueSegura, type CampanhaDoRobo } from "./regras-ads";
 
 /** Números inventados: o repositório é público e não guarda dado de venda da loja. */
 const HOJE = "2026-03-20";
@@ -47,9 +47,27 @@ describe("margem da venda direta em 6% ou menos sobe o ROAS", () => {
     expect(d).toMatchObject({ acao: "subir_roas", de: null, para: null, titulo: "Suba o ROAS objetivo em 1,0" });
   });
 
-  it("já no ROAS mais alto da loja, manda falar com o dono", () => {
-    expect(decidir(c({ roasAlvo: REGRAS_ADS.roasMaximo }), agora)).toMatchObject({ acao: "falar", grupo: "conferir" });
+  it("35 é o máximo do Mercado Livre: sobe até ele, e nunca passa", () => {
     expect(decidir(c({ roasAlvo: 34.5 }), agora)).toMatchObject({ acao: "subir_roas", para: 35 });
+    const d = decidir(c({ roasAlvo: 34, margemDireta: -5, lucroDireto: -10 }), agora);
+    expect(d).toMatchObject({ acao: "subir_roas", para: 35, titulo: "Suba o ROAS objetivo de 34,0 para 35,0" });
+    expect(d.regra).toContain("até o máximo do Mercado Livre");
+    expect(decidir(c(), agora).regra).not.toContain("máximo");
+  });
+
+  it("já em 35: corta a verba para menos do que ela gasta, senão o corte não muda nada", () => {
+    const teto = c({ roasAlvo: 35, verba: 60, gasto: 90 }); // R$ 20 por dia, de uma verba de R$ 60
+    expect(decidir(teto, agora)).toMatchObject({ acao: "cortar_verba", grupo: "mexer", de: 60, para: 15, titulo: "Baixe a verba do dia de R$ 60 para R$ 15" });
+    expect(decidir({ ...teto, mudouVerba: mudou("2026-03-18", 70, 60) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+    // Gasta menos que a verba mínima: não tem corte que segure, e aí é preço ou custo.
+    expect(decidir({ ...teto, gasto: 20 }, agora)).toMatchObject({ acao: "falar", grupo: "conferir" });
+    expect(decidir({ ...teto, faltaOntem: true }, agora).acao).toBe("esperar");
+    expect(verbaQueSegura(30, 29)).toBe(20);
+    expect(verbaQueSegura(10, 40)).toBeNull();
+  });
+
+  it("a verba muda de 10 em 10, e de 15 em 15 na grande", () => {
+    expect([10, 49, 50, 200].map((v) => passoDaVerbaDe(v))).toEqual([10, 10, 15, 15]);
   });
 
   it("produto que dá prejuízo antes do Ads sobe o ROAS, mas avisa que o problema é outro", () => {
@@ -96,7 +114,7 @@ describe("entre 6% e 10% não mexe", () => {
   });
 });
 
-describe("acima de 10% dá para soltar, se tiver estoque", () => {
+describe("acima de 10% solta, com qualquer estoque que não esteja acabando", () => {
   const boa = c({ margemDireta: 14, lucroDireto: 28 });
 
   it("não bate no limite da verba: baixa o ROAS 0,5", () => {
@@ -108,9 +126,10 @@ describe("acima de 10% dá para soltar, se tiver estoque", () => {
     expect(decidir({ ...boa, gasto: 130, mudouVerba: mudou("2026-03-18", 20, 30) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
   });
 
-  it("estoque curto, ou estoque que não deu para ler, segura", () => {
-    expect(decidir({ ...boa, estoque: { unidades: 30, dias: 12, chegando: null } }, agora)).toMatchObject({ acao: "deixar" });
-    expect(decidir({ ...boa, estoque: null }, agora).porque).toContain("Não consegui ler o estoque");
+  it("estoque curto não segura; acabando, ou sem leitura, segura", () => {
+    expect(decidir({ ...boa, estoque: { unidades: 30, dias: 6, chegando: null } }, agora)).toMatchObject({ acao: "baixar_roas" });
+    expect(decidir({ ...boa, promocao: null, estoque: { unidades: 30, dias: 4, chegando: null } }, agora)).toMatchObject({ acao: "deixar", porEstoque: true });
+    expect(decidir({ ...boa, estoque: null }, agora).porque).toContain("não consegui ler o estoque");
     expect(decidir({ ...boa, estoque: { unidades: 30, dias: null, chegando: null } }, agora).acao).toBe("baixar_roas");
   });
 

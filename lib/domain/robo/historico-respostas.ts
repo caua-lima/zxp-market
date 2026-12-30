@@ -121,7 +121,7 @@ function subir({ e, h, r }: Dados): string {
 }
 
 function baixar({ h, r }: Dados): string {
-  const p = placarDe(subidas(h, "roas", "baixo")), regra = `A regra: com margem acima de ${r.margemBoa}% e estoque para ${r.estoqueParaSoltar} dias, baixa ${roasBR(r.descida)} e olha de novo em ${r.espera} dias. Se a margem cair para ${r.margemRuim}% ou menos, volta.`;
+  const p = placarDe(subidas(h, "roas", "baixo")), regra = `A regra: com margem acima de ${r.margemBoa}%, baixa ${roasBR(r.descida)} e olha de novo em ${r.espera} dias. Se a margem cair para ${r.margemRuim}% ou menos, volta.`;
   if (!p.medidas) return `Ainda não dá para dizer: desde ${diaCurto(h.de)} ${p.resto ? "não teve baixa de ROAS com venda bastante para medir" : "o ROAS não foi baixado nenhuma vez"}.\n\n${regra}`;
   return `${ABERTURA[tomDaFaixa(p)]} Baixar o ROAS: ${falaDoPlacar(p)}.\n\n${regra}`;
 }

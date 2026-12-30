@@ -8,7 +8,7 @@ import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
 import type { AcaoPedida, Entendimento, Medida, ValorPedido } from "./entender";
 import type { EstoqueNoCanal } from "./montar-ads";
-import { diaCurto, diasEntre, margemVisivel, oQueFazerComMargem, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
+import { passoDaVerbaDe, diaCurto, diasEntre, margemVisivel, oQueFazerComMargem, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -153,7 +153,8 @@ function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas
   if (e.engano) return { texto: `${vi} Mudança errada não tem regra: fale com o Cauã agora, antes de mexer de novo.`, decisoes, perguntarAoDono: true };
 
   // Nenhuma regra muda tanto de uma vez. Se mudou, o número saiu de outro lugar.
-  const maior = v?.oQue === "verba" ? r.passoDaVerba : v && v.m.de != null && v.m.para != null && v.m.para < v.m.de ? r.descida : r.subida.prejuizo;
+  // Cortar para baixo do que ela gasta pode ser um passo grande, e é a regra: só a subida de verba tem teto.
+  const maior = v?.oQue === "verba" ? ((v.m.para ?? 0) < (v.m.de ?? 0) ? Infinity : passoDaVerbaDe(v.m.de ?? 0, r)) : v && v.m.de != null && v.m.para != null && v.m.para < v.m.de ? r.descida : r.subida.prejuizo;
   if (v?.m.de != null && v.m.para != null && Math.abs(v.m.para - v.m.de) > maior + 0.05) {
     const passo = v.oQue === "verba" ? verbaBR(maior) : roasBR(maior);
     return { texto: `${vi} É mais do que a regra manda: ${v.oQue === "verba" ? "a verba" : "o ROAS"} ${v.m.para < v.m.de ? "desce" : "sobe"} no máximo ${passo} de uma vez. Fale com o Cauã antes de mexer de novo.`, decisoes, perguntarAoDono: true };

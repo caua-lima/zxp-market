@@ -34,17 +34,17 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "baixar-roas", assunto: "ads", pergunta: "Quando eu baixo o ROAS?",
       termos: ["quando baixar roas", "quando baixo roas", "baixar o roas", "diminuir o roas", "reduzir o roas", "soltar", "vender mais", "escalar"],
-      resposta: `Em dois casos:\n\n• Margem da venda direta acima de ${r.margemBoa}%, com pelo menos ${r.estoqueParaSoltar} dias de estoque e sem bater no limite da verba: baixa ${roasBR(r.descida)} para vender mais. Se a margem cair para ${r.margemRuim}% ou menos, volta.\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa ${roasBR(r.descida)}.`,
+      resposta: `Em dois casos:\n\n• Margem da venda direta acima de ${r.margemBoa}% e sem bater no limite da verba: baixa ${roasBR(r.descida)} para vender mais. Não precisa guardar estoque: só não mexe quando ele está acabando. Se a margem cair para ${r.margemRuim}% ou menos, volta.\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa ${roasBR(r.descida)}.`,
     },
     {
       id: "subir-verba", assunto: "ads", pergunta: "Quando eu aumento a verba?",
       termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento", "verba ideal", "qual verba"],
-      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta. Acima disso e sem bater no limite, é o ROAS que baixa ${roasBR(r.descida)}.`,
+      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias. Se a verba já é de ${verbaBR(r.verbaGrande)} ou mais, aumenta ${verbaBR(r.passoDaVerbaGrande)}.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta. Acima disso e sem bater no limite, é o ROAS que baixa ${roasBR(r.descida)}.`,
     },
     {
       id: "cortar-verba", assunto: "ads", pergunta: "Quando eu corto a verba?",
       termos: ["quando cortar verba", "quando corto a verba", "cortar a verba", "baixar a verba", "diminuir a verba", "reduzir a verba", "baixar orcamento", "diminuir orcamento"],
-      resposta: `Quando as três coisas acontecem juntas:\n\n• o ROAS foi mudado há menos de ${r.espera} dias\n• a margem da venda direta está em ${r.margemRuim}% ou menos\n• ela gasta perto do limite do dia (${pc(r.pertoDoLimite)} da verba ou mais)\n\nAí baixa ${verbaBR(r.passoDaVerba)} por dia em vez de mexer no ROAS de novo. Se o ROAS não foi mudado há pouco, o certo é subir o ROAS.`,
+      resposta: `Em dois casos, sempre com a margem da venda direta em ${r.margemRuim}% ou menos.\n\nO ROAS já está em ${roasBR(r.roasMaximo)}, o máximo do Mercado Livre: baixa a verba para menos do que ela gasta por dia. Só assim o corte faz efeito.\n\nOu quando as duas coisas acontecem juntas:\n\n• o ROAS foi mudado há menos de ${r.espera} dias\n• ela gasta perto do limite do dia (${pc(r.pertoDoLimite)} da verba ou mais)\n\nAí baixa ${verbaBR(r.passoDaVerba)} ou ${verbaBR(r.passoDaVerbaGrande)} por dia em vez de mexer no ROAS de novo. Fora disso, o certo é subir o ROAS.`,
     },
     {
       id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
@@ -114,7 +114,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo): RegraEscrita[]
     {
       id: "roas-ideal", assunto: "ads", pergunta: "Qual é o ROAS ideal?",
       termos: ["roas ideal", "roas bom", "roas certo", "roas minimo", "roas maximo", "maximo de roas", "qual roas", "melhor roas"],
-      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nPara passar de ${roasBR(r.roasMaximo)}, fale com o Cauã antes.\n\nPara saber o de uma campanha, pergunte com o nome dela: qual o melhor ROAS da campanha tal? Eu olho o que já deu certo nela.`,
+      resposta: `Não tem um número que sirva para todas. O ROAS certo é o que deixa a campanha com mais de ${r.margemRuim}% de margem na venda direta, e isso muda de produto para produto.\n\nPor isso quem decide é a margem dos últimos ${r.dias} dias:\n\n• ${r.margemRuim}% ou menos: sobe o ROAS\n• de ${r.margemRuim}% a ${r.margemBoa}%: não mexe\n• acima de ${r.margemBoa}%: pode baixar\n\nO máximo que o Mercado Livre aceita é ${roasBR(r.roasMaximo)}. Chegou nele e a margem continua ruim: corta a verba.\n\nPara saber o de uma campanha, pergunte com o nome dela: qual o melhor ROAS da campanha tal? Eu olho o que já deu certo nela.`,
     },
     {
       id: "outros-numeros", assunto: "ads", pergunta: "O CPC, o CTR ou a conversão mudou. O que eu faço?",
