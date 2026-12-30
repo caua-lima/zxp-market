@@ -36,7 +36,8 @@ type Props = {
   hoje: string;
   /** O dono vê de quem é cada tarefa; quem só vê as suas não precisa. */
   mostrarResponsavel: boolean;
-  onMoverParaDia: (t: Task, dia: string | null) => void;
+  /** Sem isto (Colaborador), o prazo não muda: quem não consegue usa o Travei. */
+  onMoverParaDia?: (t: Task, dia: string | null) => void;
   onConcluir: (t: Task) => void;
   onReabrir: (t: Task) => void;
   onEditar: (t: Task) => void;
@@ -78,7 +79,10 @@ export default function SemanaDeTarefas({ tarefas, hoje, mostrarResponsavel, onM
     const alvo = e.over?.id ? String(e.over.id) : null;
     if (!t || !alvo) return;
     if (alvo === ALVO_CONCLUIDAS) { if (t.status !== "done") onConcluir(t); return; }
+    if (!onMoverParaDia) return;
     const dia = alvo === ALVO_SEM_PRAZO ? null : alvo.replace(/^dia:/, "");
+    // Soltar a atrasada no quadro em que ela já está não pode tirar a tarja.
+    if (dia === hoje && t.status !== "done" && t.dueDate && t.dueDate < hoje) return;
     if (t.status === "done" || (t.dueDate ?? null) !== dia) onMoverParaDia(t, dia);
   }
 
@@ -97,26 +101,20 @@ export default function SemanaDeTarefas({ tarefas, hoje, mostrarResponsavel, onM
             <button type="button" className={s.seta} aria-label="Próxima semana" onClick={() => setSegunda((x) => somarDias(x, 7))}>→</button>
             {!ehEstaSemana && <button type="button" className="btn btn-ghost btn-xs" onClick={() => setSegunda(segundaDaSemana(hoje))}>Hoje</button>}
           </div>
-          <span className={s.dica}>Arraste um card pra outro dia (muda o prazo) ou pras concluídas.</span>
+          <span className={s.dica}>{onMoverParaDia ? "Arraste um card pra outro dia (muda o prazo) ou pras concluídas." : "O que não for concluído passa pro dia seguinte como atrasada."}</span>
         </div>
-
-        {semana.atrasadas.length > 0 && (
-          <Quadro id="atrasadas" classe={s.quadroAtrasadas} titulo="ATRASADAS" subtitulo="prazo de semanas anteriores" contagem={semana.atrasadas.length} soltavel={false}>
-            {semana.atrasadas.map((t) => <CardArrastavel key={t.id} tarefa={t} {...cardProps} />)}
-          </Quadro>
-        )}
 
         <div className={s.grade}>
           {semana.dias.map((d) => (
             <Quadro
               key={d.iso} id={`dia:${d.iso}`} classe={d.hoje ? s.quadroHoje : ""} titulo={d.curto} subtitulo={ddmm(d.iso)}
               rotulo={`${d.longo}, ${ddmm(d.iso)}${d.hoje ? " (hoje)" : ""}`} contagem={d.tarefas.length}
-              onNova={onNova ? () => onNova(d.iso) : undefined} arrastando={!!arrastando}
+              onNova={onNova ? () => onNova(d.iso) : undefined} arrastando={!!arrastando} soltavel={!!onMoverParaDia}
             >
               {d.tarefas.map((t) => <CardArrastavel key={t.id} tarefa={t} {...cardProps} />)}
             </Quadro>
           ))}
-          <Quadro id={ALVO_SEM_PRAZO} classe={s.quadroSemPrazo} titulo="SEM PRAZO" contagem={semana.semPrazo.length} onNova={onNova ? () => onNova() : undefined} arrastando={!!arrastando}>
+          <Quadro id={ALVO_SEM_PRAZO} classe={s.quadroSemPrazo} titulo="SEM PRAZO" contagem={semana.semPrazo.length} onNova={onNova ? () => onNova() : undefined} arrastando={!!arrastando} soltavel={!!onMoverParaDia}>
             {semana.semPrazo.map((t) => <CardArrastavel key={t.id} tarefa={t} {...cardProps} />)}
           </Quadro>
         </div>
@@ -148,7 +146,7 @@ function Quadro({ id, classe, titulo, subtitulo, rotulo, contagem, onNova, arras
           {onNova && <button type="button" className={s.mais} onClick={onNova} aria-label={`Nova tarefa — ${rotulo ?? titulo}`} title="Nova tarefa aqui">＋</button>}
         </div>
       </div>
-      {contagem === 0 ? <div className={s.vazio}>{arrastando ? "solte aqui" : "—"}</div> : <div className={s.cards}>{children}</div>}
+      {contagem === 0 ? <div className={s.vazio}>{arrastando && soltavel ? "solte aqui" : "—"}</div> : <div className={s.cards}>{children}</div>}
     </section>
   );
 }
@@ -193,12 +191,12 @@ function Card({ tarefa: t, hoje, mostrarResponsavel, rotuloEditar, onConcluir, o
   const atrasada = !feita && !!t.dueDate && t.dueDate < hoje;
   const travada = travamentoDe(t);
   return (
-    <div className={`${s.card} ${feita ? s.cardFeito : ""}`} style={{ "--prioridade": COR[t.priority ?? "media"] } as React.CSSProperties}>
+    <div className={`${s.card} ${feita ? s.cardFeito : ""} ${atrasada ? s.cardAtrasado : ""}`} style={{ "--prioridade": COR[t.priority ?? "media"] } as React.CSSProperties}>
       <div className={s.cardTitulo}>{t.title}</div>
       <div className={s.cardMeta}>
         {t.status === "doing" && <span className={`${s.chip} ${s.chipFazendo}`}>fazendo</span>}
         {travada && <span className={`${s.chip} ${s.chipAtrasada}`}>✋ travada</span>}
-        {atrasada && <span className={`${s.chip} ${s.chipAtrasada}`}>atrasada · {ddmm(t.dueDate!)}</span>}
+        {atrasada && <span className={s.tarja}>ATRASADA · era {ddmm(t.dueDate!)}</span>}
         {mostrarResponsavel && t.assignedToName && <span className={s.chip}>👤 {t.assignedToName}</span>}
       </div>
       {travada?.motivo && <div className={s.motivo}>{travada.motivo}</div>}

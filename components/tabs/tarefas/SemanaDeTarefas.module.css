@@ -20,7 +20,6 @@
 .quadroHoje { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow, rgba(var(--brand-rgb), .22)); }
 .quadroAlvo { border-color: var(--accent); background: rgba(var(--brand-rgb), .06); }
 .quadroSemPrazo { border-style: dashed; }
-.quadroAtrasadas { border-color: var(--red); background: var(--red-bg, rgba(var(--danger-rgb), .08)); min-height: 0; }
 
 .cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .dia { font-weight: 900; font-size: 1.15rem; letter-spacing: .06em; color: var(--text); }
@@ -65,3 +64,5 @@
   .vazio { padding: 2px; }
 }
 .motivo { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.cardAtrasado { border-color: var(--red); }
+.tarja { border-radius: 6px; padding: 2px 8px; background: var(--red); color: var(--on-brand); font-weight: 800; letter-spacing: .03em; }

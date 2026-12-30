@@ -25,14 +25,14 @@ describe("montarSemana", () => {
 
   it("cada tarefa em aberto no dia do prazo; sem prazo no último quadro", () => {
     const s = montarSemana([
-      t("seg", { dueDate: "2026-11-02" }),
+      t("qua", { dueDate: "2026-11-04" }),
       t("qui", { dueDate: "2026-11-05", status: "doing" }),
       t("dom", { dueDate: "2026-11-08" }),
       t("solta"),
       t("semana-que-vem", { dueDate: "2026-11-09" }),
     ], SEG, HOJE);
     expect(s.dias.map((d) => d.curto)).toEqual(["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]);
-    expect(s.dias[0].tarefas.map((x) => x.id)).toEqual(["seg"]);
+    expect(s.dias[2].tarefas.map((x) => x.id)).toEqual(["qua"]);
     expect(s.dias[3].tarefas.map((x) => x.id)).toEqual(["qui"]);
     expect(s.dias[6].tarefas.map((x) => x.id)).toEqual(["dom"]);
     expect(s.semPrazo.map((x) => x.id)).toEqual(["solta"]);
@@ -40,10 +40,16 @@ describe("montarSemana", () => {
     expect(s.dias[2].hoje).toBe(true);
   });
 
-  it("atrasada de semana passada aparece em 'atrasadas' só na semana atual", () => {
-    const velha = t("velha", { dueDate: "2026-10-28" });
-    expect(montarSemana([velha], SEG, HOJE).atrasadas.map((x) => x.id)).toEqual(["velha"]);
-    expect(montarSemana([velha], "2026-11-09", HOJE).atrasadas).toEqual([]);
+  it("o que venceu passa pro dia de hoje, na frente e do mais antigo pro mais novo", () => {
+    const lista = [t("ontem", { dueDate: "2026-11-03" }), t("hoje", { dueDate: HOJE, priority: "critica" }), t("velha", { dueDate: "2026-10-28" })];
+    const s = montarSemana(lista, SEG, HOJE);
+    expect(s.dias[2].tarefas.map((x) => x.id)).toEqual(["velha", "ontem", "hoje"]);
+    expect(s.dias[1].tarefas).toEqual([]);
+    // No dia seguinte, passa de novo, inclusive na virada da semana.
+    expect(montarSemana(lista, SEG, "2026-11-05").dias[3].tarefas).toHaveLength(3);
+    expect(montarSemana(lista, "2026-11-09", "2026-11-09").dias[0].tarefas).toHaveLength(3);
+    // Olhando outra semana, não aparece duas vezes.
+    expect(montarSemana(lista, "2026-11-09", HOJE).dias.flatMap((d) => d.tarefas)).toEqual([]);
   });
 
   it("concluída vai pra baixo, na semana em que foi concluída (não no dia do prazo)", () => {
@@ -62,7 +68,7 @@ describe("montarSemana", () => {
       t("baixa", { dueDate: SEG, priority: "baixa" }),
       t("critica", { dueDate: SEG, priority: "critica" }),
       t("fazendo", { dueDate: SEG, status: "doing", priority: "baixa" }),
-    ], SEG, HOJE);
+    ], SEG, SEG);
     expect(s.dias[0].tarefas.map((x) => x.id)).toEqual(["fazendo", "critica", "baixa"]);
   });
 });

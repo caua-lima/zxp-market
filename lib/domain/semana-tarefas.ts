@@ -9,8 +9,9 @@ import type { Task } from "@/lib/domain/types";
  *   CONCLUÍDAS (da semana)
  *
  * Cada tarefa em aberto cai no dia do prazo. Sem prazo, no último quadro.
- * Prazo de semana anterior que ninguém concluiu fica num quadro de
- * "atrasadas" (só na semana atual: olhando outra semana, o passado é passado).
+ * O que venceu e ninguém concluiu passa sozinho pro dia de HOJE, em primeiro e com
+ * a tarja ATRASADA (pedido do dono, 30/12/2026). O prazo original fica gravado: é
+ * só onde o card aparece, sem escrever nada no banco.
  * Concluída vai pra baixo, na semana em que foi concluída.
  *
  * Datas são locais ("yyyy-mm-dd" no fuso do aparelho), como o campo de prazo.
@@ -21,7 +22,6 @@ export type SemanaDeTarefas = {
   segunda: string;
   dias: DiaDaSemana[];
   semPrazo: Task[];
-  atrasadas: Task[];
   concluidas: Task[];
 };
 
@@ -83,24 +83,25 @@ function ordenar(a: Task, b: Task): number {
 
 export function montarSemana(tarefas: Task[], segunda: string, hoje: string): SemanaDeTarefas {
   const isos = Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
-  const ehSemanaAtual = segundaDaSemana(hoje) === segunda;
   const inicio = dataDe(segunda);
   inicio.setHours(0, 0, 0, 0);
   const fim = dataDe(somarDias(segunda, 7));
   fim.setHours(0, 0, 0, 0);
 
   const abertas = tarefas.filter((t) => t.status !== "done");
+  const vencida = (t: Task) => !!t.dueDate && t.dueDate < hoje;
+  const passaramPraHoje = abertas.filter(vencida).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || ordenar(a, b));
   const dias = isos.map((iso, i) => ({
     iso,
     curto: CURTO[i],
     longo: LONGO[i],
     hoje: iso === hoje,
-    tarefas: abertas.filter((t) => t.dueDate === iso).sort(ordenar),
+    tarefas: [
+      ...(iso === hoje ? passaramPraHoje : []),
+      ...abertas.filter((t) => t.dueDate === iso && !vencida(t)).sort(ordenar),
+    ],
   }));
   const semPrazo = abertas.filter((t) => !t.dueDate).sort(ordenar);
-  const atrasadas = ehSemanaAtual
-    ? abertas.filter((t) => !!t.dueDate && t.dueDate < segunda).sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))
-    : [];
   const concluidas = tarefas
     .filter((t) => {
       const em = concluidaEm(t);
@@ -109,7 +110,7 @@ export function montarSemana(tarefas: Task[], segunda: string, hoje: string): Se
     })
     .sort((a, b) => (concluidaEm(b) ?? 0) - (concluidaEm(a) ?? 0));
 
-  return { segunda, dias, semPrazo, atrasadas, concluidas };
+  return { segunda, dias, semPrazo, concluidas };
 }
 
 /** "02/11 a 08/11" — o título da semana. */
