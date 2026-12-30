@@ -86,10 +86,10 @@ describe("mudar o Ads pelo Dash", () => {
     expect(puts).toEqual([]);
   });
 
-  it("sem permissão: para na primeira e diz o que ligar", async () => {
+  it("sem permissão: tenta os dois endereços da primeira campanha, para e diz o que ligar", async () => {
     responder = () => json({ message: "forbidden", code: "PA_X" }, 403);
     const r = await mandar({ mudancas: [roas("11", 16.9, 17.9), roas("12", 16.9, 17.9)], motivo: "robo" });
-    expect(puts).toHaveLength(1);
+    expect(puts.map((p) => p.url.split("/").at(-1))).toEqual(["11", "11"]);
     expect(r.j.aviso).toContain("conecte a conta de novo");
     escopos = "offline_access urn:ml:mktp:ads:/read-write";
     expect((await mandar({ mudancas: [roas("11", 16.9, 17.9)], motivo: "robo" })).j.aviso).toContain("já tem a permissão");
@@ -105,6 +105,13 @@ describe("mudar o Ads pelo Dash", () => {
     expect(puts.map((p) => p.url)).toEqual(["/marketplace/advertising/MLB/product_ads/campaigns/11", "/advertising/MLB/product_ads/campaigns/11"]);
     responder = () => json({ message: "budget below minimum" }, 400);
     expect((await mandar({ mudancas: [verba("12", 30, 20)], motivo: "mao" })).j.resultados[0]).toMatchObject({ situacao: "recusado", texto: "O Mercado Livre recusou: budget below minimum" });
+  });
+
+  it("o endereço internacional recusa e o do país aceita: muda", async () => {
+    responder = (id, corpo) => { if (puts.at(-1)!.url.startsWith("/marketplace")) return json({ message: "no write" }, 401); Object.assign(ml.find((c) => c.id === id)!, corpo); return json({}); };
+    const r = await mandar({ mudancas: [roas("11", 16.9, 17.9)], motivo: "robo" });
+    expect(r.j.resultados[0].situacao).toBe("feito");
+    expect(r.j.aviso).toBeUndefined();
   });
 
   it("aceitou e não mudou: não diz que está feito", async () => {

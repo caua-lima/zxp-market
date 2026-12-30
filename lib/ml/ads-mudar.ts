@@ -36,7 +36,7 @@ export type Aplicado = { resultados: ResultadoDaMudanca[]; feitas: MudancaFeita[
 
 async function gravar(c: CampanhaAgoraNoMl, corpo: object, token: string): Promise<Resposta> {
   const caminhos = [`/marketplace/advertising/${c.siteId}/product_ads/campaigns/${c.id}`, `/advertising/${c.siteId}/product_ads/campaigns/${c.id}`];
-  let ultima: Resposta = { ok: false, status: null, texto: "" };
+  let recusa: Resposta | null = null;
   for (const caminho of caminhos) {
     const r = await fetchML(ML_API + caminho, {
       method: "PUT", cache: "no-store", body: JSON.stringify(corpo),
@@ -44,12 +44,15 @@ async function gravar(c: CampanhaAgoraNoMl, corpo: object, token: string): Promi
     }, { maxTentativas: 1 }).catch(() => null);
     if (!r) return { ok: false, status: null, texto: "" };
     if (r.ok) return { ok: true };
-    ultima = { ok: false, status: r.status, texto: (await r.text().catch(() => "")).slice(0, 300) };
+    const ultima = { ok: false as const, status: r.status, texto: (await r.text().catch(() => "")).slice(0, 300) };
     log.error("ads", { mensagem: "o ML recusou a mudança da campanha", caminho: caminho.replace(c.id, "{id}"), status: r.status, resposta: ultima.texto });
-    // Só tenta o outro endereço quando este não existe: nos outros casos o ML já respondeu.
-    if (r.status !== 404 && r.status !== 405) return ultima;
+    // O primeiro endereço é o do manual internacional; o segundo, o das lojas do país. Recusa de
+    // acesso ou endereço que não existe num deles não diz nada do outro. Nos demais casos o ML já respondeu.
+    if (![401, 403, 404, 405].includes(r.status)) return ultima;
+    // Vale o "sem permissão": é mais claro que o "não existe" do outro endereço.
+    if (!recusa || r.status === 401 || r.status === 403) recusa = ultima;
   }
-  return ultima;
+  return recusa ?? { ok: false, status: null, texto: "" };
 }
 
 function motivoDoMl(r: { status: number | null; texto: string }): string {
