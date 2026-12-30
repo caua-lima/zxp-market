@@ -30,6 +30,9 @@
 .robo[data-grupo="conferir"]{border-left-color:var(--info)}
 .robo[data-grupo="deixar"]{font-weight:400;color:var(--muted)}
 
+.aplicar{display:block;margin-top:6px;font-size:.78rem;font-weight:700;color:var(--green)}
+.mudar{margin-top:6px}
+
 /* ── números ── */
 .valor{font-weight:700;font-size:.9rem;white-space:nowrap;color:var(--text)}
 .sub{display:block;font-size:.72rem;font-weight:400;color:var(--muted);white-space:nowrap;margin-top:2px}

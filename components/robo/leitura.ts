@@ -21,7 +21,7 @@ export type EstadoDaLeitura = { ads: AdsDoRobo | null; pronta: LeituraPronta | n
 const VALIDADE = 10 * 60_000;
 const VAZIO: EstadoDaLeitura = { ads: null, pronta: null, lendo: false, erro: "" };
 const loja = criarLoja(VAZIO);
-export const useLeituraDoAds = loja.useLoja;
+export const useLeituraDoAds = loja.useLoja, leituraAgora = loja.agora;
 let emCurso: Promise<LeituraPronta | null> | null = null;
 
 export function prontaDe(ads: AdsDoRobo, saber: readonly Saber[], h: ResumoDoHistorico | null): LeituraPronta {

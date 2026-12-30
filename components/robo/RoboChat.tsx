@@ -8,6 +8,8 @@ import { hojeNaOperacao } from "@/lib/domain/periodos";
 import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import { resumoDaAnalise } from "@/lib/domain/robo/responder";
 import { conhecimento, type CampanhaCitada } from "@/lib/domain/robo/saber";
+import { BotaoDeAplicar, BotaoDeAplicarVarias } from "@/components/ads/BotaoDeAplicar";
+import { mudancaDaDecisao } from "@/lib/domain/ads-mudar";
 import { AbaDasDuvidas, AbaDoQueSei, FichaDeSaber, FormularioDeLicao, type Licao } from "./Aprender";
 import { Ficha, FichasDePromocao, junto, ListaDeFichas } from "./Fichas";
 import IconeDoRobo from "./IconeDoRobo";
@@ -36,6 +38,7 @@ const mandaMudar = (r: RespostaDoRobo) => [...(r.decisoes ?? []), ...(r.fichas ?
 /** As abas ficam presas no alto da conversa. */
 const ALTURA_DAS_ABAS = 62;
 const horaDe = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+const aplicavel = (d: DecisaoAds) => mudancaDaDecisao(d) != null;
 const citar = (d: DecisaoAds): CampanhaCitada => ({ id: d.id, nome: d.nome });
 /** O que o robô disse, em texto, para o dono ver junto da pergunta. */
 const emTexto = (r: RespostaDoRobo) => [r.texto, ...(r.decisoes ?? []).slice(0, 3).map((d) => `${d.nome}: ${d.titulo}. ${d.porque}`), ...(r.promocoes ?? []).slice(0, 3).map((f) => `${f.nome}: ${f.titulo}. ${f.porque}`), ...(r.fichas ?? []).slice(0, 3).map((f) => `${f.nome}: ${f.titulo}`)].filter(Boolean).join("\n");
@@ -113,6 +116,8 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
   }
   const recado = (d: DecisaoAds) => ensino && <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setFeito(""); setLicao({ tipo: "recado", campanha: citar(d), resposta: "" }); descer(); }}>Deixar recado</button>;
 
+  const acoes = (d: DecisaoAds) => (aplicavel(d) || ensino) && <>{aplicavel(d) && <BotaoDeAplicar d={d} />}{recado(d)}</>;
+
   const paraMexer = noAds && pronta ? pronta.analise.porGrupo.mexer.length : 0;
   const sugestoes = useMemo(() => (noAds ? COMECO_ADS : [...COMECO_GERAL, ...sugestoesPara(ctx.aba).slice(0, 2).map((t) => t.pergunta)]), [noAds, ctx.aba]);
   const botoes = { ocupado, aoTocar: (q: string) => void perguntar(q) };
@@ -132,7 +137,8 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
           {!ads && !lendo && erro && <div className={s.perguntas}><button type="button" className="btn btn-ghost btn-xs" onClick={() => void lerAds(true)}>Tentar de novo</button></div>}
           {pronta && semSaber && <span className={s.aviso}>Não consegui ler os recados do Cauã agora. Toque em Atualizar antes de mexer.</span>}
           {pronta && emTreino && pronta.analise.porGrupo.mexer.length > 0 && <span className={s.aviso}>{TREINO}</span>}
-          {pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={["mexer"]} acoesDe={recado} />}
+          {pronta && <BotaoDeAplicarVarias decisoes={pronta.analise.porGrupo.mexer} />}
+          {pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={["mexer"]} acoesDe={acoes} />}
         </div>
       ) : falas.length === 0 && <div className={s.fala}>{`Oi, ${nome}. Pergunte como se fosse para o Cauã. Por exemplo:`}</div>}
       {falas.length === 0 && <Perguntas {...botoes} de={sugestoes} />}
@@ -145,8 +151,9 @@ export default function RoboChat({ nome, produtos, ...ctx }: Omit<Contexto, "sab
               {emTreino && mandaMudar(f.r) && <span className={s.aviso}>{TREINO}</span>}
               {f.r.nota && <span className={s.regra}>{f.r.nota}</span>}
               {f.r.saberes && f.r.perguntarAoDono && f.r.saberes.map((x) => <FichaDeSaber key={x.id} x={x} />)}
-              {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} />)}
-              {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={f.r.lista} />}
+              {f.r.decisoes?.map((d) => <Ficha key={d.id} d={d} acoes={aplicavel(d) && <BotaoDeAplicar d={d} />} />)}
+              {f.r.lista?.includes("mexer") && pronta && <BotaoDeAplicarVarias decisoes={pronta.analise.porGrupo.mexer} />}
+              {f.r.lista && pronta && <ListaDeFichas fichas={pronta.analise.lista} abertos={f.r.lista} acoesDe={(d) => aplicavel(d) && <BotaoDeAplicar d={d} />} />}
               {f.r.fichas?.map((d) => <Ficha key={d.id} d={d} />)}
               {f.r.promocoes && <FichasDePromocao fichas={f.r.promocoes} />}
               {f.r.topicos?.map((t) => (

@@ -30,6 +30,7 @@ import AdsTable from "@/components/tabs/ads/AdsTable";
 import TelaHeader from "@/components/TelaHeader";
 import { ORDEM_INICIAL, type OrdemAds } from "@/lib/domain/ads-ordenacao";
 import AdDetailDrawer from "@/components/tabs/ads/AdDetailDrawer";
+import { aoMudarOAds } from "@/components/ads/mudar";
 import AvisoDoRobo from "@/components/robo/AvisoDoRobo";
 import OQueFuncionou, { ResultadoDaMudanca } from "@/components/robo/OQueFuncionou";
 import { useHistorico } from "@/components/robo/historico";
@@ -328,6 +329,9 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
   const t = useMemo(() => agregar(items), [items]);
   const tAnterior = useMemo(() => (itemsAnterior ? agregar(itemsAnterior) : null), [itemsAnterior]);
 
+  // Mudou uma campanha pelo Dash: a lista relê, sem o cache.
+  useEffect(() => aoMudarOAds(() => void load(true)), [load]);
+
   const pub = modo === "pub";
 
   /**
@@ -532,6 +536,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
           <AdsChangelogPanel
             campanhas={campanhasResumo} products={products} entries={alteracoes}
             initialCampaignId={changelogCampanhaInicial}
+            podeDesfazer={comRobo}
             resultadoDe={comRobo ? (e) => { const m = medidas.get(e.id); return m ? <ResultadoDaMudanca m={m} /> : null; } : undefined}
           />
         </>
@@ -647,7 +652,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} umDia={umDia} meta={metaMargem} />
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} podeMudar={comRobo} umDia={umDia} meta={metaMargem} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de

@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { AdsAlteracao, AdsAlteracaoTipo, Product } from "@/lib/domain/types";
 import { ADS_ALTERACAO_TIPO_LABEL } from "@/lib/domain/types";
 import { deleteAdsAlteracao } from "@/lib/firebase/data";
+import { abrirMudancas } from "@/components/ads/mudar";
 import { useAccess } from "@/components/tabs/AccessGuard";
 import { ADS_ALTERACAO_TIPOS, formatarResumoAlteracao } from "@/lib/domain/ads-changelog";
 import { hojeNaOperacao } from "@/lib/domain/periodos";
@@ -16,15 +17,15 @@ function fmtQuando(ts: number): string {
 }
 
 /**
- * O que mudou em cada campanha (orçamento, ROAS alvo, status…). Só leitura: tudo vem
- * do Mercado Livre sozinho, por lib/ml/ads-alteracoes-auto.ts.
+ * O que mudou em cada campanha (orçamento, ROAS alvo, status…). O que é mudado no Mercado Livre
+ * vem sozinho (lib/ml/ads-alteracoes-auto.ts), e o que é mudado pelo Dash vem com o nome de quem mudou.
  *
  * O formulário "Registrar alteração" saiu em 27/12/2026, a pedido do dono: com o registro
  * automático, ele só dava dois jeitos de anotar a mesma mudança. O que a equipe anotou à
  * mão antes continua na lista.
  */
 export default function AdsChangelogPanel({
-  campanhas, products, entries, initialCampaignId, resultadoDe,
+  campanhas, products, entries, initialCampaignId, resultadoDe, podeDesfazer = false,
 }: {
   campanhas: Campanha[]; products: Product[];
   /** Assinado uma vez em AdsTab.tsx (não aqui) — evita 2 listeners simultâneos na mesma coleção. */
@@ -33,6 +34,8 @@ export default function AdsChangelogPanel({
   initialCampaignId?: string;
   /** O que a mudança fez, medido pelo robô. Só Master recebe. */
   resultadoDe?: (e: AdsAlteracao) => ReactNode;
+  /** Master volta atrás na última mudança que o Dash fez em cada campanha. */
+  podeDesfazer?: boolean;
 }) {
   const { canEditTab } = useAccess();
   const canEdit = canEditTab("ads");
@@ -55,6 +58,14 @@ export default function AdsChangelogPanel({
     if (filtroAte && dia > filtroAte) return false;
     return true;
   });
+
+  // Só a mais nova de cada campanha e campo: desfazer uma antiga apagaria as que vieram depois.
+  const ultimas = useMemo(() => {
+    const m = new Map<string, AdsAlteracao>();
+    for (const e of entries) { const k = `${e.campaignId}|${e.tipo}`; if ((m.get(k)?.createdAt ?? 0) < e.createdAt) m.set(k, e); }
+    return new Set([...m.values()].map((e) => e.id));
+  }, [entries]);
+  const desfazer = (e: AdsAlteracao) => abrirMudancas([{ id: e.campaignId, nome: e.campaignName, campo: e.tipo === "orcamento" ? "verba" : "roas", de: e.valores!.para, para: e.valores!.de }], "desfazer");
 
   const filtrosAtivos = !!(filtroProduto || filtroCampanha || filtroTipo || filtroDesde || filtroAte);
 
@@ -133,6 +144,7 @@ export default function AdsChangelogPanel({
                         automático
                       </span>
                     )}
+                    {e.origem === "dash" && <span style={{ fontSize: ".72rem", fontWeight: 700, color: "var(--green)", background: "var(--green-bg)", borderRadius: 6, padding: "1px 7px" }}>pelo Dash</span>}
                   </div>
                   <div style={{ fontSize: ".84rem", color: "var(--text)" }}>{formatarResumoAlteracao(e)}</div>
                   {e.motivo && <div style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 2 }}>Motivo: {e.motivo}</div>}
@@ -142,7 +154,8 @@ export default function AdsChangelogPanel({
                   </div>
                   {resultadoDe?.(e)}
                 </div>
-                {canEdit && e.origem !== "historico_ml" && (
+                {podeDesfazer && e.origem === "dash" && e.valores && e.valores.de > 0 && ultimas.has(e.id) && <button type="button" className="btn btn-ghost btn-xs" onClick={() => desfazer(e)}>Desfazer</button>}
+                {canEdit && e.origem !== "historico_ml" && e.origem !== "dash" && (
                   <button
                     type="button" className="btn btn-ghost btn-xs"
                     onClick={() => { if (confirm("Excluir este registro?")) deleteAdsAlteracao(e.id).catch(() => {}); }}

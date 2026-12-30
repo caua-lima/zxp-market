@@ -2,6 +2,8 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Modal from "@/components/Modal";
+import { BotaoDeAplicar } from "@/components/ads/BotaoDeAplicar";
+import { abrirNaMao } from "@/components/ads/mudar";
 import { fmtBRL } from "@/lib/domain/calc";
 import { agregarPorCampanha, rotuloCampanha, type CampanhaAgregada, type ItemParaCampanha, type MetricasReais } from "@/lib/domain/ads-campaigns";
 import { contarDoDia, grupoDoDia, pioresPrimeiro } from "@/lib/domain/ads-do-dia";
@@ -25,7 +27,7 @@ const plural = (n: number, um: string, varios: string) => `${num(n)} ${n === 1 ?
  * campanha tem seu próprio "Ver performance", que abre o mesmo funil aplicado
  * só a ela — mesmas fórmulas, mesmo componente, só o recorte muda.
  */
-export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes, umDia = false, meta = 10 }: {
+export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes, podeMudar = false, umDia = false, meta = 10 }: {
   itens: ItemParaCampanha[];
   modo: Modo;
   /**
@@ -45,6 +47,8 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
   aprendizado?: ReadonlyMap<string, Aprendizado>;
   /** O que o robô manda fazer em cada campanha, nos últimos 5 dias. Só vem para Master. */
   decisoes?: ReadonlyMap<string, DecisaoAds> | null;
+  /** Master muda ROAS e verba daqui, direto no Mercado Livre. */
+  podeMudar?: boolean;
   /** O filtro é de um dia só: a lista vem do pior para o melhor, e o robô diz que olhou 5 dias. */
   umDia?: boolean;
   /** Margem líquida que a loja busca (%): abaixo dela é "margem baixa". */
@@ -139,11 +143,13 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                   {decisoes?.get(c.campaignId) && (
                     <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title={`${decisoes.get(c.campaignId)!.porque} ${decisoes.get(c.campaignId)!.regra}`}>{umDia ? "Robô, pelos últimos 5 dias: " : "Robô: "}{decisoes.get(c.campaignId)!.titulo}</span>
                   )}
+                  {podeMudar && decisoes?.get(c.campaignId) && <span className={t.aplicar}><BotaoDeAplicar d={decisoes.get(c.campaignId)!} /></span>}
                 </td>
                 <td data-label="Verba · meta">
                   <div className={t.celula}>
                     <span className={t.valor} style={{ color: c.dailyBudget > 0 ? undefined : "var(--muted)" }}>{c.dailyBudget > 0 ? `${fmtBRL(c.dailyBudget)}/dia` : "—"}</span>
                     <span className={t.sub}>{c.roasTarget > 0 ? `meta ${num(c.roasTarget, 2)}x` : "sem meta"}</span>
+                    {podeMudar && <button type="button" className={`btn btn-ghost btn-xs ${t.mudar}`} aria-label={`Mudar ROAS e verba de ${rotuloCampanha(c.campaignName)}`} onClick={(e) => { e.stopPropagation(); abrirNaMao({ id: c.campaignId, nome: rotuloCampanha(c.campaignName), roas: c.roasTarget, verba: c.dailyBudget }); }}>Mudar</button>}
                   </div>
                 </td>
                 <td data-label="Investido"><div className={t.celula}><span className={t.valor}>{fmtBRL(c.cost)}</span></div></td>

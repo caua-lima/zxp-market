@@ -1,0 +1,29 @@
+/* A janela que muda o Ads no Mercado Livre. */
+.lista{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:10px;background:var(--surface2);min-width:0}
+label.item{cursor:pointer}
+.item input,.marcar input{width:20px;height:20px;flex-shrink:0;margin:1px 0 0;accent-color:var(--brand)}
+.item[data-situacao="feito"],.item[data-situacao="ja_estava"]{border-left-color:var(--green)}
+.item[data-situacao="recusado"]{border-left-color:var(--red)}
+.item[data-situacao="sem_confirmar"]{border-left-color:var(--warning)}
+.item[data-situacao="nao_tentou"]{border-left-color:var(--muted)}
+.sinal{width:20px;flex-shrink:0;text-align:center;font-weight:800;color:var(--text)}
+.texto{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left}
+.nome{font-size:.8rem;font-weight:700;color:var(--muted);overflow-wrap:anywhere}
+.valores{font-size:.95rem;color:var(--text);line-height:1.4;font-variant-numeric:tabular-nums}
+.campo{color:var(--muted)}
+.campo::after{content:":"}
+.porque{font-size:.78rem;line-height:1.45;color:var(--muted);margin:0}
+.aviso{font-size:.78rem;line-height:1.45;color:var(--warning)}
+.erro{margin:0 0 10px;padding:9px 12px;border-radius:8px;background:var(--red-bg);color:var(--red-text);font-size:.85rem;line-height:1.45}
+.marcar{display:flex;align-items:flex-start;gap:10px;padding:8px 2px;font-size:.88rem;line-height:1.45;color:var(--text);cursor:pointer}
+.robo{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-bottom:14px;padding:10px 12px;border-left:3px solid var(--muted);border-radius:8px;background:var(--surface2);font-size:.88rem;line-height:1.4;color:var(--text)}
+.robo[data-grupo="mexer"]{border-left-color:var(--brand)}
+.robo[data-grupo="esperar"]{border-left-color:var(--warning)}
+.robo[data-grupo="conferir"]{border-left-color:var(--info)}
+.campos{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:12px}
+.numero{display:flex;flex-direction:column;gap:5px;min-width:0}
+.numero>label{font-size:.85rem;font-weight:700;color:var(--text)}
+.linha{display:flex;gap:6px}
+.linha>input{min-width:0;flex:1;text-align:center;font-size:1.05rem;font-weight:700}
+.linha>button{min-width:44px;min-height:44px;font-size:1.15rem}

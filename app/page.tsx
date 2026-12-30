@@ -12,6 +12,7 @@ import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { SeletorVerComo } from "@/components/VerComo";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import AjudaChat from "@/components/AjudaChat";
+import JanelaDeMudanca from "@/components/ads/JanelaDeMudanca";
 import RoboChat from "@/components/robo/RoboChat";
 import { abrirRobo } from "@/components/robo/leitura";
 import { useUserData } from "@/components/useUserData";
@@ -794,6 +795,7 @@ function AppShell() {
           Os outros: a ajuda do sistema, e na aba Ads o Consultor (dentro dela). */}
       {isOwner ? <RoboChat aba={activeTab} nome={displayName.trim().split(/\s+/)[0]} metas={metasDoRobo} produtos={data.fontes.produtos.situacao === "carregando" ? null : nomesDosProdutos} />
         : activeTab !== "ads" && <AjudaChat abaAtual={activeTab} />}
+      {isOwner && <JanelaDeMudanca />}
 
       <SaleNotificationProvider onNavigate={abrirDeepLink} />
 
