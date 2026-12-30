@@ -90,7 +90,11 @@ export type FotoCampanha = {
   roas: number;
   status: string;
   estrategia: string;
+  /** Quando o Dash mudou a campanha (lib/ml/ads-mudar.ts). O registro já foi feito, com o nome de quem mudou. */
+  peloDash?: number;
 };
+/** O ML pode mostrar a data da mudança um pouco depois de aceitar. */
+const ATRASO_DA_DATA = 10 * 60_000;
 
 export type CampanhaAgora = FotoCampanha & { id: string };
 
@@ -106,8 +110,8 @@ export type AlteracaoDetectada = {
   createdAt: number;
 };
 
-const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}/dia`;
-const vezes = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`;
+export const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}/dia`;
+export const vezes = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`;
 const STATUS_PT: Record<string, string> = { active: "ativa", paused: "pausada", hold: "em espera", deleted: "excluída", idle: "parada" };
 const statusPt = (s: string) => STATUS_PT[s.toLowerCase()] ?? s;
 const ESTRATEGIA_PT: Record<string, string> = { PROFITABILITY: "rentabilidade", INCREASE: "crescimento", VISIBILITY: "visibilidade" };
@@ -153,7 +157,9 @@ export function detectarAlteracoes(
     if (!c.id) continue;
     const { id, ...atual } = c;
     const antes = anterior[id];
-    foto[id] = atual;
+    // Leitura que saiu antes da última mudança e chegou depois: é o passado, não uma volta atrás.
+    if (antes && atual.atualizadaEm > 0 && atual.atualizadaEm < antes.atualizadaEm) continue;
+    foto[id] = antes?.peloDash && atual.atualizadaEm === antes.atualizadaEm ? { ...atual, peloDash: antes.peloDash } : atual;
 
     if (!antes) {
       if (aprendizadoDaCampanha(atual.atualizadaEm, agora) && !toqueDaMadrugada(atual.atualizadaEm)) {
@@ -188,7 +194,8 @@ export function detectarAlteracoes(
       mudancas.push({ ...base, tipo: "outro", campo: "nome", valorAnterior: `nome "${antes.nome}"`, valorNovo: `nome "${atual.nome}"`, nota: "Nome da campanha alterado no Mercado Livre." });
     }
 
-    if (mudancas.length === 0 && dataAvancou && !toqueDaMadrugada(atual.atualizadaEm)) {
+    const foiODash = antes.peloDash != null && Math.abs(atual.atualizadaEm - antes.peloDash) < ATRASO_DA_DATA;
+    if (mudancas.length === 0 && dataAvancou && !foiODash && !toqueDaMadrugada(atual.atualizadaEm)) {
       mudancas.push({
         ...base, tipo: "outro", campo: "config", valorNovo: resumoDaConfiguracao(atual),
         nota: "Campanha alterada no Mercado Livre sem mudar orçamento, ROAS, status ou estratégia (anúncio que entrou ou saiu, por exemplo). Ela volta a aprender do mesmo jeito.",

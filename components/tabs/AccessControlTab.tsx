@@ -364,7 +364,7 @@ Ela passa a administrar o time, o plano e a conexão com o Mercado Livre. Você 
     criar: "criou", editar: "editou", arquivar: "arquivou", reativar: "reativou", excluir: "excluiu", visualizar: "viu",
   };
   const AUDIT_ENTIDADE_LABEL: Record<AuditEvent["entidade"], string> = {
-    custo: "custo", meta: "meta", acesso: "acesso", produto: "produto", movimento: "movimentação de estoque",
+    custo: "custo", meta: "meta", acesso: "acesso", produto: "produto", movimento: "movimentação de estoque", anuncio: "anúncio", campanha: "campanha do Ads",
   };
   const AUDIT_TONE: Record<AuditEvent["acao"], string> = {
     criar: "var(--green)", editar: "var(--brand)", arquivar: "var(--yellow)", reativar: "var(--green)", excluir: "var(--red)", visualizar: "var(--muted)",

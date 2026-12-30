@@ -655,6 +655,24 @@ function campanhaDe(id: string, c: Record<string, unknown>): AdSettings {
   };
 }
 
+export type CampanhaAgoraNoMl = { id: string; siteId: string; nome: string; roas: number; verba: number; status: string; estrategia: string; atualizadaEm: number };
+
+/** Todas as campanhas como estão AGORA no ML, sem métrica e sem cache: uma chamada por anunciante. null = não deu para ler. */
+export async function lerCampanhasAgora(token: string): Promise<Map<string, CampanhaAgoraNoMl> | null> {
+  try {
+    const mapa = new Map<string, CampanhaAgoraNoMl>();
+    for (const a of await getAdvertisersAll(token)) {
+      for (const c of await buscar((o) => [`${base(a)}/campaigns/search?limit=50&offset=${o}`, `${legado(a)}/campaigns?limit=50&offset=${o}`], token)) {
+        const id = texto(primeiro(c, ["id", "campaign_id"]));
+        if (!id) continue;
+        const x = campanhaDe(id, c);
+        mapa.set(id, { id, siteId: a.siteId, nome: x.campaignName, roas: x.roasTarget, verba: x.dailyBudget, status: x.status, estrategia: x.strategy, atualizadaEm: x.atualizadaEm ?? 0 });
+      }
+    }
+    return mapa.size ? mapa : null;
+  } catch { return null; }
+}
+
 /**
  * Configuração de cada anúncio vem da CAMPANHA à qual ele pertence: orçamento
  * diário, meta de ACOS/ROAS, status (ativa/pausada) e última alteração — não

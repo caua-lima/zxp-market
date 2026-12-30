@@ -386,9 +386,12 @@ export type AdsAlteracao = {
   createdAt: number;
   /**
    * "automatico" = gravado pelo Dash ao ver a campanha mudar no ML (lib/ml/ads-alteracoes-auto.ts).
+   * "dash" = mudada pelo próprio Dash, com quem mudou em createdBy (lib/ml/ads-mudar.ts).
    * "historico_ml" = de antes disso, trazida do histórico que o ML mostra na campanha (lib/domain/robo/mudancas.ts).
    */
-  origem?: "automatico" | "historico_ml";
+  origem?: "automatico" | "historico_ml" | "dash";
+  /** Os números da mudança feita pelo Dash, para poder desfazer. */
+  valores?: { de: number; para: number };
 };
 
 // Abas com formulário/mutação de verdade e que fazem sentido liberar
@@ -613,7 +616,7 @@ export type AuditAction = "criar" | "editar" | "arquivar" | "reativar" | "exclui
 // "produto" e "movimento" (estoque) entraram depois: mexer em custo médio ou
 // lançar/apagar uma movimentação muda o lucro de vendas passadas, então é
 // exatamente o tipo de ação que precisa de rastro de quem fez.
-export type AuditEntity = "custo" | "meta" | "acesso" | "produto" | "movimento";
+export type AuditEntity = "custo" | "meta" | "acesso" | "produto" | "movimento" | "anuncio" | "campanha";
 
 export type AuditEvent = {
   id: string;

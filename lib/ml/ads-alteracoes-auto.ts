@@ -1,6 +1,9 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { detectarAlteracoes, idDaAlteracao, type CampanhaAgora, type FotoCampanha } from "@/lib/domain/ads-aprendizado";
+import { detectarAlteracoes, idDaAlteracao, reais, vezes, type CampanhaAgora, type FotoCampanha } from "@/lib/domain/ads-aprendizado";
+import type { MotivoDaMudanca } from "@/lib/domain/ads-mudar";
+import type { AdsAlteracao } from "@/lib/domain/types";
+import type { MudancaFeita } from "./ads-mudar";
 
 /**
  * REGISTRO AUTOMÁTICO das alterações de campanha (ver lib/domain/ads-aprendizado.ts).
@@ -53,5 +56,35 @@ export async function registrarAlteracoesDeCampanha(
     // Nada mudou: não regrava a foto (a aba lê a cada abertura; a cota de escrita é diária).
     if (alteracoes.length > 0 || JSON.stringify(foto) !== JSON.stringify(anterior)) tx.set(ref, { campanhas: foto, em: agora });
     return alteracoes.length;
+  });
+}
+
+const NOTA: Record<MotivoDaMudanca, string> = { robo: "Mudada pelo Dash, na sugestão do robô.", mao: "Mudada pelo Dash, na mão.", desfazer: "Desfeita pelo Dash." };
+
+/**
+ * As mudanças que o Dash acabou de fazer, com o nome de quem fez. A foto já sai atualizada
+ * junto: a próxima leitura da aba não pode registrar a mesma mudança como "automática".
+ */
+export async function registrarMudancasDoDash(db: Firestore, feitas: readonly MudancaFeita[], por: { email: string; nome: string }, motivo: MotivoDaMudanca, agora = Date.now()): Promise<void> {
+  if (!feitas.length) return;
+  // O produto da campanha vem do último registro dela: não vale ler o Estoque inteiro por isso.
+  const produtos = new Map(await Promise.all([...new Set(feitas.map((f) => f.mudanca.id))].map(async (id) => {
+    const d = (await db.collection(COLECAO_LOG).where("campaignId", "==", id).limit(1).get()).docs[0]?.data() as AdsAlteracao | undefined;
+    return [id, d ? { productId: d.productId, productName: d.productName } : null] as const;
+  })));
+  const ref = db.collection(COLECAO_FOTO).doc("atual");
+  await db.runTransaction(async (tx) => {
+    const campanhas = { ...((await tx.get(ref)).data()?.campanhas ?? {}) } as Record<string, FotoCampanha>;
+    for (const { mudanca: m, antes, depois } of feitas) {
+      const createdAt = depois.atualizadaEm > antes.atualizadaEm ? depois.atualizadaEm : agora, fala = m.campo === "roas" ? vezes : reais, id = idDaAlteracao({ campaignId: m.id, createdAt, campo: m.campo === "roas" ? "roas" : "orcamento" });
+      const registro: AdsAlteracao = {
+        id, campaignId: m.id, campaignName: depois.nome, productId: "", productName: depois.nome, ...(produtos.get(m.id) ?? {}),
+        tipo: m.campo === "roas" ? "roas_alvo" : "orcamento", ...(m.de > 0 ? { valorAnterior: fala(m.de) } : {}), valorNovo: fala(m.para), valores: { de: m.de, para: m.para },
+        nota: NOTA[motivo], origem: "dash", createdBy: por.email, createdByName: por.nome || por.email, createdAt,
+      };
+      tx.set(db.collection(COLECAO_LOG).doc(id), registro);
+      campanhas[m.id] = { nome: depois.nome, atualizadaEm: Math.max(depois.atualizadaEm, antes.atualizadaEm), orcamento: depois.verba, roas: depois.roas, status: depois.status, estrategia: campanhas[m.id]?.estrategia ?? "", peloDash: agora };
+    }
+    tx.set(ref, { campanhas, em: agora });
   });
 }
