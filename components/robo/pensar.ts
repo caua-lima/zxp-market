@@ -199,6 +199,13 @@ async function pedir<T>(caminho: string): Promise<{ ok: true; j: T } | { ok: fal
   return r?.ok && j ? { ok: true, j } : { ok: false, texto: j?.details ?? (r ? SEM_LEITURA : "Sem internet agora. Tente de novo.") };
 }
 
+/** "Quais produtos saíram de linha?": o que o dono ensinou tira o produto da conta do Full. */
+const SAIU_DE_LINHA = /\b(fora|sai(u|ram|r|o)?|saem|tir\w*) (de |da )?linha\b/;
+const foraDeLinha = (ads: LeituraPronta | null, ctx: Contexto): Set<string> => {
+  const ditos = ctx.saber.filter((x) => SAIU_DE_LINHA.test(normalizar(x.pergunta)));
+  return new Set(ditos.length ? (ads?.estoques ?? []).map((e) => e.produto).filter((p) => citamOProduto(p, ditos, ctx.produtos).length > 0) : []);
+};
+
 /** O dia da loja, fora de uma campanha: por onde começar, clientes, Full, meta, reputação e tarefas. */
 async function rotina(e: Extract<Entendimento, { assunto: "rotina" }>, ctx: Contexto, dizer: Dizer): Promise<RespostaDoRobo> {
   const dono = ctx.ensino === true;
@@ -209,16 +216,16 @@ async function rotina(e: Extract<Entendimento, { assunto: "rotina" }>, ctx: Cont
     case "tarefas": dizer("Vendo as suas tarefas…"); return responderTarefas(await lerTarefas());
     case "reposicao": {
       dizer("Vendo o estoque do Full…");
-      const ads = await lerAds(), citado = e.produto && ads?.estoques ? citadosEm(e.produto, ads.estoques, ctx.produtos) : null, r = responderReposicao(ads?.estoques, citado);
-      // "Saiu de linha", "só vai nas agências": o que o dono disse do produto vale mais que a conta.
-      const ditos = (f: NonNullable<typeof r.fichas>[number]) => citamOProduto(f.nome.replace(/ - Full$/, ""), ctx.saber, ctx.produtos).filter((x) => /\b(linha|full|agencias?|compra\w*)\b/.test(normalizar(`${x.pergunta} ${x.resposta}`))).slice(0, 1);
+      const ads = await lerAds(), citado = e.produto && ads?.estoques ? citadosEm(e.produto, ads.estoques, ctx.produtos) : null, r = responderReposicao(ads?.estoques, citado, foraDeLinha(ads, ctx));
+      // "Só vai nas agências", "a compra chega dia tal": o que o dono disse do produto vale mais que a conta.
+      const ditos = (f: NonNullable<typeof r.fichas>[number]) => citamOProduto(f.nome.replace(/ - Full$/, ""), ctx.saber, ctx.produtos).filter((x) => !SAIU_DE_LINHA.test(normalizar(x.pergunta)) && /\b(full|agencias?|compra\w*)\b/.test(normalizar(`${x.pergunta} ${x.resposta}`))).slice(0, 1);
       return { ...r, ...(r.fichas ? { fichas: r.fichas.map((f) => ({ ...f, avisos: [...f.avisos, ...ditos(f).map((x) => `O Cauã já falou deste produto: ${x.resposta}`)] })) } : {}) };
     }
     default: {
       dizer("Olhando clientes, margem, Ads, promoções e estoque. Leva uns 20 segundos…");
       const ontem = somarDias(hojeNaOperacao(), -1);
       const [atendimento, margem, ads, promocoes, tarefas] = await Promise.all([lerAtendimento(pedir), pedir<{ margem: MargemDoDia }>(`/api/robo/margem?dia=${ontem}`), lerAds(), pedir<{ fichas: FichaDePromocao[] }>("/api/robo/promocoes"), lerTarefas()]);
-      return resumoDaManha({ atendimento, margem: margem.ok ? margem.j.margem : null, ads, promocoes: promocoes.ok ? (ads ? segurarPorEstoque(promocoes.j.fichas, ads.estoques ?? [], ads.hoje) : promocoes.j.fichas) : null, tarefas, metaLiquida: ctx.metas.liquida, dono });
+      return resumoDaManha({ atendimento, margem: margem.ok ? margem.j.margem : null, ads, promocoes: promocoes.ok ? (ads ? segurarPorEstoque(promocoes.j.fichas, ads.estoques ?? [], ads.hoje) : promocoes.j.fichas) : null, tarefas, metaLiquida: ctx.metas.liquida, dono, foraDeLinha: foraDeLinha(ads, ctx) });
     }
   }
 }

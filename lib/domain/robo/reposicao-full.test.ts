@@ -52,10 +52,20 @@ describe("a coleta", () => {
   });
   it("não sobra em casa, queima e prateleira que o Dash não vê", () => {
     const r = responderReposicao([no("Garfo", 10, { emCasa: 4, porDiaEmCasa: 1 }), no("Prato", 20, {}, { queima: "queima de estoque" }), no("Bule", 30, { emCasa: null })], null);
-    expect(r.fichas!.map((f) => [f.nome, f.grupo])).toEqual([["Bule - Full", "mexer"], ["Garfo - Full", "conferir"], ["Prato - Full", "conferir"]]);
+    expect(r.fichas!.map((f) => [f.nome, f.grupo])).toEqual([["Bule - Full", "mexer"], ["Garfo - Full", "conferir"]]);
+    expect(r.texto).toMatch(/Ficaram fora da conta, por decisão do Cauã: Prato\.$/);
     expect(r.fichas![0].avisos[0]).toContain("Conte antes de agendar");
     expect(r.fichas![1].titulo).toBe("Precisa de 200 un, e em casa não sobra");
     expect(r.texto).toContain("1 produto precisa de compra");
+  });
+  it("fora de linha não vai para o Full, nem na conta da loja nem sozinho", () => {
+    const fora = new Set(["Garfo"]), r = responderReposicao(loja, null, fora);
+    expect(r.fichas!.map((f) => f.nome)).toEqual(["Caneca - Full", "Tigela - Full"]);
+    expect(r.texto).toMatch(/^Agende uma coleta hoje: 2 produtos, 250 unidades no total\..*\n\nFicaram fora da conta, por decisão do Cauã: Garfo\.$/);
+    expect(responderReposicao(loja, [loja[3]], fora)).toMatchObject({ texto: "Este não se repõe pela regra:", fichas: [{ titulo: "Fale com o Cauã antes de mandar", grupo: "conferir", regra: "Este produto saiu de linha, por decisão do Cauã." }] });
+  });
+  it("vende pouco: por mês, e não 0 por dia", () => {
+    expect(responderReposicao([no("Bule", 0, { porDia: 1 / 30 })], null).fichas![0].porque).toMatch(/^Vende 1 por mês\. Tem 0 un no Full: acabou\./);
   });
   it("de um produto só", () => {
     expect(responderReposicao(loja, [loja[0]]).texto).toBe("Folgado: não precisa mandar agora. Tem 400 un no Full, e dá para 80 dias. Agende quando chegar em 20 dias.");

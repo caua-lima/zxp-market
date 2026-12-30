@@ -44,11 +44,14 @@ describe("o dia da loja", () => {
     expect(lerAds).not.toHaveBeenCalled();
   });
   it("o que mandar para o Full, com o que o dono já disse do produto", async () => {
-    const saber = [{ id: "s", pergunta: "A tigela saiu de linha?", resposta: "Saiu de linha.", por: "Cauã", em: 1 }];
-    const r = await pensar("o que mando pro full?", { ...base, saber });
-    expect(r.fichas).toMatchObject([{ titulo: "Mande 150 un", avisos: ["O Cauã já falou deste produto: Saiu de linha."] }]);
-    expect((await pensar("quanto mando da tigela pro full?", base)).fichas).toMatchObject([{ titulo: "Mande 150 un" }]);
+    const dito = (pergunta: string, resposta: string) => [{ id: "s", pergunta, resposta, por: "Cauã", em: 1 }];
+    expect((await pensar("o que mando pro full?", { ...base, saber: dito("Quando chega compra da tigela?", "A compra chega dia 15.") })).fichas).toMatchObject([{ titulo: "Mande 150 un", avisos: ["O Cauã já falou deste produto: A compra chega dia 15."] }]);
+    const linha = await pensar("o que mando pro full?", { ...base, saber: dito("Quais produtos saíram de linha?", "Bule e Tigela.") });
+    expect(linha.texto).toContain("Ficaram fora da conta, por decisão do Cauã: Tigela.");
+    expect(linha.fichas ?? []).toEqual([]);
     expect(rede).not.toHaveBeenCalled();
+    expect((await pensar("por onde eu começo o dia?", { ...base, saber: dito("Quais produtos saíram de linha?", "Bule e Tigela.") })).texto).toContain("5. Estoque: nada acabando e nada para mandar ao Full.");
+    expect((await pensar("quanto mando da tigela pro full?", base)).fichas).toMatchObject([{ titulo: "Mande 150 un" }]);
   });
   it("em treinamento, a autonomia muda", async () => {
     expect((await pensar("o que eu posso fazer sozinha?", { ...base, emTreino: true })).texto).toMatch(/^Por enquanto você está em treinamento/);

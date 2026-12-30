@@ -10,7 +10,7 @@ import { acabando } from "./estoque-acabando";
 import type { MargemDoDia } from "./margem-do-dia";
 import type { FichaDePromocao } from "./promocoes";
 import { margemVisivel, pctBR, type DecisaoAds } from "./regras-ads";
-import { planoDoFull } from "./reposicao-full";
+import { planoDoFull, type ForaDeLinha } from "./reposicao-full";
 import type { LeituraPronta, Resposta } from "./responder";
 
 /** Só contagem: nome e texto de comprador não saem do servidor. `null` = não consegui ler. */
@@ -96,7 +96,7 @@ export function responderTarefas(t: TarefasDoDia | null): Resposta {
 
 // ── a manhã ───────────────────────────────────────────────────────────────
 
-export type DadosDaManha = { atendimento: AtendimentoDoRobo | null; margem: MargemDoDia | null; ads: LeituraPronta | null; /** Já com o estoque conferido. */ promocoes: FichaDePromocao[] | null; tarefas: TarefasDoDia | null; metaLiquida: number; dono: boolean };
+export type DadosDaManha = { atendimento: AtendimentoDoRobo | null; margem: MargemDoDia | null; ads: LeituraPronta | null; /** Já com o estoque conferido. */ promocoes: FichaDePromocao[] | null; tarefas: TarefasDoDia | null; metaLiquida: number; dono: boolean; foraDeLinha?: ForaDeLinha };
 const URGENTES = 3;
 
 /** Margem ruim primeiro, da que mais perde para a que menos perde. A nova que quase não aparece gasta centavos: não é urgente. */
@@ -118,8 +118,8 @@ export function resumoDaManha(d: DadosDaManha): Resposta {
   const p = d.promocoes, sair = p?.filter((f) => f.tirar).length ?? 0, entrar = p?.filter((f) => f.grupo === "mexer" && !f.tirar).length ?? 0, conferir = p?.filter((f) => f.grupo === "conferir").length ?? 0;
   const promocoes = !p ? NAO_LI : sair + entrar + conferir ? `${juntar([sair ? `${sair} para tirar` : "", entrar ? `${entrar} para entrar` : "", conferir ? `${conferir} para conferir` : ""].filter(Boolean))}.` : "nada para mudar.";
 
-  const estoques = d.ads?.estoques, plano = estoques?.length ? planoDoFull(estoques) : null, coleta = plano ? [...plano.agora, ...plano.junto].filter((i) => i.enviar > 0 && !i.queima) : [];
-  const acabam = estoques?.filter((e) => acabando(e, d.ads!.hoje, d.ads!.regras)).length ?? 0, comprar = plano?.agora.filter((i) => !i.enviar && !i.queima).length ?? 0;
+  const estoques = d.ads?.estoques, plano = estoques?.length ? planoDoFull(estoques, undefined, d.foraDeLinha) : null, coleta = plano ? [...plano.agora, ...plano.junto].filter((i) => i.enviar > 0) : [];
+  const acabam = estoques?.filter((e) => acabando(e, d.ads!.hoje, d.ads!.regras)).length ?? 0, comprar = plano?.agora.filter((i) => !i.enviar).length ?? 0;
   const partes = [coleta.length ? `agende a coleta do Full (${contar(coleta.length, "produto", "produtos")}, ${contar(plano!.unidades, "unidade", "unidades")}).` : "", comprar ? `${contar(comprar, "produto do Full precisa", "produtos do Full precisam")} de compra: avise o Cauã.` : "", acabam ? `${contar(acabam, "produto acaba", "produtos acabam")} antes de chegar mais.` : ""].filter(Boolean);
   const estoque = !plano ? NAO_LI : partes.length ? partes.join(" ") : "nada acabando e nada para mandar ao Full.";
 
