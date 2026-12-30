@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { criarSequenciador } from "@/lib/domain/resposta-tardia";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtBRL } from "@/lib/domain/calc";
 import { linhaCsvSegura } from "@/lib/domain/csv-seguro";
 import { authedFetch } from "@/lib/api/authed-fetch";
@@ -233,11 +234,15 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
     return m;
   }, [campanhasResumo, atualizadoEm, changelog]);
 
+  // Trocar o filtro no meio da busca: a resposta do período anterior chega depois e não pode cobrir a nova.
+  const seqLoad = useRef(criarSequenciador());
   const load = useCallback(async (forcar = false) => {
+    const seq = seqLoad.current, meu = seq.proximo();
     setLoading(true); setErro(null); setDiag(null);
     try {
       const r = await authedFetch(`/api/ml/ads?from=${range.from}&to=${range.to}${forcar ? "&forcar=1" : ""}`, { cache: "no-store" });
       const j = await r.json();
+      if (!seq.ehAtual(meu)) return;
       if (j.error) {
         setDiag(j.diag ?? null);
         setErro(j.diag ? JSON.stringify(j.diag, null, 2) : (j.details ?? j.error));
@@ -260,8 +265,8 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
         setConta(j.conta ?? null);
         setAtualizadoEm(new Date());
       }
-    } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
-    finally { setLoading(false); }
+    } catch (e) { if (seq.ehAtual(meu)) setErro(e instanceof Error ? e.message : String(e)); }
+    finally { if (seq.ehAtual(meu)) setLoading(false); }
   }, [range]);
 
   /**

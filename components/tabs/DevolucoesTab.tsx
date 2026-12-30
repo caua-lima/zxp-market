@@ -39,6 +39,7 @@ export default function DevolucoesTab() {
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Categoria | "todos">("todos");
   const [canal, setCanal] = useState<"todos" | "full" | "agencias">("todos");
+  const naTela = useRef("");
   const jaSincronizou = useRef(new Set<string>());
   const chave = `${range.from}_${range.to}`;
   const rel = resp && resp.chave === chave ? resp.r : null;
@@ -47,7 +48,8 @@ export default function DevolucoesTab() {
     const r = await authedFetch(`/api/devolucoes?from=${from}&to=${to}`, { cache: "no-store" });
     if (!r.ok) throw new Error(`não consegui ler o relatório (${r.status})`);
     const j = (await r.json()) as Relatorio;
-    setResp({ chave: `${from}_${to}`, r: j });
+    // A de um período já trocado não cobre a do período na tela (ela ficaria "carregando" para sempre).
+    if (naTela.current === `${from}_${to}`) setResp({ chave: `${from}_${to}`, r: j });
     return j;
   }, []);
 
@@ -75,6 +77,7 @@ export default function DevolucoesTab() {
   }, [carregar]);
 
   useEffect(() => {
+    naTela.current = `${range.from}_${range.to}`;
     void (async () => {
       try {
         const j = await carregar(range.from, range.to);

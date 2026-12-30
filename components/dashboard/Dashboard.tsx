@@ -1341,20 +1341,23 @@ function LucroPorAnuncioPanel({ anuncios, from, to }: { anuncios: AnuncioResult[
   const range = rangeProprio ?? { from: from ?? "", to: to ?? "" };
   const indep = !!proprio && (range.from !== from || range.to !== to);
 
+  const seqProprio = useRef(criarSequenciador());
   async function aplicar(f: string, t: string) {
+    const seq = seqProprio.current, meu = seq.proximo();
     // Voltou ao período do dashboard → volta a SEGUIR o dashboard (range próprio
     // some) e usa os dados que já vieram, sem refetch.
-    if (f === from && t === to) { setRangeProprio(null); setProprio(null); setErro(false); return; }
+    if (f === from && t === to) { setRangeProprio(null); setProprio(null); setErro(false); setLoading(false); return; }
     setRangeProprio({ from: f, to: t });
     setLoading(true); setErro(false);
     try {
       const r = await authedFetch(`/api/ml/metrics?from=${f}&to=${t}`, { cache: "no-store" });
-      if (!r.ok) { setErro(true); setProprio([]); }
-      else { const j = await r.json(); setProprio(j.anuncios ?? []); }
+      const lista = r.ok ? (await r.json()).anuncios ?? [] : [];
+      if (!seq.ehAtual(meu)) return;
+      setErro(!r.ok); setProprio(lista);
     } catch {
-      setErro(true); setProprio([]);
+      if (seq.ehAtual(meu)) { setErro(true); setProprio([]); }
     } finally {
-      setLoading(false);
+      if (seq.ehAtual(meu)) setLoading(false);
     }
   }
 
@@ -1809,10 +1812,12 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
 
   useEffect(() => {
     const anterior = foco.comparacao;
+    let vivo = true;
     authedFetch(`/api/ml/metrics?from=${anterior}&to=${anterior}&dia=${anterior}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (mountedRef.current) setOntemMetrics(j); })
+      .then((j) => { if (vivo && mountedRef.current) setOntemMetrics(j); })
       .catch(() => {});
+    return () => { vivo = false; };
   }, [foco.comparacao]);
 
   useEffect(() => {

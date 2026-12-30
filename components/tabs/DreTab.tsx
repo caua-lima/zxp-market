@@ -1,5 +1,6 @@
 "use client";
 
+import { criarSequenciador } from "@/lib/domain/resposta-tardia";
 import InfoDica from "@/components/InfoDica";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtBRL, isFullMonth, prevPeriod, todayStr, fmtPct } from "@/lib/domain/calc";
@@ -290,12 +291,16 @@ export default function DreTab() {
   const veDreReal = podeVer("financeiro");
   const podeCadastrarCusto = canEditTab("custos");
 
+  const seqLoad = useRef(criarSequenciador());
   const load = useCallback(async (forcar = false) => {
     // Sem `setLoading`: `loading` é derivado de a resposta ser deste período.
     // O período de partida é capturado aqui pra carimbar o resultado — se o
     // seletor mudar no meio da busca, a resposta chega carimbada com o período
     // ANTIGO e o render a descarta sozinho.
     const pedido: Periodo = { from: range.from, to: range.to };
+    const seq = seqLoad.current, meu = seq.proximo();
+    // Só a busca mais nova escreve: a antiga chegando depois apagava a certa e a tela ficava carregando.
+    const guardar = (f: () => void) => { if (seq.ehAtual(meu)) f(); };
     try {
       /**
        * `forcar` fura o cache de 60s da rota de metricas. Sem isso, um custo
@@ -303,9 +308,11 @@ export default function DreTab() {
        * salvo — e na tela isso e indistinguivel de "nao salvou".
        */
       const r = await authedFetch(`/api/ml/metrics?from=${range.from}&to=${range.to}${forcar ? "&fresh=1" : ""}`, { cache: "no-store" });
-      setResp({ periodo: pedido, m: r.ok ? await r.json() : null });
+      const novo = { periodo: pedido, m: r.ok ? await r.json() : null };
+      guardar(() => setResp(novo));
     } catch {
-      setResp({ periodo: pedido, m: null });
+      const novo = { periodo: pedido, m: null };
+      guardar(() => setResp(novo));
     } finally {
       // nada a fazer: `loading` sai do render.
     }
@@ -325,17 +332,21 @@ export default function DreTab() {
     // Coleta pro Full: best-effort, nunca trava a DRE. A base é o que está salvo
     // (custos digitados e baixas) e o ML é complemento — ver lib/coleta-full-cliente.ts.
     try {
-      setRespColeta({ periodo: pedido, c: await carregarColetaFull(pedido, { hoje: todayStr(), forcar }) });
+      const novo = { periodo: pedido, c: await carregarColetaFull(pedido, { hoje: todayStr(), forcar }) };
+      guardar(() => setRespColeta(novo));
     } catch {
-      setRespColeta({ periodo: pedido, c: null });
+      const novo = { periodo: pedido, c: null };
+      guardar(() => setRespColeta(novo));
     }
     // Devoluções: o que já foi lido na aba Devoluções (não consulta o ML daqui). Nunca trava a DRE.
     try {
       const rd = await authedFetch(`/api/devolucoes?from=${pedido.from}&to=${pedido.to}`, { cache: "no-store" });
       const j = rd.ok ? ((await rd.json()) as { resumo: { ajusteNoDre: number }; casos: unknown[]; sync: { pendentes: number } | null }) : null;
-      setRespDevol({ periodo: pedido, d: j && j.sync ? { ajuste: j.resumo.ajusteNoDre, casos: j.casos.length, pendentes: j.sync.pendentes } : null });
+      const novo = { periodo: pedido, d: j && j.sync ? { ajuste: j.resumo.ajusteNoDre, casos: j.casos.length, pendentes: j.sync.pendentes } : null };
+      guardar(() => setRespDevol(novo));
     } catch {
-      setRespDevol({ periodo: pedido, d: null });
+      const novo = { periodo: pedido, d: null };
+      guardar(() => setRespDevol(novo));
     }
     // Período anterior equivalente — mesma lógica do Dashboard (mês cheio vs
     // mês anterior; mês em andamento vs mesmo dia do mês anterior). Falha
@@ -343,9 +354,11 @@ export default function DreTab() {
     try {
       const prev = prevPeriod(range.from, range.to);
       const rp = await authedFetch(`/api/ml/metrics?from=${prev.from}&to=${prev.to}`, { cache: "no-store" });
-      setRespPrev({ periodo: pedido, m: rp.ok ? await rp.json() : null });
+      const novo = { periodo: pedido, m: rp.ok ? await rp.json() : null };
+      guardar(() => setRespPrev(novo));
     } catch {
-      setRespPrev({ periodo: pedido, m: null });
+      const novo = { periodo: pedido, m: null };
+      guardar(() => setRespPrev(novo));
     }
   }, [range]);
 

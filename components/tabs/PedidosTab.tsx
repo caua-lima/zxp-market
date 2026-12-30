@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { criarSequenciador } from "@/lib/domain/resposta-tardia";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePaginacaoProgressiva } from "@/components/usePaginacaoProgressiva";
 import { useDeepLinkConsumido } from "@/components/useDeepLinkConsumido";
 import Drawer from "@/components/Drawer";
@@ -451,7 +452,10 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
     gravarFiltrosSalvos(lista);
   }
 
+  // Trocar o filtro no meio da busca: a resposta do período anterior chega depois e não pode cobrir a nova.
+  const seqLoad = useRef(criarSequenciador());
   const load = useCallback(async () => {
+    const seq = seqLoad.current, meu = seq.proximo();
     setLoading(true);
     try {
       const [resPedidos, resAds] = await Promise.all([
@@ -460,14 +464,16 @@ export default function PedidosTab({ metas = SEM_METAS, onVerMetas, openOrderId,
         // se falhar, o filtro "com/sem Ads" só some, o resto da tela funciona normal.
         authedFetch(`/api/ml/ads-spend?from=${range.from}&to=${range.to}`, { cache: "no-store" }).catch(() => null),
       ]);
-      if (resPedidos.ok) setPedidos((await resPedidos.json()).pedidos ?? []);
-      else setPedidos([]);
-      setAdsByItem(resAds?.ok ? (await resAds.json()).adsByItem ?? {} : {});
+      const lista = resPedidos.ok ? (await resPedidos.json()).pedidos ?? [] : [], ads = resAds?.ok ? (await resAds.json()).adsByItem ?? {} : {};
+      if (!seq.ehAtual(meu)) return;
+      setPedidos(lista);
+      setAdsByItem(ads);
     } catch {
+      if (!seq.ehAtual(meu)) return;
       setPedidos([]);
       setAdsByItem({});
     } finally {
-      setLoading(false);
+      if (seq.ehAtual(meu)) setLoading(false);
     }
   }, [range]);
 
