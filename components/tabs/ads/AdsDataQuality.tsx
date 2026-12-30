@@ -19,16 +19,16 @@ const STATUS_COR: Record<AdsDataQualityStatus, { cor: string; bg: string }> = {
  * que a rota já devolve (gastoOrfao/gastoSemVinculo/campanhasEncontradas).
  */
 export default function AdsDataQuality({
-  investimentoTotal, gastoOrfao, gastoSemVinculo, anunciosContagemFalhou, temItens,
+  investimentoTotal, gastoOrfao, gastoSemVinculo, gastoDasCampanhas, anunciosContagemFalhou, temItens,
   campanhasEncontradas, campanhasTotal, atualizadoEm,
 }: {
-  investimentoTotal: number; gastoOrfao: number; gastoSemVinculo: number;
+  investimentoTotal: number; gastoOrfao: number; gastoSemVinculo: number; gastoDasCampanhas: number | null;
   anunciosContagemFalhou: boolean; temItens: boolean;
   campanhasEncontradas: number; campanhasTotal: number;
   atualizadoEm: Date | null;
 }) {
   const [aberto, setAberto] = useState(false);
-  const r = calculateAdsReconciliation({ investimentoTotal, gastoOrfao, gastoSemVinculo, anunciosContagemFalhou, temItens });
+  const r = calculateAdsReconciliation({ investimentoTotal, gastoOrfao, gastoSemVinculo, gastoDasCampanhas, anunciosContagemFalhou, temItens });
   const cor = STATUS_COR[r.status];
 
   return (

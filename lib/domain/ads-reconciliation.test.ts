@@ -99,3 +99,16 @@ describe("calculateAdsReconciliation", () => {
     expect(r.status).toBe("confirmada");
   });
 });
+
+describe("o gasto das campanhas também tem que fechar", () => {
+  const base = { investimentoTotal: 100, gastoOrfao: 0, gastoSemVinculo: 0, anunciosContagemFalhou: false, temItens: true };
+  it("campanhas zeradas com anúncio gastando não é dado confirmado", () => {
+    expect(calculateAdsReconciliation({ ...base, gastoDasCampanhas: 0 })).toMatchObject({ status: "atencao", coveragePercent: 0 });
+  });
+  it("igual, com centavos de diferença ou sem a informação: confirmada", () => {
+    for (const g of [100, 99.4, null]) expect(calculateAdsReconciliation({ ...base, gastoDasCampanhas: g }).status).toBe("confirmada");
+  });
+  it("gasto de campanha apagada já está contado à parte, e não entra duas vezes", () => {
+    expect(calculateAdsReconciliation({ ...base, gastoOrfao: 10, gastoDasCampanhas: 90 }).investimentoNaoVinculado).toBe(10);
+  });
+});

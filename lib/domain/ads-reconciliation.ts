@@ -13,6 +13,11 @@ export type AdsReconciliationInput = {
   gastoOrfao: number;
   /** R$ de anúncios sem nenhuma campanha resolvida. */
   gastoSemVinculo: number;
+  /**
+   * O gasto somado das CAMPANHAS, que é o que o painel mostra. `null` = o ML não mandou.
+   * Em 30/12/2026 ele veio zerado num filtro de ontem e o selo dizia "Confirmada 100%".
+   */
+  gastoDasCampanhas?: number | null;
   /** true = a contagem de anúncios cadastrados por campanha falhou (nenhuma URL respondeu). */
   anunciosContagemFalhou: boolean;
   /** items.length > 0 — tinha algum anúncio com investimento pra reconciliar. */
@@ -69,7 +74,10 @@ export function getAdsDataQualityLabel(status: AdsDataQualityStatus): string {
 }
 
 export function calculateAdsReconciliation(input: AdsReconciliationInput): AdsReconciliation {
-  const investimentoNaoVinculado = Math.max(0, input.gastoOrfao) + Math.max(0, input.gastoSemVinculo);
+  const semCampanha = Math.max(0, input.gastoOrfao) + Math.max(0, input.gastoSemVinculo);
+  const falta = input.gastoDasCampanhas == null ? 0 : Math.max(0, input.investimentoTotal - semCampanha - input.gastoDasCampanhas);
+  // Centavos de arredondamento e minutos de atraso entre as duas leituras não são gasto faltando.
+  const investimentoNaoVinculado = semCampanha + (falta > Math.max(1, 0.02 * input.investimentoTotal) ? falta : 0);
   const investimentoVinculado = Math.max(0, input.investimentoTotal - investimentoNaoVinculado);
   const coveragePercent = getCoveragePercent(input.investimentoTotal, investimentoVinculado);
   const status = getAdsDataQualityStatus({
