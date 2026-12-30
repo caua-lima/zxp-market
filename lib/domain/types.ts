@@ -557,7 +557,9 @@ export type TaskOrigem = "manual" | "ads" | "estoque" | "meta" | "pedido";
 
 /** Rastro simples de eventos — não é um histórico completo, só os marcos
  *  que a Fase 8 pediu: criada, atribuída, movida, concluída. */
-export type TaskAtividadeTipo = "criada" | "atribuida" | "movida" | "concluida";
+export type TaskAtividadeTipo = "criada" | "atribuida" | "movida" | "concluida"
+  /** Parou e disse o motivo (`detalhe`); recebeu a resposta ou resolveu. Ver lib/domain/andamento-de-tarefa.ts. */
+  | "travou" | "destravou";
 export type TaskAtividade = {
   tipo: TaskAtividadeTipo;
   por: string; // e-mail de quem fez
@@ -591,7 +593,8 @@ export type Task = {
 /** Vencida = tem prazo, já passou, e ainda não foi concluída. */
 export function isTaskAtrasada(t: Task): boolean {
   if (!t.dueDate || t.status === "done") return false;
-  return t.dueDate < new Date().toISOString().slice(0, 10);
+  // O dia é o de São Paulo: em UTC, a tarefa de hoje virava "atrasada" às 21h.
+  return t.dueDate < new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 }
 
 /** Acrescenta um evento ao rastro de atividade, mantendo só os últimos `max` (padrão 20) — não deixa o array crescer sem limite. */

@@ -124,6 +124,9 @@ const TYPE_TO_TOGGLE: Record<NotificationEventType, NotificationTogglesKey | nul
   task_assigned: "task_assigned",
   // O lembrete de prazo é o mesmo assunto ("minhas tarefas"): segue o toggle de tarefas.
   task_due: "task_assigned",
+  task_done: "task_assigned",
+  task_blocked: "task_assigned",
+  task_unblocked: "task_assigned",
   stock_low: "stock_low",
   // Pedido explícito de quem ligou a vigia (aba Full): não há toggle que o esconda.
   full_agenda: null,

@@ -16,7 +16,7 @@ export function categoriaVisual(type: NotificationEventType | string): Categoria
     case "sale_negative_margin": case "sale_cancelled": case "return_opened": case "return_completed": return "perda";
     case "sale_low_margin": case "order_same_day": case "bill_due": return "alerta";
     case "stock_low": case "full_agenda": case "full_entrada": return "estoque";
-    case "task_assigned": case "task_due": case "listing_ready": return "tarefa";
+    case "task_assigned": case "task_due": case "task_done": case "task_blocked": case "task_unblocked": case "listing_ready": return "tarefa";
     case "question_new": case "message_new": case "robot_question": case "robot_answer": return "atendimento";
     default: return "sistema";
   }
@@ -34,7 +34,7 @@ export function rotuloDaAcaoDoAviso(type: NotificationEventType | string, o: { o
   // Antes de `orderId`: o que a pessoa vai fazer é imprimir a etiqueta, não revisar a venda.
   if (type === "order_same_day") return "Ver pedidos de hoje";
   if (o.orderId) return categoriaVisual(type) === "perda" ? "Revisar pedido" : "Ver pedido";
-  if (type === "task_assigned" || type === "task_due") return "Abrir tarefa";
+  if (type.startsWith("task_")) return "Abrir tarefa";
   if (type === "listing_ready") return "Abrir anúncio";
   if (type === "robot_question") return "Responder";
   if (type === "robot_answer") return "Ver a resposta";

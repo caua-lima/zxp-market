@@ -27,7 +27,7 @@ function Traco({ type }: { type: string }) {
     case "return_opened": case "return_completed": return <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></>;
     case "sales_summary": return <><path d="M4 6h16M4 12h16M4 18h10" /></>;
     case "sync_warning": return <><path d="M12 9v4M12 17h.01" /><path d="M10.3 3.9 2.4 18a1.5 1.5 0 0 0 1.3 2.3h16.6a1.5 1.5 0 0 0 1.3-2.3L13.7 3.9a1.5 1.5 0 0 0-2.6 0z" /></>;
-    case "task_assigned": case "task_due": return <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>;
+    case "task_assigned": case "task_due": case "task_done": case "task_blocked": case "task_unblocked": return <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>;
     case "question_new": return <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" /></>;
     case "order_same_day": return <><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 7v10l9 4 9-4V7" /><path d="M16 15l2 2 3-4" /></>;
     case "listing_ready": return <><path d="M20 12.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V6a1.5 1.5 0 0 1 1.5-1.5H12" /><path d="M8 12.5l3 3 9-10" /></>;

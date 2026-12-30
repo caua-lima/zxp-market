@@ -86,6 +86,13 @@ avisa de novo. Tarefa que já nasce com responsável grava `criada` e `atribuida
 (`rastroAoSalvar`), senão o servidor não acharia a transição e recusaria. Limite de
 20 avisos por pessoa a cada 10 min.
 
+**Andamento da tarefa.** `POST /api/notify/task-progress` (só o `taskId`) avisa quem
+criou quando a tarefa é concluída (`task_done`) ou travada com um motivo
+(`task_blocked`), e avisa quem executa quando chega a resposta (`task_unblocked`).
+O travamento mora no rastro (`atividade`: `travou`/`destravou`), sem campo novo nem
+regra nova. Regras em `lib/domain/andamento-de-tarefa.ts`. Todos seguem o ajuste
+"Tarefas" da pessoa.
+
 **Pagamento tardio.** "Venda nova" mede a **aprovação do pagamento**
 (`payments[].date_approved`), não a criação do pedido: pedido criado ontem e pago
 agora avisa uma vez. Uma importação de pedidos antigos já pagos continua sem

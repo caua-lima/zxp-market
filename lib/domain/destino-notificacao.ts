@@ -46,6 +46,7 @@ export function destinoDoAviso(
       return "/?tab=full";
     case "task_assigned":
     case "task_due":
+    case "task_done": case "task_blocked": case "task_unblocked":
       return taskId ? `/?tab=tarefas&task=${encodeURIComponent(taskId)}` : "/?tab=tarefas";
     case "return_opened":
     case "return_completed":

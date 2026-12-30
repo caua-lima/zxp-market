@@ -251,9 +251,9 @@ export function prioridadeDoTipo(type: string): number {
   switch (type) {
     case "sale_negative_margin": case "sale_cancelled": case "return_completed": case "return_opened": case "full_agenda": case "full_entrada": case "bill_due":
       return 3;
-    case "sale_low_margin": case "sync_warning": case "stock_low": case "task_due":
+    case "sale_low_margin": case "sync_warning": case "stock_low": case "task_due": case "task_blocked":
       return 2;
-    case "task_assigned": case "listing_ready": case "robot_question": case "robot_answer": case "sale_high_value": case "milestone":
+    case "task_assigned": case "task_done": case "task_unblocked": case "listing_ready": case "robot_question": case "robot_answer": case "sale_high_value": case "milestone":
       return 1;
     default:
       return 0;

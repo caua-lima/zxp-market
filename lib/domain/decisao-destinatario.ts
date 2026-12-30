@@ -55,7 +55,7 @@ export const TIPOS_DO_ATENDIMENTO: ReadonlySet<NotificationEventType> = new Set<
  * do próprio aparelho. Venda, margem e estoque continuam fora.
  */
 export const TIPOS_DA_EQUIPE: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
-  "task_assigned", "task_due", "test", "question_new", "message_new",
+  "task_assigned", "task_due", "task_done", "task_blocked", "task_unblocked", "test", "question_new", "message_new",
   // A Colaboradora é quem separa: o pedido que caiu pra hoje é trabalho dela (pedido do dono em 10/12/2026).
   "order_same_day",
 ]);

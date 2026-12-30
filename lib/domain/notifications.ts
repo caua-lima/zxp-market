@@ -20,6 +20,10 @@ export type NotificationEventType =
   | "task_assigned"
   /** Lembrete de PRAZO de tarefa — antes saía como "task_assigned", e a Central não distinguia "te atribuíram" de "vence hoje". */
   | "task_due"
+  /** Quem executa concluiu ou travou (vai pra quem criou); quem criou respondeu (vai pra quem executa). */
+  | "task_done"
+  | "task_blocked"
+  | "task_unblocked"
   | "stock_low"
   /** O ML abriu data pra agendar um envio pro Full que estava sem agenda (vigia em lib/ml/vigia-agenda-full.ts). */
   | "full_agenda"
@@ -376,6 +380,9 @@ export const NOTIFICATION_TYPE_META: Record<
   sync_warning: { label: "Aviso de sincronização", severity: "warning", group: "sistema" },
   task_assigned: { label: "Tarefa atribuída", severity: "info", group: "alertas" },
   task_due: { label: "Prazo de tarefa", severity: "warning", group: "alertas" },
+  task_done: { label: "Tarefa concluída", severity: "success", group: "alertas" },
+  task_blocked: { label: "Tarefa travada", severity: "warning", group: "alertas" },
+  task_unblocked: { label: "Tarefa liberada", severity: "info", group: "alertas" },
   test: { label: "Teste", severity: "info", group: "sistema" },
   stock_low: { label: "Full no mínimo (agendar coleta)", severity: "warning", group: "alertas" },
   full_agenda: { label: "Agenda do Full liberada", severity: "success", group: "alertas" },

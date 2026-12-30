@@ -105,7 +105,7 @@ export function severidadePublica(type: string, severidade: unknown): Notificati
  * dinheiro nele (o título de uma tarefa é texto livre: "cobrar R$ 300").
  */
 const TIPOS_COM_TEXTO_PROPRIO: ReadonlySet<string> = new Set([
-  "task_assigned", "task_due", "stock_low", "full_agenda", "full_agenda_status", "full_entrada",
+  "task_assigned", "task_due", "task_done", "task_blocked", "task_unblocked", "stock_low", "full_agenda", "full_agenda_status", "full_entrada",
   // A pergunta e a mensagem do comprador não são número da loja: o texto fica,
   // e "faz por R$ 20?" cai no genérico pela mesma rede de segurança.
   "question_new", "message_new",
@@ -144,6 +144,12 @@ function textoSemFinanceiro(
       return { title: "Nova tarefa atribuída a você", body: "Abra o app para ver os detalhes" };
     case "task_due":
       return { title: "Tarefas com prazo", body: "Abra o app para ver os detalhes" };
+    case "task_done":
+      return { title: "Tarefa concluída", body: "Abra o app para ver os detalhes" };
+    case "task_blocked":
+      return { title: "Tarefa travada", body: "Abra o app para ver o motivo" };
+    case "task_unblocked":
+      return { title: "Sua tarefa foi liberada", body: "Abra o app para ver a resposta" };
     case "test":
       return { title: "TESTE de notificação", body: "Conteúdo sintético — nenhuma venda real" };
     case "stock_low":

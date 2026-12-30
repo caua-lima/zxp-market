@@ -27,12 +27,12 @@ function toneDeTipo(type: string): Tone {
     case "sale_high_value": return "success";
     case "sale_low_margin": return "warning";
     case "sale_negative_margin": case "sale_cancelled": case "return_completed": case "return_opened": return "danger";
-    case "sale_paid": return "success";
+    case "sale_paid": case "task_done": return "success";
     // task_assigned: o payload de push não carrega a severidade (warning só
     // pra prioridade alta/crítica) — isso é decidido no evento persistido,
     // visível na Central. Aqui, no toast, fica sempre "info" por simplicidade.
     case "task_assigned": return "info";
-    case "task_due": case "bill_due": return "warning";
+    case "task_due": case "task_blocked": case "bill_due": return "warning";
     default: return "info";
   }
 }
