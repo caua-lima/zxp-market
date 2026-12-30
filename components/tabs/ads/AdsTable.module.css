@@ -114,3 +114,10 @@
 .resumo > span[data-tom="bom"]{border-left-color:var(--green)}
 .tabela .divisor,.tabela .divisor:hover{cursor:default;background:transparent}
 .tabela .divisor td{text-align:left!important;padding:16px 16px 8px;font-size:.78rem;font-weight:700;color:var(--muted)}
+.topoInteiro > span + span{margin-left:0!important}
+/* No computador a primeira coluna é fixa e tem fundo próprio: a faixa da linha ficava escondida atrás dela. */
+@media(min-width:721px){
+  .linha[data-tom="ruim"] > .campanha{box-shadow:inset 4px 0 0 var(--red)!important}
+  .linha[data-tom="atencao"] > .campanha{box-shadow:inset 4px 0 0 var(--warning)!important}
+  .linha[data-tom="bom"] > .campanha{box-shadow:inset 4px 0 0 var(--green)!important}
+}

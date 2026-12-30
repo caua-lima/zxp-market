@@ -14,6 +14,9 @@ import type { DecisaoAds } from "@/lib/domain/robo/regras-ads";
 import t from "./AdsTable.module.css";
 
 const TOM_DO_GRUPO = { prejuizo: "ruim", baixa: "atencao", boa: "bom", semconta: undefined, semgasto: undefined } as const;
+/** Verde só quando paga a conta: um ROAS "bom" abaixo do mínimo da campanha é prejuízo, e verde ali enganava. */
+const corDoRoas = (c: CampanhaAgregada) =>
+  c.roas == null ? "var(--muted)" : c.roasEquilibrio == null ? corRoas(c.roas) : c.roas >= c.roasEquilibrio ? "var(--green)" : "var(--red-text)";
 const plural = (n: number, um: string, varios: string) => `${num(n)} ${n === 1 ? um : varios}`;
 
 /**
@@ -151,7 +154,7 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                     <span className={t.sub} title={`Receita atribuída total no Mercado Ads: ${fmtBRL(c.receitaAtribuida)} (direta + assistida).`}>
                       {/* No modo direto o valor em cima é só das diretas: a contagem embaixo tem que ser das mesmas. */}
                       {modoAgg === "pub"
-                        ? <>{plural(c.unidades, "venda direta", "vendas diretas")}{c.vendasAtribuidas > c.unidades && ` (+${plural(c.vendasAtribuidas - c.unidades, "assistida", "assistidas")})`}</>
+                        ? <>{plural(c.unidades, "venda direta", "vendas diretas")}{c.vendasAtribuidas > c.unidades && <span style={{ display: "block" }}>+ {plural(c.vendasAtribuidas - c.unidades, "assistida", "assistidas")}</span>}</>
                         : plural(c.vendasAtribuidas, "venda atribuída", "vendas atribuídas")}
                     </span>
                   </div>
@@ -160,7 +163,7 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                     o daqui parece quebrado ao lado do ML (4,71x aqui × 10,77x lá, mesma campanha). */}
                 <td data-label="ROAS">
                   <div className={t.celula}>
-                    <span className={t.valor} style={{ color: c.roas != null ? corRoas(c.roas) : "var(--muted)" }}>{c.roas != null ? `${num(c.roas, 2)}x` : "—"}</span>
+                    <span className={t.valor} style={{ color: corDoRoas(c) }}>{c.roas != null ? `${num(c.roas, 2)}x` : "—"}</span>
                     {c.roasMlAds != null && c.roas != null && Math.abs(c.roasMlAds - c.roas) > 0.01 && (
                       <span
                         className={`${t.sub} ${t.ajuda}`}
