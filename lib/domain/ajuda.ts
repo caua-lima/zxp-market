@@ -535,6 +535,24 @@ export const TOPICOS: Topico[] = [
       + "Em qualquer jeito, compare cada imagem com a foto real antes de publicar. A IA pode mudar um detalhe do produto.",
   },
   {
+    id: "refazer-anuncio",
+    pergunta: "Como refaço um anúncio que já está no ar?",
+    aba: "criar-anuncio",
+    relacionados: ["criar-anuncio", "descricao-no-ar"],
+    termos: ["refazer", "refaco", "refazer anuncio", "melhorar anuncio", "melhorar fotos", "trocar fotos", "trocar as fotos", "fotos ruins", "anuncio antigo", "voltar ao que era", "desfazer"],
+    resposta:
+      "Aba Criar anúncio › Refazer anúncio, e escolha qual. O Dash traz as fotos, os textos e a ficha dele. Continua sendo o "
+      + "mesmo anúncio: vendas, avaliações, preço e estoque não mudam.\n\n"
+      + "1. Produto: se tiver uma foto real melhor que a capa, ponha como principal.\n"
+      + "2. Ficha: confirme o que veio do anúncio e complete o que falta.\n"
+      + "3. Textos: Escrever o anúncio refaz a descrição, o campo Modelo e os textos das imagens.\n"
+      + "4. Imagens: Avaliar as fotos diz qual fica e qual refazer, e por quê. Você pode mudar. Depois, faça as que faltam.\n"
+      + "5. Comparar: como está hoje e como vai ficar. O dono marca o que quer e toca em Aplicar no anúncio.\n\n"
+      + "O título só muda se o anúncio ainda não vendeu: depois da primeira venda o Mercado Livre não deixa. Anúncio de catálogo "
+      + "não dá pra refazer. Full e Agências são dois anúncios: refaça cada um.\n\n"
+      + "Se não gostar, Voltar ao que era devolve o que o anúncio tinha antes. Não apague o rascunho: a cópia de antes fica nele.",
+  },
+  {
     id: "descricao-no-ar",
     pergunta: "Como conserto a descrição de um anúncio que já está no ar?",
     aba: "criar-anuncio",

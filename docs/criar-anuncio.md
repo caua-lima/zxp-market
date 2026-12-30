@@ -4,10 +4,10 @@ A aba **Criar anúncio** monta um anúncio em seis passos (Produto, Ficha, Texto
 Imagens, Preço, Publicar) e o coloca **pausado** no Mercado Livre. No fim da mesma
 tela, o dono confere e conserta as descrições que já estão no ar.
 
-> **O app escreve no Mercado Livre em três momentos, e só com o clique do dono:**
-> **Publicar pausado** (cria o anúncio, com estoque 0), **Aplicar** (troca a
-> descrição de um anúncio que já existe) e **Voltar ao texto de antes**. O resto só
-> lê. Nenhum teste publica nem troca nada de verdade.
+> **O app só escreve no Mercado Livre com o clique do dono:** **Publicar pausado**
+> (cria o anúncio, com estoque 0), **Aplicar** e **Voltar ao texto de antes** (a
+> descrição de um anúncio que já existe), **Aplicar no anúncio** e **Voltar ao que
+> era** (um anúncio refeito). O resto só lê. Nenhum teste publica nem troca nada de verdade.
 
 ## Quem faz o quê
 
@@ -186,6 +186,35 @@ dúvida e pede pra pessoa olhar no ML antes. Repetir poderia criar um segundo an
 Products: o ML recebe `family_name`, monta o título final e junta no mesmo produto (e
 no mesmo estoque) quem tiver nome e atributos iguais. Já outra cor ou sabor é o
 contrário: o título fica igual, pra aparecer na mesma página.
+
+## Refazer um anúncio que está no ar
+
+Refaz o **mesmo** anúncio: vendas, avaliações, preço e estoque ficam. A equipe prepara,
+o dono aplica.
+
+1. **Trazer** (`trazerDoML`, em `lib/ml/refazer.ts`) lê o item, a descrição e as fotos e
+   abre um rascunho com `refaz`. Só leitura. Recusa anúncio de catálogo, com variações
+   por dentro, encerrado ou de outra loja. A ficha entra "a confirmar", origem `anuncio`.
+2. **Avaliar as fotos** (tarefa `avaliar_fotos`): de quatro em quatro, que é o limite do
+   programa do ChatGPT. Cada foto ganha uma posição e uma nota. Espaço em branco
+   publicado ("Altura: __ cm") e foto pequena reprovam por código, diga a IA o que disser.
+   A foto boa ocupa o lugar dela como versão `no_ar`, que não é gravada: sai da avaliação.
+3. **Comparar** (`compararRefaz`): a tela mostra e o servidor aplica a mesma conta. Se o
+   anúncio ficaria com menos fotos que hoje, as fotos vêm desmarcadas.
+4. **Aplicar** (`aplicarNoML`): por parte (fotos, descrição, ficha, título).
+   - `original` é a cópia de antes e não muda depois de aplicado. `noAr` é o último
+     estado conhecido: se o anúncio está diferente dele, a parte não vai ("Ler o anúncio
+     de novo").
+   - Todas as imagens sobem antes de trocar. Foto que fica usa o código que já tem.
+   - Marca, código de barras, SKU, pacote, preço, estoque e situação nunca vão no pedido.
+   - Sem resposta do Mercado Livre, relê o anúncio antes de dizer que falhou.
+   - Título: só sem venda.
+5. **Voltar ao que era** (`voltarNoML`) devolve só o que foi aplicado. Se o Mercado Livre
+   já apagou as fotos antigas, sobem as que o Dash guardou. Descrição que não existia não
+   dá pra apagar.
+
+A rota é `app/api/anuncios/refazer`. Testes em `lib/ml/refazer.test.ts`, com um Mercado
+Livre de mentira.
 
 ## Descrições que já estão no ar
 
