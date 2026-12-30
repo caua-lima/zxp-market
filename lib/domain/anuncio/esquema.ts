@@ -9,6 +9,7 @@
 
 export type Esquema = Record<string, unknown>;
 export const texto = (description: string): Esquema => ({ type: "string", description });
+export const inteiro = (description: string): Esquema => ({ type: "integer", description });
 export const lista = (description: string, items: Esquema = { type: "string" }): Esquema => ({ type: "array", description, items });
 /** Formato estrito da API: todo campo é obrigatório e nenhum a mais é aceito. */
 export const objeto = (properties: Record<string, Esquema>, description?: string): Esquema => ({ type: "object", ...(description ? { description } : {}), properties, required: Object.keys(properties), additionalProperties: false });

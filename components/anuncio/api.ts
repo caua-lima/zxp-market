@@ -90,7 +90,7 @@ export const api = {
     return r.blob();
   },
 
-  ia: (id: string, tarefa: "ler_fotos" | "escrever" | "pesquisar", refazer?: Refazer) => chamar<{ anuncio: Rascunho }>("/ia", json("POST", { id, tarefa, refazer })).then((r) => r.anuncio),
+  ia: (id: string, tarefa: "ler_fotos" | "avaliar_fotos" | "escrever" | "pesquisar", refazer?: Refazer) => chamar<{ anuncio: Rascunho }>("/ia", json("POST", { id, tarefa, refazer })).then((r) => r.anuncio),
   gerarImagem: (id: string, n: NumeroDaImagem, ajuste?: string) => chamar<{ anuncio: Rascunho }>("/gerar-imagem", json("POST", { id, n, ajuste })).then((r) => r.anuncio),
 
   buscarCategorias: (busca: string) => chamar<{ sugestoes: { id: string; nome: string; dominio: string }[] }>(`/categoria${q({ q: busca })}`).then((r) => r.sugestoes),

@@ -17,6 +17,7 @@ import { quemPode } from "@/lib/quem-pode";
 export function textoDoPronto(r: Rascunho): { title: string; body: string } {
   const { nome, titulo, variacao, imagensProntas } = resumir(r);
   const produto = [nome || titulo || "Anúncio", variacao].filter(Boolean).join(" · ");
+  if (r.refaz) return { title: "Anúncio refeito, pronto pra aplicar", body: `${produto}. ${imagensProntas} de ${IMAGENS.length} imagens. Compare o antes e o depois e aplique.` };
   return { title: "Anúncio pronto pra publicar", body: `${produto}. ${imagensProntas} de ${IMAGENS.length} imagens. ${r.precoDefinido ? "Falta só você publicar." : "Falta você definir o preço e publicar."}` };
 }
 

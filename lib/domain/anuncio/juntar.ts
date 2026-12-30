@@ -48,7 +48,7 @@ export function juntarAnuncio(r: Rascunho, a: AnuncioEscrito, so?: { parte: Part
   ) as Partial<Record<NumeroDaImagem, RoteiroDaImagem>>;
   return {
     ...(!so && a.estrategia ? { estrategia: a.estrategia } : {}),
-    ...(quer("titulos") && a.titulos.length ? { titulos: a.titulos, titulo: a.titulos[0], titulo2: a.titulos[1] ?? "" } : {}),
+    ...(quer("titulos") && a.titulos.length && !r.refaz?.vendeu ? { titulos: a.titulos, titulo: a.titulos[0], titulo2: a.titulos[1] ?? "" } : {}),
     // Texto novo da IA vence a edição à mão antiga: quem pediu pra refazer quer ver o novo.
     ...(quer("palavras") && a.palavras.length ? { palavras: a.palavras, modeloLivre: "" } : {}),
     ...(quer("descricao") && a.descricao ? { descricao: a.descricao, descricaoLivre: "" } : {}),

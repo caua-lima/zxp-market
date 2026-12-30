@@ -4,6 +4,7 @@ import type { PartesDaDescricao } from "./descricao";
 import { lerPacote, type Pacote } from "./ficha";
 import { lerAnuncio, lerConferencia, type AnuncioEscrito, type ConferenciaDaImagem, type Estrategia } from "./ia";
 import { IMAGENS, lerRoteiro, sugerirEstilo, type EstiloDaImagem, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
+import { lerAvaliacao, lerRefaz, type NotaDaFoto, type Refaz } from "./refazer";
 import { LIMITE_TITULO } from "./titulo";
 
 /**
@@ -36,7 +37,7 @@ export type PrecoDoAnuncio = { venda: number; desconto: number; tipo: TipoDeAnun
 
 export type FotoDoProduto = { id: string; largura: number; altura: number };
 export type VersaoDaImagem = {
-  id: string; origem: "gerada" | "colada"; em: number; por: string; largura: number; altura: number;
+  id: string; origem: "gerada" | "colada" | /** Já estava no anúncio no ar. */ "no_ar"; em: number; por: string; largura: number; altura: number;
   conferencia?: ConferenciaDaImagem;
 };
 export type TrabalhoDaImagem = { id: string; desde: number; por: string; erro?: string };
@@ -104,6 +105,10 @@ export type Rascunho = {
   precoDefinido: boolean;
   publicacoes: Publicacao[];
   publicando: TravaDaPublicacao | null;
+  /** Só quando é pra refazer um anúncio que já está no ar. Quem grava é o servidor. */
+  refaz: Refaz | null;
+  /** O que se achou de cada foto que está no ar. */
+  avaliacao: NotaDaFoto[];
 };
 
 export const MAX_FOTOS = 6;
@@ -177,7 +182,20 @@ const lerEstrategia = (v: unknown): Estrategia | null => (v ? lerAnuncio({ estra
 
 export const chaveDoSlot = (n: number) => `i${n}`;
 
-function lerSlot(n: NumeroDaImagem, v: unknown): SlotDeImagem {
+/**
+ * As fotos do anúncio no ar que foram postas nesta posição. Não ficam guardadas
+ * nas versões: saem da avaliação, e mudar a posição de uma foto é mudar uma linha.
+ */
+function doNoAr(n: NumeroDaImagem, refaz: Refaz | null, avaliacao: readonly NotaDaFoto[]): { versoes: VersaoDaImagem[]; boas: string[] } {
+  const daqui = refaz ? avaliacao.filter((a) => a.n === n).flatMap((a) => { const f = refaz.fotos.find((x) => x.id === a.foto); return f ? [{ f, boa: a.boa }] : []; }) : [];
+  return { versoes: daqui.map(({ f }) => ({ id: f.id, origem: "no_ar", em: 0, por: "", largura: f.largura, altura: f.altura })), boas: daqui.filter((d) => d.boa).map((d) => d.f.id) };
+}
+
+/** A imagem que vai pro anúncio. A que já estava no ar só vai se está marcada como boa, pela IA ou por quem monta. */
+const qualVai = (guardadas: readonly VersaoDaImagem[], noAr: ReturnType<typeof doNoAr>, pedida: unknown): string =>
+  (guardadas.some((x) => x.id === pedida) || noAr.boas.includes(String(pedida)) ? String(pedida) : guardadas[0]?.id ?? noAr.boas[0] ?? "");
+
+function lerSlot(n: NumeroDaImagem, v: unknown, noAr: ReturnType<typeof doNoAr>): SlotDeImagem {
   const b = obj(v), t = obj(b.trabalho);
   const versoes = Object.entries(obj(b.versoes)).flatMap(([id, x]) => {
     const d = obj(x);
@@ -186,9 +204,8 @@ function lerSlot(n: NumeroDaImagem, v: unknown): SlotDeImagem {
     const conferencia = lerConferencia(d.conferencia);
     return [{ id, origem: d.origem === "colada" ? "colada" as const : "gerada" as const, em: Number(d.em) || 0, por: linha(d.por, 120), largura: inteiro(d.largura, 0, 10_000, 0), altura: inteiro(d.altura, 0, 10_000, 0), ...(conferencia ? { conferencia } : {}) }];
   }).sort((a, z) => z.em - a.em);
-  const escolhida = versoes.some((x) => x.id === b.escolhida) ? String(b.escolhida) : versoes[0]?.id ?? "";
   return {
-    roteiro: lerRoteiro(n, b.roteiro), escolhida, versoes,
+    roteiro: lerRoteiro(n, b.roteiro), escolhida: qualVai(versoes, noAr, b.escolhida), versoes: [...versoes, ...noAr.versoes],
     trabalho: idLimpo(t.id) ? { id: String(t.id), desde: Number(t.desde) || 0, por: linha(t.por, 120), ...(t.erro ? { erro: linha(t.erro, 400) } : {}) } : null,
   };
 }
@@ -197,7 +214,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
   const b = obj(bruto), codigo = obj(b.codigo), imagens = obj(b.imagens), trava = obj(b.publicando);
   const produto = lerProduto(b.produto);
   const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(obj).filter((f) => idLimpo(f.id)).map((f) => ({ id: String(f.id), largura: inteiro(f.largura, 0, 10_000, 0), altura: inteiro(f.altura, 0, 10_000, 0) })).slice(0, MAX_FOTOS);
-  const preco = lerPreco(b.preco);
+  const preco = lerPreco(b.preco), refaz = lerRefaz(b.refaz), avaliacao = refaz ? lerAvaliacao(b.avaliacao) : [];
   return {
     id, rev: Number(b.rev) || 0,
     situacao: b.situacao === "pronto" || b.situacao === "publicado" ? b.situacao : "montando", copia: lerCopia(b.copia),
@@ -211,26 +228,27 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
     palavras: lista(b.palavras, 160, 40), modeloLivre: linha(b.modeloLivre, 600),
     descricao: lerDescricao(b.descricao), descricaoLivre: bloco(b.descricaoLivre, 20_000), numerosOk: lista(b.numerosOk, 60, 40),
     estilo: b.estilo === "rico" || b.estilo === "limpo" ? b.estilo : sugerirEstilo(produto.nome),
-    imagens: Object.fromEntries(IMAGENS.map((i) => [i.n, lerSlot(i.n, imagens[chaveDoSlot(i.n)])])) as Record<NumeroDaImagem, SlotDeImagem>,
+    imagens: Object.fromEntries(IMAGENS.map((i) => [i.n, lerSlot(i.n, imagens[chaveDoSlot(i.n)], doNoAr(i.n, refaz, avaliacao))])) as Record<NumeroDaImagem, SlotDeImagem>,
     canais: lerCanais(b.canais), skus: lerSkus(b.skus),
     preco, precoDefinido: Boolean(preco),
     publicacoes: (Array.isArray(b.publicacoes) ? b.publicacoes : []).map(obj).filter((p) => /^MLB\d+$/.test(String(p.mlb))).map((p) => ({
       canal: p.canal === "full" ? "full" as const : "agencias" as const, mlb: String(p.mlb), titulo: linha(p.titulo, 200), link: link(p.link), userProductId: linha(p.userProductId, 40), em: Number(p.em) || 0, por: linha(p.por, 120), avisos: lista(p.avisos, 10, 300),
     })),
     publicando: Number(trava.desde) ? { desde: Number(trava.desde), por: linha(trava.por, 120), ...(trava.duvida ? { duvida: linha(trava.duvida, 300) } : {}) } : null,
+    refaz, avaliacao,
   };
 }
 
 /** Quem não vê o financeiro recebe só "já tem preço" ou "ainda não". */
 export const semPreco = (r: Rascunho): Rascunho => ({ ...r, preco: null });
 
-export type ResumoDoRascunho = Pick<Rascunho, "id" | "situacao" | "atualizadoEm" | "atualizadoPor" | "miniatura"> & { nome: string; titulo: string; /** A cor ou o sabor: é o que separa duas cópias na lista. */ variacao: string; imagensProntas: number; mlbs: string[] };
+export type ResumoDoRascunho = Pick<Rascunho, "id" | "situacao" | "atualizadoEm" | "atualizadoPor" | "miniatura"> & { nome: string; titulo: string; /** A cor ou o sabor: é o que separa duas cópias na lista. */ variacao: string; imagensProntas: number; mlbs: string[]; /** Refaz um anúncio que já está no ar. */ refaz: { mlb: string; aplicadoEm: number } | null };
 
 export function resumir(r: Rascunho): ResumoDoRascunho {
   return {
     id: r.id, situacao: r.situacao, atualizadoEm: r.atualizadoEm, atualizadoPor: r.atualizadoPor, miniatura: r.miniatura, nome: r.produto.nome, titulo: r.titulo,
     variacao: r.dados.filter((d) => d.situacao === "confirmado" && mudaNaVariacao(d)).map((d) => d.valor).join(", ").slice(0, 80),
-    imagensProntas: IMAGENS.filter((i) => r.imagens[i.n].escolhida).length, mlbs: r.publicacoes.map((p) => p.mlb),
+    imagensProntas: IMAGENS.filter((i) => r.imagens[i.n].escolhida).length, mlbs: r.publicacoes.map((p) => p.mlb), refaz: r.refaz ? { mlb: r.refaz.mlb, aplicadoEm: r.refaz.aplicado?.em ?? 0 } : null,
   };
 }
 
@@ -249,7 +267,7 @@ const SECOES: Record<string, (v: unknown) => unknown> = {
   pacote: lerPacote, garantia: lerGarantia, estrategia: lerEstrategia,
   titulos: (v) => lista(v, 6, 200), titulo: (v) => linha(v, 200), titulo2: (v) => linha(v, 200),
   palavras: (v) => lista(v, 160, 40), modeloLivre: (v) => linha(v, 600), descricao: lerDescricao, descricaoLivre: (v) => bloco(v, 20_000),
-  numerosOk: (v) => lista(v, 60, 40), estilo: (v) => (v === "rico" ? "rico" : "limpo"), canais: lerCanais, skus: lerSkus,
+  numerosOk: (v) => lista(v, 60, 40), estilo: (v) => (v === "rico" ? "rico" : "limpo"), canais: lerCanais, skus: lerSkus, avaliacao: lerAvaliacao,
 };
 
 export type Mudanca = { caminho: string[]; valor: unknown };
@@ -281,6 +299,12 @@ export function aplicarMudancas(r: Rascunho, bruto: unknown, pode: { preco: bool
     if (caminho[0] === "produto" && caminho[1]) (novo.produto as unknown as Bruto)[caminho[1]] = valor;
     else if (caminho[0] === "imagens") { const slot = novo.imagens[Number(caminho[1].slice(1)) as NumeroDaImagem]; if (caminho[2] === "roteiro") slot.roteiro = valor as RoteiroDaImagem; else slot.escolhida = String(valor); }
     else (novo as unknown as Bruto)[caminho[0]] = valor;
+  }
+  // Mudou a posição ou a nota de uma foto do ar: ela muda de lugar na hora.
+  if (novo.refaz) for (const { n } of IMAGENS) {
+    const slot = novo.imagens[n], guardadas = slot.versoes.filter((v) => v.origem !== "no_ar"), noAr = doNoAr(n, novo.refaz, novo.avaliacao);
+    slot.escolhida = qualVai(guardadas, noAr, slot.escolhida);
+    slot.versoes = [...guardadas, ...noAr.versoes];
   }
   novo.precoDefinido = pode.preco ? Boolean(novo.preco) : r.precoDefinido;
   return novo;

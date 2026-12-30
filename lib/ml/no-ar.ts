@@ -50,7 +50,7 @@ export async function buscarConferencia(db: Firestore): Promise<ConferenciaNoAr 
 }
 const guardar = async (db: Firestore, c: ConferenciaNoAr) => { await db.collection(COLECAO).doc(ULTIMA).set(JSON.parse(JSON.stringify(c)) as Bruto); return c; };
 
-async function listarAnuncios(token: string, status: "active" | "paused"): Promise<string[]> {
+export async function listarAnuncios(token: string, status: "active" | "paused"): Promise<string[]> {
   const ids: string[] = [], vendedor = await sellerIdAtual();
   for (let offset = 0; offset < 1000; offset += 100) {
     const r = await chamar(token, `/users/${vendedor}/items/search?status=${status}&limit=100&offset=${offset}`, "GET", undefined, 3);

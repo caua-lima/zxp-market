@@ -18,7 +18,7 @@ export type SituacaoDoDado = "confirmado" | "a_confirmar" | "nao_sei" | "nao_se_
 export type OrigemDoDado = "pessoa" | "foto" | "fornecedor" | "anuncio" | "suposicao" | "parecidos" | "catalogo" | "nome" | "internet";
 
 const ROTULO_ORIGEM: Record<OrigemDoDado, string> = {
-  pessoa: "informado por você", foto: "visto na foto", fornecedor: "do que você escreveu", anuncio: "de um anúncio seu", suposicao: "palpite da IA",
+  pessoa: "informado por você", foto: "visto na foto", fornecedor: "do que você escreveu", anuncio: "do anúncio no ar", suposicao: "palpite da IA",
   parecidos: "de produtos parecidos", catalogo: "do catálogo do Mercado Livre", nome: "do nome do produto", internet: "da internet",
 };
 
@@ -112,6 +112,8 @@ export function juntarSugestoes(atuais: readonly DadoDoProduto[], sugeridos: rea
     if (existente.situacao !== "a_confirmar" || (existente.valor && existente.origem === "pessoa")) continue;
     // Sem resposta nova, a que já está fica com a fonte dela: trocar só a fonte tiraria o "aprox.".
     if (existente.valor && !s.valor) continue;
+    // O que já está na ficha do anúncio no ar foi a loja que pôs: só a pessoa troca.
+    if (existente.valor && existente.origem === "anuncio") continue;
     // Palpite não passa por cima do que está no nome, nem do que vários produtos iguais dizem.
     if (existente.valor && s.origem === "suposicao" && VEIO_PRONTO.has(existente.origem)) continue;
     trocas.set(existente.id, { ...sugestao, id: existente.id, nome: existente.nome, ...(existente.atributo ? { atributo: existente.atributo } : {}), valor: sugestao.valor || existente.valor });

@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { emPedacos, type ImagemLida } from "@/lib/domain/anuncio/arquivo-imagem";
 import type { ConferenciaDaImagem } from "@/lib/domain/anuncio/ia";
+import { APLICACAO_VENCE_MS, type FotoNoAr, type Refaz } from "@/lib/domain/anuncio/refazer";
+import { emTurnos } from "@/lib/em-turnos";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import {
   canaisQueFaltam, chaveDoSlot, idLimpo, lerRascunho, MAX_FOTOS, MAX_VERSOES, resumir, trabalhando, TRABALHO_VENCE_MS,
@@ -37,7 +39,7 @@ export function novoId(): string {
  */
 const maisUma = () => ({ rev: FieldValue.increment(1) });
 
-export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | "trabalhando" | "publicando" | "publicacao_em_duvida" };
+export type Recusa = { recusa: "nao_existe" | "ja_publicado" | "muitas_fotos" | "trabalhando" | "publicando" | "publicacao_em_duvida" | "nao_e_refaz" | "aplicando" | "mudou" | "e_refaz" };
 
 // ── rascunho ────────────────────────────────────────────────────────────
 
@@ -58,7 +60,7 @@ export async function buscarRascunho(db: Firestore, id: string): Promise<Rascunh
 /** Só os campos da lista: rascunho com estratégia e textos tem uns 20 KB, e a lista não usa. */
 export async function listarRascunhos(db: Firestore): Promise<ResumoDoRascunho[]> {
   const snap = await db.collection(COLECAO).orderBy("atualizadoEm", "desc").limit(MAX_LISTA)
-    .select("situacao", "atualizadoEm", "atualizadoPor", "miniatura", "produto.nome", "dados", "titulo", "imagens", "publicacoes").get();
+    .select("situacao", "atualizadoEm", "atualizadoPor", "miniatura", "produto.nome", "dados", "titulo", "imagens", "publicacoes", "refaz.mlb", "refaz.fotos", "refaz.aplicado", "avaliacao").get();
   return snap.docs.map((d) => resumir(lerRascunho(d.id, d.data())));
 }
 
@@ -126,6 +128,32 @@ export async function apagarImagensDoRascunho(db: Firestore, rascunhoId: string)
   return snap.docs.length;
 }
 
+/** As fotos de um anúncio que está no ar, na ordem. Ficam até o rascunho ser apagado. */
+export async function guardarFotosNoAr(db: Firestore, rascunhoId: string, fotos: readonly { ml: string; bytes: Uint8Array; imagem: ImagemLida }[], por: string, agora: number): Promise<FotoNoAr[]> {
+  return emTurnos(fotos, 4, async (f) => ({ id: await guardarBytes(db, { rascunhoId, bytes: f.bytes, imagem: f.imagem, por, agora }), ml: f.ml, largura: f.imagem.largura, altura: f.imagem.altura }));
+}
+
+/** O que o servidor sabe do anúncio no ar. A tela não escreve aqui. */
+export async function gravarRefaz(db: Firestore, id: string, refaz: Refaz, por: string, agora: number, mais: Record<string, unknown> = {}): Promise<Rascunho | Recusa> {
+  await db.collection(COLECAO).doc(id).update({ ...maisUma(), ...(JSON.parse(JSON.stringify({ refaz, ...mais })) as Record<string, unknown>), atualizadoEm: agora, atualizadoPor: por });
+  return (await buscarRascunho(db, id)) ?? { recusa: "nao_existe" };
+}
+
+/** Um clique por vez: duas aplicações ao mesmo tempo misturariam as fotos. */
+export async function comecarAplicacao(db: Firestore, id: string, por: string, agora: number, /** O rascunho que a pessoa viu na tela. */ rev?: number): Promise<Rascunho | Recusa> {
+  const ref = db.collection(COLECAO).doc(id);
+  return db.runTransaction(async (tx): Promise<Rascunho | Recusa> => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { recusa: "nao_existe" };
+    const r = lerRascunho(id, snap.data());
+    if (!r.refaz) return { recusa: "nao_e_refaz" };
+    if (rev !== undefined && rev !== r.rev) return { recusa: "mudou" };
+    if (r.refaz.aplicando && agora - r.refaz.aplicando.desde < APLICACAO_VENCE_MS) return { recusa: "aplicando" };
+    tx.update(ref, { ...maisUma(), "refaz.aplicando": { desde: agora, por } });
+    return r;
+  });
+}
+
 /** Foto real do produto. `arrayUnion` porque várias sobem ao mesmo tempo. */
 export async function guardarFoto(db: Firestore, r: Rascunho, e: { bytes: Uint8Array; imagem: ImagemLida; por: string; agora: number }): Promise<FotoDoProduto | Recusa> {
   if (r.situacao === "publicado") return { recusa: "ja_publicado" };
@@ -137,7 +165,7 @@ export async function guardarFoto(db: Firestore, r: Rascunho, e: { bytes: Uint8A
 }
 
 /**
- * Imagem pronta de uma das 7 posições: gerada aqui ou colada do ChatGPT. Entra
+ * Imagem pronta de uma das 8 posições: gerada aqui ou colada do ChatGPT. Entra
  * já escolhida. Passou de 8 versões, sai a mais antiga; a que estava escolhida
  * até agora nunca sai sozinha, que a pessoa pode querer voltar pra ela.
  */
@@ -146,7 +174,7 @@ export async function guardarVersao(db: Firestore, r: Rascunho, n: NumeroDaImage
   const id = await guardarBytes(db, { rascunhoId: r.id, bytes: e.bytes, imagem: e.imagem, por: e.por, agora: e.agora });
   const slot = `imagens.${chaveDoSlot(n)}`;
   const dados = { origem: e.origem, em: e.agora, por: e.por, largura: e.imagem.largura, altura: e.imagem.altura };
-  const antes = r.imagens[n], sobra = antes.versoes.length >= MAX_VERSOES ? antes.versoes.filter((v) => v.id !== antes.escolhida).at(-1) : undefined;
+  const antes = r.imagens[n], daqui = antes.versoes.filter((v) => v.origem !== "no_ar"), sobra = daqui.length >= MAX_VERSOES ? daqui.filter((v) => v.id !== antes.escolhida).at(-1) : undefined;
   await db.collection(COLECAO).doc(r.id).update({
     [`${slot}.versoes.${id}`]: dados, [`${slot}.escolhida`]: id, [`${slot}.trabalho`]: null, ...(sobra ? { [`${slot}.versoes.${sobra.id}`]: FieldValue.delete() } : {}),
     ...maisUma(), atualizadoEm: e.agora, atualizadoPor: e.por,
@@ -157,17 +185,18 @@ export async function guardarVersao(db: Firestore, r: Rascunho, n: NumeroDaImage
 
 /** Tira do rascunho antes de apagar os bytes: se cair no meio, sobra lixo no banco, nunca imagem quebrada na tela. */
 export async function removerImagem(db: Firestore, r: Rascunho, imagemId: string, por: string, agora: number): Promise<void> {
-  const mudou: Record<string, unknown> = {};
+  const mudou: Record<string, unknown> = {}, doNoAr = r.refaz?.fotos.some((f) => f.id === imagemId);
   const foto = r.fotos.find((f) => f.id === imagemId);
   if (foto) { mudou.fotos = FieldValue.arrayRemove(foto); if (r.fotoPrincipal === imagemId) mudou.fotoPrincipal = ""; }
-  for (const [n, slot] of Object.entries(r.imagens)) if (slot.versoes.some((v) => v.id === imagemId)) {
+  for (const [n, slot] of Object.entries(r.imagens)) if (!doNoAr && slot.versoes.some((v) => v.id === imagemId)) {
     const base = `imagens.${chaveDoSlot(Number(n))}`;
     mudou[`${base}.versoes.${imagemId}`] = FieldValue.delete();
     if (slot.escolhida === imagemId) mudou[`${base}.escolhida`] = slot.versoes.find((v) => v.id !== imagemId)?.id ?? "";
   }
   if (!Object.keys(mudou).length) return; // não é deste rascunho
   await db.collection(COLECAO).doc(r.id).update({ ...mudou, ...maisUma(), atualizadoEm: agora, atualizadoPor: por });
-  await apagarBytes(db, imagemId);
+  // A foto do anúncio no ar é a cópia de segurança dele: sai da lista e o arquivo fica.
+  if (!doNoAr) await apagarBytes(db, imagemId);
 }
 
 // ── trabalho em andamento ───────────────────────────────────────────────
@@ -215,6 +244,7 @@ export async function comecarPublicacao(db: Firestore, id: string, por: string, 
     const snap = await tx.get(ref);
     if (!snap.exists) return { recusa: "nao_existe" };
     const r = lerRascunho(id, snap.data());
+    if (r.refaz) return { recusa: "e_refaz" };
     if (r.situacao === "publicado" || (r.canais.length > 0 && !canaisQueFaltam(r).length)) return { recusa: "ja_publicado" };
     const t = r.publicando;
     if (t && !t.duvida && agora - t.desde < TRABALHO_VENCE_MS) return { recusa: "publicando" };

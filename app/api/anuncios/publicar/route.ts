@@ -26,6 +26,7 @@ export async function POST(req: Request) {
   if (corpo?.modo !== "conferir" && corpo?.modo !== "publicar") return erro(400, "modo_invalido", "Não entendi o que era pra fazer.");
   const db = getAdminDb(), r = await buscarRascunho(db, String(corpo.id ?? ""));
   if (!r) return recusar({ recusa: "nao_existe" });
+  if (r.refaz) return recusar({ recusa: "e_refaz" });
   if (r.situacao === "publicado" || (r.canais.length > 0 && !canaisQueFaltam(r).length)) return recusar({ recusa: "ja_publicado" });
   if (!r.categoria) return erro(422, "falta_algo", "Escolha a categoria na Ficha.");
 

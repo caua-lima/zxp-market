@@ -5,7 +5,7 @@ import { custoDaImagem, custoDaPesquisa, custoDoTexto, type Tarefa } from "@/lib
 import { ESQUEMA_DA_CONFERENCIA, lerConferencia, PARTES_DO_ANUNCIO, PEDIDO_DA_CONFERENCIA, type ParteDoAnuncio } from "@/lib/domain/anuncio/ia";
 import { montarPrompt, montarPromptDeAjuste, QUANTAS_IMAGENS, type NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { lerMudancas, type Rascunho } from "@/lib/domain/anuncio/rascunho";
-import { escreverOAnuncio, falhar, falhou, fotosNaOrdem, lerAsFotos, pesquisarAFicha, type FalhaDaTarefa, type Maos } from "@/lib/domain/anuncio/tarefas";
+import { avaliarAsFotos, escreverOAnuncio, falhar, falhou, fotosDaPergunta, lerAsFotos, pesquisarAFicha, type FalhaDaTarefa, type Maos, type Pergunta } from "@/lib/domain/anuncio/tarefas";
 import { abrirIA, somarGasto } from "@/lib/ia/chave";
 import { criarImagem, responderNoFormato, type FotoParaIA } from "@/lib/ia/openai";
 import { lerCategoria, sugerirCategorias } from "@/lib/ml/categorias";
@@ -26,8 +26,8 @@ const MAX_FOTOS_NO_PEDIDO = 3;
 /** Depois disto não dá mais tempo de conferir a imagem antes da função acabar (300 s). */
 const TEMPO_PRA_CONFERIR_MS = 200_000;
 
-async function fotosReais(db: Firestore, r: Rascunho, quantas = MAX_FOTOS_NO_PEDIDO): Promise<FotoParaIA[]> {
-  return (await Promise.all(fotosNaOrdem(r, quantas).map((id) => buscarImagem(db, id)))).flatMap((f) => (f ? [{ mime: f.mime, bytes: f.bytes }] : []));
+async function fotosReais(db: Firestore, r: Rascunho, quais: Pergunta["fotos"] = MAX_FOTOS_NO_PEDIDO): Promise<FotoParaIA[]> {
+  return (await Promise.all(fotosDaPergunta(r, quais).map((id) => buscarImagem(db, id)))).flatMap((f) => (f ? [{ mime: f.mime, bytes: f.bytes }] : []));
 }
 
 export const somar = (db: Firestore, tarefa: Tarefa, usd: number) => somarGasto(db, tarefa, usd, Date.now()).catch((e) => console.error("ia_gasto", e));
@@ -67,6 +67,16 @@ export async function pesquisarFicha(db: Firestore, id: string, por: string): Pr
   const ia = await abrirIA(db, "pesquisar", Date.now());
   if (!ia.ok) return falhar(ia.codigo, ia.texto);
   const m = await pesquisarAFicha(comAChave(db, ia.chave, r), r);
+  return falhou(m) ? m : guardar(db, id, por, m);
+}
+
+/** Diz quais fotos do anúncio no ar ficam e quais refazer. */
+export async function avaliarFotos(db: Firestore, id: string, por: string): Promise<Rascunho | Recusa | FalhaDaTarefa> {
+  const r = await buscarRascunho(db, id);
+  if (!r) return { recusa: "nao_existe" };
+  const ia = await abrirIA(db, "avaliar_fotos", Date.now());
+  if (!ia.ok) return falhar(ia.codigo, ia.texto);
+  const m = await avaliarAsFotos(comAChave(db, ia.chave, r), r);
   return falhou(m) ? m : guardar(db, id, por, m);
 }
 

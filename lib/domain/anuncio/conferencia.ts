@@ -8,6 +8,7 @@ import { compararTextos, IMAGENS, saudeNaImagem, textosDaImagem } from "./imagen
 import { conferirModelo, montarModelo } from "./modelo";
 import { mesmasPalavras } from "./palavras";
 import { partesCompletas, prazoDaGarantia, ROTULO_CANAL, type CanalDoAnuncio, type Rascunho } from "./rascunho";
+import { valorNoAr, type Refaz } from "./refazer";
 import { conferirTitulo } from "./titulo";
 
 /**
@@ -22,6 +23,8 @@ export type Passo = "produto" | "ficha" | "textos" | "imagens" | "preco" | "publ
 export const PASSOS: readonly { id: Passo; nome: string }[] = [
   { id: "produto", nome: "Produto" }, { id: "ficha", nome: "Ficha" }, { id: "textos", nome: "Textos" }, { id: "imagens", nome: "Imagens" }, { id: "preco", nome: "Preço" }, { id: "publicar", nome: "Publicar" },
 ];
+/** Refazendo um que já está no ar não há preço nem canal: ele já tem os dois, e nada disso muda. */
+export const passosDe = (r: Pick<Rascunho, "refaz">): typeof PASSOS => (r.refaz ? PASSOS.filter((p) => p.id !== "preco").map((p) => (p.id === "publicar" ? { ...p, nome: "Comparar" } : p)) : PASSOS);
 /** O que a equipe precisa deixar sem bloqueio pra marcar como pronto. */
 const DA_EQUIPE: readonly Passo[] = ["produto", "ficha", "textos", "imagens"];
 
@@ -71,6 +74,13 @@ function conferirImagens(r: Rascunho, fontes: readonly string[]): Achado[] {
     else if (versao.largura > versao.altura * 1.05) achados.push(avisa(`imagem_deitada_${n}`, `A imagem ${n} (${nome}) está na horizontal e fica pequena no celular. Peça de novo na vertical.`));
     else if (maior < BOM_ML) achados.push(avisa(`imagem_pequena_${n}`, `A imagem ${n} (${nome}) tem ${versao.largura}×${versao.altura}. Com ${BOM_ML} px ou mais o comprador consegue dar zoom.`));
 
+    // A foto que já estava no ar não saiu deste roteiro: vale o que está escrito nela.
+    if (versao.origem === "no_ar") {
+      const [numero] = numerosSemOrigem((r.avaliacao.find((a) => a.foto === versao.id)?.texto ?? []).join("\n"), fontes);
+      if (numero) achados.push(avisa(`imagem_numero_${n}`, `A foto ${n} (${nome}), que já está no ar, diz "${numero}" e esse número não está confirmado na ficha. Confira.`, numero));
+      continue;
+    }
+
     const textos = textosDaImagem(n, slot.roteiro);
     const numeros = numerosSemOrigem(textos.join("\n"), fontes);
     const saude = saudeNaImagem(n, slot.roteiro);
@@ -110,7 +120,20 @@ export type Conferencia = {
   podePublicar: boolean;
 };
 
+/**
+ * O que já está no ar não precisa ser respondido de novo: campo sem resposta fica
+ * como está lá, e o pacote e o código de barras não são mexidos.
+ */
+function daFichaNoAr(achados: readonly Achado[], refaz: Refaz): Achado[] {
+  return achados.flatMap((a) => {
+    if (a.codigo === "ficha_pacote" || /^ficha_(?:falta|invalido)_GTIN$/.test(a.codigo) || a.codigo === "ficha_gtin_invalido") return [];
+    const falta = a.codigo.match(/^ficha_falta_(.+)$/)?.[1];
+    return !falta ? [a] : valorNoAr(refaz.noAr, falta) ? [] : [{ ...a, nivel: "avisa" as const }];
+  });
+}
+
 export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Conferencia {
+  const refaz = r.refaz;
   const textos = textosFinais(r, ficha), fontes = fontesDeNumero(r);
   const passos: Record<Passo, Achado[]> = { produto: [], ficha: [], textos: [], imagens: [], preco: [], publicar: [] };
 
@@ -124,7 +147,7 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
   if (!r.categoria) passos.ficha.push(bloqueia("ficha_categoria", "Escolha a categoria do Mercado Livre."));
   else if (!ficha) passos.ficha.push(bloqueia("ficha_carregando", "Ainda não consegui ler a ficha desta categoria no Mercado Livre. Tente de novo."));
   else {
-    const { achados } = fichaDoCanal(r, ficha);
+    const todos = fichaDoCanal(r, ficha).achados, achados = refaz ? daFichaNoAr(todos, refaz) : todos;
     passos.ficha.push(...achados.filter((a) => a.codigo !== "ficha_falta_MODEL"));
     passos.textos.push(...achados.filter((a) => a.codigo === "ficha_falta_MODEL"));
   }
@@ -139,16 +162,17 @@ export function conferirAnuncio(r: Rascunho, ficha: FichaDaCategoria | null): Co
     const texto = `Sobrou do anúncio copiado: "${s.trecho}" ${juntarLugares(s.onde)}.${s.para ? ` Este aqui é ${s.para}.` : " Confira se vale pra este também."}`;
     passos.textos.push(s.leve ? avisa("texto_copia", texto, s.de) : bloqueia("texto_copia", texto, s.de));
   }
-  passos.textos.push(...conferirTitulo(textos.titulo, { limite: r.categoria?.limiteTitulo }));
-  if (!ficha || ficha.modelo.existe) passos.textos.push(...conferirModelo(textos.modelo, textos.titulo, ficha?.modelo.limite));
-  passos.textos.push(...conferirDescricao(textos.descricao));
-  for (const numero of numerosSemOrigem([textos.titulo, textos.modelo, textos.descricao].join("\n"), fontes).slice(0, 8)) {
+  // Título, Modelo e descrição que ninguém reescreveu continuam os do ar: não há o que cobrar.
+  if (!refaz || textos.titulo !== refaz.noAr.titulo) passos.textos.push(...conferirTitulo(textos.titulo, { limite: r.categoria?.limiteTitulo }));
+  if ((!ficha || ficha.modelo.existe) && (!refaz || textos.modelo)) passos.textos.push(...conferirModelo(textos.modelo, textos.titulo, ficha?.modelo.limite));
+  if (!refaz || textos.descricao) passos.textos.push(...conferirDescricao(textos.descricao));
+  for (const numero of numerosSemOrigem([refaz && textos.titulo === refaz.noAr.titulo ? "" : textos.titulo, textos.modelo, textos.descricao].join("\n"), fontes).slice(0, 8)) {
     passos.textos.push(bloqueia("texto_numero", `O texto diz "${numero}" e esse número não está na ficha. Confirme ou tire.`, numero));
   }
 
   passos.imagens.push(...conferirImagens(r, fontes));
-  if (!r.precoDefinido) passos.preco.push(bloqueia("preco_vazio", "Defina o preço."));
-  passos.publicar.push(...conferirCanais(r));
+  if (!refaz && !r.precoDefinido) passos.preco.push(bloqueia("preco_vazio", "Defina o preço."));
+  if (!refaz) passos.publicar.push(...conferirCanais(r));
   if (igualAoOriginal(r)) passos.publicar.push(avisa("copia_igual", "Título e ficha estão iguais aos do anúncio copiado. O Mercado Livre juntaria os dois num produto só, com um estoque só. Mude a cor, o sabor ou o título."));
 
   const livre = (ids: readonly Passo[]) => !ids.some((p) => temBloqueio(passos[p]));

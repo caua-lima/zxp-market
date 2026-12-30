@@ -10,6 +10,8 @@ import { ligarNaFicha } from "./ligar-ficha";
 import { entradaDaLeitura, entradaDoAnuncio } from "./pedidos";
 import { juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa, ESQUEMA_DA_PESQUISA_DA_FICHA } from "./pesquisa-da-ficha";
 import type { Rascunho } from "./rascunho";
+import { ESQUEMA_DA_AVALIACAO, FOTOS_POR_PERGUNTA, lerNotas, pedidoDaAvaliacao } from "./refazer";
+import { emTurnos } from "@/lib/em-turnos";
 
 /**
  * O que a IA faz num anúncio novo, do pedido à mudança pronta pra guardar.
@@ -25,8 +27,8 @@ export const falhou = (v: unknown): v is FalhaDaTarefa => Boolean(v) && typeof v
 
 export type Pergunta = {
   tarefa: Tarefa; nome: string; pedido: string; esquema: Esquema; esforco: "low" | "medium" | "high";
-  /** Quantas fotos reais vão junto, a principal primeiro. */
-  fotos: number;
+  /** Quantas fotos reais vão junto, a principal primeiro. Ou quais imagens, pelo id. */
+  fotos: number | readonly string[];
   /** Deixa a IA pesquisar na internet antes de responder. */
   pesquisar?: boolean;
   /** Só a chave aceita limite: no plano do ChatGPT a OpenAI recusa o campo. */
@@ -42,6 +44,9 @@ export type Maos = {
   /** Sem resposta, lista vazia: a leitura segue e a pessoa escolhe na ficha. */
   sugerir: (busca: string) => Promise<readonly SugestaoDeCategoria[]>;
 };
+
+/** As que vão numa pergunta. */
+export const fotosDaPergunta = (r: Rascunho, fotos: Pergunta["fotos"]): readonly string[] => (typeof fotos === "number" ? fotosNaOrdem(r, fotos) : fotos);
 
 /** As fotos reais, a principal primeiro: é ela que manda no desenho do produto. */
 export const fotosNaOrdem = (r: Pick<Rascunho, "fotos" | "fotoPrincipal">, quantas: number): string[] => [r.fotoPrincipal, ...r.fotos.map((f) => f.id).filter((id) => id !== r.fotoPrincipal)].filter(Boolean).slice(0, quantas);
@@ -104,6 +109,23 @@ export async function pesquisarAFicha(m: Pick<Maos, "ler" | "perguntar" | "categ
   // Trocou de produto ou de categoria no meio: a resposta é do outro.
   if (agora.categoria?.id !== r.categoria.id || nomePesquisado(agora) !== nomePesquisado(r)) return falhar("mudou", "O nome ou a categoria mudou durante a pesquisa. Pesquise de novo.");
   return juntarPesquisaDaFicha(agora, sugestoesDaPesquisa(resposta.json, { perguntas, marca: r.produto.marca, paginas: resposta.paginas }));
+}
+
+/**
+ * Olha as fotos do anúncio que está no ar: qual fica, qual refaz e por quê. Vão de
+ * quatro em quatro, que é o que cabe numa pergunta sem a IA olhar por cima.
+ */
+export async function avaliarAsFotos(m: Pick<Maos, "perguntar">, r: Rascunho): Promise<PedidoDeMudanca | FalhaDaTarefa> {
+  const fotos = r.refaz?.fotos ?? [];
+  if (!fotos.length) return falhar("sem_foto", "Este anúncio não tem foto pra avaliar.");
+  const grupos = Array.from({ length: Math.ceil(fotos.length / FOTOS_POR_PERGUNTA) }, (_, i) => fotos.slice(i * FOTOS_POR_PERGUNTA, (i + 1) * FOTOS_POR_PERGUNTA));
+  const respostas = await emTurnos(grupos, 2, (g) => m.perguntar({
+    tarefa: "avaliar_fotos", nome: "avaliacao", pedido: pedidoDaAvaliacao({ nome: r.produto.nome, quantas: g.length }), fotos: g.map((f) => f.id), esquema: ESQUEMA_DA_AVALIACAO, esforco: "medium", maxTokens: 8_000, prazoMs: 120_000,
+  }));
+  const caiu = respostas.find(falhou);
+  if (caiu) return caiu;
+  const notas = respostas.flatMap((x, i) => (falhou(x) ? [] : lerNotas(x.json, grupos[i]) ?? []));
+  return notas.length ? { avaliacao: notas } : falhar("resposta_vazia", "A IA respondeu sem avaliar as fotos. Tente de novo.");
 }
 
 /** Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa. */
