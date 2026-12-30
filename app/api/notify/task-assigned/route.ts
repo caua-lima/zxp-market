@@ -4,9 +4,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { criarEventoEPublicar, especDoPush } from "@/lib/notification-dispatch";
 import { consumirLimiteDaChave } from "@/lib/notification-limites";
 import { avaliarAtribuicao } from "@/lib/domain/atribuicao-de-tarefa";
-import { podeCapacidade } from "@/lib/domain/capacidades";
-import { papelDe, type PermissionTab, type Task } from "@/lib/domain/types";
-import { caminhoDoTime } from "@/lib/empresas";
+import type { Task } from "@/lib/domain/types";
+import { recebeTarefa } from "@/lib/recebe-tarefa";
 import {
   buildTaskAssignedContent,
   buildTaskDeepLink,
@@ -70,17 +69,8 @@ export async function POST(req: Request) {
       : NextResponse.json({ ok: true, skipped: avaliacao.motivo });
   }
 
-  // O responsável precisa enxergar tarefas: o member não lê a coleção (regras), então avisar seria empurrar
-  // uma tarefa que a pessoa não consegue abrir. Sem acesso nenhum, idem.
-  const acessoDoResponsavel = await db.collection(caminhoDoTime()).doc(avaliacao.responsavel).get();
-  if (!acessoDoResponsavel.exists) return NextResponse.json({ ok: true, skipped: "responsavel_sem_acesso" });
-  const dados = acessoDoResponsavel.data() ?? {};
-  const papel = papelDe(dados.role);
-  const permissoes: PermissionTab[] = Array.isArray(dados.permissoesEdicao) ? dados.permissoesEdicao : [];
-  // A equipe (funcionário) não vê a operação, mas vê as tarefas atribuídas a ela — é o papel inteiro.
-  if (papel !== "equipe" && !podeCapacidade(papel, permissoes, "ver_operacao")) {
-    return NextResponse.json({ ok: true, skipped: "responsavel_sem_acesso_a_tarefas" });
-  }
+  const recebe = await recebeTarefa(avaliacao.responsavel);
+  if (recebe !== "sim") return NextResponse.json({ ok: true, skipped: `responsavel_${recebe}` });
 
   const content = buildTaskAssignedContent(avaliacao.titulo, avaliacao.prioridade, avaliacao.prazo);
   const payload: SalePushPayload = {
