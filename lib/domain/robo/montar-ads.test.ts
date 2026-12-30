@@ -104,7 +104,7 @@ describe("em promoção ou no preço cheio", () => {
   it("a loja inteira, com ou sem campanha, canal por canal", () => {
     const e = montarEstoques(dados({ anuncios: { MLB1: full(20, 30), MLB2: em(casa, 25), MLB3: { ...casa, status: "paused" } }, naoLidos: [] }));
     expect(e).toEqual([
-      { produto: "Caneca", canal: "full", estoque: { unidades: 4, dias: 2, chegando: null, emCasa: 90 }, promocao: { preco: 20, cheio: 30, anuncios: 1 } },
+      { produto: "Caneca", canal: "full", estoque: { unidades: 4, dias: 2, chegando: null, emCasa: 90 }, promocao: { preco: 20, cheio: 30, anuncios: 1 }, reposicao: { porDia: 2, aCaminho: 0, emCasa: 90, separado: 0, porDiaEmCasa: 3 } },
       { produto: "Caneca", canal: "agencias", estoque: { unidades: 90, dias: 30, chegando: null }, promocao: null },
     ]);
     // O que o ML não respondeu entra sem estoque, e não com zero.

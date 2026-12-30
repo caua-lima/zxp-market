@@ -114,9 +114,9 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
   }).filter((p) => p.ativo);
 
   const envios: EnvioACaminho[] = (snapEnvios?.docs ?? []).filter((d) => d.id !== DOC_DA_SYNC).flatMap((d) => {
-    const e = d.data() as EnvioFullML, coleta = diaDaColeta(e);
-    if (!coleta || !["agendado", "travado", "recebendo"].includes(situacaoDoEnvio(e, agora)) || diasEntre(coleta, hoje) > 15) return [];
-    return [{ dia: diaAVenda(coleta, hoje), itens: (e.produtos ?? []).map((p) => ({ mlb: p.itemId, unidades: Math.max(p.declarado - p.aVenda, 0) })) }];
+    const e = d.data() as EnvioFullML, coleta = diaDaColeta(e), situacao = situacaoDoEnvio(e, agora);
+    if (!coleta || !["agendado", "travado", "recebendo"].includes(situacao) || diasEntre(coleta, hoje) > 15) return [];
+    return [{ dia: diaAVenda(coleta, hoje), ...(situacao === "agendado" ? { emCasa: true } : {}), itens: (e.produtos ?? []).map((p) => ({ mlb: p.itemId, unidades: Math.max(p.declarado - p.aVenda, 0) })) }];
   });
 
   const faltaOntem = ads.consolidacao?.pendente === true;

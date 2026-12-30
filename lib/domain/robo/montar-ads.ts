@@ -13,6 +13,7 @@ import { hojeNaOperacao, somarDias } from "../periodos";
 import type { AdsAlteracao } from "../types";
 import { acharCampanhas } from "./entender";
 import { ultimasMexidas } from "./mexidas";
+import type { DadosDaReposicao } from "./reposicao-full";
 import { acabandoSemReposicao, diasEntre, type CampanhaDoRobo, type EmPromocao, type EstoqueDaCampanha } from "./regras-ads";
 
 export type ItemDoAds = ItemParaCampanha & {
@@ -31,7 +32,7 @@ export type ResumoDaCampanha = {
 /** `cheio`: o preço sem promoção. Igual ao `preco` quando não está em nenhuma. */
 export type AnuncioDoRobo = AnuncioConsulta & { criadoEm?: number; preco?: number; cheio?: number };
 /** Um produto num canal, com ou sem campanha: serve para saber o que está acabando e o que está em promoção. */
-export type EstoqueNoCanal = { produto: string; canal: Canal; /** null = não consegui ler. */ estoque: EstoqueDaCampanha | null; promocao?: EmPromocao | null; queima?: string };
+export type EstoqueNoCanal = { produto: string; canal: Canal; /** null = não consegui ler. */ estoque: EstoqueDaCampanha | null; promocao?: EmPromocao | null; queima?: string; /** Só no Full: o que a conta do envio precisa. */ reposicao?: DadosDaReposicao };
 export type ProdutoDoRobo = ProdutoConsulta & { custo: number; impostoPct: number };
 export type VendasDoMes = {
   dias: number;
@@ -41,7 +42,7 @@ export type VendasDoMes = {
   financeiro: Record<string, { receita: number; taxaML: number; frete: number; unidades: number }>;
 };
 /** Um envio que ainda vai chegar no Full. */
-export type EnvioACaminho = { dia: string; itens: { mlb: string; unidades: number }[] };
+export type EnvioACaminho = { dia: string; /** Ainda dá para editar: as unidades continuam contando no estoque de casa. */ emCasa?: boolean; itens: { mlb: string; unidades: number }[] };
 
 export type DadosDoAds = {
   hoje: string;
@@ -95,6 +96,14 @@ function leitorDeProdutos(d: DadosDoEstoque) {
     return { unidades: r.full, dias: r.diasDeCoberturaFull, chegando, ...(r.agencias > 0 ? { emCasa: r.agencias } : {}) };
   }
 
+  /** O ritmo do Full, tudo que está a caminho e o que sobra em casa. */
+  function reposicaoDe(g: string): DadosDaReposicao | undefined {
+    if (!d.anuncios || !d.vendas) return undefined;
+    const r = resumirGrupo(g, d.produtos, d.anuncios, d.vendas.porProduto, d.vendas.dias, d.vendas.porMlb), mlbs = new Set(doGrupo(g));
+    const indo = (envios: readonly EnvioACaminho[]) => envios.reduce((s, e) => s + e.itens.reduce((n, i) => n + (mlbs.has(mlbDe(i.mlb)) ? i.unidades : 0), 0), 0);
+    return { porDia: r.mediaDiaFull, aCaminho: indo(d.envios), emCasa: doGrupo(g).some((m) => canalDe(m) === "agencias") ? r.agencias : null, separado: indo(d.envios.filter((e) => e.emCasa)), porDiaEmCasa: r.mediaDiaAgencias ?? 0 };
+  }
+
   /** Todos os anúncios no ar do produto naquele canal, e não só o que está na campanha: o estoque é o mesmo. */
   function promocaoDe(g: string, canal: Canal): EmPromocao | null | undefined {
     const lidos = doGrupo(g).filter((m) => canalDe(m) === canal).flatMap((m) => { const { status, preco, cheio } = d.anuncios![m]; return status === "active" && preco && cheio ? [{ preco, cheio }] : []; });
@@ -102,7 +111,7 @@ function leitorDeProdutos(d: DadosDoEstoque) {
     return nela.length ? { ...nela[0], anuncios: nela.length } : lidos.length ? null : undefined;
   }
 
-  return { produtoPorMlb, grupos: [...mlbsDoGrupo.keys()], doGrupo, canalDe, estoqueDe, promocaoDe, queimaDe: (g: string) => recorteDoProduto(g, d.hoje)?.motivo };
+  return { produtoPorMlb, grupos: [...mlbsDoGrupo.keys()], doGrupo, canalDe, estoqueDe, reposicaoDe, promocaoDe, queimaDe: (g: string) => recorteDoProduto(g, d.hoje)?.motivo };
 }
 
 /**
@@ -115,8 +124,8 @@ export function montarEstoques(d: DadosDoEstoque): EstoqueNoCanal[] {
     const dele = p.doGrupo(g).filter((m) => p.canalDe(m) === canal), noAr = dele.some((m) => d.anuncios?.[m]?.status === "active"), estoque = dele.length ? p.estoqueDe(g, canal) : null;
     // Fora do ar só conta o que acabou agora: vendeu no mês, ou tem mais chegando. Anúncio parado há tempos não é notícia.
     if (!noAr && !(estoque && estoque.unidades <= 0 && (estoque.dias != null || estoque.chegando))) return [];
-    const queima = p.queimaDe(g);
-    return [{ produto: g, canal, estoque, promocao: p.promocaoDe(g, canal), ...(queima ? { queima } : {}) }];
+    const queima = p.queimaDe(g), reposicao = canal === "full" && estoque ? p.reposicaoDe(g) : undefined;
+    return [{ produto: g, canal, estoque, promocao: p.promocaoDe(g, canal), ...(queima ? { queima } : {}), ...(reposicao ? { reposicao } : {}) }];
   }));
 }
 
