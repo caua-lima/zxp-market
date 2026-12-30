@@ -1,3 +1,4 @@
+import { somarHoras, vendasPorHora, type HoraDeVendas } from "./vendas-por-hora";
 import { resumoPresencial, type VendaPresencial } from "./venda-presencial";
 
 /**
@@ -28,6 +29,8 @@ export type BlocoPresencial = {
   /** O dia em foco do bloco "Vendas do Dia". */
   hoje: { faturamento: number; custo: number; lucro: number; vendas: number; unidades: number };
   serieDiaria: { data: string; faturamento: number }[];
+  /** Só no filtro de um dia. */
+  porHora?: HoraDeVendas[];
 };
 
 export function blocoPresencial(vendas: readonly VendaPresencial[], de: string, ate: string, dia: string): BlocoPresencial {
@@ -37,6 +40,7 @@ export function blocoPresencial(vendas: readonly VendaPresencial[], de: string, 
     faturamento: per.faturamento, custo: per.custo, lucro: per.lucro, vendas: per.vendas, unidades: per.unidades, desconto: per.desconto,
     hoje: { faturamento: h.faturamento, custo: h.custo, lucro: h.lucro, vendas: h.vendas, unidades: h.unidades },
     serieDiaria: per.porDia.map((d) => ({ data: d.data, faturamento: d.faturamento })),
+    ...(de === ate ? { porHora: vendasPorHora(vendas.filter((v) => v.status === "ativa" && v.data === de).map((v) => ({ em: `${v.data}T${v.hora}:00-03:00`, valor: v.total, compra: v.id }))) } : {}),
   };
 }
 
@@ -89,6 +93,8 @@ export function comPresencial<T extends Record<string, unknown>>(body: T, p: Blo
     for (const d of p.serieDiaria) porDia.set(d.data, centavos((porDia.get(d.data) ?? 0) + d.faturamento));
     out.serieDiaria = [...porDia.entries()].map(([data, faturamento]) => ({ data, faturamento })).sort((a, b) => a.data.localeCompare(b.data));
   }
+
+  if (Array.isArray(body.porHora) && p.porHora) out.porHora = somarHoras(body.porHora as HoraDeVendas[], p.porHora);
 
   return out as T & { presencial: BlocoPresencial };
 }

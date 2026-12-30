@@ -46,6 +46,8 @@ import { authedFetch } from "@/lib/api/authed-fetch";
 import { getGaugeStatus, selectActiveGoal } from "@/lib/domain/gauge";
 import ExecutiveKpis, { Delta } from "./ExecutiveKpis";
 import RevenueLineChart from "./RevenueLineChart";
+import VendasPorHora from "./VendasPorHora";
+import type { HoraDeVendas } from "@/lib/domain/vendas-por-hora";
 import DayDetailModal from "./DayDetailModal";
 import { isTaskAtrasada, type Task } from "@/lib/domain/types";
 import { watchTasks } from "@/lib/firebase/data";
@@ -145,6 +147,8 @@ type MlMetrics = {
   pedidosSemVinculo:  number;
   hoje:               HojeBreakdown;
   serieDiaria:        { data: string; faturamento: number }[];
+  /** Só no filtro de um dia: as 24 horas dele. */
+  porHora?:           HoraDeVendas[];
   /**
    * Vendas presenciais (PDV) já SOMADAS nos campos acima pela rota — este bloco
    * só diz quanto do total veio do balcão. Custo e lucro somem pra quem não vê
@@ -2098,11 +2102,13 @@ export default function Dashboard({ data, onVerEstoque, onVerMetas, onNavigate }
           {/* Fluxo e tendência */}
           <section>
             <div className="panel-head">
-              <span className="panel-title">Fluxo e tendência</span>
-              <span className="panel-sub">Faturamento líquido por dia no período selecionado</span>
+              <span className="panel-title">{mlMetrics?.porHora ? "Vendas por hora" : "Fluxo e tendência"}</span>
+              <span className="panel-sub">{mlMetrics?.porHora ? `Faturamento líquido de ${formatDateBR(mlMetrics.from)}, da meia-noite às 23h` : "Faturamento líquido por dia no período selecionado"}</span>
             </div>
             <div className="panel">
-              <RevenueLineChart serie={mlMetrics?.serieDiaria ?? []} loading={mlLoading} onSelectDay={setSelectedDay} />
+              {mlMetrics?.porHora
+                ? <VendasPorHora horas={mlMetrics.porHora} loading={mlLoading} onVerDia={() => setSelectedDay(mlMetrics.from)} />
+                : <RevenueLineChart serie={mlMetrics?.serieDiaria ?? []} loading={mlLoading} onSelectDay={setSelectedDay} />}
             </div>
           </section>
 

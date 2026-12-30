@@ -10,12 +10,13 @@ import { contribuicaoNoPeriodo } from "@/lib/domain/vigencia-custo";
 import { lerPeriodo } from "@/lib/domain/periodo";
 import { getAdsGastoEDireto, getAdsSpendByItem, probeAds } from "@/lib/ml/ads";
 import { cupomDoItem } from "@/lib/domain/cupom-vendedor";
-import { completarFretesFaltantes, fetchOrdersLive, loadOrders, lerCustosGravados, menorTexto, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
+import { completarFretesFaltantes, fetchOrdersLive, loadOrders, lerCustosGravados, inicioDaBusca, maiorTexto, SEM_DOCS } from "@/lib/ml/orders";
 import { getMlAccessToken } from "../token";
 import { custoNaData, impostoNaData, type CustoFaixa, type ImpostoFaixa } from "@/lib/domain/types";
 import { diaBRDe, recortarPorDiaBR } from "@/lib/domain/periodo-br";
 import { classificarVenda, detectarPedidosSubstituidos } from "@/lib/domain/venda-status";
 import { ratearFretePorPedido } from "@/lib/domain/frete-pacote";
+import { vendasPorHora } from "@/lib/domain/vendas-por-hora";
 import { blocoPresencial, comPresencial, type BlocoPresencial } from "@/lib/domain/metricas-com-presencial";
 import type { VendaPresencial } from "@/lib/domain/venda-presencial";
 import { vendasBrutasPorAnuncio, type PedidoParaVendasBrutas, type VendaBrutaDoAnuncio } from "@/lib/domain/vendas-brutas";
@@ -756,7 +757,7 @@ export async function GET(req: Request) {
     // Devolução = venda revertida, produto volta ao estoque → 0 a 0.
     // Os dois entram no faturamento BRUTO, mas saem do líquido e do lucro.
     const [retUTC, retBR] = await Promise.all([
-      db.collection("ml_returns").where("date_created", ">=", menorTexto(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
+      db.collection("ml_returns").where("date_created", ">=", inicioDaBusca(start, startBR)).where("date_created", "<=", maiorTexto(end, endBR)).get(),
       SEM_DOCS,
     ]);
     /**
@@ -804,6 +805,7 @@ export async function GET(req: Request) {
       })),
     );
     const serieMap = new Map<string, number>();
+    const validas: { em: string; valor: number; compra: string }[] = [];
     for (const o of orders) {
       const oid = String(o.order_id ?? "");
       // MESMA regra do agregado (classificarVenda) — duplicar a condição aqui
@@ -816,6 +818,7 @@ export async function GET(req: Request) {
       }).classe !== "valida") continue;
       const dia = diaBRDe(String(o.date_created ?? ""));
       if (dia) serieMap.set(dia, (serieMap.get(dia) ?? 0) + Number(o.total_amount ?? 0));
+      validas.push({ em: String(o.date_created ?? ""), valor: Number(o.total_amount ?? 0), compra: String(o.pack_id || oid) });
     }
     const serieDiaria = Array.from(serieMap.entries())
       .map(([data, faturamento]) => ({ data, faturamento }))
@@ -1055,6 +1058,8 @@ export async function GET(req: Request) {
         substituidasUnidades: agg.substituidasUnidades,
       },
       serieDiaria,
+      // Um dia só: o gráfico do Dashboard vira hora a hora. Mesmos pedidos da série por dia.
+      ...(fromStr === toStr ? { porHora: vendasPorHora(validas) } : {}),
       adsDiag,
       adsFalhou, // true = não consegui o gasto de ADS; a tela NÃO deve mostrar 0
       from: fromStr,
