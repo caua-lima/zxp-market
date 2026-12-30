@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, passoDaVerbaDe, REGRAS_ADS, usoDaVerba, verbaQueSegura, type CampanhaDoRobo } from "./regras-ads";
+import { analisarAds, decidir, margemVisivel, momentoDe, passoDaSubida, passoDaVerbaDe, usoDaVerba, verbaQueSegura, type CampanhaDoRobo } from "./regras-ads";
 
 /** Números inventados: o repositório é público e não guarda dado de venda da loja. */
 const HOJE = "2026-03-20";
