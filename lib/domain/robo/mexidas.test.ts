@@ -24,12 +24,12 @@ describe("a última mudança de verdade", () => {
       e({ em: "2026-03-15T12:00:00Z", tipo: "orcamento", valorAnterior: "R$ 30/dia", valorNovo: "R$ 20/dia" }),
       e({ em: "2026-03-18T12:00:00Z", campaignId: "outra" }),
     ], "7");
-    expect(r).toEqual({ roas: { dia: "2026-03-12", de: 15, para: 15.5 }, verba: { dia: "2026-03-15", de: 30, para: 20 } });
+    expect(r).toEqual({ roas: { dia: "2026-03-12", hora: 22.5, de: 15, para: 15.5 }, verba: { dia: "2026-03-15", hora: 9, de: 30, para: 20 } });
   });
 
   it("campanha nova, reativada ou com outra estratégia zera a contagem do ROAS", () => {
     const em = "2026-03-10T12:00:00Z", t = Date.parse(em);
-    expect(ultimasMexidas([e({ em, tipo: "outro", id: `adsauto_7_${t}_inicio`, valorNovo: "R$ 30/dia · ROAS alvo 13x · ativa" })], "7").roas).toEqual({ dia: "2026-03-10", de: null, para: null });
+    expect(ultimasMexidas([e({ em, tipo: "outro", id: `adsauto_7_${t}_inicio`, valorNovo: "R$ 30/dia · ROAS alvo 13x · ativa" })], "7").roas).toEqual({ dia: "2026-03-10", hora: 9, de: null, para: null });
     expect(ultimasMexidas([e({ em, tipo: "outro", id: `adsauto_7_${t}_estrategia` })], "7").roas?.dia).toBe("2026-03-10");
     expect(ultimasMexidas([e({ em, tipo: "status", valorAnterior: "pausada", valorNovo: "ativa" })], "7").roas?.dia).toBe("2026-03-10");
   });

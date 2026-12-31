@@ -91,6 +91,18 @@ describe("depois de mudar o ROAS, espera 5 dias", () => {
     expect(decidir(c({ mudouRoas: mudou(HOJE) }), agora).acao).toBe("esperar");
   });
 
+  it("os 5 dias são inteiros: na virada do dia ainda não liberou", () => {
+    const as937 = { ...mudou("2026-03-15"), hora: 9 + 37 / 60 }, meiaNoite = momentoDe(HOJE, 0.2);
+    for (const x of [{}, { margemDireta: 20 }, { margemDireta: 20, gasto: 140 }]) {
+      const quem = c({ ...x, mudouRoas: as937 });
+      expect(decidir(quem, meiaNoite)).toMatchObject({ acao: "esperar", grupo: "esperar", titulo: "Espere até hoje, às 9h37", olharDeNovo: HOJE });
+      expect(decidir(quem, momentoDe(HOJE, 9.7)).grupo).toBe("mexer");
+    }
+    expect(decidir(c({ mudouRoas: as937 }), meiaNoite).porque).toContain("Ainda não completou 5 dias inteiros.");
+    // A verba espera do mesmo jeito.
+    expect(decidir(c({ margemDireta: 20, gasto: 140, mudouVerba: { ...as937 } }), meiaNoite).acao).toBe("esperar");
+  });
+
   it("ruim e gastando perto do limite: sobe forte, sem esperar os 5 dias e sem mexer na verba", () => {
     // 100 em 4,5 dias = 22 por dia, de uma verba de 30.
     const x = c({ mudouRoas: mudou("2026-03-17"), gasto: 100, margemDireta: 2 });

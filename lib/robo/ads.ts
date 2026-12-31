@@ -1,6 +1,7 @@
 import "server-only";
 import { getMlAccessToken } from "@/app/api/ml/token";
 import { montarCampanhas, montarEstoques, diaAVenda, type AnuncioDoRobo, type AnuncioParado, type EnvioACaminho, type EstoqueNoCanal, type ItemDoAds, type ProdutoDoRobo, type ResumoDaCampanha, type VendasDoMes } from "@/lib/domain/robo/montar-ads";
+import { horaNaOperacao } from "@/lib/domain/robo/mexidas";
 import { diasEntre, REGRAS_ADS, type CampanhaDoRobo, type RegrasAds } from "@/lib/domain/robo/regras-ads";
 import { diaDaColeta, situacaoDoEnvio, type EnvioFullML } from "@/lib/domain/envios-full-ml";
 import { somarDias } from "@/lib/domain/periodos";
@@ -125,16 +126,10 @@ export async function lerAdsDoRobo(req: Request, tenantId: string | null | undef
     vendas: previsao && !previsao.error && previsao.vendas ? { dias: previsao.dias ?? 30, porProduto: previsao.vendas, porMlb: previsao.vendasPorMlb ?? {}, financeiro: previsao.financeiro ?? {} } : null,
   };
   const pronta: AdsDoRobo = {
-    hoje, de, ate: hoje, hora: horaDeSaoPaulo(agora), lidoEm: agora, faltaOntem, regras, estoques: montarEstoques(daLoja),
+    hoje, de, ate: hoje, hora: horaNaOperacao(agora), lidoEm: agora, faltaOntem, regras, estoques: montarEstoques(daLoja),
     campanhas: montarCampanhas({ ...daLoja, itens: ads.items ?? [], parados: ads.semGasto ?? [], campanhas: ads.campanhasResumo, faltaOntem, historico: historico.docs.map((d) => d.data() as AdsAlteracao) }),
   };
   cache.set(chave, pronta);
   for (const [k, v] of cache) if (agora - v.lidoEm > TTL) cache.delete(k);
   return { ok: true, ads: pronta };
-}
-
-/** 14h30 → 14,5. */
-function horaDeSaoPaulo(agora: number): number {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(agora).split(":").map(Number);
-  return h + m / 60;
 }

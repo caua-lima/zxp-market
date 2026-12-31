@@ -17,6 +17,12 @@ export function lerValor(texto: string | undefined): number | null {
   return t ? Number(t.replace(/\./g, "").replace(",", ".")) : null;
 }
 
+/** A hora de Brasília com fração: 9h30 → 9,5. */
+export function horaNaOperacao(ms: number): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms).split(":").map(Number);
+  return h + m / 60;
+}
+
 const zeraOroas = (e: AdsAlteracao) => e.tipo === "roas_alvo"
   || (e.tipo === "status" && /^ativa\b/i.test(e.valorNovo ?? ""))
   || (e.origem === "automatico" && /_(inicio|estrategia)$/.test(e.id));
@@ -29,7 +35,7 @@ export function ultimasMexidas(historico: readonly AdsAlteracao[], campaignId: s
     if (e.tipo === "orcamento" && e.createdAt > (verba?.createdAt ?? 0)) verba = e;
   }
   const mexida = (e: AdsAlteracao | null, comValor: boolean): Mexida | null => e && {
-    dia: hojeNaOperacao(e.createdAt), de: comValor ? lerValor(e.valorAnterior) : null, para: comValor ? lerValor(e.valorNovo) : null,
+    dia: hojeNaOperacao(e.createdAt), hora: horaNaOperacao(e.createdAt), de: comValor ? lerValor(e.valorAnterior) : null, para: comValor ? lerValor(e.valorNovo) : null,
   };
   return { roas: mexida(roas, roas?.tipo === "roas_alvo"), verba: mexida(verba, true) };
 }

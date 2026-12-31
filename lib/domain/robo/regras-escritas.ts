@@ -57,7 +57,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "aprendizado", assunto: "ads", pergunta: "O que é a campanha “Aprendendo”?",
       termos: ["aprendendo", "aprendizado", "fase de aprendizado", "estabilizar", "campanha aprendendo"],
-      resposta: `É o Mercado Livre se ajustando depois de uma mudança. Ele leva ${DIAS_DE_APRENDIZADO} dias, e o selo “Aprendendo” conta os dias que faltam.\n\nAqui a espera é de ${r.espera} dias. Passou disso, pode seguir a regra, mesmo com o selo ainda na campanha.`,
+      resposta: `É o Mercado Livre se ajustando depois de uma mudança. Ele leva ${DIAS_DE_APRENDIZADO} dias, e o selo “Aprendendo” conta os dias que faltam.\n\nAqui a espera é de ${r.espera} dias inteiros, contados da hora da mudança. Passou disso, pode seguir a regra, mesmo com o selo ainda na campanha.`,
     },
     {
       id: "rotina", assunto: "ads", pergunta: "Quantas vezes por dia eu olho o Ads?",

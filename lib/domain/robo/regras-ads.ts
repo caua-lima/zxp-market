@@ -73,7 +73,7 @@ export const REGRAS_ADS: RegrasAds = {
 };
 
 /** Uma mudança de verdade na campanha, no dia de Brasília. */
-export type Mexida = { dia: string; de: number | null; para: number | null };
+export type Mexida = { dia: string; /** Hora de Brasília da mudança, com fração: 9,5 = 9h30. */ hora?: number; de: number | null; para: number | null };
 
 export type EstoqueDaCampanha = {
   /** Unidades no canal da campanha (Full ou agências). */
@@ -227,11 +227,30 @@ export type Momento = {
   hoje: string;
   /** Quanto da janela já passou, em dias: 4,5 ao meio-dia do quinto dia. */
   diasPassados: number;
+  /** Hora de Brasília agora, com fração. */
+  hora?: number;
 };
 
 /** O pedaço do dia que já passou não pode ser zero: à meia-noite a conta por dia explodiria. */
 export function momentoDe(hoje: string, hora: number, r: RegrasAds = REGRAS_ADS): Momento {
-  return { hoje, diasPassados: r.dias - 1 + Math.min(Math.max(hora / 24, 0.05), 1) };
+  return { hoje, diasPassados: r.dias - 1 + Math.min(Math.max(hora / 24, 0.05), 1), hora };
+}
+
+/**
+ * Os 5 dias são inteiros, de hora a hora: mudou em 26/12 às 9h37, libera em 31/12 às 9h37.
+ * Contar só a virada do dia liberava à meia-noite, com 4 dias e meio (dono, 31/12/2026).
+ */
+export function aindaEspera(x: Mexida | null, m: Momento, r: RegrasAds = REGRAS_ADS): boolean {
+  if (!x) return false;
+  const d = diasEntre(x.dia, m.hoje);
+  return d < r.espera || (d === r.espera && x.hora != null && m.hora != null && m.hora < x.hora);
+}
+/** "Espere até 31/12", ou a hora quando já é hoje. */
+function tituloDaEspera(x: Mexida, m: Momento, libera: string): string {
+  if (libera !== m.hoje || x.hora == null) return `Espere até ${diaCurto(libera)}`;
+  // Arredonda para cima: na hora escrita, já liberou.
+  const min = Math.ceil(x.hora * 60);
+  return `Espere até hoje, às ${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
 }
 
 /** "o Full dá para 3 dias (5 un) e não vi nada a caminho", quando o estoque acaba antes de a reposição chegar. */
@@ -253,9 +272,9 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
 
   const janela = `nos últimos ${r.dias} dias`;
   const desde = (x: Mexida | null) => (x ? diasEntre(x.dia, m.hoje) : null);
-  const diasDoRoas = desde(c.mudouRoas), diasDaVerba = desde(c.mudouVerba);
-  const roasRecente = diasDoRoas != null && diasDoRoas < r.espera;
-  const verbaRecente = diasDaVerba != null && diasDaVerba < r.espera;
+  const diasDoRoas = desde(c.mudouRoas);
+  const roasRecente = aindaEspera(c.mudouRoas, m, r);
+  const verbaRecente = aindaEspera(c.mudouVerba, m, r);
   const uso = usoDaVerba(c, m.diasPassados);
   const porDia = m.diasPassados > 0 ? c.gasto / m.diasPassados : 0;
   const proximaOlhada = somarDias(m.hoje, r.espera);
@@ -392,8 +411,8 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
         });
       }
       return saida({
-        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
-        porque: `${leitura}. ${mudou}. ${falta(diasEntre(m.hoje, libera))} para os ${r.dias} dias serem todos com o ROAS novo.`,
+        acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(c.mudouRoas!, m, libera),
+        porque: `${leitura}. ${mudou}. ${libera === m.hoje ? `Ainda não completou ${r.espera} dias inteiros.` : `${falta(diasEntre(m.hoje, libera))} para os ${r.dias} dias serem todos com o ROAS novo.`}`,
         regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
       });
     }
@@ -402,7 +421,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
       const teto = `O ROAS já está em ${roasBR(c.roasAlvo)}, o máximo do Mercado Livre`, regraDoTeto = `Margem de ${r.margemRuim}% ou menos com o ROAS no máximo: corta a verba.`;
       if (verbaRecente) {
         const libera = somarDias(c.mudouVerba!.dia, r.espera);
-        return saida({ acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`, porque: `${leitura}. ${teto}, e a verba foi mudada em ${diaCurto(c.mudouVerba!.dia)}.`, regra: `Depois de mudar a verba, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera });
+        return saida({ acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(c.mudouVerba!, m, libera), porque: `${leitura}. ${teto}, e a verba foi mudada em ${diaCurto(c.mudouVerba!.dia)}.`, regra: `Depois de mudar a verba, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera });
       }
       const nova = verbaQueSegura(c.verba, porDia, r);
       if (nova == null) {
@@ -446,7 +465,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
     if (roasRecente && novo && quaseNaoAparece) {
       const libera = somarDias(c.mudouRoas!.dia, r.espera);
       return saida({
-        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+        acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(c.mudouRoas!, m, libera),
         porque: `Quase não aparece, mas o ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}.`,
         regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
       });
@@ -481,7 +500,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
     if (verbaRecente || roasRecente) {
       const libera = somarDias((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia, r.espera);
       return saida({
-        acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+        acao: "esperar", grupo: "esperar", titulo: tituloDaEspera((verbaRecente ? c.mudouVerba! : c.mudouRoas!), m, libera),
         porque: `${leitura}. Ela foi mexida em ${diaCurto((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia)}.`,
         regra: `Depois de mexer, espera ${r.espera} dias para mexer de novo.`, olharDeNovo: libera,
       });
@@ -496,7 +515,7 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   if (roasRecente) {
     const libera = somarDias(c.mudouRoas!.dia, r.espera);
     return saida({
-      acao: "esperar", grupo: "esperar", titulo: `Espere até ${diaCurto(libera)}`,
+      acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(c.mudouRoas!, m, libera),
       porque: `${leitura}. Está boa, mas o ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}.`,
       regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
     });
