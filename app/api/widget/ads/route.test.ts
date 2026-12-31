@@ -6,6 +6,7 @@ const lerAds = vi.fn();
 vi.mock("@/lib/widget-acesso", () => ({ acessoDoWidget: async () => dono.atual }));
 vi.mock("@/lib/robo/ads", () => ({ lerAdsDoRobo: (...a: unknown[]) => lerAds(...a) }));
 vi.mock("@/lib/robo/saber", () => ({ lerTudoQueSabe: async () => ({ saber: [], duvidas: [], professor: null, treino: true }) }));
+vi.mock("@/lib/robo/historico", () => ({ historicoDoRobo: async () => { throw new Error("sem banco"); } }));
 vi.mock("@/lib/firebase/admin", () => ({ getAdminDb: () => ({}) }));
 vi.mock("@/lib/firebase/contexto-tenant", () => ({ comTenant: (_t: string, f: () => unknown) => f() }));
 const { REGRAS_ADS } = await import("@/lib/domain/robo/regras-ads");

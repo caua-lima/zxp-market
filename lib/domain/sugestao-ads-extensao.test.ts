@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idDaCampanha, lerValor, ondeFaltam, situacaoDa, valorNovo } from "../../extensao-vigia-full/sugestao-ads.js";
+import { idDaCampanha, lerValor, naJanela, ondeFaltam, situacaoDa, valorNovo } from "../../extensao-vigia-full/sugestao-ads.js";
 
 describe("sugestão do robô na tela de campanhas do ML", () => {
   it("acha o número da campanha no link, e só nele", () => {
@@ -20,6 +20,19 @@ describe("sugestão do robô na tela de campanhas do ML", () => {
 
   it("mostra o número como se digita", () => {
     expect([valorNovo("roas", 18.4), valorNovo("roas", 18), valorNovo("verba", 45), valorNovo("verba", 32.5)].map((x) => x.replace(/\u00a0/g, " "))).toEqual(["18,4", "18,0", "R$ 45", "R$ 32,50"]);
+  });
+
+  it("na janela do lápis, só dá o número no campo certo", () => {
+    const d = { grupo: "mexer", campo: "roas", de: 16.9, para: 18.4, titulo: "Suba o ROAS objetivo de 16,9 para 18,4" };
+    expect(naJanela(d, "roas", "fazer")).toMatchObject({ verbo: "Suba para", numero: "18,4", de: "16,9" });
+    expect(naJanela({ ...d, de: 13, para: 12.5 }, "roas", "fazer")).toMatchObject({ verbo: "Baixe para", numero: "12,5" });
+    expect(naJanela(d, null, "fazer")).toMatchObject({ numero: "18,4" });
+    // Abriu o orçamento, mas o robô pediu ROAS: não pode sair um número ali.
+    expect(naJanela(d, "verba", "fazer")!.numero).toBeUndefined();
+    expect(naJanela(d, "verba", "fazer")!.titulo).toContain("Suba o ROAS objetivo");
+    for (const s of ["feito", "mudou"]) expect(naJanela(d, "roas", s)!.numero).toBeUndefined();
+    expect(naJanela({ grupo: "esperar", titulo: "Espere até 02/01" }, "roas", "so_texto")).toEqual({ titulo: "Espere até 02/01", tom: "esperar" });
+    expect(naJanela(undefined, "roas", undefined)).toBeNull();
   });
 
   it("conta o que falta aqui e nas outras páginas", () => {
