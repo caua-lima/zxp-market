@@ -32,6 +32,11 @@ export type RegrasAds = {
   descida: number;
   /** Dias sem mexer de novo depois de mudar o ROAS (e a verba, quando é ela que muda). */
   espera: number;
+  /** Com margem boa não há pressa: espera os dias do selo "Aprendendo" do Mercado Livre (dono, 31/12/2026). */
+  esperaBoa: number;
+  /** Só solta o ROAS com folga: a partir desta margem, em %, e com estas vendas na janela. Menos que isso o ganho é pequeno e recomeça o aprendizado (dono, 31/12/2026). */
+  margemComFolga: number;
+  vendasParaSoltar: number;
   /** Fração da verba do dia a partir da qual a margem ruim pede a subida forte do ROAS. */
   pertoDoLimite: number;
   /** Fração da verba do dia a partir da qual é a verba que segura a campanha. */
@@ -60,6 +65,9 @@ export const REGRAS_ADS: RegrasAds = {
   subidaForte: { prejuizo: 3, ruim: 2 },
   descida: 0.5,
   espera: 5,
+  esperaBoa: 7,
+  margemComFolga: 12,
+  vendasParaSoltar: 8,
   pertoDoLimite: 0.7,
   bateNoLimite: 0.9,
   passoDaVerba: 10,
@@ -126,6 +134,8 @@ export type CampanhaDoRobo = {
   vendaEstimada?: boolean;
   mudouRoas: Mexida | null;
   mudouVerba: Mexida | null;
+  /** A última mudança de qualquer tipo, anúncio inclusive: a data do selo "Aprendendo". Sem o campo, vale a mais nova das duas de cima. */
+  mudou?: Mexida | null;
   /** Dias desde que o produto começou a ser vendido. null = não sei. */
   diasDoProduto: number | null;
   /** null = não consegui ler. */
@@ -214,7 +224,8 @@ export function oQueFazerComMargem(margem: number, r: RegrasAds = REGRAS_ADS, pa
   const passo = passoDaSubida(margem, r), m = `${passou ? "mais de " : ""}${pctBR(margem)}`;
   if (passo) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, suba o ROAS objetivo ${roasBR(passo)} e espere ${r.espera} dias. Se ela gasta ${Math.round(r.pertoDoLimite * 100)}% da verba do dia ou mais, suba ${roasBR(passoForte(margem, r))} e deixe a verba como está.`;
   if (margemVisivel(margem) + (passou ? 0.1 : 0) <= r.margemBoa) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, não mexa. Só acompanhe.`;
-  return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, dá para baixar o ROAS objetivo ${roasBR(r.descida)} e vender mais. Se a campanha bate no limite do dia, aumente a verba em vez disso: ${verbaBR(r.passoDaVerba)}, ou ${verbaBR(r.passoDaVerbaGrande)} se ela já é de ${verbaBR(r.verbaGrande)} ou mais.`;
+  if (margemVisivel(margem) < r.margemComFolga) return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias, a campanha está boa: mantenha o ROAS. Só baixa ${roasBR(r.descida)} a partir de ${r.margemComFolga}%, com ${r.vendasParaSoltar} vendas ou mais: com pouca folga o ganho é pequeno. Se ela bate no limite do dia, aumente a verba: ${verbaBR(r.passoDaVerba)}, ou ${verbaBR(r.passoDaVerbaGrande)} se ela já é de ${verbaBR(r.verbaGrande)} ou mais.`;
+  return `Com ${m} de margem na venda direta dos últimos ${r.dias} dias e ${r.vendasParaSoltar} vendas ou mais, dá para baixar o ROAS objetivo ${roasBR(r.descida)} e vender mais. Se a campanha bate no limite do dia, aumente a verba em vez disso: ${verbaBR(r.passoDaVerba)}, ou ${verbaBR(r.passoDaVerbaGrande)} se ela já é de ${verbaBR(r.verbaGrande)} ou mais. Se ela foi mudada há menos de ${r.esperaBoa} dias, espere completar.`;
 }
 
 /** Quanto da verba do dia ela gasta, em fração. `diasPassados` conta o pedaço de hoje. */
@@ -240,11 +251,17 @@ export function momentoDe(hoje: string, hora: number, r: RegrasAds = REGRAS_ADS)
  * Os 5 dias são inteiros, de hora a hora: mudou em 26/12 às 9h37, libera em 31/12 às 9h37.
  * Contar só a virada do dia liberava à meia-noite, com 4 dias e meio (dono, 31/12/2026).
  */
-export function aindaEspera(x: Mexida | null, m: Momento, r: RegrasAds = REGRAS_ADS): boolean {
+export function aindaEspera(x: Mexida | null, m: Momento, r: RegrasAds = REGRAS_ADS, espera = r.espera): boolean {
   if (!x) return false;
   const d = diasEntre(x.dia, m.hoje);
-  return d < r.espera || (d === r.espera && x.hora != null && m.hora != null && m.hora < x.hora);
+  return d < espera || (d === espera && x.hora != null && m.hora != null && m.hora < x.hora);
 }
+const ultimaMexida = (c: CampanhaDoRobo): Mexida | null =>
+  c.mudou ?? [c.mudouRoas, c.mudouVerba].filter((x) => x != null).sort((a, b) => b.dia.localeCompare(a.dia) || (b.hora ?? 0) - (a.hora ?? 0))[0] ?? null;
+/** Quantos dias esta campanha espera depois de uma mudança, pela margem de agora. */
+export const diasDeEspera = (c: Pick<CampanhaDoRobo, "margemDireta">, r: RegrasAds = REGRAS_ADS) => (c.margemDireta != null && margemVisivel(c.margemDireta) > r.margemBoa ? r.esperaBoa : r.espera);
+/** Campanha boa em que mexer não traria ganho que se note. */
+export const MANTENHA = "Mantenha como está";
 /** "Espere até 31/12", ou a hora quando já é hoje. */
 function tituloDaEspera(x: Mexida, m: Momento, libera: string): string {
   if (libera !== m.hoje || x.hora == null) return `Espere até ${diaCurto(libera)}`;
@@ -496,28 +513,31 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
       regra: "Sem ler o estoque não dá para saber se ele está acabando. Toque em Atualizar daqui a pouco.",
     });
   }
-  if (uso != null && uso >= r.bateNoLimite) {
-    if (verbaRecente || roasRecente) {
-      const libera = somarDias((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia, r.espera);
-      return saida({
-        acao: "esperar", grupo: "esperar", titulo: tituloDaEspera((verbaRecente ? c.mudouVerba! : c.mudouRoas!), m, libera),
-        porque: `${leitura}. Ela foi mexida em ${diaCurto((verbaRecente ? c.mudouVerba! : c.mudouRoas!).dia)}.`,
-        regra: `Depois de mexer, espera ${r.espera} dias para mexer de novo.`, olharDeNovo: libera,
-      });
-    }
+  const noLimite = uso != null && uso >= r.bateNoLimite, semFolga = visivel < r.margemComFolga, poucaVenda = c.vendasDiretas < r.vendasParaSoltar;
+  if (!noLimite && (semFolga || poucaVenda)) {
+    return saida({
+      acao: "deixar", grupo: "deixar", titulo: MANTENHA,
+      porque: `${leitura}. Está boa, mas ${poucaVenda ? `com ${unidades(c.vendasDiretas)} em ${r.dias} dias ainda não dá para confiar na margem` : "a folga é pequena"}. Baixar o ROAS agora traria pouco e recomeçaria o aprendizado.`,
+      regra: `Só baixa o ROAS com margem de ${r.margemComFolga}% ou mais e ${r.vendasParaSoltar} vendas ou mais em ${r.dias} dias. Fora disso, campanha boa se mantém.`,
+    });
+  }
+  // Margem boa não tem pressa: espera o selo "Aprendendo" sair, qualquer que seja a mudança que o acendeu (dono, 31/12/2026).
+  const mexida = ultimaMexida(c);
+  if (mexida && aindaEspera(mexida, m, r, r.esperaBoa)) {
+    const libera = somarDias(mexida.dia, r.esperaBoa);
+    return saida({
+      acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(mexida, m, libera),
+      porque: `${leitura}. Está boa, mas foi mudada em ${diaCurto(mexida.dia)} e o Mercado Livre ainda está aprendendo.`,
+      regra: `Margem acima de ${r.margemBoa}%: espera os ${r.esperaBoa} dias do selo “Aprendendo” antes de mexer de novo.`, olharDeNovo: libera,
+    });
+  }
+  const olharABoa = somarDias(m.hoje, r.esperaBoa);
+  if (noLimite) {
     return saida({
       acao: "subir_verba", grupo: "mexer", titulo: `Aumente a verba do dia de ${verbaBR(c.verba)} para ${verbaBR(c.verba + passoDaVerbaDe(c.verba, r))}`,
       porque: `${leitura}. Ela gasta ${fmtBRL(porDia)} por dia, no limite da verba: é a verba que está segurando.`,
       regra: `Margem acima de ${r.margemBoa}% e batendo no limite do dia: aumenta a verba.`,
-      de: c.verba, para: c.verba + passoDaVerbaDe(c.verba, r), olharDeNovo: proximaOlhada,
-    });
-  }
-  if (roasRecente) {
-    const libera = somarDias(c.mudouRoas!.dia, r.espera);
-    return saida({
-      acao: "esperar", grupo: "esperar", titulo: tituloDaEspera(c.mudouRoas!, m, libera),
-      porque: `${leitura}. Está boa, mas o ROAS foi mudado em ${diaCurto(c.mudouRoas!.dia)}.`,
-      regra: `Depois de mudar o ROAS, espera ${r.espera} dias para mudar de novo.`, olharDeNovo: libera,
+      de: c.verba, para: c.verba + passoDaVerbaDe(c.verba, r), olharDeNovo: olharABoa,
     });
   }
   if (c.roasAlvo <= r.descida) {
@@ -527,8 +547,8 @@ export function decidir(c: CampanhaDoRobo, m: Momento, r: RegrasAds = REGRAS_ADS
   return saida({
     acao: "baixar_roas", grupo: "mexer", titulo: `Baixe o ROAS objetivo de ${roasBR(c.roasAlvo)} para ${roasBR(alvo)}`,
     porque: `${leitura}. Está boa e não bate no limite da verba${uso != null ? ` (gasta ${fmtBRL(porDia)} de ${verbaBR(c.verba)} por dia)` : ""}: dá para soltar um pouco e vender mais.`,
-    regra: `Margem acima de ${r.margemBoa}%: baixa ${roasBR(r.descida)}. Se a margem cair para ${r.margemRuim}% ou menos, volta.`,
-    de: c.roasAlvo, para: alvo, olharDeNovo: proximaOlhada,
+    regra: `Margem de ${r.margemComFolga}% ou mais, com ${r.vendasParaSoltar} vendas ou mais: baixa ${roasBR(r.descida)}. Se a baixa não trouxer mais lucro, mantém. Se a margem cair para ${r.margemRuim}% ou menos, volta.`,
+    de: c.roasAlvo, para: alvo, olharDeNovo: olharABoa,
   });
 }
 

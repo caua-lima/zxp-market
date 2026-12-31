@@ -8,7 +8,7 @@ import { fmtBRL } from "../calc";
 import { somarDias } from "../periodos";
 import type { AcaoPedida, Entendimento, Medida, ValorPedido } from "./entender";
 import type { EstoqueNoCanal } from "./montar-ads";
-import { passoDaVerbaDe, diaCurto, diasEntre, margemVisivel, oQueFazerComMargem, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
+import { passoDaVerbaDe, diaCurto, diasDeEspera, diasEntre, margemVisivel, oQueFazerComMargem, pctBR, roasBR, unidades, verbaBR, type AcaoAds, type AnaliseDeAds, type CampanhaDoRobo, type DecisaoAds, type GrupoDaDecisao, type Mexida, type RegrasAds } from "./regras-ads";
 
 export type Resposta = {
   /** A resposta em si, começando pelo sim ou não. */
@@ -147,7 +147,7 @@ const SEM_AUTOR = "O Mercado Livre não conta quem mexeu.";
 function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas: readonly { c: CampanhaDoRobo; d: DecisaoAds }[], l: LeituraPronta): Resposta {
   const decisoes = fichas.map((f) => f.d), r = l.regras;
   // A última mudança dentro da espera: "subi ontem" também conta.
-  const v = mudancasDe(fichas.map((f) => f.c)).find((x) => diasEntre(x.m.dia, l.hoje) < r.espera), dela = v && fichas.find((f) => f.c === v.c)!.d;
+  const v = mudancasDe(fichas.map((f) => f.c)).find((x) => diasEntre(x.m.dia, l.hoje) < diasDeEspera(x.c, r)), dela = v && fichas.find((f) => f.c === v.c)!.d;
   const vi = v ? `Vi a mudança de ${v.m.dia === l.hoje ? "hoje" : diaCurto(v.m.dia)} em ${v.c.nome}${v.m.de != null && v.m.para != null ? `: de ${(v.oQue === "ROAS" ? roasBR : verbaBR)(v.m.de)} para ${(v.oQue === "ROAS" ? roasBR : verbaBR)(v.m.para)}` : ""}.` : "Ainda não vi a mudança no Mercado Livre. Toque em Atualizar daqui a pouco.";
   if (fichas.every((f) => f.c.status === "pausada")) return { texto: `${fichas.length === 1 ? "Vi que ela está pausada" : "Vi que elas estão pausadas"}. Quando o estoque voltar, fale com o Cauã antes de ativar.`, decisoes };
   if (e.engano) return { texto: `${vi} Mudança errada não tem regra: fale com o Cauã agora, antes de mexer de novo.`, decisoes, perguntarAoDono: true };
@@ -166,7 +166,8 @@ function depoisDeMexer(e: Extract<Entendimento, { assunto: "campanha" }>, fichas
   }
   // A exceção (gasto perto do limite, estoque acabando) vale mesmo dentro da espera.
   if (dela?.grupo === "mexer") return { texto: `${vi} Mesmo assim, tem uma coisa para fazer agora: ${minuscula(dela.titulo)}.`, decisoes };
-  return { texto: `${vi} Depois de mexer, espere ${r.espera} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, r.espera))}.`, decisoes };
+  const dias = Math.max(...(v ? [v.c] : fichas.map((f) => f.c)).map((c) => diasDeEspera(c, r)));
+  return { texto: `${vi} Depois de mexer, espere ${dias} dias e olhe de novo em ${diaCurto(somarDias(v?.m.dia ?? l.hoje, dias))}.`, decisoes };
 }
 
 export function responderCampanha(e: Extract<Entendimento, { assunto: "campanha" }>, l: LeituraPronta): Resposta {

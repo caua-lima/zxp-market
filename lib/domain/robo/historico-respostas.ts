@@ -121,7 +121,7 @@ function subir({ e, h, r }: Dados): string {
 }
 
 function baixar({ h, r }: Dados): string {
-  const p = placarDe(subidas(h, "roas", "baixo")), regra = `A regra: com margem acima de ${r.margemBoa}%, baixa ${roasBR(r.descida)} e olha de novo em ${r.espera} dias. Se a margem cair para ${r.margemRuim}% ou menos, volta.`;
+  const p = placarDe(subidas(h, "roas", "baixo")), regra = `A regra: com margem de ${r.margemComFolga}% ou mais e ${r.vendasParaSoltar} vendas ou mais em ${r.dias} dias, baixa ${roasBR(r.descida)} e olha de novo em ${r.esperaBoa} dias. Se a margem cair para ${r.margemRuim}% ou menos, volta.`;
   if (!p.medidas) return `Ainda não dá para dizer: desde ${diaCurto(h.de)} ${p.resto ? "não teve baixa de ROAS com venda bastante para medir" : "o ROAS não foi baixado nenhuma vez"}.\n\n${regra}`;
   return `${ABERTURA[tomDaFaixa(p)]} Baixar o ROAS: ${falaDoPlacar(p)}.\n\n${regra}`;
 }
@@ -133,7 +133,7 @@ function verba({ h, r }: Dados): string {
 }
 
 function tempo({ h, r }: Dados): string {
-  const t = demoraParaAparecer(h.ritmo), regra = `Depois de mexer no ROAS, espere ${r.espera} dias antes de mexer de novo.`;
+  const t = demoraParaAparecer(h.ritmo), regra = `Depois de mexer no ROAS, espere ${r.espera} dias antes de mexer de novo, ou ${r.esperaBoa} se a margem está acima de ${r.margemBoa}%.`;
   if (!t) return `Ainda não dá para dizer pelo histórico. ${regra}`;
   return `A melhora costuma aparecer do ${t.depois.de}º dia em diante. A margem, antes e depois de subir o ROAS:\n\n${itens([t.comeco, t.depois].map((x) => `Do ${x.de}º ao ${x.ate}º dia: de ${pctBR(x.antes)} para ${pctBR(x.margem)}.`))}\n\nNo começo quase nada muda, então não volte atrás. ${regra}`;
 }

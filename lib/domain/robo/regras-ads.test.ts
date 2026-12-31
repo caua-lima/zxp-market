@@ -93,8 +93,8 @@ describe("depois de mudar o ROAS, espera 5 dias", () => {
 
   it("os 5 dias são inteiros: na virada do dia ainda não liberou", () => {
     const as937 = { ...mudou("2026-03-15"), hora: 9 + 37 / 60 }, meiaNoite = momentoDe(HOJE, 0.2);
-    for (const x of [{}, { margemDireta: 20 }, { margemDireta: 20, gasto: 140 }]) {
-      const quem = c({ ...x, mudouRoas: as937 });
+    for (const x of [{}, { margemDireta: 20, vendasDiretas: 12 }, { margemDireta: 20, vendasDiretas: 12, gasto: 140 }] as Partial<CampanhaDoRobo>[]) {
+      const quem = c({ ...x, mudouRoas: x.margemDireta ? { ...as937, dia: "2026-03-13" } : as937 });
       expect(decidir(quem, meiaNoite)).toMatchObject({ acao: "esperar", grupo: "esperar", titulo: "Espere até hoje, às 9h37", olharDeNovo: HOJE });
       expect(decidir(quem, momentoDe(HOJE, 9.7)).grupo).toBe("mexer");
     }
@@ -131,15 +131,23 @@ describe("entre 6% e 10% não mexe", () => {
 });
 
 describe("acima de 10% solta, com qualquer estoque que não esteja acabando", () => {
-  const boa = c({ margemDireta: 14, lucroDireto: 28 });
+  const boa = c({ margemDireta: 14, lucroDireto: 28, vendasDiretas: 12 });
 
   it("não bate no limite da verba: baixa o ROAS 0,5", () => {
     expect(decidir(boa, agora)).toMatchObject({ acao: "baixar_roas", de: 15, para: 14.5 });
   });
 
+  it("sem folga ou com pouca venda, mantém; no limite da verba, a verba sobe assim mesmo", () => {
+    const mantem = { acao: "deixar", grupo: "deixar", titulo: "Mantenha como está", para: null };
+    expect(decidir({ ...boa, margemDireta: 11.9 }, agora)).toMatchObject({ ...mantem, porque: expect.stringContaining("a folga é pequena") });
+    expect(decidir({ ...boa, margemDireta: 12 }, agora).acao).toBe("baixar_roas");
+    expect(decidir({ ...boa, vendasDiretas: 7 }, agora)).toMatchObject({ ...mantem, porque: expect.stringContaining("com 7 unidades em 5 dias ainda não dá para confiar") });
+    expect(decidir({ ...boa, margemDireta: 10.5, gasto: 130 }, agora).acao).toBe("subir_verba");
+  });
+
   it("bate no limite da verba: aumenta a verba", () => {
     expect(decidir({ ...boa, gasto: 130 }, agora)).toMatchObject({ acao: "subir_verba", de: 30, para: 40 });
-    expect(decidir({ ...boa, gasto: 130, mudouVerba: mudou("2026-03-18", 20, 30) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+    expect(decidir({ ...boa, gasto: 130, mudouVerba: mudou("2026-03-18", 20, 30) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-25" });
   });
 
   it("estoque curto não segura; acabando, ou sem leitura, segura", () => {
@@ -149,8 +157,15 @@ describe("acima de 10% solta, com qualquer estoque que não esteja acabando", ()
     expect(decidir({ ...boa, estoque: { unidades: 30, dias: null, chegando: null } }, agora).acao).toBe("baixar_roas");
   });
 
-  it("recém-mudada espera", () => {
-    expect(decidir({ ...boa, mudouRoas: mudou("2026-03-18") }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+  it("margem boa espera os 7 dias do selo; margem ruim, 5", () => {
+    expect(decidir({ ...boa, mudouRoas: mudou("2026-03-14") }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-21", titulo: "Espere até 21/03" });
+    expect(decidir({ ...boa, mudouRoas: mudou("2026-03-13") }, agora).acao).toBe("baixar_roas");
+    expect(decidir(c({ mudouRoas: mudou("2026-03-14") }), agora).acao).toBe("subir_roas");
+    // O selo acende com qualquer mudança: verba, ou um anúncio que entrou.
+    expect(decidir({ ...boa, mudouVerba: mudou("2026-03-15", 20, 30) }, agora).acao).toBe("esperar");
+    expect(decidir({ ...boa, mudouRoas: mudou("2026-03-01"), mudou: mudou("2026-03-16", null, null) }, agora)).toMatchObject({ acao: "esperar", olharDeNovo: "2026-03-23" });
+    // E na ruim, mudar só isso não segura.
+    expect(decidir(c({ mudou: mudou("2026-03-19", null, null) }), agora).acao).toBe("subir_roas");
   });
 });
 
@@ -247,7 +262,7 @@ describe("quando não dá para decidir, diz por quê", () => {
   it("vendas de ontem ainda não entraram: não aperta em cima de número incompleto", () => {
     expect(decidir(c({ faltaOntem: true }), agora)).toMatchObject({ acao: "esperar", olharDeNovo: HOJE });
     // Boa mesmo sem ontem só pode melhorar.
-    expect(decidir(c({ faltaOntem: true, margemDireta: 14 }), agora).acao).toBe("baixar_roas");
+    expect(decidir(c({ faltaOntem: true, margemDireta: 14, vendasDiretas: 12 }), agora).acao).toBe("baixar_roas");
   });
 
   it("pausada, sem anúncio e sem custo", () => {

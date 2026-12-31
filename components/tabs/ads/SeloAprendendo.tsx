@@ -14,7 +14,7 @@ const data = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-
 export function SeloAprendendo({ a }: { a: Aprendizado }) {
   return (
     <span
-      title={`Alterada em ${dataHora(a.alteradaEm)}. O Mercado Livre mostra "Aprendendo" por ${DIAS_DE_APRENDIZADO} dias, até ${data(a.estabilizaEm)}. A regra da loja é esperar ${REGRAS_ADS.espera} dias e olhar de novo em ${data(a.alteradaEm + REGRAS_ADS.espera * 86_400_000)}.`}
+      title={`Alterada em ${dataHora(a.alteradaEm)}. O Mercado Livre mostra "Aprendendo" por ${DIAS_DE_APRENDIZADO} dias, até ${data(a.estabilizaEm)}. A regra da loja: com margem acima de ${REGRAS_ADS.margemBoa}%, espere o selo sair. Com menos que isso, olhe de novo em ${data(a.alteradaEm + REGRAS_ADS.espera * 86_400_000)}.`}
       style={{
         marginLeft: 6, fontSize: ".72rem", fontWeight: 700, whiteSpace: "nowrap", cursor: "help",
         color: "var(--aprendendo)", background: "var(--aprendendo-soft)", borderRadius: 999, padding: "1px 8px",

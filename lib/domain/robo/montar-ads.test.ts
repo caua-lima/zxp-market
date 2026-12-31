@@ -35,6 +35,14 @@ describe("a ficha da campanha", () => {
     expect(decidir(c, momentoDe(HOJE, 12))).toMatchObject({ acao: "subir_roas", para: 15.5 });
   });
 
+  it("a data do selo do ML vem junto, com a hora de Brasília", () => {
+    const base = dados(), ficha = (ms?: number) => montarCampanhas({ ...base, campanhas: [{ ...base.campanhas[0], atualizadaEm: ms }] })[0].mudou;
+    expect(ficha(Date.parse("2026-03-18T12:30:00Z"))).toMatchObject({ dia: "2026-03-18", hora: 9.5 });
+    // De madrugada o ML regrava a campanha sem mudar nada: não é mudança.
+    expect(ficha(Date.parse("2026-03-18T06:20:00Z"))).toBeUndefined();
+    expect(ficha()).toBeUndefined();
+  });
+
   it("campanha sem gasto e sem anúncio também entra", () => {
     const cs = montarCampanhas(dados({ campanhas: [{ id: "20", name: "Prato - Agências", status: "active", anunciosCadastrados: 0, real: null }, { id: "30", name: "Velha", status: "paused", real: null }] }));
     expect(cs[0]).toMatchObject({ gasto: 0, anuncios: 0, canal: "agencias", margemDireta: null });

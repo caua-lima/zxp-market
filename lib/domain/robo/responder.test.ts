@@ -10,7 +10,7 @@ const c = (id: string, x: Partial<CampanhaDoRobo> = {}): CampanhaDoRobo => ({
   mudouRoas: null, mudouVerba: null, diasDoProduto: 300, estoque: { unidades: 100, dias: 40, chegando: null }, ...x,
 });
 const CAMPANHAS = [
-  c("ruim"), c("preju", { margemDireta: -5, lucroDireto: -10 }), c("ok", { margemDireta: 8, lucroDireto: 16 }), c("boa", { margemDireta: 18, lucroDireto: 36 }),
+  c("ruim"), c("preju", { margemDireta: -5, lucroDireto: -10 }), c("ok", { margemDireta: 8, lucroDireto: 16 }), c("boa", { margemDireta: 18, lucroDireto: 36, vendasDiretas: 12 }),
   c("nova", { margemDireta: 2, lucroDireto: 4, mudouRoas: { dia: "2026-03-18", de: 14, para: 15 } }), c("parada", { status: "pausada", gasto: 0, receitaDireta: 0, vendasDiretas: 0, lucroDireto: null, margemDireta: null }),
 ];
 const pronta = (campanhas = CAMPANHAS): LeituraPronta => ({ campanhas, analise: analisarAds(campanhas, momentoDe(HOJE, 12)), regras: REGRAS_ADS, hoje: HOJE, de: "2026-03-16", ate: HOJE });
@@ -134,8 +134,8 @@ describe("a lista dos 5 dias", () => {
     expect(r.texto).toContain("somando R$ 35,00");
   });
   it("total com o lucro da venda direta", () => {
-    expect(totaisDoAds(CAMPANHAS)).toMatchObject({ gasto: 100, vendas: 25, receita: 1000, lucro: 54, semLucro: 0 });
-    expect(lista("total").texto).toContain("o Ads gastou R$ 100,00 e vendeu 25 unidades pelo clique, somando R$ 1.000,00. Deu lucro de R$ 54,00, margem de 5,4%.");
+    expect(totaisDoAds(CAMPANHAS)).toMatchObject({ gasto: 100, vendas: 32, receita: 1000, lucro: 54, semLucro: 0 });
+    expect(lista("total").texto).toContain("o Ads gastou R$ 100,00 e vendeu 32 unidades pelo clique, somando R$ 1.000,00. Deu lucro de R$ 54,00, margem de 5,4%.");
     expect(lista("total", "2026-03-19").texto).toContain("Para ver só 19/03, escolha o dia no alto da aba Ads.");
   });
   it("sem custo, não inventa o lucro total", () => {
@@ -194,7 +194,8 @@ describe("uma margem solta, sem o nome da campanha", () => {
   const faixa = (x: object, nosPedidos = false) => responderFaixa({ assunto: "faixa", margem: 10, ...x }, metas, nosPedidos);
   it("10% não é o mesmo que mais de 10%", () => {
     expect(faixa({})).toMatch(/^No Ads: com 10,0% de margem na venda direta dos últimos 5 dias, não mexa\./);
-    expect(faixa({ lado: "acima" })).toMatch(/^No Ads: com mais de 10,0% de margem na venda direta dos últimos 5 dias, dá para baixar o ROAS objetivo 0,5/);
+    expect(faixa({ lado: "acima" })).toMatch(/^No Ads: com mais de 10,0% de margem na venda direta dos últimos 5 dias, a campanha está boa: mantenha o ROAS\. Só baixa 0,5 a partir de 12%/);
+    expect(responderFaixa({ assunto: "faixa", margem: 12 }, metas, false)).toMatch(/dá para baixar o ROAS objetivo 0,5/);
     expect(faixa({ lado: "acima" })).toContain("Numa promoção: pode entrar.");
   });
   it("na aba Pedidos ela avisa que a margem dali é a bruta", () => {

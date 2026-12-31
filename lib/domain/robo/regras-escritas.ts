@@ -37,12 +37,12 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "baixar-roas", assunto: "ads", pergunta: "Quando eu baixo o ROAS?",
       termos: ["quando baixar roas", "quando baixo roas", "baixar o roas", "diminuir o roas", "reduzir o roas", "soltar", "vender mais", "escalar"],
-      resposta: `Em dois casos:\n\n• Margem da venda direta acima de ${r.margemBoa}% e sem bater no limite da verba: baixa ${roasBR(r.descida)} para vender mais. Não precisa guardar estoque: só não mexe quando ele está acabando. Se a margem cair para ${r.margemRuim}% ou menos, volta.\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa ${roasBR(r.descida)}.`,
+      resposta: `Em dois casos:\n\n• Margem da venda direta de ${r.margemComFolga}% ou mais, com ${r.vendasParaSoltar} vendas ou mais em ${r.dias} dias e sem bater no limite da verba: baixa ${roasBR(r.descida)} para o anúncio aparecer mais. Com menos folga ou menos venda, mantém: o ganho é pequeno e o aprendizado recomeça. Se a baixa anterior não trouxe mais lucro por dia, também mantém. Não precisa guardar estoque: só não mexe quando ele está acabando. Se a margem cair para ${r.margemRuim}% ou menos, volta.\n• Produto novo, nos primeiros ${r.diasDeProdutoNovo} dias, que quase não aparece: baixa ${roasBR(r.descida)}.`,
     },
     {
       id: "subir-verba", assunto: "ads", pergunta: "Quando eu aumento a verba?",
       termos: ["quando aumentar verba", "quando aumento a verba", "aumentar a verba", "subir a verba", "aumentar o orcamento", "subir orcamento", "limite do dia", "bateu no limite", "verba acabou", "orcamento", "verba ideal", "qual verba"],
-      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.espera} dias. Se a verba já é de ${verbaBR(r.verbaGrande)} ou mais, aumenta ${verbaBR(r.passoDaVerbaGrande)}.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta. Acima disso e sem bater no limite, é o ROAS que baixa ${roasBR(r.descida)}.`,
+      resposta: `Quando a margem da venda direta passa de ${r.margemBoa}% e a campanha gasta quase toda a verba do dia (${pc(r.bateNoLimite)} ou mais). Aí é a verba que está segurando: aumenta ${verbaBR(r.passoDaVerba)} por dia e espera ${r.esperaBoa} dias. Se a verba já é de ${verbaBR(r.verbaGrande)} ou mais, aumenta ${verbaBR(r.passoDaVerbaGrande)}.\n\nCom margem de ${r.margemBoa}% ou menos, não aumenta. Sem bater no limite, a verba não muda nada: com margem de ${r.margemComFolga}% ou mais, é o ROAS que baixa ${roasBR(r.descida)}.`,
     },
     {
       id: "cortar-verba", assunto: "ads", pergunta: "Quando eu corto a verba?",
@@ -52,17 +52,17 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "esperar", assunto: "ads", pergunta: "Quantos dias eu espero depois de mexer?",
       termos: ["quantos dias", "quanto tempo", "quando mexer de novo", "esperar", "espero", "depois de mexer", "mexer de novo", "mexo de novo"],
-      resposta: `${r.espera} dias. Mudou o ROAS, espera ${r.espera} dias e olha só esses ${r.espera} dias, para os números serem todos com o ROAS novo.\n\nA exceção: margem em ${r.margemRuim}% ou menos e gasto de ${pc(r.pertoDoLimite)} da verba ou mais. Aí sobe o ROAS de novo no dia seguinte, sem esperar.`,
+      resposta: `Depende da margem da venda direta:\n\n• ${r.margemBoa}% ou menos: ${r.espera} dias inteiros, para os números serem todos com o ROAS novo\n• acima de ${r.margemBoa}%: ${r.esperaBoa} dias, até sair o selo “Aprendendo” do Mercado Livre. Está dando lucro, então não tem pressa\n\nA exceção: margem em ${r.margemRuim}% ou menos e gasto de ${pc(r.pertoDoLimite)} da verba ou mais. Aí sobe o ROAS de novo no dia seguinte, sem esperar.`,
     },
     {
       id: "aprendizado", assunto: "ads", pergunta: "O que é a campanha “Aprendendo”?",
       termos: ["aprendendo", "aprendizado", "fase de aprendizado", "estabilizar", "campanha aprendendo"],
-      resposta: `É o Mercado Livre se ajustando depois de uma mudança. Ele leva ${DIAS_DE_APRENDIZADO} dias, e o selo “Aprendendo” conta os dias que faltam.\n\nAqui a espera é de ${r.espera} dias inteiros, contados da hora da mudança. Passou disso, pode seguir a regra, mesmo com o selo ainda na campanha.`,
+      resposta: `É o Mercado Livre se ajustando depois de uma mudança. Ele leva ${DIAS_DE_APRENDIZADO} dias, e o selo “Aprendendo” conta os dias que faltam.\n\nCom margem acima de ${r.margemBoa}%, espere o selo sair. Com menos que isso a espera é de ${r.espera} dias inteiros, contados da hora da mudança: depois deles pode seguir a regra, mesmo com o selo ainda na campanha.`,
     },
     {
       id: "rotina", assunto: "ads", pergunta: "Quantas vezes por dia eu olho o Ads?",
       termos: ["quantas vezes", "vezes por dia", "que horas", "todo dia", "todos os dias", "olhar todo dia", "quando olho de novo", "de quanto em quanto tempo"],
-      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nFicou um dia sem olhar? Siga a lista de hoje.\n\nPode mexer no mesmo dia em todas que a lista mandar. Campanha em que você mexeu só volta para a lista depois de ${r.espera} dias.`,
+      resposta: `Uma vez por dia. A conta é sempre dos últimos ${r.dias} dias, então a lista muda todo dia.\n\nFicou um dia sem olhar? Siga a lista de hoje.\n\nPode mexer no mesmo dia em todas que a lista mandar. Campanha em que você mexeu só volta para a lista depois de ${r.espera} dias, ou ${r.esperaBoa} se a margem está boa.`,
     },
     {
       id: "sem-venda", assunto: "ads", pergunta: "Gastou e não vendeu nada. O que eu faço?",
@@ -132,7 +132,7 @@ export function regrasEscritas(r: RegrasAds, metas: MetasDoRobo, /** Quem pergun
     {
       id: "grupos-da-lista", assunto: "ads", definicao: true, pergunta: "O que quer dizer “Mexer agora”, “Esperar” e “Não mexer”?",
       termos: ["mexer agora", "esperar", "conferir antes", "nao mexer", "grupos da lista"],
-      resposta: `É o que a regra manda para cada campanha hoje.\n\n• Mexer agora: mude hoje. A ficha diz o quê e para quanto\n• Esperar: ainda não é hora. Ela foi mudada há menos de ${r.espera} dias, ou falta chegar estoque ou venda\n• Conferir antes: falta um dado, ou é assunto do Cauã. A ficha diz qual\n• Não mexer: está como tem que estar. Só acompanhe`,
+      resposta: `É o que a regra manda para cada campanha hoje.\n\n• Mexer agora: mude hoje. A ficha diz o quê e para quanto\n• Esperar: ainda não é hora. Ela foi mudada há menos de ${r.espera} dias (${r.esperaBoa} se a margem está boa), ou falta chegar estoque ou venda\n• Conferir antes: falta um dado, ou é assunto do Cauã. A ficha diz qual\n• Não mexer: está como tem que estar. Só acompanhe`,
     },
     {
       id: "o-que-e-roas", assunto: "ads", definicao: true, pergunta: "O que é ROAS?",

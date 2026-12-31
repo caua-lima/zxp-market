@@ -12,7 +12,8 @@ import { canalDaLogistica, type Canal } from "../grupo-produto";
 import { hojeNaOperacao, somarDias } from "../periodos";
 import type { AdsAlteracao } from "../types";
 import { acharCampanhas } from "./entender";
-import { ultimasMexidas } from "./mexidas";
+import { mudancaDeVerdade } from "../ads-aprendizado";
+import { horaNaOperacao, ultimasMexidas } from "./mexidas";
 import type { DadosDaReposicao } from "./reposicao-full";
 import { acabandoSemReposicao, diasEntre, type CampanhaDoRobo, type EmPromocao, type EstoqueDaCampanha } from "./regras-ads";
 
@@ -27,6 +28,8 @@ export type AnuncioParado = { itemId: string; title: string; campaignId: string;
 export type ResumoDaCampanha = {
   id: string; name: string; nomeBruto?: string; status: string;
   dailyBudget?: number; roasTarget?: number; anunciosCadastrados?: number;
+  /** A última alteração no ML (ms): a do selo "Aprendendo". */
+  atualizadaEm?: number;
   real?: MetricasReais | null;
 };
 /** `cheio`: o preço sem promoção. Igual ao `preco` quando não está em nenhuma. */
@@ -177,7 +180,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
 
     const lucros = mlbs.map((m) => gastaram.find((i) => mlbDe(i.itemId) === m)?.lucroPorVenda ?? lucroMedioPorVenda(produtoPorMlb.get(m), d.vendas)).filter((v): v is number => v != null);
     const idades = mlbs.map(idadeDe).filter((v): v is number => v != null);
-    const mexidas = ultimasMexidas(d.historico, id);
+    const mexidas = ultimasMexidas(d.historico, id), selo = mudancaDeVerdade(c.atualizadaEm, id, d.historico);
     const antes = conta?.margemAntesAds;
 
     return {
@@ -191,7 +194,7 @@ export function montarCampanhas(d: DadosDoAds): CampanhaDoRobo[] {
       semCusto: gastaram.length > 0 && gastaram.every((i) => !i.custoDisponivel),
       faltaOntem: conta?.receitaParcial ?? false,
       vendaEstimada: conta?.atribuicaoIncerta === true && !conta.receitaParcial,
-      mudouRoas: mexidas.roas, mudouVerba: mexidas.verba,
+      mudouRoas: mexidas.roas, mudouVerba: mexidas.verba, ...(selo ? { mudou: { dia: hojeNaOperacao(selo), hora: horaNaOperacao(selo), de: null, para: null } } : {}),
       diasDoProduto: idades.length ? Math.max(...idades) : null,
       estoque: maisFolgado && maisCurto ? {
         unidades: maisFolgado.unidades, dias: maisFolgado.dias, chegando: maisFolgado.chegando, ...(maisFolgado.emCasa ? { emCasa: maisFolgado.emCasa } : {}),

@@ -45,7 +45,7 @@ describe("a loja inteira", () => {
     expect(perguntar({ sobre: "subir", margem: -8 }).texto).toMatch(/^Sim, costuma funcionar\.[\s\S]*suba o ROAS objetivo 1,5 e espere 5 dias\. Se ela gasta 70% da verba do dia ou mais, suba 3,0 e deixe a verba como está\.$/);
   });
   it("o que nunca foi feito, ele diz que não sabe", () => {
-    expect(perguntar({ sobre: "baixar" }).texto).toMatch(/^Ainda não dá para dizer: desde 20\/01 o ROAS não foi baixado nenhuma vez\.\n\nA regra: com margem acima de 10%/);
+    expect(perguntar({ sobre: "baixar" }).texto).toMatch(/^Ainda não dá para dizer: desde 20\/01 o ROAS não foi baixado nenhuma vez\.\n\nA regra: com margem de 12% ou mais e 8 vendas ou mais em 5 dias, baixa 0,5 e olha de novo em 7 dias/);
     expect(perguntar({ sobre: "cheio" }).texto).toBe(`Ainda não tem caso no histórico.\n\n${REGRA_DO_PRECO_CHEIO}`);
   });
   it("a verba: o placar de cada lado e quando ela importa", () => {
@@ -56,8 +56,8 @@ describe("a loja inteira", () => {
   });
   it("quanto tempo demora: o antes e o depois das mesmas vezes, em cada trecho", () => {
     const { texto } = perguntar({ sobre: "tempo" });
-    expect(texto).toBe("A melhora costuma aparecer do 3º dia em diante. A margem, antes e depois de subir o ROAS:\n\n• Do 1º ao 2º dia: de 0,5% para −0,2%.\n• Do 3º ao 5º dia: de −0,5% para 2,5%.\n\nNo começo quase nada muda, então não volte atrás. Depois de mexer no ROAS, espere 5 dias antes de mexer de novo.");
-    expect(perguntar({ sobre: "tempo" }, { ...H, ritmo: [] }).texto).toBe("Ainda não dá para dizer pelo histórico. Depois de mexer no ROAS, espere 5 dias antes de mexer de novo.");
+    expect(texto).toBe("A melhora costuma aparecer do 3º dia em diante. A margem, antes e depois de subir o ROAS:\n\n• Do 1º ao 2º dia: de 0,5% para −0,2%.\n• Do 3º ao 5º dia: de −0,5% para 2,5%.\n\nNo começo quase nada muda, então não volte atrás. Depois de mexer no ROAS, espere 5 dias antes de mexer de novo, ou 7 se a margem está acima de 10%.");
+    expect(perguntar({ sobre: "tempo" }, { ...H, ritmo: [] }).texto).toBe("Ainda não dá para dizer pelo histórico. Depois de mexer no ROAS, espere 5 dias antes de mexer de novo, ou 7 se a margem está acima de 10%.");
   });
   it("preço cheio com o estoque acabando", () => {
     const c = { mlb: "M", campanha: "c1", de: "2030-02-20", ate: "2030-02-21", precoAntes: 20, preco: 30, dias: 2, unidades: 4, porUnidade: 9, porUnidadeAntes: 3, margem: 30, margemAntes: 15, porDia: 18, porDiaAntes: 6 };

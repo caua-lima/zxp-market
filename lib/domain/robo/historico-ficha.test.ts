@@ -39,7 +39,8 @@ describe("o histórico na ficha da campanha", () => {
     // O normal com ROAS 15 é 7,3%.
     expect(ficha(camp({ vendasDiretas: 4, margemDireta: -6, lucroDireto: -5 })).linhas).toContain("Foram só 4 unidades em 5 dias, então a margem de agora pode ser azar. Com este ROAS ela tende a dar 7,3%.");
     const boa = ficha(camp({ vendasDiretas: 5, margemDireta: 14, lucroDireto: 20 }));
-    expect(boa).toEqual({ acao: "baixar_roas", linhas: ["Foram só 5 unidades em 5 dias, então a margem de agora pode ser sorte. Com este ROAS ela tende a dar 7,3%.", "Baixar o ROAS é novidade na loja: não foi feito desde 01/01. Olhe o resultado em 5 dias."] });
+    expect(boa).toEqual({ acao: "deixar", linhas: ["Foram só 5 unidades em 5 dias, então a margem de agora pode ser sorte. Com este ROAS ela tende a dar 7,3%."] });
+    expect(ficha(camp({ margemDireta: 14, lucroDireto: 56 })).linhas).toContain("Baixar o ROAS é novidade na loja: não foi feito desde 01/01. Olhe o resultado em 7 dias.");
   });
   it("baixar o ROAS: com caso bastante, diz quantas vezes deu certo", () => {
     const l = ficha(camp({ margemDireta: 12, lucroDireto: 48 }), h({ mudancas: [muda({}), muda({}), muda({ veredito: "nao" }), muda({ veredito: "nao" })] })).linhas;
@@ -81,5 +82,18 @@ describe("a lista inteira com o histórico", () => {
     expect(b.porGrupo.mexer[0].historico).toHaveLength(2);
     expect(b.porGrupo.mexer[0]).toBe(b.decisoes.find((d) => d.id === "c1"));
     expect(comHistorico(a, campanhas, null)).toBe(a);
+  });
+
+  it("baixa que não trouxe lucro não se repete; a que trouxe, sim", () => {
+    const boa = [camp({ margemDireta: 15, lucroDireto: 60 })], a = analisarAds(boa, M), de = (o: Partial<MudancaMedida>[]) => comHistorico(a, boa, h({ mudancas: o.map(muda) }));
+    const baixa = { em: 5, dia: "2030-02-20", fecha: "2030-02-25", antes: j({ lucro: 25 }), depois: j({ lucro: 25 }), veredito: "nao" as const };
+    expect(a.porGrupo.mexer[0].acao).toBe("baixar_roas");
+    const parou = de([baixa]);
+    expect(parou.porGrupo.mexer).toEqual([]);
+    expect(parou.porGrupo.deixar[0]).toMatchObject({ titulo: "Mantenha como está", para: null, porque: expect.stringContaining("de 16,0 para 15,0 em 20/02, não trouxe mais lucro") });
+    // Trocou margem por venda e o lucro subiu: valeu, continua.
+    expect(de([{ ...baixa, veredito: "meio", depois: j({ lucro: 40 }) }]).porGrupo.mexer).toHaveLength(1);
+    // Ainda medindo, velha demais, ou já houve outra mudança depois: não segura.
+    for (const o of [[{ ...baixa, veredito: "cedo" as const }], [{ ...baixa, fecha: "2030-01-20" }], [baixa, { ...baixa, em: 6, de: 15, para: 15.5 }]]) expect(de(o).porGrupo.mexer).toHaveLength(1);
   });
 });
