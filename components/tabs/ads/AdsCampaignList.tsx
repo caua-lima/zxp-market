@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import Modal from "@/components/Modal";
 import { BotaoDeAplicar } from "@/components/ads/BotaoDeAplicar";
+import { Ficha } from "@/components/robo/Fichas";
 import { abrirNaMao } from "@/components/ads/mudar";
 import { fmtBRL } from "@/lib/domain/calc";
 import { agregarPorCampanha, rotuloCampanha, type CampanhaAgregada, type ItemParaCampanha, type MetricasReais } from "@/lib/domain/ads-campaigns";
@@ -27,7 +28,7 @@ const plural = (n: number, um: string, varios: string) => `${num(n)} ${n === 1 ?
  * campanha tem seu próprio "Ver performance", que abre o mesmo funil aplicado
  * só a ela — mesmas fórmulas, mesmo componente, só o recorte muda.
  */
-export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes, podeMudar = false, umDia = false, meta = 10 }: {
+export default function AdsCampaignList({ itens, modo, metricasReais, consolidacao, aprendizado, decisoes, motivos, podeMudar = false, umDia = false, meta = 10 }: {
   itens: ItemParaCampanha[];
   modo: Modo;
   /**
@@ -47,6 +48,8 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
   aprendizado?: ReadonlyMap<string, Aprendizado>;
   /** O que o robô manda fazer em cada campanha, nos últimos 5 dias. Só vem para Master. */
   decisoes?: ReadonlyMap<string, DecisaoAds> | null;
+  /** As mesmas decisões, em qualquer período: a janela da campanha mostra o motivo e diz que é dos últimos 5 dias. */
+  motivos?: ReadonlyMap<string, DecisaoAds> | null;
   /** Master muda ROAS e verba daqui, direto no Mercado Livre. */
   podeMudar?: boolean;
   /** O filtro é de um dia só: a lista vem do pior para o melhor, e o robô diz que olhou 5 dias. */
@@ -141,7 +144,7 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
                     {c.receitaParcial && <span title={c.avisoLucro ?? undefined} style={{ marginLeft: 6, cursor: "help", color: "var(--warning)" }}>⏳ receita parcial</span>}
                   </span>
                   {decisoes?.get(c.campaignId) && (
-                    <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title={`${decisoes.get(c.campaignId)!.porque} ${decisoes.get(c.campaignId)!.regra}`}>{umDia ? "Robô, pelos últimos 5 dias: " : "Robô: "}{decisoes.get(c.campaignId)!.titulo}</span>
+                    <span className={t.robo} data-grupo={decisoes.get(c.campaignId)!.grupo} title="Clique para ver o motivo">{umDia ? "Robô, pelos últimos 5 dias: " : "Robô: "}{decisoes.get(c.campaignId)!.titulo}</span>
                   )}
                   {podeMudar && decisoes?.get(c.campaignId) && <span className={t.aplicar}><BotaoDeAplicar d={decisoes.get(c.campaignId)!} /></span>}
                 </td>
@@ -230,6 +233,9 @@ export default function AdsCampaignList({ itens, modo, metricasReais, consolidac
             funil desta campanha · {aberta.anuncios} anúncio(s) ·{" "}
             {aberta.acos != null ? `ACOS ${num(aberta.acos, 1)}%` : "ACOS indisponível"}
           </div>
+          {motivos?.get(aberta.campaignId) && (
+            <div className={t.motivoDoRobo}><Ficha d={{ ...motivos.get(aberta.campaignId)!, nome: "Robô, pelos últimos 5 dias" }} /></div>
+          )}
           <AdsFunnel
             impressoes={aberta.prints}
             cliques={aberta.clicks}

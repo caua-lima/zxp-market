@@ -24,7 +24,8 @@
 .produto{display:block;margin-top:3px;font-size:.75rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mlb{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.68rem;color:var(--muted);opacity:.85;margin-top:1px}
 /* O que o robô manda fazer nesta campanha. A cor é a do grupo, igual à da ficha dele. */
-.robo{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:6px;border-left:3px solid var(--muted);background:var(--surface2);font-size:.78rem;font-weight:700;color:var(--text);line-height:1.35;white-space:normal;cursor:help}
+.robo{display:inline-block;margin-top:6px;padding:3px 9px;border-radius:6px;border-left:3px solid var(--muted);background:var(--surface2);font-size:.78rem;font-weight:700;color:var(--text);line-height:1.35;white-space:normal;cursor:pointer}
+.motivoDoRobo{margin:0 0 14px;text-align:left}
 .robo[data-grupo="mexer"]{border-left-color:var(--brand)}
 .robo[data-grupo="esperar"]{border-left-color:var(--warning)}
 .robo[data-grupo="conferir"]{border-left-color:var(--info)}

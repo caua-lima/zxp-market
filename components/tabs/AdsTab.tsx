@@ -340,9 +340,10 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
    * do dono, 30/12/2026): aí a linha diz que a orientação é dos últimos 5 dias, não daquele dia.
    */
   const { pronta: doRobo } = useLeituraDoAds();
+  const motivos = useMemo(() => (comRobo && doRobo ? new Map(doRobo.analise.decisoes.map((d) => [d.id, d])) : null), [comRobo, doRobo]);
   const decisoes = useMemo(
-    () => (comRobo && doRobo && (umDia || (range.from === doRobo.de && range.to === doRobo.ate)) ? new Map(doRobo.analise.decisoes.map((d) => [d.id, d])) : null),
-    [comRobo, doRobo, range, umDia],
+    () => (doRobo && (umDia || (range.from === doRobo.de && range.to === doRobo.ate)) ? motivos : null),
+    [doRobo, motivos, range, umDia],
   );
 
   const linhas = useMemo<LinhaAds[]>(() => items.map((i) => {
@@ -653,7 +654,7 @@ export default function AdsTab({ metaMargem = 10, products = [], comRobo = false
 
                       {/* O mesmo funil, recortado por campanha — o de cima
                           soma tudo e esconde a campanha que está sangrando. */}
-                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} podeMudar={comRobo && MUDAR_ADS_PELO_DASH} umDia={umDia} meta={metaMargem} />
+                      <AdsCampaignList itens={items} modo={modo} metricasReais={metricasReaisPorCampanha} consolidacao={consolidacao} aprendizado={aprendizadoPorCampanha} decisoes={decisoes} motivos={motivos} podeMudar={comRobo && MUDAR_ADS_PELO_DASH} umDia={umDia} meta={metaMargem} />
 
                       <div className="note" style={{ marginTop: 12 }}>
                         <b>Orçamento é da campanha, não do anúncio.</b> Ele aparece só aqui de
