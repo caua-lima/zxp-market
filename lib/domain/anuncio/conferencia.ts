@@ -82,7 +82,9 @@ function conferirImagens(r: Rascunho, fontes: readonly string[]): Achado[] {
     }
 
     const textos = textosDaImagem(n, slot.roteiro);
-    const numeros = numerosSemOrigem(textos.join("\n"), fontes);
+    // "Pronto em 3 passos", com três passos na lista, é contagem e não dado do produto.
+    const contagem = new RegExp(`\\b${slot.roteiro.itens.length} passos\\b`, "gi");
+    const numeros = numerosSemOrigem(textos.join("\n").replace(n === 6 ? contagem : /$^/, ""), fontes);
     const saude = saudeNaImagem(n, slot.roteiro);
     if (saude) achados.push(avisa(`imagem_saude_${n}`, `Imagem ${n} (${nome}): ${saude.recado}`, saude.trecho));
     if (numeros.length) achados.push(bloqueia(`imagem_numero_${n}`, `A imagem ${n} (${nome}) diz "${numeros[0]}" e ninguém confirmou esse número.`, numeros[0]));

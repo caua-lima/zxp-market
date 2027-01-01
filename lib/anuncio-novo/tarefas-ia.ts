@@ -91,14 +91,14 @@ export function lerRefazer(v: unknown): Refazer | undefined {
 }
 
 /** Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa. */
-export async function escreverAnuncio(db: Firestore, id: string, por: string, refazer?: Refazer): Promise<Rascunho | Recusa | FalhaDaTarefa> {
+export async function escreverAnuncio(db: Firestore, id: string, por: string, refazer?: Refazer, adiantar = false): Promise<Rascunho | Recusa | FalhaDaTarefa> {
   const r = await buscarRascunho(db, id);
   if (!r) return { recusa: "nao_existe" };
   if (r.situacao === "publicado") return { recusa: "ja_publicado" };
   if (!r.produto.nome) return falhar("sem_nome", "Escreva o nome do produto antes.");
   const ia = await abrirIA(db, "escrever", Date.now());
   if (!ia.ok) return falhar(ia.codigo, ia.texto);
-  const m = await escreverOAnuncio(comAChave(db, ia.chave, r), r, refazer);
+  const m = await escreverOAnuncio(comAChave(db, ia.chave, r), r, refazer, adiantar);
   return falhou(m) ? m : guardar(db, id, por, m);
 }
 

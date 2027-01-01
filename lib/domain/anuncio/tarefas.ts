@@ -1,4 +1,5 @@
 import type { Tarefa } from "./custo-ia";
+import { comTudoConfirmado } from "./de-uma-vez";
 import type { Esquema } from "./esquema";
 import type { FichaDaCategoria } from "./ficha";
 import {
@@ -128,12 +129,18 @@ export async function avaliarAsFotos(m: Pick<Maos, "perguntar">, r: Rascunho): P
   return notas.length ? { avaliacao: notas } : falhar("resposta_vazia", "A IA respondeu sem avaliar as fotos. Tente de novo.");
 }
 
-/** Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa. */
-export async function escreverOAnuncio(m: Pick<Maos, "ler" | "perguntar">, r: Rascunho, refazer?: { parte: ParteDoAnuncio; pedido?: string; imagem?: number }): Promise<PedidoDeMudanca | FalhaDaTarefa> {
+/**
+ * Escreve o anúncio inteiro, ou só uma parte com o pedido da pessoa.
+ *
+ * `adiantar`: antes da conferência, conta com as sugestões como se já fossem certas. Nada
+ * fica confirmado por isso, e o que a pessoa corrigir depois faz o texto ser refeito.
+ */
+export async function escreverOAnuncio(m: Pick<Maos, "ler" | "perguntar">, r: Rascunho, refazer?: { parte: ParteDoAnuncio; pedido?: string; imagem?: number }, adiantar = false): Promise<PedidoDeMudanca | FalhaDaTarefa> {
+  const visto = (x: Rascunho) => (adiantar ? comTudoConfirmado(x) : x);
   const resposta = await m.perguntar({
-    tarefa: "escrever", nome: "anuncio", pedido: pedidoDoAnuncio(entradaDoAnuncio(r, refazer)), fotos: 2, esquema: refazer ? esquemaDaParte(refazer.parte) : ESQUEMA_DO_ANUNCIO, esforco: refazer ? "low" : "medium", maxTokens: 20_000,
+    tarefa: "escrever", nome: "anuncio", pedido: pedidoDoAnuncio(entradaDoAnuncio(visto(r), refazer)), fotos: 2, esquema: refazer ? esquemaDaParte(refazer.parte) : ESQUEMA_DO_ANUNCIO, esforco: refazer ? "low" : "medium", maxTokens: 20_000,
   });
   if (falhou(resposta)) return resposta;
   const anuncio = lerAnuncio(resposta.json, r.categoria?.limiteTitulo);
-  return anuncio ? juntarAnuncio(await m.ler(), anuncio, refazer) : falhar("resposta_vazia", "A IA respondeu vazio. Tente de novo.");
+  return anuncio ? juntarAnuncio(visto(await m.ler()), anuncio, refazer) : falhar("resposta_vazia", "A IA respondeu vazio. Tente de novo.");
 }

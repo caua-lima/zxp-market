@@ -62,6 +62,11 @@ describe("número inventado", () => {
     expect(codigos(r, "textos")).toEqual(["texto_numero"]);
     expect(codigos(mudar({ numerosOk: ["12 horas"] }, r), "textos")).toEqual([]);
   });
+  it("contar os passos não é dado: só vale se a conta bate", () => {
+    const com = (titulo: string) => codigos(mudar({ roteiros: { 6: { titulo, itens: ["Encaixe", "Abra", "Pendure"] } } }), "imagens").filter((c) => c === "imagem_numero_6");
+    expect(com("PRONTO EM 3 PASSOS")).toEqual([]);
+    expect(com("PRONTO EM 5 PASSOS")).toEqual(["imagem_numero_6"]);
+  });
   it("na imagem: também, e só na imagem que já existe", () => {
     const r = mudar({ roteiros: { 3: { titulo: "24 HORAS GELADA" }, 4: { titulo: "LEVE 750ML" } } });
     expect(codigos(r, "imagens")).toEqual(["imagem_numero_3", "imagem_numero_4"]);

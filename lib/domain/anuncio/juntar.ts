@@ -3,6 +3,7 @@ import type { AnuncioEscrito, LeituraDasFotos, ParteDoAnuncio } from "./ia";
 import { IMAGENS, IMAGENS_DE_OBJECAO, LETRAS, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
 import { semAcento } from "./palavras";
 import type { Rascunho } from "./rascunho";
+import { assinaturaDosDados } from "./de-uma-vez";
 
 /**
  * O que a IA respondeu → o que muda no rascunho.
@@ -48,6 +49,7 @@ export function juntarAnuncio(r: Rascunho, a: AnuncioEscrito, so?: { parte: Part
   ) as Partial<Record<NumeroDaImagem, RoteiroDaImagem>>;
   return {
     ...(!so && a.estrategia ? { estrategia: a.estrategia } : {}),
+    ...(so ? {} : { escritoCom: assinaturaDosDados(r) }),
     ...(quer("titulos") && a.titulos.length && !r.refaz?.vendeu ? { titulos: a.titulos, titulo: a.titulos[0], titulo2: a.titulos[1] ?? "" } : {}),
     // Texto novo da IA vence a edição à mão antiga: quem pediu pra refazer quer ver o novo.
     ...(quer("palavras") && a.palavras.length ? { palavras: a.palavras, modeloLivre: "" } : {}),

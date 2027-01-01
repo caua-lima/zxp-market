@@ -101,6 +101,7 @@ export function pedidoDaPesquisaDaFicha(r: Pick<Rascunho, "produto" | "categoria
     "Complete a ficha técnica de um produto vendido no Brasil, pesquisando na internet.",
     [`PRODUTO\n${nomePesquisado(r)}`, `Marca: ${r.produto.marca || "sem marca"}`, ...(r.categoria?.nome ? [`Tipo: ${r.categoria.nome}`] : []), ...(r.produto.descricaoVisual ? [`Aparência: ${r.produto.descricaoVisual}`] : [])].join("\n"),
     ...(sabidos.length ? [`O QUE JÁ SE SABE\n${sabidos.map((d) => `- ${d.nome}: ${d.valor}`).join("\n")}`] : []),
+    ...(r.produto.referenciaLink ? [`ANÚNCIO PARECIDO QUE A PESSOA INDICOU\n${r.produto.referenciaLink}\nTente abrir esta página primeiro. Trate como produto parecido, a não ser que a marca e o modelo sejam os mesmos.`] : []),
     `O QUE FALTA\n${perguntas.map((p) => `- ${comoResponder(p)}`).join("\n")}`,
     `${COMO_PESQUISAR}
 - Cada medida vai no campo dela: "73 x 49 cm" é largura numa linha e profundidade na outra.
