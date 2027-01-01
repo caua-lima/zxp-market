@@ -33,7 +33,7 @@ export type CategoriaEscolhida = { id: string; nome: string; caminho: string; li
  * `venda` é o que o comprador paga já com o desconto; o preço cheio sai daqui.
  * `custo` só existe quando alguém digitou: sem ele, vale o do Estoque.
  */
-export type PrecoDoAnuncio = { venda: number; desconto: number; tipo: TipoDeAnuncio; custo?: number };
+export type PrecoDoAnuncio = { venda: number; desconto: number; tipo: TipoDeAnuncio; custo?: number; /** O Dash calculou: se o canal ou o pacote mudar, calcula de novo. */ auto?: true };
 
 export type FotoDoProduto = { id: string; largura: number; altura: number };
 export type VersaoDaImagem = {
@@ -109,6 +109,8 @@ export type Rascunho = {
   refaz: Refaz | null;
   /** O que se achou de cada foto que está no ar. */
   avaliacao: NotaDaFoto[];
+  /** Com que dados a IA escreveu (`assinaturaDosDados`). Mudou na conferência, o texto é refeito sozinho. */
+  escritoCom: string;
 };
 
 export const MAX_FOTOS = 6;
@@ -149,7 +151,7 @@ export function lerPreco(v: unknown): PrecoDoAnuncio | null {
   const venda = dinheiro(b.venda);
   if (!venda) return null;
   const custo = dinheiro(b.custo);
-  return { venda, desconto: inteiro(b.desconto, 0, 80, 0), tipo: b.tipo === "gold_pro" ? "gold_pro" : "gold_special", ...(custo ? { custo } : {}) };
+  return { venda, desconto: inteiro(b.desconto, 0, 80, 0), tipo: b.tipo === "gold_pro" ? "gold_pro" : "gold_special", ...(custo ? { custo } : {}), ...(b.auto === true ? { auto: true as const } : {}) };
 }
 
 /** O preço que vai no anúncio. A promoção traz de volta pro preço de venda. */
@@ -235,7 +237,7 @@ export function lerRascunho(id: string, bruto: unknown): Rascunho {
       canal: p.canal === "full" ? "full" as const : "agencias" as const, mlb: String(p.mlb), titulo: linha(p.titulo, 200), link: link(p.link), userProductId: linha(p.userProductId, 40), em: Number(p.em) || 0, por: linha(p.por, 120), avisos: lista(p.avisos, 10, 300),
     })),
     publicando: Number(trava.desde) ? { desde: Number(trava.desde), por: linha(trava.por, 120), ...(trava.duvida ? { duvida: linha(trava.duvida, 300) } : {}) } : null,
-    refaz, avaliacao,
+    refaz, avaliacao, escritoCom: linha(b.escritoCom, 40),
   };
 }
 
@@ -267,7 +269,7 @@ const SECOES: Record<string, (v: unknown) => unknown> = {
   pacote: lerPacote, garantia: lerGarantia, estrategia: lerEstrategia,
   titulos: (v) => lista(v, 6, 200), titulo: (v) => linha(v, 200), titulo2: (v) => linha(v, 200),
   palavras: (v) => lista(v, 160, 40), modeloLivre: (v) => linha(v, 600), descricao: lerDescricao, descricaoLivre: (v) => bloco(v, 20_000),
-  numerosOk: (v) => lista(v, 60, 40), estilo: (v) => (v === "rico" ? "rico" : "limpo"), canais: lerCanais, skus: lerSkus, avaliacao: lerAvaliacao,
+  numerosOk: (v) => lista(v, 60, 40), estilo: (v) => (v === "rico" ? "rico" : "limpo"), canais: lerCanais, skus: lerSkus, avaliacao: lerAvaliacao, escritoCom: (v) => linha(v, 40),
 };
 
 export type Mudanca = { caminho: string[]; valor: unknown };

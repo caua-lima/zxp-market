@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharPrecoMinimo, arredondarPreco, conferirMargem, fazerConta, precoParaSobrar, type CustosDoCanal } from "./preco";
+import { acharPrecoMinimo, arredondarPreco, conferirMargem, descontoQueCabe, fazerConta, precoParaSobrar, type CustosDoCanal } from "./preco";
 
 const c = (extra: Partial<CustosDoCanal> = {}): CustosDoCanal => ({ canal: "agencias", comissao: 14, comissaoPct: 14, comissaoFixa: 0, frete: 6, custo: 40, impostoPct: 6, produto: "Garrafa", ...extra });
 
@@ -37,4 +37,16 @@ describe("preço pra sobrar a margem", () => {
     // (52 + 6) / 0,7 = 82,86 passa de 79; com o frete de lá: (52 + 20) / 0,7 = 102,86
     expect(await acharPrecoMinimo(10, custosEm(6, 20, 52))).toBe(102.9);
   });
+});
+
+describe("50% de margem, com promoção depois", () => {
+  it("acha o preço de 50% e até onde a promoção pode ir", async () => {
+    const v = (await acharPrecoMinimo(50, async () => c()))!; // (40 + 6) / (1 - 0,70)
+    expect(v).toBe(153.9);
+    expect(fazerConta(v, c({ comissao: v * 0.14 })).margem).toBeGreaterThanOrEqual(50);
+    const d = descontoQueCabe(v, [c()])!, naPromocao = v * (1 - d / 100);
+    expect(fazerConta(naPromocao, c({ comissao: naPromocao * 0.14 })).margem).toBeGreaterThanOrEqual(15);
+    expect(descontoQueCabe(v, [c(), c({ canal: "full", frete: 30 })])!).toBeLessThan(d);
+  });
+  it("sem custo não inventa", () => { expect(descontoQueCabe(100, [c({ custo: null })])).toBeNull(); expect(descontoQueCabe(100, [])).toBeNull(); });
 });

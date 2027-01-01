@@ -14,6 +14,10 @@ import { ROTULO_CANAL, type CanalDoAnuncio } from "./rascunho";
 
 /** Regra do dono: anúncio tem que deixar pelo menos 10%. */
 export const MARGEM_MINIMA = 10;
+/** O anúncio novo nasce com esta margem, porque a promoção vem depois (dono, 01/01/2027). */
+export const MARGEM_DO_PRECO_CHEIO = 50;
+/** A meta da margem bruta, com a promoção já ligada. */
+export const MARGEM_NA_PROMOCAO = 15;
 /** Desse preço pra cima o frete grátis deixa de ser opcional no ML. */
 export const FRETE_GRATIS_DESDE = 79;
 /** "Agências" do Dash é o que o ML chama de xd_drop_off (Mercado Envios Places). */
@@ -57,6 +61,13 @@ export function precoParaSobrar(margem: number, c: CustosDoCanal): number | null
   const resto = 1 - (c.comissaoPct + c.impostoPct + margem) / 100;
   if (resto <= 0.01) return null;
   return Math.ceil(((c.custo + (c.frete ?? 0) + c.comissaoFixa) / resto) * 100) / 100;
+}
+
+/** Até que desconto a promoção ainda deixa a margem pedida, em todos os canais. `null` = falta o custo. */
+export function descontoQueCabe(venda: number, custos: readonly CustosDoCanal[], margem = MARGEM_NA_PROMOCAO): number | null {
+  const pisos = custos.map((c) => precoParaSobrar(margem, c));
+  if (!venda || !pisos.length || pisos.some((p) => p === null)) return null;
+  return Math.max(0, Math.floor((1 - Math.max(...(pisos as number[])) / venda) * 100));
 }
 
 /** Pra cima, terminando em ,90: 34,27 vira 34,90 e 34,95 vira 35,90. */
