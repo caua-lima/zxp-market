@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import MenuDeAcoes from "@/components/MenuDeAcoes";
 import { conferirAnuncio, passosDe, type Conferencia, type Passo } from "@/lib/domain/anuncio/conferencia";
+import { semRefazerSozinho } from "@/lib/domain/anuncio/de-uma-vez";
+import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { Rascunho } from "@/lib/domain/anuncio/rascunho";
 import { idDaAcao } from "./AcaoDaIA";
@@ -10,6 +12,7 @@ import { api, type CategoriaDaTela, type EstadoDaIA, type PodeNaTela } from "./a
 import { MontagemCtx, type Montagem as DadosDaMontagem } from "./contexto";
 import { abrirOficina, useOficina } from "./oficina";
 import { useAutomatico } from "./programa";
+import { Facil } from "./Facil";
 import { PassoComparar } from "./PassoComparar";
 import { PassoFicha } from "./PassoFicha";
 import { PassoImagens } from "./PassoImagens";
@@ -28,7 +31,7 @@ type DaMontagem = {
   aoVoltar: () => void; aoDuplicar: (anuncio: Rascunho) => void; aoApagar: (anuncio: Rascunho) => void; ligarIA?: () => void;
 };
 
-/** O anúncio aberto: seis passos em qualquer ordem, tudo salvo sozinho. */
+/** O anúncio aberto. Começa no jeito fácil (três telas); os seis passos ficam em "Todos os detalhes". Tudo salvo sozinho. */
 export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, aoApagar, ligarIA }: DaMontagem) {
   const [oficina] = useState(() => abrirOficina(inicial, pode));
   const { anuncio, salvo, textos, imagens, andamento } = useOficina(oficina);
@@ -40,7 +43,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
   const [manual, abrirManual] = useState(""), { automatico } = useAutomatico(ia);
   const trilha = useAtualAVista<HTMLOListElement>(passo);
 
-  const irPara = (p: Passo) => { setPasso(p); window.scrollTo({ top: 0 }); };
+  // Refazer e cópia partem de um anúncio pronto: ali se mexe em pedaços, e o jeito completo serve melhor.
+  const temFacil = !anuncio.refaz && !anuncio.copia, [completo, setCompleto] = useState(false), facil = temFacil && !completo;
+  const irPara = (p: Passo) => { setPasso(p); setCompleto(true); window.scrollTo({ top: 0 }); };
   const vezDaIA = trabalhoDaIA(passo, anuncio), trabalhando = vezDaIA && (textos.rodando.includes(vezDaIA.tarefa) || textos.esperando.includes(vezDaIA.tarefa));
   const noManual = vezDaIA && manual === vezDaIA.tarefa, oferecer = vezDaIA && !trabalhando && !noManual;
   function chamarIA(tarefa: string) {
@@ -50,11 +55,12 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
     else if (tarefa === "avaliar_fotos") oficina.avaliarFotos();
     else oficina.escrever();
   }
+  const mudar = useCallback((m: PedidoDeMudanca) => oficina.salvador.mudar(semRefazerSozinho(m)), [oficina]);
   const i = passos.findIndex((p) => p.id === passo), antes = passos[i - 1], depois = passos[i + 1], Tela = passo === "publicar" && anuncio.refaz ? PassoComparar : TELA[publicado ? "publicar" : passo];
 
   const dados: DadosDaMontagem = {
     oficina, anuncio, pode, ia, produtos, categoria, conferencia: naVisao, textos, imagens, andamento, ligarIA, irPara, manual, abrirManual,
-    mudar: oficina.salvador.mudar, mudarProduto: (campos) => oficina.salvador.mudar({ campos }), duplicar: () => aoDuplicar(anuncio),
+    mudar, mudarProduto: (campos) => oficina.salvador.mudar({ campos }), duplicar: () => aoDuplicar(anuncio),
   };
   return (
     <MontagemCtx.Provider value={dados}>
@@ -72,6 +78,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
               : <span className={s.salvo} data-situacao={salvo.situacao} role="status">{salvo.situacao === "falhou" ? `Ainda não salvou: ${salvo.erro.replace(/\s*Tente de novo\.$/, "")} Tentando de novo…` : salvo.situacao === "parado" ? salvo.erro : SALVO[salvo.situacao]}</span>}
           </div>
           <div className={s.topoAcoes}>
+            {temFacil && !publicado && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setCompleto(facil); window.scrollTo({ top: 0 }); }}>{facil ? "Todos os detalhes" : "‹ Voltar pro jeito fácil"}</button>}
             <MenuDeAcoes className="btn btn-ghost btn-sm" rotuloAcessivel="Mais ações deste anúncio" itens={[
               { rotulo: "Duplicar pra outra cor ou sabor", onClick: () => aoDuplicar(anuncio) },
               { rotulo: "Apagar este anúncio", perigo: true, onClick: () => aoApagar(anuncio) },
@@ -79,7 +86,7 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
           </div>
         </div>
 
-        {!publicado && (
+        {!facil && !publicado && (
           <nav aria-label="Passos do anúncio">
             <ol className={s.trilha} data-passos={passos.length} ref={trilha}>
               {passos.map((p, k) => {
@@ -97,9 +104,9 @@ export function Montagem({ inicial, pode, ia, produtos, aoVoltar, aoDuplicar, ao
           </nav>
         )}
 
-        <Tela />
+        {facil ? <Facil /> : <Tela />}
 
-        {!publicado && (
+        {!facil && !publicado && (
           <div className={s.rodape}>
             {antes && <button type="button" className="btn btn-ghost" onClick={() => irPara(antes.id)}>‹ {antes.nome}</button>}
             <span className={s.rodapeTexto}>{trabalhando ? vezDaIA.andando : noManual ? <><b>Siga os três passos na tela.</b> Quando a resposta entrar, este aviso some.</> : vezDaIA ? vezDaIA.texto : passo === "publicar" && anuncio.refaz ? <><b>Nada muda no Mercado Livre</b> {pode.publicar ? "até você aplicar." : "até o dono aplicar."}</> : oQueFalta(naVisao, passo)}</span>

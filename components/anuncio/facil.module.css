@@ -1,0 +1,33 @@
+/* O jeito fácil: três telas, uma ação grande em cada. */
+.trilha{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trilha button:disabled{opacity:.5;cursor:default}
+.acao{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.grande{min-height:52px;padding-inline:28px;font-size:1.05rem}
+.etapas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:.92rem;line-height:1.4;color:var(--muted)}
+.etapas li{display:flex;align-items:center;gap:10px}
+.etapas li > span{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--border-strong);font-size:.78rem;font-weight:800}
+.etapas li[data-estado="agora"]{color:var(--text);font-weight:650}
+.etapas li[data-estado="agora"] > span{border-color:var(--brand);background:var(--brand-soft)}
+.etapas li[data-estado="feita"] > span{border-color:var(--success);background:var(--success-soft);color:var(--success)}
+.preco{margin:0;font-family:var(--font-display);font-size:2rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+
+.grade{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.item{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:.88rem;line-height:1.35}
+.item small{font-size:.8rem;line-height:1.45;color:var(--muted)}
+.item[data-confira] small{color:var(--warning)}
+.quadro{aspect-ratio:1200/1540;border:1px solid var(--border);border-radius:12px;background:var(--surface2);overflow:hidden;display:grid;place-items:center;font-family:var(--font-display);font-size:1.6rem;font-weight:700;color:var(--muted)}
+.quadro img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
+/* Sem nenhuma ainda, é só a lista do que vem: cabe na tela sem rolar. */
+.grade[data-vazia] .quadro{aspect-ratio:auto;height:56px;font-size:1.2rem}
+.item[data-confira] .quadro{outline:2px solid var(--warning);outline-offset:2px}
+.acoes{display:flex;gap:6px;align-items:center;margin-top:auto}
+.acoes select{flex:1 1 0;min-width:0;min-height:36px;padding-block:4px;font-size:.82rem}
+@media(max-width:820px){
+  .trilha{display:grid;overflow:visible;margin:0;padding:0}
+  .grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .acao > :global(.btn){width:100%}
+  .trilha button{flex-direction:column;gap:4px;padding:8px 4px;text-align:center}
+}
+@media(pointer:coarse){.acoes{flex-wrap:wrap}.acoes select,.acoes button{min-height:44px;flex:1 1 100%}}

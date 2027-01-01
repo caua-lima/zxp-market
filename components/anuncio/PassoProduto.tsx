@@ -17,21 +17,10 @@ import p from "./produto.module.css";
 
 /** Passo 1: o que é o produto, as fotos reais e o que a pessoa sabe dele. */
 export function PassoProduto() {
-  const { oficina, anuncio, categoria, mudar, mudarProduto } = useMontagem();
+  const { oficina, anuncio, categoria, mudarProduto } = useMontagem();
   const { produto } = anuncio;
 
-  /** A resposta colada segue o mesmo caminho do automático, que roda no servidor. */
-  function aoColar(resposta: unknown): string | null {
-    const leitura = lerLeitura(resposta);
-    if (!leitura) return "O ChatGPT respondeu, mas não veio nenhum dado do produto. Confira se a foto foi junto e peça de novo.";
-    const m = juntarLeitura(anuncio, leitura);
-    if (categoria.lida) m.dados = ligarNaFicha(m.dados as Rascunho["dados"], categoria.lida.ficha);
-    mudar(m);
-    if (!anuncio.categoria) void acharCategoria(leitura.buscaDeCategoria || leitura.nome).then((c) => {
-      if (c) oficina.salvador.mudar({ categoria: { id: c.id, nome: c.nome, caminho: c.caminho, limiteTitulo: c.limiteTitulo, sugerida: true }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, c.ficha) });
-    });
-    return null;
-  }
+  const aoColar = useColarLeitura();
 
   return (
     <>
@@ -82,6 +71,25 @@ export function PassoProduto() {
   );
 }
 
+/** A leitura colada do ChatGPT segue o mesmo caminho do automático. Devolve o que está errado nela. */
+export function useColarLeitura(aoAchar?: () => void): (resposta: unknown) => string | null {
+  const { oficina, anuncio, categoria, mudar } = useMontagem();
+  return (resposta) => {
+    const leitura = lerLeitura(resposta);
+    if (!leitura) return "O ChatGPT respondeu, mas não veio nenhum dado do produto. Confira se a foto foi junto e peça de novo.";
+    const m = juntarLeitura(anuncio, leitura);
+    if (categoria.lida) m.dados = ligarNaFicha(m.dados as Rascunho["dados"], categoria.lida.ficha);
+    mudar(m);
+    if (anuncio.categoria) aoAchar?.();
+    else void acharCategoria(leitura.buscaDeCategoria || leitura.nome).then((c) => {
+      if (!c) return;
+      oficina.salvador.mudar({ categoria: { id: c.id, nome: c.nome, caminho: c.caminho, limiteTitulo: c.limiteTitulo, sugerida: true }, dados: ligarNaFicha(oficina.salvador.ler().anuncio.dados, c.ficha) });
+      aoAchar?.();
+    });
+    return null;
+  };
+}
+
 /** A primeira categoria sugerida que aceita anúncio direto. */
 async function acharCategoria(busca: string) {
   try {
@@ -92,7 +100,7 @@ async function acharCategoria(busca: string) {
 
 // ── fotos ───────────────────────────────────────────────────────────────
 
-function Fotos() {
+export function Fotos() {
   const { oficina, anuncio, mudar } = useMontagem();
   const id = useId(), entrada = useRef<HTMLInputElement>(null);
   const [subindo, setSubindo] = useState(0), [erro, setErro] = useState(""), [sobre, setSobre] = useState(false);
@@ -168,7 +176,7 @@ function FotoReal({ foto, numero, principal, aoEscolher, aoTirar }: { foto: Foto
 
 // ── Estoque ─────────────────────────────────────────────────────────────
 
-function EscolherDoEstoque() {
+export function EscolherDoEstoque() {
   const { anuncio, produtos, mudar } = useMontagem();
   const id = useId();
   const [aberto, setAberto] = useState(false), [busca, setBusca] = useState("");

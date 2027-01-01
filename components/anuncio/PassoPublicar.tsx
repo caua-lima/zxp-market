@@ -34,7 +34,7 @@ export function PassoPublicar() {
 
 const EXPLICA: Record<CanalDoAnuncio, string> = { full: "O estoque fica no Mercado Livre, e ele envia.", agencias: "Você separa e leva na agência." };
 
-function OndeVender() {
+export function OndeVender() {
   const { anuncio, conferencia, mudar } = useMontagem();
   const { canais, skus, titulo, titulo2 } = anuncio, limite = anuncio.categoria?.limiteTitulo ?? LIMITE_TITULO, tamanho = [...titulo2].length;
   const feitos = new Set(anuncio.publicacoes.map((p) => p.canal)), outros = anuncio.titulos.filter((t) => t !== titulo && t !== titulo2);
@@ -68,7 +68,7 @@ function OndeVender() {
 
 // ── prévia ──────────────────────────────────────────────────────────────
 
-function Previa() {
+export function Previa() {
   const { anuncio, conferencia, irPara } = useMontagem();
   const { url } = useFoto(anuncio.imagens[1].escolhida), { preco } = anuncio;
   const prontas = Object.values(anuncio.imagens).filter((i) => i.escolhida).length;
@@ -94,16 +94,18 @@ function Previa() {
 
 // ── o que falta nos outros passos ───────────────────────────────────────
 
-export function Falta() {
+/** `soOQueFalta`: no jeito fácil o opcional não aparece, só o que impede de seguir. */
+export function Falta({ soOQueFalta, aoAbrir }: { soOQueFalta?: boolean; aoAbrir?: (p: Passo) => void }) {
   const { anuncio, conferencia, irPara, pode } = useMontagem();
-  const passos = passosDe(anuncio).filter((p) => p.id !== "publicar" && conferencia.passos[p.id].length && (p.id !== "preco" || pode.preco));
-  if (!passos.length) return <Cartao titulo="Revisão"><Achados lista={[]} semNada="Nada faltando nos outros passos." /></Cartao>;
+  const de = (p: Passo) => conferencia.passos[p].filter((a) => !soOQueFalta || a.nivel === "bloqueia");
+  const passos = passosDe(anuncio).filter((p) => p.id !== "publicar" && de(p.id).length && (p.id !== "preco" || pode.preco));
+  if (!passos.length) return <Cartao titulo="Revisão"><Achados lista={[]} semNada={soOQueFalta ? "Está tudo pronto." : "Nada faltando nos outros passos."} /></Cartao>;
   return (
-    <Cartao titulo="Revisão" explica="O que falta impede de seguir. O que dá pra melhorar é opcional.">
+    <Cartao titulo={soOQueFalta ? "Ainda falta" : "Revisão"} explica={soOQueFalta ? undefined : "O que falta impede de seguir. O que dá pra melhorar é opcional."}>
       {passos.map((p) => (
         <div key={p.id} className={s.campo}>
-          <span className={s.cartaoCabeca}><span className={s.rotulo}>{p.nome}</span><button type="button" className="btn btn-ghost btn-xs" onClick={() => irPara(p.id)}>Abrir</button></span>
-          <Achados lista={conferencia.passos[p.id]} />
+          <span className={s.cartaoCabeca}><span className={s.rotulo}>{p.nome}</span>{!(aoAbrir && p.id === "preco") && <button type="button" className="btn btn-ghost btn-xs" onClick={() => (aoAbrir ?? irPara)(p.id)}>Abrir</button>}</span>
+          <Achados lista={de(p.id)} />
         </div>
       ))}
     </Cartao>
@@ -138,7 +140,7 @@ export function DaEquipe() {
 
 type Andamento = "" | "conferindo" | "publicando";
 
-function DoDono() {
+export function DoDono() {
   const { oficina, anuncio, conferencia, irPara } = useMontagem();
   const [conferi, setConferi] = useState(false), [andando, setAndando] = useState<Andamento>("");
   const [conferido, setConferido] = useState<{ canal: CanalDoAnuncio; erros: ErroDoML[] }[] | null>(null);
@@ -215,7 +217,7 @@ function Recusa({ titulo, erros, aoAbrir }: { titulo: string; erros: readonly Er
 
 // ── depois de publicar ──────────────────────────────────────────────────
 
-function Publicado({ parcial }: { parcial?: boolean }) {
+export function Publicado({ parcial }: { parcial?: boolean }) {
   const { anuncio, duplicar } = useMontagem();
   const temFull = anuncio.publicacoes.some((p) => p.canal === "full"), temAgencias = anuncio.publicacoes.some((p) => p.canal === "agencias"), { preco } = anuncio;
   return (

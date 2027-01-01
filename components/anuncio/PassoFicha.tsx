@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { confirmados, deOndeVeio, juntarSugestoes, responder, valorNoTexto, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
-import { sugerirPelaFicha, respostaPronta } from "@/lib/domain/anuncio/ficha-de-parecidos";
+import { confirmados, deOndeVeio, responder, valorNoTexto, type DadoDoProduto, type SituacaoDoDado } from "@/lib/domain/anuncio/dados";
+import { respostaPronta } from "@/lib/domain/anuncio/ficha-de-parecidos";
+import { buscaDeParecidos, juntarParecidos } from "@/lib/domain/anuncio/juntar-parecidos";
 import { gtinValido, medidaDigitada, resolverAtributo, type CampoDaFicha, type FichaDaCategoria, type Pacote } from "@/lib/domain/anuncio/ficha";
 import { ligarNaFicha, linhasDaFicha, type LinhaDaFicha } from "@/lib/domain/anuncio/ligar-ficha";
 import { jaPesquisou, juntarPesquisaDaFicha, nomePesquisado, oQuePesquisar, pedidoDaPesquisaDaFicha, sugestoesDaPesquisa, ESQUEMA_DA_PESQUISA_DA_FICHA, type PerguntaDaFicha } from "@/lib/domain/anuncio/pesquisa-da-ficha";
@@ -36,7 +37,8 @@ export function PassoFicha() {
 
 type Sugestao = { id: string; nome: string; dominio: string };
 
-function Categoria() {
+/** `simples`: a conferência é de tudo junto, num botão só. Aqui não se pergunta item por item. */
+export function Categoria({ simples }: { simples?: boolean }) {
   const { oficina, anuncio, categoria, mudar } = useMontagem();
   const atual = anuncio.categoria;
   const [trocando, setTrocando] = useState(false), [busca, setBusca] = useState(anuncio.produto.nome);
@@ -68,7 +70,7 @@ function Categoria() {
       acao={atual ? <button type="button" className="btn btn-ghost btn-sm" aria-expanded={trocando} onClick={() => setTrocando((v) => !v)}>{trocando ? "Deixar como está" : "Trocar"}</button> : undefined}
     >
       {atual && <p className={f.categoria}><b>{atual.nome}</b><span>{atual.caminho || atual.id}</span></p>}
-      {atual?.sugerida && !aberto && (
+      {atual?.sugerida && !aberto && !simples && (
         <div className={f.conferir}>
           <p>Foi a IA que escolheu. Leia o caminho acima: é aí que o comprador vai achar este produto?</p>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => mudar({ categoria: { ...atual, sugerida: undefined } })}>É esta</button>
@@ -102,7 +104,7 @@ const ESTADO: Record<SituacaoDoDado | "vazio", { icone: string; nome: string }> 
 function useParecidos() {
   const { oficina, anuncio, categoria: { lida }, mudar } = useMontagem();
   const [falha, setFalha] = useState({ chave: "", texto: "" }), [feita, setFeita] = useState("");
-  const nome = anuncio.produto.nome.replace(/\s+/g, " ").trim(), gtin = gtinValido(anuncio.codigo.gtin) ? anuncio.codigo.gtin : "", chave = [nome, gtin].filter(Boolean).join(" | ");
+  const { nome, gtin, chave } = buscaDeParecidos(anuncio);
   const falta = anuncio.situacao === "montando" && nome.length >= 3 && Boolean(lida) && lida?.id === anuncio.categoria?.id && anuncio.categoria?.procurada !== chave && feita !== `${anuncio.categoria?.id} ${chave}`, parou = falha.chave === chave;
   useEffect(() => {
     if (!falta || !lida || parou) return;
@@ -111,10 +113,7 @@ function useParecidos() {
       const agora = oficina.salvador.ler().anuncio;
       if (!vale || agora.categoria?.id !== lida.id) return;
       setFeita(`${lida.id} ${chave}`);
-      // Sugestão da busca de antes que ninguém confirmou sai: com o código de barras a de agora é a exata.
-      // A da internet custou uma pesquisa: fica, se o nome ainda é o mesmo.
-      const dados = agora.dados.filter((d) => !respostaPronta(d) || (d.origem === "internet" && jaPesquisou(agora)));
-      mudar({ categoria: { ...agora.categoria, procurada: chave }, dados: juntarSugestoes(dados, sugerirPelaFicha({ nome, pesoDoPacote: agora.pacote?.peso, campos: lida.ficha.campos, dados, fontes })) });
+      mudar(juntarParecidos(agora, lida.ficha, fontes));
     }, (e: Error) => { if (vale) setFalha({ chave, texto: e.message }); });
     return () => { vale = false; };
   }, [falta, parou, lida, nome, gtin, chave, oficina, mudar]);
@@ -224,9 +223,9 @@ function Dados() {
 const precisa = (l: LinhaDaFicha) => l.campo.obrigatorio || l.campo.condicional || Boolean(l.dado);
 const espera = ({ campo, dado }: LinhaDaFicha) => (dado?.valor ? dado.situacao === "a_confirmar" : campo.obrigatorio && dado?.situacao !== "nao_se_aplica");
 
-type AoMudar = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => void;
+export type AoMudar = (alvo: { id?: string; nome: string; atributo?: string }, r: { valor?: string; situacao?: SituacaoDoDado }) => void;
 
-function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMudar: AoMudar }) {
+export function Linha({ linha: { campo, dado }, aoMudar, simples }: { linha: LinhaDaFicha; aoMudar: AoMudar; simples?: boolean }) {
   const id = useId(), alvo = { nome: campo.nome, atributo: campo.id };
   const situacao = dado?.situacao ?? "vazio", fora = situacao === "nao_sei" || situacao === "nao_se_aplica";
   const problema = dado?.valor && !fora ? resolverAtributo(campo, dado.valor) : null, sugerida = situacao === "a_confirmar" && Boolean(dado?.valor);
@@ -244,9 +243,10 @@ function Linha({ linha: { campo, dado }, aoMudar }: { linha: LinhaDaFicha; aoMud
         {!fora && !dado?.valor && dado?.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(alvo, { valor: o })}>{o}</button>)}</span> : null}
       </span>
       <span className={f.saida}>
-        {sugerida && (!problema || problema.ok) && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(alvo, { situacao: "confirmado" })}>Está certo</button>}
+        {sugerida && !simples && (!problema || problema.ok) && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(alvo, { situacao: "confirmado" })}>Está certo</button>}
         {fora
           ? <button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "a_confirmar" })}>Responder</button>
+          : simples ? !campo.obrigatorio && Boolean(dado?.valor) && <button type="button" className="btn btn-quiet btn-xs" aria-label={`Tirar ${campo.nome}`} onClick={() => aoMudar(alvo, { situacao: "nao_sei" })}>Tirar</button>
           : situacao !== "confirmado" && !campo.obrigatorio && <><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_sei" })}>Não sei</button><button type="button" className="btn btn-quiet btn-xs" onClick={() => aoMudar(alvo, { situacao: "nao_se_aplica" })}>Não tem</button></>}
       </span>
     </li>
@@ -286,7 +286,7 @@ function Resposta({ id, campo, valor, aoMudar }: { id: string; campo: CampoDaFic
   );
 }
 
-function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar: AoMudar; aoTirar: () => void }) {
+export function LinhaAvulsa({ dado, aoMudar, aoTirar, simples }: { dado: DadoDoProduto; aoMudar: AoMudar; aoTirar: () => void; simples?: boolean }) {
   const id = useId(), [digitando, setDigitando] = useState<string | null>(null), sugerida = dado.situacao === "a_confirmar" && Boolean(dado.valor);
   return (
     <li className={f.linha} data-situacao={dado.situacao} data-sugerida={sugerida || undefined}>
@@ -301,7 +301,7 @@ function LinhaAvulsa({ dado, aoMudar, aoTirar }: { dado: DadoDoProduto; aoMudar:
         {!dado.valor && dado.opcoes?.length ? <span className={s.sugestoes}>{dado.opcoes.map((o) => <button key={o} type="button" className={s.sugestao} onClick={() => aoMudar(dado, { valor: o })}>{o}</button>)}</span> : null}
       </span>
       <span className={f.saida}>
-        {sugerida && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
+        {sugerida && !simples && <button type="button" className="btn btn-success btn-xs" onClick={() => aoMudar(dado, { situacao: "confirmado" })}>Está certo</button>}
         <button type="button" className="btn btn-quiet btn-xs" aria-label={`Tirar ${dado.nome}`} onClick={aoTirar}>Tirar</button>
       </span>
     </li>
@@ -338,7 +338,7 @@ function NaCaixa() {
   );
 }
 
-function CodigoDeBarras() {
+export function CodigoDeBarras() {
   const { anuncio, categoria, mudar } = useMontagem();
   const id = useId(), { gtin, motivoSemGtin } = anuncio.codigo, regra = categoria.lida?.ficha.gtin;
   return (
@@ -359,7 +359,7 @@ function CodigoDeBarras() {
 
 const MEDIDAS: { campo: keyof Pacote; nome: string; unidade: "cm" | "g" }[] = [{ campo: "altura", nome: "Altura", unidade: "cm" }, { campo: "largura", nome: "Largura", unidade: "cm" }, { campo: "comprimento", nome: "Comprimento", unidade: "cm" }, { campo: "peso", nome: "Peso", unidade: "g" }];
 
-function PacoteDeEnvio() {
+export function PacoteDeEnvio() {
   const { anuncio, mudar } = useMontagem();
   const atual = anuncio.pacote ?? { altura: 0, largura: 0, comprimento: 0, peso: 0 };
   return (

@@ -72,10 +72,10 @@ function ComoFunciona({ dono, aoCriar, criando }: { dono: boolean; aoCriar: () =
   return (
     <section className={l.primeira} aria-label="Como funciona">
       <ol>
-        <li><b>Ponha a foto e o nome.</b><span>A IA olha o produto, acha a categoria e sugere a ficha. Você confirma.</span></li>
-        <li><b>Receba o anúncio escrito.</b><span>Título, campo Modelo, descrição e as oito imagens, dentro das regras do Mercado Livre.</span></li>
+        <li><b>Ponha a foto e toque em Fazer o anúncio.</b><span>A IA acha a categoria, os dados e escreve tudo. Você confere uma vez.</span></li>
+        <li><b>Peça as imagens ao ChatGPT.</b><span>Um pedido só faz as oito. Traga todas juntas e o Dash põe em ordem.</span></li>
         {dono
-          ? <li><b>Publique pausado.</b><span>Full, Agências ou os dois. Só começa a vender quando você puser estoque.</span></li>
+          ? <li><b>Publique pausado.</b><span>O preço já vem com 50% de margem. Só começa a vender quando você puser estoque.</span></li>
           : <li><b>Marque como pronto.</b><span>O dono recebe um aviso, define o preço e publica.</span></li>}
       </ol>
       <button type="button" className="btn btn-primary" onClick={aoCriar} disabled={criando}>{criando ? "Abrindo…" : "Criar o primeiro anúncio"}</button>
