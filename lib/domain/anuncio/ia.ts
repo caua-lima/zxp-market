@@ -264,6 +264,7 @@ export function pedidoDoAnuncio(e: EntradaDoAnuncio): string {
     [`IMAGENS (${QUANTAS_IMAGENS}, verticais, vistas no celular)`,
       ...IMAGENS.map((i) => `- ${i.n}. ${i.nome}: ${i.objetivo}${i.comTexto ? "" : " Sem texto."}`),
       "- A 3 responde à principal objeção, e a 8 às duas ou três seguintes, sem repetir a 3.",
+      "- Nas duas, o texto afirma a resposta. Nunca manda o comprador conferir, medir ou ver se serve: isso cria dúvida em vez de tirar. Se não há dado confirmado pra responder à principal, use a próxima que dá pra responder.",
       "- Na 2, os outros usos são situações diferentes da cena principal, e só usos que o produto tem de verdade.",
       "- Na 5, não escreva itens: as medidas confirmadas entram sozinhas.",
       "- Cada cena mostra o produto como ele é na foto."].join("\n"),
