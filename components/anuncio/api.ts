@@ -92,7 +92,7 @@ export const api = {
     return r.blob();
   },
 
-  ia: (id: string, tarefa: "ler_fotos" | "avaliar_fotos" | "escrever" | "pesquisar", refazer?: Refazer) => chamar<{ anuncio: Rascunho }>("/ia", json("POST", { id, tarefa, refazer })).then((r) => r.anuncio),
+  ia: (id: string, tarefa: "ler_fotos" | "avaliar_fotos" | "escrever" | "pesquisar", refazer?: Refazer, adiantar?: boolean) => chamar<{ anuncio: Rascunho }>("/ia", json("POST", { id, tarefa, refazer, ...(adiantar ? { adiantar } : {}) })).then((r) => r.anuncio),
   gerarImagem: (id: string, n: NumeroDaImagem, ajuste?: string) => chamar<{ anuncio: Rascunho }>("/gerar-imagem", json("POST", { id, n, ajuste })).then((r) => r.anuncio),
 
   buscarCategorias: (busca: string) => chamar<{ sugestoes: { id: string; nome: string; dominio: string }[] }>(`/categoria${q({ q: busca })}`).then((r) => r.sugestoes),
@@ -101,7 +101,7 @@ export const api = {
   parecidos: (p: { nome: string; dominio: string; gtin: string }) => chamar<{ fontes: FonteDeDados[] }>(`/parecidos${q(p)}`).then((r) => r.fontes),
   produtos: () => chamar<{ produtos: ProdutoParaAnunciar[] }>("/produtos").then((r) => r.produtos),
 
-  preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo })),
+  preco: (id: string, preco: Partial<PrecoDoAnuncio>, minimo = false, margem?: number) => chamar<{ custos: CustosDoCanal[]; minimos: Partial<Record<CanalDoAnuncio, number | null>> | null }>("/preco", json("POST", { id, preco, minimo, margem })),
   conferirNoML: (id: string) => chamar<{ canais: { canal: CanalDoAnuncio; erros: ErroDoML[] }[] }>("/publicar", json("POST", { id, modo: "conferir" })).then((r) => r.canais),
   publicar: (id: string, mesmoAssim = false) => chamar<SaidaDaPublicacao>("/publicar", json("POST", { id, modo: "publicar", conferi: true, mesmoAssim })),
 

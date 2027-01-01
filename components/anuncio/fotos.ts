@@ -47,6 +47,27 @@ export async function miniaturaDe(arquivo: Blob): Promise<string> {
   } finally { foto.close(); }
 }
 
+/**
+ * As imagens que chegaram juntas, em folhas de quatro, com um número grande no canto. O
+ * programa aceita poucas fotos por pergunta, e assim a IA vê todas de uma vez.
+ */
+export async function folhasNumeradas(arquivos: readonly Blob[]): Promise<string[]> {
+  const L = 600, A = 770, folhas: string[] = [];
+  for (let i = 0; i < arquivos.length; i += 4) {
+    const grupo = arquivos.slice(i, i + 4), tela = document.createElement("canvas"), c = tela.getContext("2d")!;
+    tela.width = L * 2; tela.height = A * Math.ceil(grupo.length / 2);
+    c.fillStyle = "#777"; c.fillRect(0, 0, tela.width, tela.height);
+    for (const [k, arquivo] of grupo.entries()) {
+      const foto = await abrir(arquivo), m = caber(foto.width, foto.height, A - 10), escala = Math.min(1, (L - 10) / m.largura), x = (k % 2) * L, y = Math.floor(k / 2) * A;
+      c.drawImage(foto, x + (L - m.largura * escala) / 2, y + (A - m.altura * escala) / 2, m.largura * escala, m.altura * escala); foto.close();
+      c.fillStyle = "#c00"; c.fillRect(x, y, 84, 84);
+      c.fillStyle = "#fff"; c.font = "bold 64px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(i + k + 1), x + 42, y + 46);
+    }
+    folhas.push(tela.toDataURL("image/jpeg", 0.85));
+  }
+  return folhas;
+}
+
 /** Só as imagens de um arrastar, colar ou escolher. */
 export const imagensDe = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
 

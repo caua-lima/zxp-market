@@ -6,14 +6,18 @@ import { aplicarMudancas, lerRascunho, type Rascunho } from "@/lib/domain/anunci
 /** Servidor, fotos e programa são de mentira. O que se testa é o caminho entre eles. */
 const responder = vi.fn(), ligado = vi.fn(() => true);
 vi.mock("./programa", () => ({ programa: { responder: (p: unknown) => responder(p), ligado: () => ligado() } }));
-vi.mock("./fotos", () => ({ fotoEmTexto: async (id: string) => `data:image/jpeg;base64,${id}` }));
-const daChave = vi.fn(), salvarNoServidor = vi.fn(), colarDados = vi.fn();
+vi.mock("./fotos", () => ({
+  fotoEmTexto: async (id: string) => `data:image/jpeg;base64,${id}`, lembrarFoto: () => {},
+  prepararFoto: async (a: File) => a, folhasNumeradas: async (a: File[]) => [`folha:${a.map((x) => x.name).join(",")}`],
+}));
+const daChave = vi.fn(), salvarNoServidor = vi.fn(), colarDados = vi.fn(), parecidos = vi.fn(), mandarImagem = vi.fn(), tirarImagem = vi.fn();
 class FalhaDaApi extends Error { constructor(texto: string, readonly status: number, readonly codigo: string, readonly corpo = {}) { super(texto); } }
 const ficha = lerFicha([{ id: "MATERIAL", name: "Material", tags: { required: true }, value_type: "string" }]);
 vi.mock("./api", () => ({
   FalhaDaApi,
   api: {
-    ia: (...a: unknown[]) => daChave(...a), salvar: (...a: unknown[]) => salvarNoServidor(...a), noAr: { colarDados: (...a: unknown[]) => colarDados(...a) },
+    ia: (...a: unknown[]) => daChave(...a), parecidos: () => parecidos(), abrir: async () => servidor,
+    mandarImagem: (...a: unknown[]) => mandarImagem(...a), tirarImagem: (...a: unknown[]) => tirarImagem(...a), baixarImagem: async (id: string) => ({ name: id }), salvar: (...a: unknown[]) => salvarNoServidor(...a), noAr: { colarDados: (...a: unknown[]) => colarDados(...a) },
     categoria: async (id: string) => ({ id, nome: "Varais", caminho: "Casa › Varais", limiteTitulo: 60, aceitaAnuncio: true, ficha }),
     buscarCategorias: async () => [{ id: "MLB1", nome: "Cortinas", dominio: "" }, { id: "MLB2", nome: "Varais", dominio: "" }],
   },
@@ -30,7 +34,7 @@ let servidor: Rascunho;
 beforeEach(() => {
   servidor = aplicarMudancas(lerRascunho("r1", {}), { campos: { nome: "Varal de Janela" } }, PODE);
   servidor = { ...servidor, fotos: ["f1", "f2", "f3", "f4", "f5"].map((id) => ({ id })) as Rascunho["fotos"], fotoPrincipal: "f2" };
-  responder.mockReset(); daChave.mockReset(); colarDados.mockReset(); ligado.mockReturnValue(true);
+  responder.mockReset(); daChave.mockReset(); parecidos.mockReset().mockResolvedValue([]); mandarImagem.mockReset(); tirarImagem.mockReset(); colarDados.mockReset(); ligado.mockReturnValue(true);
   salvarNoServidor.mockReset().mockImplementation(async (_id: string, m: Record<string, unknown>) => (servidor = { ...aplicarMudancas(servidor, m, PODE), rev: servidor.rev + 1 }));
 });
 afterEach(() => fecharOficina("r1"));
@@ -150,5 +154,111 @@ describe("pesquisa pelo plano", () => {
     responder.mockResolvedValue(noPlano({ dados: [] }));
     await expect(peloPlano.pesquisar(e)).rejects.toMatchObject({ codigo: "sem_pesquisa" });
     expect(colarDados).not.toHaveBeenCalled();
+  });
+});
+
+describe("fazer o anúncio de uma vez", () => {
+  const PAGINA = "https://loja.com.br/varal";
+  const respostas: Record<string, () => unknown> = {
+    categoria: () => noPlano({ id: "MLB2", busca: "varal" }), leitura: () => noPlano(LEITURA),
+    pesquisa: () => noPlano({ dados: [] }, { buscas: 1, paginas: [PAGINA] }), anuncio: () => noPlano(ESCRITO),
+  };
+  const nomes = () => responder.mock.calls.map(([p]) => p.nome);
+  const normal = () => responder.mockImplementation(async (p: { nome: string }) => (respostas[p.nome] ?? respostas.anuncio)());
+
+  it("da foto ao texto, em ordem, sem confirmar nada pela pessoa", async () => {
+    normal();
+    const o = abrirOficina(servidor, PODE);
+    o.fazerTudo();
+    await parar(o);
+    expect(nomes().slice(0, 2)).toEqual(["categoria", "leitura"]);
+    expect(parecidos).toHaveBeenCalledTimes(1);
+    expect(servidor.titulo).toBe("Varal De Janela Alumínio");
+    expect(servidor.dados[0]).toMatchObject({ valor: "Alumínio", situacao: "a_confirmar" });
+    expect(responder.mock.calls.at(-1)![0].pedido).toContain("Alumínio");
+    expect(servidor.escritoCom).not.toBe("");
+    expect(o.andamento.ler()).toMatchObject({ etapa: undefined, falhas: {} });
+  });
+  it("parecidos e pesquisa fora do ar não param o anúncio", async () => {
+    normal(); parecidos.mockRejectedValue(new Error("fora"));
+    const antes = respostas.pesquisa; respostas.pesquisa = () => ({ codigo: "demorou", falha: "Demorou." });
+    const o = abrirOficina(servidor, PODE);
+    o.fazerTudo();
+    await parar(o);
+    respostas.pesquisa = antes;
+    expect(servidor.titulo).toBe("Varal De Janela Alumínio");
+  });
+  it("parou no texto: continuar não olha a foto de novo", async () => {
+    const antes = respostas.anuncio; respostas.anuncio = () => ({ codigo: "limite_do_plano", falha: "Chegou no limite." });
+    normal();
+    const o = abrirOficina(servidor, PODE);
+    o.fazerTudo();
+    await parar(o);
+    expect(o.andamento.ler().falhas.tudo.codigo).toBe("limite_do_plano");
+    respostas.anuncio = antes; responder.mockClear();
+    o.fazerTudo();
+    await parar(o);
+    expect(nomes()).not.toContain("leitura");
+    expect(servidor.titulo).toBe("Varal De Janela Alumínio");
+  });
+  it("está tudo certo: só refaz o texto se um dado mudou, e nunca o que foi escrito à mão", async () => {
+    normal();
+    const o = abrirOficina(servidor, PODE);
+    o.fazerTudo();
+    await parar(o);
+    responder.mockClear();
+    o.confirmar(true);
+    await parar(o);
+    expect(servidor.dados[0].situacao).toBe("confirmado");
+    expect(responder).not.toHaveBeenCalled();
+    const trocar = (valor: string) => o.salvador.mudar({ dados: servidor.dados.map((d, i) => (i ? d : { ...d, valor })) });
+    trocar("Aço"); o.confirmar(true);
+    await parar(o);
+    expect(responder).toHaveBeenCalledTimes(1);
+    o.salvador.mudar({ titulo: "O meu", escritoCom: "" }); trocar("Ferro"); o.confirmar(true);
+    await parar(o);
+    expect(responder).toHaveBeenCalledTimes(1);
+    expect(servidor.titulo).toBe("O meu");
+  });
+});
+
+describe("imagens todas de uma vez", () => {
+  const arq = (name: string, lastModified: number) => ({ name, lastModified }) as File;
+  beforeEach(() => { let i = 0; mandarImagem.mockImplementation(async () => ({ id: `n${++i}` })); });
+  const lugares = () => mandarImagem.mock.calls.map(([, n, a]) => [n, a.name]).sort();
+
+  it("a IA diz o lugar, olhando a foto real primeiro", async () => {
+    responder.mockResolvedValue(noPlano({ imagens: [{ imagem: 1, posicao: 2, texto: [], problema: "Falta uma vareta." }, { imagem: 2, posicao: 1, texto: [], problema: "" }] }));
+    const o = abrirOficina(servidor, PODE);
+    o.trazerImagens([arq("a.png", 1), arq("b.png", 2)]);
+    await parar(o);
+    expect(responder.mock.calls[0][0].fotos).toEqual(["data:image/jpeg;base64,f2", "folha:a.png,b.png"]);
+    expect(lugares()).toEqual([[1, "b.png"], [2, "a.png"]]);
+    expect(Object.values(o.andamento.ler().notas)).toEqual(["Falta uma vareta."]);
+  });
+  it("IA falhou: guarda na ordem em que foram baixadas", async () => {
+    responder.mockResolvedValue({ codigo: "demorou", falha: "Demorou." });
+    const o = abrirOficina(servidor, PODE);
+    o.trazerImagens([arq("b.png", 2), arq("a.png", 1)]);
+    await parar(o);
+    expect(lugares()).toEqual([[1, "a.png"], [2, "b.png"]]);
+    expect(o.andamento.ler().falhas.trazer).toBeUndefined();
+  });
+  it("com lugar marcado, entra ali sem perguntar", async () => {
+    const o = abrirOficina(servidor, PODE);
+    o.trazerImagens([arq("a.png", 1)], 6);
+    await parar(o);
+    expect(lugares()).toEqual([[6, "a.png"]]);
+    expect(responder).not.toHaveBeenCalled();
+  });
+  it("trocar de lugar: sobe nas duas posições antes de apagar as antigas", async () => {
+    const com = (id: string) => ({ ...servidor.imagens[1], escolhida: id });
+    servidor = { ...servidor, imagens: { ...servidor.imagens, 2: com("x"), 5: com("y") } } as Rascunho;
+    tirarImagem.mockImplementation(async () => { expect(mandarImagem).toHaveBeenCalledTimes(2); });
+    const o = abrirOficina(servidor, PODE);
+    o.trocarLugar(2, 5);
+    await parar(o);
+    expect(lugares()).toEqual([[2, "y"], [5, "x"]]);
+    expect(tirarImagem.mock.calls.map((c) => c[1])).toEqual(["x", "y"]);
   });
 });

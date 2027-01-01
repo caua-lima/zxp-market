@@ -8,7 +8,7 @@ import type { PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import type { ProdutoDoRascunho, Rascunho } from "@/lib/domain/anuncio/rascunho";
 import type { ProdutoParaAnunciar } from "@/lib/domain/anuncio/do-estoque";
 import type { CategoriaDaTela, EstadoDaIA, PodeNaTela } from "./api";
-import type { Falha, Oficina, TarefaDeTexto } from "./oficina";
+import type { Andamento, Oficina, TarefaDeTexto } from "./oficina";
 
 /** O que os seis passos dividem: o anúncio aberto e como mexer nele. */
 export type Montagem = {
@@ -22,7 +22,7 @@ export type Montagem = {
   conferencia: Conferencia;
   textos: EstadoDaFila<TarefaDeTexto>;
   imagens: EstadoDaFila<NumeroDaImagem>;
-  andamento: { desde: Record<string, number>; falhas: Record<string, Falha> };
+  andamento: Andamento;
   mudar: (m: PedidoDeMudanca) => void;
   mudarProduto: (campos: Partial<ProdutoDoRascunho>) => void;
   irPara: (p: Passo) => void;
