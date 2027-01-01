@@ -5,7 +5,7 @@ import { temBloqueio } from "@/lib/domain/anuncio/achado";
 import { conferirRoteiro, IMAGENS, montarPrompt, type NumeroDaImagem, type RoteiroDaImagem, type TipoDeImagem } from "@/lib/domain/anuncio/imagens";
 import { montarPedidoUnico } from "@/lib/domain/anuncio/pedido-unico";
 import { useMontagem } from "./contexto";
-import { baixarFoto, copiarFoto, imagensDe, useColarImagem, useFoto } from "./fotos";
+import { baixarFoto, copiarFoto, imagensOuZip, useColarImagem, useFoto } from "./fotos";
 import { Andando, Cartao } from "./pecas";
 import { usePrograma } from "./programa";
 import s from "./anuncio.module.css";
@@ -47,7 +47,7 @@ export function ImagensFacil({ aoSeguir }: { aoSeguir: () => void }) {
               <ol className={s.colar}>
                 <li><div><span className={s.botoes}><button type="button" className="btn btn-primary" onClick={() => void copiar(montarPedidoUnico({ produto: naImagem, estilo: anuncio.estilo, roteiros, quais: fazer.map((i) => i.n) }), "pedido")}>{copiado === "pedido" ? "Pedido copiado ✓" : "Copiar o pedido"}</button><a className="btn btn-ghost" href="https://chatgpt.com/" target="_blank" rel="noreferrer">Abrir o ChatGPT ↗</a></span><p>Cole numa conversa nova. Não envie ainda.</p></div></li>
                 <li><div><span className={s.botoes}><button type="button" className="btn btn-primary" onClick={() => void aFoto()}>{copiado === "foto" ? "Foto copiada ✓" : copiado === "baixada" ? "Foto baixada ✓" : "Copiar a foto"}</button></span><p>{copiado === "baixada" ? "Anexe a foto baixada na mesma mensagem e envie." : "Cole na mesma mensagem e envie."}</p></div></li>
-                <li><div><p>Espere ele fazer. Se parar no meio, escreva <b>continue</b>. Depois baixe todas.</p></div></li>
+                <li><div><p>Espere uns 10 minutos. Se ele parar no meio, escreva <b>continue</b>. No fim, {fazer.length > 1 ? <>baixe o arquivo <b>.zip</b> com todas</> : "baixe a imagem"}.</p></div></li>
               </ol>
               {semCopia && <textarea className={`inp ${s.area}`} readOnly value={semCopia} rows={6} aria-label="Pedido pra copiar à mão" onFocus={(e) => e.target.select()} />}
             </>
@@ -55,13 +55,13 @@ export function ImagensFacil({ aoSeguir }: { aoSeguir: () => void }) {
           {semRoteiro.length > 0 && <p className={s.ajuda}>{semRoteiro.some((i) => i.n === 5) ? "A 5 (medidas) ficou de fora do pedido: ainda não há medida confirmada no Produto." : `Fora do pedido, porque o texto precisa de ajuste: ${semRoteiro.map((i) => i.n).join(", ")}. Veja em “Todos os detalhes”.`}</p>}
           {!faltam.length && <p className={s.vazio}>Compare cada uma com a foto real. Não gostou de alguma? Toque em Refazer.</p>}
         </Cartao>
-        <Cartao titulo="2. Traga todas de uma vez" explica={noPlano ? "Em qualquer ordem. A IA olha cada uma e põe no lugar certo." : "Baixe na ordem em que o ChatGPT fez. Se alguma cair no lugar errado, você troca."}>
+        <Cartao titulo="2. Traga todas de uma vez" explica={noPlano ? "O .zip do ChatGPT, ou as imagens soltas em qualquer ordem. A IA olha cada uma e põe no lugar certo." : "O .zip do ChatGPT, ou as imagens soltas. Se alguma cair no lugar errado, você troca."}>
           {lugar && <p className={s.ok}>{copiado === `so:${lugar}` ? "Pedido copiado. Cole no ChatGPT com a foto do produto. " : ""}A próxima imagem entra no lugar da <b>{lugar}</b>. <button type="button" className="btn btn-quiet btn-xs" onClick={() => setLugar(null)}>Cancelar</button></p>}
           {chegando ? <Andando texto={noPlano ? "Olhando as imagens e pondo em ordem…" : "Guardando as imagens…"} desde={andamento.desde.trazer} costuma={40} /> : (
-            <div className={p.solta} data-sobre={sobre || undefined} onDragOver={(e) => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={(e) => { e.preventDefault(); setSobre(false); trazer(imagensDe(e.dataTransfer)); }}>
-              <input ref={entrada} type="file" accept="image/*" multiple={!lugar} className={s.soLeitor} tabIndex={-1} aria-label="Imagens do anúncio" onChange={(e) => { trazer([...(e.target.files ?? [])]); e.target.value = ""; }} />
-              <button type="button" className="btn btn-primary" onClick={() => entrada.current?.click()}>{lugar ? `Escolher a imagem ${lugar}` : "Escolher as imagens"}</button>
-              <span className={`${s.ajuda} ${s.soComMouse}`}>ou arraste todas pra cá</span>
+            <div className={p.solta} data-sobre={sobre || undefined} onDragOver={(e) => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={(e) => { e.preventDefault(); setSobre(false); trazer(imagensOuZip(e.dataTransfer.files)); }}>
+              <input ref={entrada} type="file" accept={lugar ? "image/*" : "image/*,.zip,application/zip"} multiple={!lugar} className={s.soLeitor} tabIndex={-1} aria-label="Imagens do anúncio" onChange={(e) => { trazer(imagensOuZip(e.target.files)); e.target.value = ""; }} />
+              <button type="button" className="btn btn-primary" onClick={() => entrada.current?.click()}>{lugar ? `Escolher a imagem ${lugar}` : "Escolher o arquivo"}</button>
+              <span className={`${s.ajuda} ${s.soComMouse}`}>ou arraste pra cá</span>
             </div>
           )}
           {Boolean(andamento.repetidas) && !chegando && <p className={s.ok}>{andamento.repetidas === 1 ? "Veio uma imagem repetida, e ficou a melhor versão." : `Vieram ${andamento.repetidas} imagens repetidas, e ficou a melhor versão de cada.`}</p>}

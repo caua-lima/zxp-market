@@ -39,10 +39,11 @@ Os seis passos de antes (Produto, Ficha, Textos, Imagens, Preço, Publicar) cont
    `escritoCom` guarda com que dados; se a pessoa corrigiu um, o texto é refeito. Texto
    mexido à mão não é refeito. A conferência vem **antes** das imagens porque as medidas vão
    escritas na foto 5.
-2. **Imagens.** Um pedido só (`pedido-unico.ts`) faz as oito no ChatGPT. Elas voltam juntas,
-   em qualquer ordem. Com o programa do plano ligado, a IA olha uma folha numerada, diz o
-   lugar de cada uma e compara o produto com a foto real. Sem ele, vale a ordem em que foram
-   baixadas (`ordem-das-imagens.ts`). Dá pra trocar de lugar e refazer uma só.
+2. **Imagens.** Um pedido só (`pedido-unico.ts`) faz as oito no ChatGPT, que no fim entrega um
+   **.zip** com elas numeradas. O Dash abre o .zip no navegador (ou recebe as imagens soltas). Se ele
+   refez alguma e vieram duas versões, fica a melhor. Com o programa do plano ligado, a IA olha uma folha numerada, diz o
+   lugar de cada uma e compara o produto com a foto real. Sem ele, vale o número no nome e, sem
+   número, a ordem em que foram baixadas (`ordem-das-imagens.ts`). Dá pra trocar de lugar e refazer uma só.
 3. **Publicar.** O preço vem com **50% de margem**, porque a promoção é ligada depois
    (`MARGEM_DO_PRECO_CHEIO`), e a tela diz até que desconto ainda sobram 15%. Ele é
    recalculado se o canal, o custo ou o pacote mudar. Preço escolhido à mão não é trocado.

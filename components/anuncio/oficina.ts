@@ -11,11 +11,11 @@ import { assinaturaDosDados, confirmarTudo } from "@/lib/domain/anuncio/de-uma-v
 import { buscaDeParecidos, juntarParecidos } from "@/lib/domain/anuncio/juntar-parecidos";
 import { conferirRoteiro, IMAGENS, QUANTAS_IMAGENS, type RoteiroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { itensDeMedida, type PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
-import { distribuir, MAX_POR_VEZ, naOrdemDeChegada } from "@/lib/domain/anuncio/ordem-das-imagens";
+import { distribuir, MAX_POR_VEZ, naOrdemDeChegada, ordemPeloNome } from "@/lib/domain/anuncio/ordem-das-imagens";
 import { jaPesquisou } from "@/lib/domain/anuncio/pesquisa-da-ficha";
 import { emTurnos } from "@/lib/em-turnos";
 import { api, FalhaDaApi, type PodeNaTela, type Refazer } from "./api";
-import { folhasNumeradas, fotoEmTexto, lembrarFoto, prepararFoto } from "./fotos";
+import { abrirZips, folhasNumeradas, fotoEmTexto, lembrarFoto, prepararFoto } from "./fotos";
 import { peloPlano } from "./plano";
 import { programa } from "./programa";
 
@@ -138,13 +138,16 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
   async function trazer(arquivos: readonly File[], lugar?: NumeroDaImagem): Promise<void> {
     comecou("trazer");
     try {
-      const emOrdem = naOrdemDeChegada(arquivos).slice(0, MAX_POR_VEZ), prontas = await emTurnos(emOrdem, 2, (a) => prepararFoto(a, "arte"));
+      const soltas = await abrirZips(arquivos);
+      if (!soltas.length) throw new Error("Não achei imagem nesse arquivo. Baixe de novo no ChatGPT.");
+      const emOrdem = naOrdemDeChegada(soltas).slice(0, MAX_POR_VEZ), prontas = await emTurnos(emOrdem, 2, (a) => prepararFoto(a, "arte"));
       const r = ler(), roteiros = Object.fromEntries(IMAGENS.map((i) => [i.n, r.imagens[i.n].roteiro])) as Record<NumeroDaImagem, RoteiroDaImagem>;
       // A que ficou fora do pedido (sem medida confirmada, a 5) não conta: senão a 6 cairia no lugar dela.
       const livres = IMAGENS.map((i) => i.n).filter((n) => !r.imagens[n].escolhida && !temBloqueio(conferirRoteiro(n, roteiros[n])));
       let resposta: unknown;
       // Sem o programa, ou se ele falhar, vale a ordem em que elas chegaram.
       if (!lugar && programa.ligado() && r.fotoPrincipal) resposta = await (async () => peloPlano.ordenar([await fotoEmTexto(r.fotoPrincipal), ...(await folhasNumeradas(prontas))], { nome: r.produto.nome, quantas: prontas.length, roteiros }))().catch(() => undefined);
+      resposta ??= ordemPeloNome(emOrdem);
       const { lugares, repetidas, sobraram } = lugar ? { lugares: [{ i: 0, n: lugar, problema: "" }], repetidas: 0, sobraram: 0 } : distribuir(prontas.length, { resposta, roteiros, livres }), notas: Record<string, string> = {};
       let caiu: unknown = null;
       await emTurnos(lugares.map((l) => ({ ...l, arquivo: prontas[l.i] })), 2, async (l) => {
@@ -153,7 +156,7 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
       mudarEstado({ notas: { ...estado.notas, ...notas }, repetidas });
       salvador.receber(await api.abrir(id));
       if (caiu) throw caiu;
-      const fora = sobraram + Math.max(0, arquivos.length - MAX_POR_VEZ);
+      const fora = sobraram + Math.max(0, soltas.length - MAX_POR_VEZ);
       if (fora) throw new Error(`O anúncio leva ${QUANTAS_IMAGENS} imagens: ${fora === 1 ? "1 ficou" : `${fora} ficaram`} de fora. Veja se entrou a versão certa de cada uma.`);
     } catch (e) { naoDeu("trazer", e); }
   }

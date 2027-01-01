@@ -15,6 +15,7 @@ describe("pedido único das imagens", () => {
     for (const n of [2, 3, 4, 5, 6, 7, 8]) expect(vezes(t, `"TÍTULO ${n}"`)).toBe(1);
     expect(t).toMatch(/nem faça colagem/);
     expect(t).toContain('"continue"');
+    expect(t).toContain("em um arquivo .zip");
   });
   it("as travas vão uma vez só, e a capa sai sem texto", () => {
     for (const p of PROIBIDO) expect(vezes(t, p)).toBe(1);

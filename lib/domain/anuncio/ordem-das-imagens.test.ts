@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMAGENS, type NumeroDaImagem, type RoteiroDaImagem } from "./imagens";
-import { distribuir, naOrdemDeChegada, pedidoDaOrdem } from "./ordem-das-imagens";
+import { distribuir, naOrdemDeChegada, ordemPeloNome, pedidoDaOrdem } from "./ordem-das-imagens";
 
 const roteiros = Object.fromEntries(IMAGENS.map((i) => [i.n, { titulo: i.n === 1 ? "" : `TÍTULO ${i.n}`, subtitulo: "", itens: [], cena: "" }])) as unknown as Record<NumeroDaImagem, RoteiroDaImagem>;
 const todos = IMAGENS.map((i) => i.n), f = (name: string, lastModified: number) => ({ name, lastModified });
@@ -13,6 +13,17 @@ describe("ordem de chegada", () => {
     expect(nomes(naOrdemDeChegada([f(a, 200), f(b, 100)]))).toEqual([b, a]);
   });
   it("com número repetido ou faltando, vale a hora", () => expect(nomes(naOrdemDeChegada([f("1.png", 3), f("foto.png", 1)]))).toEqual(["foto.png", "1.png"]));
+});
+
+describe("ordem pelo nome, sem IA", () => {
+  it("o número da frente é a posição, mesmo faltando uma", () => {
+    const nomes6 = ["01-Capa.png", "02-Uso.png", "06-Passo-a-passo.png"].map((n, i) => f(n, i)), resposta = ordemPeloNome(nomes6);
+    expect(distribuir(3, { resposta, livres: todos, roteiros }).lugares).toEqual([{ i: 0, n: 1, problema: "" }, { i: 1, n: 2, problema: "" }, { i: 2, n: 6, problema: "" }]);
+    expect(nomes(naOrdemDeChegada([f("10-b.png", 1), f("02-a.png", 2)]))).toEqual(["02-a.png", "10-b.png"]);
+  });
+  it("repetido, sem número ou número que é outra coisa: não vale", () => {
+    for (const n of [["01-a.png", "01-b.png"], ["01-a.png", "foto.png"], ["500-g.png"], ["09-a.png"], ["3.png"]]) expect(ordemPeloNome(n.map((x) => f(x, 1)))).toBeUndefined();
+  });
 });
 
 describe("cada imagem no seu lugar", () => {

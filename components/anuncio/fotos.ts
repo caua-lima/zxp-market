@@ -68,8 +68,26 @@ export async function folhasNumeradas(arquivos: readonly Blob[]): Promise<string
   return folhas;
 }
 
+const ehImagem = (f: File) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name);
+const ehZip = (f: File) => /\.zip$/i.test(f.name) || /zip/.test(f.type);
+/** O que dá pra trazer do ChatGPT: as imagens soltas, ou o .zip com todas. */
+export const imagensOuZip = (arquivos: Iterable<File> | null | undefined): File[] => [...(arquivos ?? [])].filter((f) => ehZip(f) || ehImagem(f));
+/** Troca cada .zip pelas imagens de dentro dele. Tudo no navegador. */
+export async function abrirZips(arquivos: readonly File[]): Promise<File[]> {
+  const saida: File[] = [];
+  for (const f of arquivos) {
+    if (!ehZip(f)) { saida.push(f); continue; }
+    const { unzipSync } = await import("fflate"), TIPO: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+    let dentro: Record<string, Uint8Array>;
+    try { dentro = unzipSync(new Uint8Array(await f.arrayBuffer()), { filter: (x) => /\.(?:png|jpe?g|webp)$/i.test(x.name) && !/(?:^|\/)(?:__MACOSX|\.)/.test(x.name) && x.originalSize <= 30 * 1024 * 1024 }); }
+    catch { throw new Error("O .zip veio com defeito. Baixe de novo no ChatGPT."); }
+    for (const [caminho, bytes] of Object.entries(dentro).slice(0, 24)) { const nome = caminho.split("/").at(-1)!; saida.push(new File([new Uint8Array(bytes)], nome, { type: TIPO[nome.split(".").at(-1)!.toLowerCase()], lastModified: f.lastModified })); }
+  }
+  return saida;
+}
+
 /** Só as imagens de um arrastar, colar ou escolher. */
-export const imagensDe = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+export const imagensDe = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter(ehImagem);
 
 /**
  * Ctrl+V em qualquer lugar da tela, quando o copiado é uma imagem. Colando texto

@@ -7,7 +7,7 @@ import { aplicarMudancas, lerRascunho, type Rascunho } from "@/lib/domain/anunci
 const responder = vi.fn(), ligado = vi.fn(() => true);
 vi.mock("./programa", () => ({ programa: { responder: (p: unknown) => responder(p), ligado: () => ligado() } }));
 vi.mock("./fotos", () => ({
-  fotoEmTexto: async (id: string) => `data:image/jpeg;base64,${id}`, lembrarFoto: () => {},
+  fotoEmTexto: async (id: string) => `data:image/jpeg;base64,${id}`, lembrarFoto: () => {}, abrirZips: async (a: File[]) => a,
   prepararFoto: async (a: File) => a, folhasNumeradas: async (a: File[]) => [`folha:${a.map((x) => x.name).join(",")}`],
 }));
 const daChave = vi.fn(), salvarNoServidor = vi.fn(), colarDados = vi.fn(), parecidos = vi.fn(), mandarImagem = vi.fn(), tirarImagem = vi.fn();

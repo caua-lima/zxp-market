@@ -13,7 +13,16 @@ export type LugarDaImagem = { n: NumeroDaImagem; problema: string };
 type Arquivo = { name: string; lastModified: number };
 
 /** "imagem (3).png" e "3.png" têm número. Os do ChatGPT têm data e hora no nome, e aí vale a hora do arquivo. */
-const numeroNoNome = (nome: string) => { const m = nome.replace(/\.[a-z]+$/i, "").match(/^(?:\D{0,20}[\s_(-])?(\d{1,2})\)?$/); return m ? Number(m[1]) : null; };
+const semFim = (nome: string) => nome.replace(/\.[a-z]+$/i, "");
+const numeroNoNome = (nome: string) => { const m = semFim(nome).match(/^(?:\D{0,20}[\s_(-])?(\d{1,2})\)?$/); return m ? Number(m[1]) : posicaoNoNome(nome); };
+/** "06-Passo-a-passo.png", como o pedido manda salvar: o número da frente é a posição. */
+const posicaoNoNome = (nome: string) => { const m = semFim(nome).match(/^(\d{1,2})[\s_-]+(?=[a-zà-ú])/i); return m ? Number(m[1]) : null; };
+/** Sem IA pra olhar, o nome responde, no mesmo formato. Só se todas dizem, e nenhuma repete. */
+export function ordemPeloNome(arquivos: readonly Arquivo[]): { imagens: { imagem: number; posicao: number }[] } | undefined {
+  const posicoes = arquivos.map((a) => posicaoNoNome(a.name));
+  if (!posicoes.length || new Set(posicoes).size !== posicoes.length || posicoes.some((p) => !p || p > QUANTAS_IMAGENS)) return undefined;
+  return { imagens: posicoes.map((p, i) => ({ imagem: i + 1, posicao: p! })) };
+}
 export function naOrdemDeChegada<T extends Arquivo>(arquivos: readonly T[]): T[] {
   const numeros = arquivos.map((a) => numeroNoNome(a.name)), todos = numeros.every((n) => n !== null) && new Set(numeros).size === arquivos.length;
   return arquivos.map((a, i) => ({ a, i, n: numeros[i] })).sort((x, y) => (todos ? x.n! - y.n! : x.a.lastModified - y.a.lastModified || x.i - y.i)).map((x) => x.a);
@@ -78,6 +87,7 @@ function temTitulo(x: Record<string, unknown>, n: NumeroDaImagem, r: RoteiroDaIm
 }
 
 function problemaDe(x: Record<string, unknown>, n: NumeroDaImagem, roteiro: RoteiroDaImagem): string {
+  if (!("texto" in x)) return ""; // veio do nome do arquivo: ninguém olhou a imagem
   const lido = textoLido(x), pedidos = textosDaImagem(n, roteiro);
   if (n === 1 && lido.some((t) => t.trim())) return "A capa não pode ter nada escrito: o Mercado Livre pode pausar o anúncio.";
   const visto = String(x.problema ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_PROBLEMA);
