@@ -106,7 +106,7 @@ export function sugerirEstilo(texto: unknown): EstiloDaImagem {
   return PEDE_ESTILO_RICO.test(semAcento(texto)) ? "rico" : "limpo";
 }
 
-const DIRECAO: Record<EstiloDaImagem, string[]> = {
+export const DIRECAO: Record<EstiloDaImagem, string[]> = {
   limpo: [
     "Visual limpo e claro: cena real bem iluminada ou fundo branco ou cinza muito claro, com bastante respiro.",
     "Título em letra sem serifa, bem grossa, cinza-escuro ou preta; no máximo duas cores de destaque, tiradas do produto.",
@@ -121,11 +121,11 @@ const DIRECAO: Record<EstiloDaImagem, string[]> = {
 
 // ── prompt ──────────────────────────────────────────────────────────────
 
-const SUFIXO = "photorealistic, ultra detailed, commercial product photography, studio lighting, realistic shadows, sharp focus, clean composition, high resolution, no distortion, no blur, no watermark, premium marketplace standard";
+export const SUFIXO = "photorealistic, ultra detailed, commercial product photography, studio lighting, realistic shadows, sharp focus, clean composition, high resolution, no distortion, no blur, no watermark, premium marketplace standard";
 
 export type ProdutoNaImagem = { nome: string; descricaoVisual: string; cores?: readonly string[] };
 
-function composicao(n: NumeroDaImagem, r: RoteiroDaImagem): string[] {
+export function composicao(n: NumeroDaImagem, r: RoteiroDaImagem): string[] {
   const cena = r.cena ? [r.cena] : [];
   switch (n) {
     case 1: return [
@@ -157,7 +157,7 @@ function blocoDeTexto(n: NumeroDaImagem, r: RoteiroDaImagem): string[] {
   ];
 }
 
-const PROIBIDO = [
+export const PROIBIDO = [
   "Mudar formato, cor, proporção, material ou quantidade de partes do produto.",
   "Inventar peça, botão, encaixe, acessório ou função que não aparece na foto.",
   "Logotipo, marca d'água, selo, preço, desconto, frete ou nome de loja.",
