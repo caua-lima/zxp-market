@@ -6,9 +6,10 @@ import { criarFila, type Fila } from "@/lib/domain/anuncio/fila";
 import type { NumeroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { estaVazio, resumir, trabalhando, type Rascunho, type ResumoDoRascunho } from "@/lib/domain/anuncio/rascunho";
 import { criarSalvador, NaoAdianta, type Salvador } from "@/lib/domain/anuncio/salvador";
+import { temBloqueio } from "@/lib/domain/anuncio/achado";
 import { assinaturaDosDados, confirmarTudo } from "@/lib/domain/anuncio/de-uma-vez";
 import { buscaDeParecidos, juntarParecidos } from "@/lib/domain/anuncio/juntar-parecidos";
-import { IMAGENS, QUANTAS_IMAGENS, type RoteiroDaImagem } from "@/lib/domain/anuncio/imagens";
+import { conferirRoteiro, IMAGENS, QUANTAS_IMAGENS, type RoteiroDaImagem } from "@/lib/domain/anuncio/imagens";
 import { itensDeMedida, type PedidoDeMudanca } from "@/lib/domain/anuncio/juntar";
 import { distribuir, naOrdemDeChegada } from "@/lib/domain/anuncio/ordem-das-imagens";
 import { jaPesquisou } from "@/lib/domain/anuncio/pesquisa-da-ficha";
@@ -137,10 +138,12 @@ function criarOficina(inicial: Rascunho, pode: PodeNaTela): Oficina {
     try {
       const emOrdem = naOrdemDeChegada(arquivos).slice(0, QUANTAS_IMAGENS), prontas = await emTurnos(emOrdem, 2, (a) => prepararFoto(a, "arte"));
       const r = ler(), roteiros = Object.fromEntries(IMAGENS.map((i) => [i.n, r.imagens[i.n].roteiro])) as Record<NumeroDaImagem, RoteiroDaImagem>;
+      // A que ficou fora do pedido (sem medida confirmada, a 5) não conta: senão a 6 cairia no lugar dela.
+      const livres = IMAGENS.map((i) => i.n).filter((n) => !r.imagens[n].escolhida && !temBloqueio(conferirRoteiro(n, roteiros[n])));
       let resposta: unknown;
       // Sem o programa, ou se ele falhar, vale a ordem em que elas chegaram.
       if (!lugar && programa.ligado() && r.fotoPrincipal) resposta = await (async () => peloPlano.ordenar([await fotoEmTexto(r.fotoPrincipal), ...(await folhasNumeradas(prontas))], { nome: r.produto.nome, quantas: prontas.length, roteiros }))().catch(() => undefined);
-      const lugares = lugar ? [{ n: lugar, problema: "" }] : distribuir(prontas.length, { resposta, roteiros, livres: IMAGENS.map((i) => i.n).filter((n) => !r.imagens[n].escolhida) }), notas: Record<string, string> = {};
+      const lugares = lugar ? [{ n: lugar, problema: "" }] : distribuir(prontas.length, { resposta, roteiros, livres }), notas: Record<string, string> = {};
       let caiu: unknown = null;
       await emTurnos(lugares.map((l, i) => ({ ...l, arquivo: prontas[i] })), 2, async (l) => {
         try { const salva = await api.mandarImagem(id, l.n, l.arquivo); lembrarFoto(salva.id, l.arquivo); if (l.problema) notas[salva.id] = l.problema; } catch (e) { caiu = e; }

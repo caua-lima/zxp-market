@@ -225,6 +225,10 @@ describe("fazer o anúncio de uma vez", () => {
 describe("imagens todas de uma vez", () => {
   const arq = (name: string, lastModified: number) => ({ name, lastModified }) as File;
   beforeEach(() => { let i = 0; mandarImagem.mockImplementation(async () => ({ id: `n${++i}` })); });
+  beforeEach(() => {
+    const itens = { 2: ["Na janela", "Na sacada"], 4: ["Leve", "Firme", "Dobra"], 6: ["Abra", "Encaixe", "Pendure"], 7: ["Encaixe", "Vareta"], 8: ["Dobra", "Cabe"] } as Record<number, string[]>;
+    servidor = aplicarMudancas(servidor, { roteiros: Object.fromEntries([2, 3, 4, 5, 6, 7, 8].map((n) => [n, { titulo: "VARAL", itens: itens[n] ?? [] }])) }, PODE);
+  });
   const lugares = () => mandarImagem.mock.calls.map(([, n, a]) => [n, a.name]).sort();
 
   it("a IA diz o lugar, olhando a foto real primeiro", async () => {
@@ -243,6 +247,13 @@ describe("imagens todas de uma vez", () => {
     await parar(o);
     expect(lugares()).toEqual([[1, "a.png"], [2, "b.png"]]);
     expect(o.andamento.ler().falhas.trazer).toBeUndefined();
+  });
+  it("a 5 não foi pedida (sem medida): a sexta não cai no lugar dela", async () => {
+    ligado.mockReturnValue(false);
+    const o = abrirOficina(servidor, PODE);
+    o.trazerImagens([1, 2, 3, 4, 6, 7, 8].map((n) => arq(`${n}.png`, n)));
+    await parar(o);
+    expect(lugares()).toEqual([1, 2, 3, 4, 6, 7, 8].map((n) => [n, `${n}.png`]));
   });
   it("com lugar marcado, entra ali sem perguntar", async () => {
     const o = abrirOficina(servidor, PODE);
