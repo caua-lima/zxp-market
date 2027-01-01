@@ -96,13 +96,15 @@ function Comecar({ refazendo, aoFicar }: { refazendo: boolean; aoFicar: () => vo
         </Cartao>
       </div>
       {falha && <p className={s.falha} role="alert">{falha.texto} <SaidaDoPlano codigo={falha.codigo} /></p>}
-      {automatico ? (
+      {manual ? <PorFora aoFechar={() => setManual(false)} /> : automatico ? (
         <div className={z.acao}>
           <button type="button" className={`btn btn-primary ${z.grande}`} disabled={!anuncio.fotos.length} onClick={() => { aoFicar(); oficina.fazerTudo(refazendo); }}>{falha ? "Continuar de onde parou" : refazendo ? "Fazer de novo" : "Fazer o anúncio"}</button>
           <span className={s.ajuda}>{anuncio.fotos.length ? "A IA faz o resto. Leva uns 3 minutos, e você confere no fim." : "Ponha a foto pra começar."}</span>
+          {/* Sem crédito, limite do mês ou programa fechado: dá pra terminar do mesmo jeito. */}
+          {falha && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setManual(true)}>Fazer pelo ChatGPT</button>}
           {refazendo && <button type="button" className="btn btn-quiet btn-sm" onClick={aoFicar}>Deixar como estava</button>}
         </div>
-      ) : manual ? <PorFora aoFechar={() => setManual(false)} /> : (
+      ) : (
         <div className={z.acao}>
           <button type="button" className={`btn btn-primary ${z.grande}`} disabled={!anuncio.fotos.length} onClick={() => setManual(true)}>Fazer pelo ChatGPT</button>
           <span className={s.ajuda}>{anuncio.fotos.length ? "São duas idas ao ChatGPT: copiar, colar e trazer a resposta." : "Ponha a foto pra começar."}</span>
