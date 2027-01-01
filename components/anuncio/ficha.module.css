@@ -13,6 +13,8 @@
 .linhas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .linha{display:grid;grid-template-columns:24px minmax(130px,1fr) minmax(0,1.7fr) 248px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
 .linha:first-child{border-top:0}
+/* Na conferência única a lista divide a tela, e só tem um botão do lado: a resposta fica com o resto. */
+@media(min-width:821px){.linha[data-simples]{grid-template-columns:24px minmax(0,1fr) minmax(0,1.3fr) auto}}
 .estado{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;border:1.5px solid var(--border-strong);color:var(--muted)}
 .linha[data-situacao="confirmado"] .estado{border-color:var(--success);background:var(--success-soft);color:var(--success)}
 .linha[data-situacao="a_confirmar"] .estado{border-color:var(--warning);background:var(--warning-soft);color:var(--warning)}

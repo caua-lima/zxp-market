@@ -230,7 +230,7 @@ export function Linha({ linha: { campo, dado }, aoMudar, simples }: { linha: Lin
   const situacao = dado?.situacao ?? "vazio", fora = situacao === "nao_sei" || situacao === "nao_se_aplica";
   const problema = dado?.valor && !fora ? resolverAtributo(campo, dado.valor) : null, sugerida = situacao === "a_confirmar" && Boolean(dado?.valor);
   return (
-    <li className={f.linha} data-situacao={situacao} data-sugerida={sugerida || undefined}>
+    <li className={f.linha} data-situacao={situacao} data-sugerida={sugerida || undefined} data-simples={simples || undefined}>
       <span className={f.estado} title={ESTADO[situacao].nome}><span aria-hidden="true">{ESTADO[situacao].icone}</span><span className={s.soLeitor}>{ESTADO[situacao].nome}</span></span>
       <span className={f.nome}>
         {campo.tipo === "sim_nao" ? <b>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</b> : <label htmlFor={id}>{campo.nome}{campo.obrigatorio && <em> obrigatório</em>}</label>}
@@ -289,7 +289,7 @@ function Resposta({ id, campo, valor, aoMudar }: { id: string; campo: CampoDaFic
 export function LinhaAvulsa({ dado, aoMudar, aoTirar, simples }: { dado: DadoDoProduto; aoMudar: AoMudar; aoTirar: () => void; simples?: boolean }) {
   const id = useId(), [digitando, setDigitando] = useState<string | null>(null), sugerida = dado.situacao === "a_confirmar" && Boolean(dado.valor);
   return (
-    <li className={f.linha} data-situacao={dado.situacao} data-sugerida={sugerida || undefined}>
+    <li className={f.linha} data-situacao={dado.situacao} data-sugerida={sugerida || undefined} data-simples={simples || undefined}>
       <span className={f.estado} title={ESTADO[dado.situacao].nome}><span aria-hidden="true">{ESTADO[dado.situacao].icone}</span><span className={s.soLeitor}>{ESTADO[dado.situacao].nome}</span></span>
       <span className={f.nome}>
         <label htmlFor={id}>{dado.nome}</label>
