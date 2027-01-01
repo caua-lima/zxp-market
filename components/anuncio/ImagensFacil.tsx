@@ -41,7 +41,7 @@ export function ImagensFacil({ aoSeguir }: { aoSeguir: () => void }) {
     <>
       {andamento.falhas.escrever && <p className={s.falha} role="alert">O texto não foi refeito com o que você corrigiu. {andamento.falhas.escrever.texto} <button type="button" className="btn btn-ghost btn-xs" onClick={() => oficina.escrever()}>Tentar de novo</button></p>}
       <div className={s.duas}>
-        <Cartao titulo={faltam.length === IMAGENS.length ? "1. Peça as imagens ao ChatGPT" : faltam.length ? `1. Peça ${faltam.length === 1 ? "a que falta" : `as ${faltam.length} que faltam`}` : "1. As oito estão aqui"} explica="Um pedido só faz todas, uma de cada vez.">
+        <Cartao titulo={faltam.length === IMAGENS.length ? "1. Peça as imagens ao ChatGPT" : faltam.length ? `1. Peça ${faltam.length === 1 ? "a que falta" : `as ${faltam.length} que faltam`}` : "1. As oito estão aqui"} explica={faltam.length ? "Um pedido só faz todas, uma de cada vez." : undefined}>
           {fazer.length > 0 && (
             <>
               <ol className={s.colar}>
