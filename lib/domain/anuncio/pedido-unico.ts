@@ -41,6 +41,7 @@ export function montarPedidoUnico({ produto, estilo, roteiros, quais, fotos = 1 
       `- São ${total} arquivos separados. Gere uma imagem por vez, na ordem abaixo. Nunca junte duas na mesma imagem, nem faça colagem, grade ou folha de prévia.`,
       `- Faça todas, da primeira à última, sem parar para perguntar nem pedir aprovação. Tudo de que você precisa está aqui.`,
       `- Se só couber uma parte nesta resposta, entregue o que der. Quando eu escrever "continue", siga da próxima que falta, com estas mesmas regras.`,
+      "- Se refizer alguma, no fim diga quais são as definitivas.",
       "- Em cada uma, volte a olhar a foto real. Não copie o produto da imagem que você acabou de fazer."]]),
     ["O PRODUTO", `${produto.nome.trim()}.${produto.descricaoVisual.trim() ? ` ${produto.descricaoVisual.trim()}` : ""}`,
       fotos > 1 ? "A foto 1 é a referência principal. As outras mostram o mesmo produto de outros ângulos: use só para conferir detalhes." : "A foto anexada é a referência do produto real.",

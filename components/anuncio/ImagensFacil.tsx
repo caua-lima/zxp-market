@@ -64,6 +64,7 @@ export function ImagensFacil({ aoSeguir }: { aoSeguir: () => void }) {
               <span className={`${s.ajuda} ${s.soComMouse}`}>ou arraste todas pra cá</span>
             </div>
           )}
+          {Boolean(andamento.repetidas) && !chegando && <p className={s.ok}>{andamento.repetidas === 1 ? "Veio uma imagem repetida, e ficou a melhor versão." : `Vieram ${andamento.repetidas} imagens repetidas, e ficou a melhor versão de cada.`}</p>}
           {andamento.falhas.trazer && !chegando && <p className={s.falha} role="alert">{andamento.falhas.trazer.texto}</p>}
         </Cartao>
       </div>

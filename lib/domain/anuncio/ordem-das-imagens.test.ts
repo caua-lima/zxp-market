@@ -17,19 +17,31 @@ describe("ordem de chegada", () => {
 
 describe("cada imagem no seu lugar", () => {
   const im = (imagem: number, posicao: number, texto: string[] = [`TÍTULO ${posicao}`], problema = "") => ({ imagem, posicao, texto, problema });
+  const de = (quantas: number, e: Partial<Parameters<typeof distribuir>[1]> = {}) => distribuir(quantas, { livres: todos, roteiros, ...e });
   it("segue o que a IA leu, com o defeito que ela viu", () => {
-    expect(distribuir(3, { resposta: { imagens: [im(1, 3), im(2, 1, []), im(3, 2, ["TITULO 2"])] }, livres: todos, roteiros })).toEqual([{ n: 3, problema: "" }, { n: 1, problema: "" }, { n: 2, problema: expect.stringContaining("acento") }]);
-    expect(distribuir(1, { resposta: { imagens: [im(1, 4, ["TÍTULO 4"], "A tampa mudou de cor.")] }, livres: todos, roteiros })).toEqual([{ n: 4, problema: "A tampa mudou de cor." }]);
-    expect(distribuir(1, { resposta: { imagens: [im(1, 1, ["PROMOÇÃO"])] }, livres: todos, roteiros })[0].problema).toMatch(/capa/);
+    expect(de(3, { resposta: { imagens: [im(1, 3), im(2, 1, []), im(3, 2, ["TITULO 2"])] } }).lugares).toEqual([{ i: 0, n: 3, problema: "" }, { i: 1, n: 1, problema: "" }, { i: 2, n: 2, problema: expect.stringContaining("acento") }]);
+    expect(de(1, { resposta: { imagens: [im(1, 4, ["TÍTULO 4"], "A tampa mudou de cor.")] } }).lugares[0]).toMatchObject({ n: 4, problema: "A tampa mudou de cor." });
+    expect(de(1, { resposta: { imagens: [im(1, 1, ["PROMOÇÃO"])] } }).lugares[0].problema).toMatch(/capa/);
   });
-  it("duas no mesmo lugar ou resposta torta: a outra vai pro primeiro livre, com aviso", () => {
-    const l = distribuir(3, { resposta: { imagens: [im(1, 2), im(2, 2), im(3, 99)] }, livres: todos, roteiros });
-    expect(l.map((x) => x.n)).toEqual([2, 1, 3]);
-    expect(l[1].problema).toMatch(/certeza/);
+  it("duas versões da mesma: fica a sem defeito e, no empate, a mais nova", () => {
+    const nove = [1, 2, 3, 3, 4, 5, 6, 7, 8].map((p, k) => im(k + 1, p, p === 1 ? [] : undefined, k === 2 ? "Uma vareta a mais." : ""));
+    const r = de(9, { resposta: { imagens: nove } });
+    expect(r).toMatchObject({ repetidas: 1, sobraram: 0 });
+    expect(r.lugares.map((l) => l.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.lugares.find((l) => l.n === 3)).toMatchObject({ i: 3, problema: "" });
+    expect(de(2, { resposta: { imagens: [im(1, 5), im(2, 5, undefined, "Borrada.")] } }).lugares).toEqual([{ i: 0, n: 5, problema: "" }]);
+    expect(de(2, { resposta: { imagens: [im(1, 5), im(2, 5)] } }).lugares[0].i).toBe(1);
   });
-  it("sem IA, enche os vazios primeiro e nunca repete lugar", () => {
-    expect(distribuir(2, { livres: [4, 7], roteiros })).toEqual([{ n: 4, problema: "" }, { n: 7, problema: "" }]);
-    expect(distribuir(8, { livres: [8], roteiros }).map((x) => x.n)).toEqual([8, 1, 2, 3, 4, 5, 6, 7]);
+  it("duas diferentes no mesmo lugar: fica a que tem o texto, e a outra vai pro primeiro livre com aviso", () => {
+    const { lugares, repetidas } = de(3, { resposta: { imagens: [im(1, 2, ["OUTRA COISA"]), im(2, 2), im(3, 99)] } });
+    expect(lugares.map((x) => x.n)).toEqual([1, 2, 3]);
+    expect(lugares[0].problema).toMatch(/certeza/);
+    expect(repetidas).toBe(0);
+  });
+  it("sem IA, enche os vazios primeiro, nunca repete lugar e diz o que sobrou", () => {
+    expect(de(2, { livres: [4, 7] }).lugares.map((l) => l.n)).toEqual([4, 7]);
+    expect(de(9, { livres: [8] })).toMatchObject({ sobraram: 1, repetidas: 0 });
+    expect(de(8, { livres: [8] }).lugares.map((x) => x.n)).toEqual([8, 1, 2, 3, 4, 5, 6, 7]);
   });
   it("o pedido leva as posições e o texto de cada uma", () => {
     const p = pedidoDaOrdem({ nome: "Garrafa", quantas: 8, roteiros });
