@@ -504,16 +504,16 @@ export const TOPICOS: Topico[] = [
     // "anuncio" sozinho não entra: empataria com toda pergunta sobre anúncio, inclusive as das outras abas.
     termos: ["crio", "criar anuncio", "fazer anuncio", "faco anuncio", "montar anuncio", "anuncio novo", "anunciar", "cadastrar anuncio", "quem publica", "quem pode publicar"],
     resposta:
-      "Aba Criar anúncio › Novo anúncio. São seis passos, e dá pra parar em qualquer um: tudo fica salvo.\n\n"
-      + "1. Produto: as fotos reais e o nome. Se ele já está no Estoque, use Escolher do Estoque.\n"
-      + "2. Ficha: já vem com o que o nome diz, o que a IA viu na foto e o que produtos parecidos dizem no Mercado Livre. "
-      + "O que sobrar em branco, o ChatGPT procura na internet e traz com o link da página. "
-      + "Confira: só o que você confirma entra no anúncio, e medida tirada de um produto parecido sai com “aprox.”. Marca, cor, voltagem "
-      + "e glúten ficam pra você, olhando o produto.\n"
-      + "3. Textos: título, palavras de busca e descrição.\n"
-      + "4. Imagens: as oito, feitas em cima da sua foto principal. Só a capa não leva texto. Antes, confira a lista do que trava a compra: ela vira as fotos 3 e 8.\n"
-      + "5. Preço: o que sobra depois da comissão, do frete, do imposto e do custo.\n"
-      + "6. Publicar: o anúncio entra pausado no Mercado Livre.\n\n"
+      "Aba Criar anúncio › Novo anúncio. São três telas, e dá pra parar em qualquer uma: tudo fica salvo.\n\n"
+      + "1. Produto: ponha a foto e toque em Fazer o anúncio. Nome, link de um anúncio parecido e o que você sabe dele ajudam, "
+      + "mas são opcionais. Em uns 3 minutos a IA acha a categoria e os dados e escreve tudo. Confira a lista, corrija o que "
+      + "estiver errado e toque em Está tudo certo. Se você mudou um dado, o texto é refeito sozinho. Medida tirada de um produto "
+      + "parecido sai com “aprox.”.\n"
+      + "2. Imagens: copie o pedido e a foto, cole no ChatGPT e espere as oito. Se ele parar, escreva “continue”. Baixe e "
+      + "traga todas de uma vez: o Dash põe cada uma no lugar.\n"
+      + "3. Publicar: marque Full, Agências ou os dois. O preço já vem com 50% de margem, pra promoção entrar depois. O anúncio "
+      + "entra pausado no Mercado Livre.\n\n"
+      + "Quer mexer em um título, numa frase ou numa imagem só? Toque em Todos os detalhes, no alto.\n\n"
       + "A equipe pode fazer tudo menos o preço e o último botão. Quando termina, marca como pronto e o dono recebe um aviso.",
   },
   {

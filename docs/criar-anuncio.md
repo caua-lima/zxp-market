@@ -1,7 +1,7 @@
 # Criar anúncio: da foto ao anúncio pausado no Mercado Livre
 
-A aba **Criar anúncio** monta um anúncio em seis passos (Produto, Ficha, Textos,
-Imagens, Preço, Publicar) e o coloca **pausado** no Mercado Livre. No fim da mesma
+A aba **Criar anúncio** monta um anúncio em três telas (Produto, Imagens, Publicar) e o
+coloca **pausado** no Mercado Livre. No fim da mesma
 tela, o dono confere e conserta as descrições que já estão no ar.
 
 > **O app só escreve no Mercado Livre com o clique do dono:** **Publicar pausado**
@@ -25,6 +25,30 @@ pronto, o dono recebe um aviso (`lib/anuncio-novo/avisar-pronto.ts`).
 
 A equipe usa a página `/anuncios`; o painel usa `/?tab=criar-anuncio&item={id}`. As
 duas mostram o mesmo componente (`components/tabs/CriarAnuncioTab.tsx`).
+
+## O jeito fácil e o completo
+
+Desde 01/01/2027 todo anúncio novo abre no **jeito fácil** (`components/anuncio/Facil.tsx`).
+Os seis passos de antes (Produto, Ficha, Textos, Imagens, Preço, Publicar) continuam em
+**Todos os detalhes**. Refazer um anúncio e Duplicar usam direto o completo.
+
+1. **Produto.** A pessoa põe a foto e toca em **Fazer o anúncio**. O Dash faz em sequência:
+   lê a foto, vê os parecidos, pesquisa na internet e escreve (`fazerTudo`, em `oficina.ts`).
+   Parecidos e pesquisa podem falhar sem parar o resto. Depois vem a **conferência única**:
+   "Está tudo certo" confirma o que está na tela. A IA escreve contando com as sugestões, e
+   `escritoCom` guarda com que dados; se a pessoa corrigiu um, o texto é refeito. Texto
+   mexido à mão não é refeito. A conferência vem **antes** das imagens porque as medidas vão
+   escritas na foto 5.
+2. **Imagens.** Um pedido só (`pedido-unico.ts`) faz as oito no ChatGPT. Elas voltam juntas,
+   em qualquer ordem. Com o programa do plano ligado, a IA olha uma folha numerada, diz o
+   lugar de cada uma e compara o produto com a foto real. Sem ele, vale a ordem em que foram
+   baixadas (`ordem-das-imagens.ts`). Dá pra trocar de lugar e refazer uma só.
+3. **Publicar.** O preço vem com **50% de margem**, porque a promoção é ligada depois
+   (`MARGEM_DO_PRECO_CHEIO`), e a tela diz até que desconto ainda sobram 15%. Ele é
+   recalculado se o canal, o custo ou o pacote mudar. Preço escolhido à mão não é trocado.
+
+O link do anúncio parecido é uma pista: o Mercado Livre não deixa ler o anúncio de outro
+vendedor pela API. O Dash usa o nome que está no endereço e pede à pesquisa pra abrir a página.
 
 ## As regras que não podem cair
 
